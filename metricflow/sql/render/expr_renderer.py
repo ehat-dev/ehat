@@ -262,9 +262,12 @@ class DefaultSqlExpressionRenderer(SqlExpressionRenderer):
 
     def visit_is_null_expr(self, node: SqlIsNullExpression) -> SqlExpressionRenderResult:  # noqa: D102
         arg_rendered = self.render_sql_expr(node.arg)
+        operator = "IS NOT NULL" if node.negated else "IS NULL"
 
         return SqlExpressionRenderResult(
-            sql=f"{arg_rendered.sql} IS NULL" if not node.arg.requires_parenthesis else f"({arg_rendered.sql}) IS NULL",
+            sql=f"{arg_rendered.sql} {operator}"
+            if not node.arg.requires_parenthesis
+            else f"({arg_rendered.sql}) {operator}",
             bind_parameter_set=arg_rendered.bind_parameter_set,
         )
 

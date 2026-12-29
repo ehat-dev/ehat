@@ -72,6 +72,7 @@ class DataflowToSqlPlanConverter:
         optimization_level: SqlOptimizationLevel = SqlOptimizationLevel.default_level(),
         sql_query_plan_id: Optional[DagId] = None,
         output_column_orderer: Optional[OutputColumnOrderer] = None,
+        use_window_function_for_semi_additive: bool = False,
     ) -> ConvertToSqlPlanResult:
         """Create an SQL query plan that represents the computation up to the given dataflow plan node."""
         # In case there are bugs that raise exceptions at higher optimization levels, retry generation at a lower
@@ -129,6 +130,8 @@ class DataflowToSqlPlanConverter:
                     nodes_to_convert_to_cte=nodes_to_convert_to_cte,
                     optimizers=option_set.optimizers,
                     output_column_orderer=output_column_orderer,
+                    use_window_function_for_semi_additive=use_window_function_for_semi_additive,
+                    sql_engine_type=sql_engine_type,
                 )
 
                 if retried_at_lower_optimization_level:
@@ -170,6 +173,8 @@ class DataflowToSqlPlanConverter:
         nodes_to_convert_to_cte: FrozenSet[DataflowPlanNode],
         optimizers: Sequence[SqlPlanOptimizer],
         output_column_orderer: Optional[OutputColumnOrderer] = None,
+        use_window_function_for_semi_additive: bool = False,
+        sql_engine_type: Optional[SqlEngine] = None,
     ) -> ConvertToSqlPlanResult:
         """Helper method to convert using specific options. Main use case are tests."""
         logger.debug(
@@ -184,6 +189,8 @@ class DataflowToSqlPlanConverter:
                 column_association_resolver=self.column_association_resolver,
                 semantic_manifest_lookup=self._semantic_manifest_lookup,
                 output_column_orderer=output_column_orderer,
+                use_window_function_for_semi_additive=use_window_function_for_semi_additive,
+                sql_engine_type=sql_engine_type,
             )
             data_set = to_sql_subquery_visitor.get_output_data_set(dataflow_plan_node)
         else:
@@ -192,6 +199,8 @@ class DataflowToSqlPlanConverter:
                 semantic_manifest_lookup=self._semantic_manifest_lookup,
                 nodes_to_convert_to_cte=nodes_to_convert_to_cte,
                 output_column_orderer=output_column_orderer,
+                use_window_function_for_semi_additive=use_window_function_for_semi_additive,
+                sql_engine_type=sql_engine_type,
             )
             data_set = dataflow_plan_node.accept(to_sql_cte_visitor)
             select_statement = data_set.checked_sql_select_node

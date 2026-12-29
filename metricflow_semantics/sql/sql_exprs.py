@@ -155,6 +155,15 @@ class SqlExpressionTreeLineage(Mergeable):
     def contains_aggregate_exprs(self) -> bool:  # noqa: D102
         return any(x.is_aggregate_function for x in self.function_exprs)
 
+    @property
+    def contains_sql_aggregation_exprs(self) -> bool:
+        """Return True iff lineage contains a true SQL aggregate (excluding scalar `COALESCE`/`CONCAT`)."""
+        return any(x.is_sql_aggregation_function for x in self.function_exprs)
+
+    @property
+    def contains_window_function_exprs(self) -> bool:  # noqa: D102
+        return any(x.is_window_function for x in self.function_exprs)
+
     @override
     def merge(self, other: SqlExpressionTreeLineage) -> SqlExpressionTreeLineage:
         return SqlExpressionTreeLineage(
@@ -832,6 +841,16 @@ class SqlFunctionExpression(SqlExpressionNode):
         """Returns whether this is an aggregate function."""
         pass
 
+    @property
+    def is_window_function(self) -> bool:
+        """Returns whether this is a window function."""
+        return False
+
+    @property
+    def is_sql_aggregation_function(self) -> bool:
+        """Returns whether this is a true SQL aggregation function (excluding scalar `COALESCE`/`CONCAT`)."""
+        return False
+
     @staticmethod
     def build_expression_for_non_percentile_aggregation(
         aggregation_type: NonPercentileAggregationType,
@@ -924,6 +943,11 @@ class SqlAggregateFunctionExpression(SqlFunctionExpression):
     @property
     def is_aggregate_function(self) -> bool:  # noqa: D102
         return True
+
+    @property
+    @override
+    def is_sql_aggregation_function(self) -> bool:
+        return SqlFunction.is_aggregation(self.sql_function)
 
     @property
     def lineage(self) -> SqlExpressionTreeLineage:  # noqa: D102
@@ -1039,6 +1063,11 @@ class SqlPercentileExpression(SqlFunctionExpression):
         return True
 
     @property
+    @override
+    def is_sql_aggregation_function(self) -> bool:
+        return True
+
+    @property
     def lineage(self) -> SqlExpressionTreeLineage:  # noqa: D102
         return SqlExpressionTreeLineage.merge_iterable(
             tuple(x.lineage for x in self.parent_nodes) + (SqlExpressionTreeLineage(function_exprs=(self,)),)
@@ -1059,6 +1088,8 @@ class SqlWindowFunction(Enum):
     FIRST_VALUE = "FIRST_VALUE"
     LAST_VALUE = "LAST_VALUE"
     AVERAGE = "AVG"
+    MIN = "MIN"
+    MAX = "MAX"
     ROW_NUMBER = "ROW_NUMBER"
     LEAD = "LEAD"
 
@@ -1072,7 +1103,7 @@ class SqlWindowFunction(Enum):
             or self is SqlWindowFunction.LEAD
         ):
             return True
-        elif self is SqlWindowFunction.AVERAGE:
+        elif self is SqlWindowFunction.AVERAGE or self is SqlWindowFunction.MIN or self is SqlWindowFunction.MAX:
             return False
         else:
             assert_values_exhausted(self)
@@ -1084,6 +1115,8 @@ class SqlWindowFunction(Enum):
             self is SqlWindowFunction.FIRST_VALUE
             or self is SqlWindowFunction.LAST_VALUE
             or self is SqlWindowFunction.AVERAGE
+            or self is SqlWindowFunction.MIN
+            or self is SqlWindowFunction.MAX
         ):
             return True
         if self is SqlWindowFunction.ROW_NUMBER or self is SqlWindowFunction.LEAD:
@@ -1102,6 +1135,18 @@ class SqlWindowFunction(Enum):
             return cls.AVERAGE
         else:
             assert_values_exhausted(period_agg)
+
+    @classmethod
+    def get_window_function_for_non_additive_agg(
+        cls, agg_type: Literal[AggregationType.MIN, AggregationType.MAX]
+    ) -> SqlWindowFunction:
+        """Get the window function (`MIN` or `MAX`) for a semi-additive dimension window choice."""
+        if agg_type is AggregationType.MIN:
+            return cls.MIN
+        elif agg_type is AggregationType.MAX:
+            return cls.MAX
+        else:
+            assert_values_exhausted(agg_type)
 
 
 @dataclass(frozen=True)
@@ -1191,6 +1236,11 @@ class SqlWindowFunctionExpression(SqlFunctionExpression):
     @property
     def is_aggregate_function(self) -> bool:  # noqa: D102
         return False
+
+    @property
+    @override
+    def is_window_function(self) -> bool:
+        return True
 
     @override
     def pretty_format(self, format_context: PrettyFormatContext) -> Optional[str]:
@@ -1348,15 +1398,18 @@ class SqlLogicalExpression(SqlExpressionNode):
 
 @dataclass(frozen=True, eq=False)
 class SqlIsNullExpression(SqlExpressionNode):
-    """An IS NULL expression like "foo IS NULL"."""
+    """An IS NULL or IS NOT NULL expression like "foo IS NULL" or "foo IS NOT NULL"."""
 
     arg: SqlExpressionNode
+    # When True, renders `IS NOT NULL` instead of `IS NULL`.
+    negated: bool = False
 
     @staticmethod
-    def create(arg: SqlExpressionNode) -> SqlIsNullExpression:  # noqa: D102
+    def create(arg: SqlExpressionNode, negated: bool = False) -> SqlIsNullExpression:  # noqa: D102
         return SqlIsNullExpression(
             parent_nodes=(arg,),
             arg=arg,
+            negated=negated,
         )
 
     @classmethod
@@ -1372,14 +1425,24 @@ class SqlIsNullExpression(SqlExpressionNode):
 
     @property
     def description(self) -> str:  # noqa: D102
-        return "IS NULL Expression"
+        return "IS NOT NULL Expression" if self.negated else "IS NULL Expression"
+
+    @property
+    @override
+    def displayed_properties(self) -> Sequence[DisplayedProperty]:
+        if self.negated:
+            return tuple(super().displayed_properties) + (DisplayedProperty("negated", self.negated),)
+        return super().displayed_properties
 
     def rewrite(  # noqa: D102
         self,
         column_replacements: Optional[SqlColumnReplacements] = None,
         should_render_table_alias: Optional[bool] = None,
     ) -> SqlExpressionNode:
-        return SqlIsNullExpression.create(arg=self.arg.rewrite(column_replacements, should_render_table_alias))
+        return SqlIsNullExpression.create(
+            arg=self.arg.rewrite(column_replacements, should_render_table_alias),
+            negated=self.negated,
+        )
 
     @property
     def lineage(self) -> SqlExpressionTreeLineage:  # noqa: D102
@@ -1390,7 +1453,7 @@ class SqlIsNullExpression(SqlExpressionNode):
     def matches(self, other: SqlExpressionNode) -> bool:  # noqa: D102
         if not isinstance(other, SqlIsNullExpression):
             return False
-        return self._parents_match(other)
+        return self.negated == other.negated and self._parents_match(other)
 
 
 @dataclass(frozen=True, eq=False)

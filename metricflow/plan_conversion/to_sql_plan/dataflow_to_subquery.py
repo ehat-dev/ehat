@@ -3,6 +3,7 @@ from __future__ import annotations
 import datetime as dt
 import logging
 from collections import OrderedDict, defaultdict
+from collections.abc import Mapping
 from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 from metricflow_semantics.aggregation_properties import AggregationState
@@ -49,6 +50,7 @@ from metricflow_semantics.sql.sql_exprs import (
     SqlFunctionExpression,
     SqlGenerateUuidExpression,
     SqlIntegerExpression,
+    SqlIsNullExpression,
     SqlLogicalExpression,
     SqlLogicalOperator,
     SqlNullExpression,
@@ -125,11 +127,17 @@ from metricflow.plan_conversion.spec_transforms import (
     SelectOnlyLinkableSpecs,
 )
 from metricflow.plan_conversion.to_sql_plan.output_column_orderer import OutputColumnOrderer
+from metricflow.plan_conversion.to_sql_plan.semi_additive_window_helpers import (
+    can_use_window_function_for_semi_additive,
+    select_safe_window_column_alias,
+)
 from metricflow.plan_conversion.to_sql_plan.sql_join_builder import ColumnEqualityDescription, SqlPlanJoinBuilder
+from metricflow.protocols.sql_client import SqlEngine
 from metricflow.sql.column_alias_renamer import ColumnAliasRenamer
 from metricflow.sql.sql_ctas_node import SqlCreateTableAsNode
 from metricflow.sql.sql_cte_node import SqlCteNode
 from metricflow.sql.sql_plan import (
+    SqlPlanNode,
     SqlSelectColumn,
 )
 from metricflow.sql.sql_select_node import SqlJoinDescription, SqlOrderByDescription, SqlSelectStatementNode
@@ -167,6 +175,8 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         output_column_orderer: Optional[OutputColumnOrderer] = None,
         _retained_output_data_set_cache: Optional[Dict[DataflowPlanNode, SqlDataSet]] = None,
         max_cached_output_data_sets: int = DEFAULT_MAX_CACHED_OUTPUT_DATA_SETS,
+        use_window_function_for_semi_additive: bool = False,
+        sql_engine_type: Optional[SqlEngine] = None,
     ) -> None:
         """Initializer.
 
@@ -177,6 +187,9 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             output_column_orderer: Controls the order of output columns.
             _retained_output_data_set_cache: Previously pinned data sets to retain when copying the visitor.
             max_cached_output_data_sets: Maximum number of data sets in the LRU cache. Must be positive.
+            use_window_function_for_semi_additive: When True, render eligible `SemiAdditiveJoinNode`s using a
+            single-pass `MIN|MAX(...) OVER (...)` window subquery instead of a self-`INNER JOIN`.
+            sql_engine_type: Optional target SQL dialect used for dialect-specific eligibility guards.
         """
         if max_cached_output_data_sets < 1:
             raise ValueError("max_cached_output_data_sets must be positive")
@@ -198,6 +211,12 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         self._max_cached_output_data_sets = max_cached_output_data_sets
         self._lru_output_data_set_cache = LruCache[DataflowPlanNode, SqlDataSet](max_cached_output_data_sets)
         self._output_column_orderer = output_column_orderer
+        self._use_window_function_for_semi_additive = use_window_function_for_semi_additive
+        self._sql_engine_type = sql_engine_type
+
+    def _get_cte_alias_to_select_mapping(self) -> Mapping[str, SqlPlanNode]:
+        """Return a mapping of generated CTE aliases to their defining SQL plan nodes."""
+        return {}
 
     def _next_unique_table_alias(self) -> str:
         """Return the next unique table alias to use in generating queries."""
@@ -235,6 +254,8 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             output_column_orderer=self._output_column_orderer,
             _retained_output_data_set_cache=self._retained_output_data_set_cache,
             max_cached_output_data_sets=self._max_cached_output_data_sets,
+            use_window_function_for_semi_additive=self._use_window_function_for_semi_additive,
+            sql_engine_type=self._sql_engine_type,
         )
 
     # TODO: replace this with a dataflow plan node for cumulative metrics - SL-3324
@@ -1301,6 +1322,111 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             ),
         )
 
+    def _visit_semi_additive_join_node_with_window(
+        self,
+        node: SemiAdditiveJoinNode,
+        from_data_set: SqlDataSet,
+        output_instance_set: InstanceSet,
+    ) -> SqlDataSet:
+        """Render `SemiAdditiveJoinNode` as a single-pass `MIN|MAX(ds) OVER (...)` window subquery + `WHERE` filter.
+
+        Preserves exact tie-keeping (`ds = __mf_sa_win` keeps all tied rows) and `NULL` exclusion (`NULL = x` is
+        UNKNOWN for `ds`, and explicit `<entity> IS NOT NULL` excludes `NULL` entity keys like `INNER JOIN`).
+        """
+        inner_alias = self._next_unique_table_alias()
+        window_subquery_alias = self._next_unique_table_alias()
+
+        time_dimension_column_name = self._column_association_resolver.resolve_spec(
+            node.time_dimension_spec
+        ).column_name
+
+        # Build pass-through select columns for the window subquery and select a short, collision-free synthetic
+        # window column alias that is immune to PostgreSQL's 63-byte identifier truncation.
+        inner_select_columns = output_instance_set.transform(
+            CreateSelectColumnsForInstances(inner_alias, self._column_association_resolver)
+        ).get_columns()
+        window_column_name = select_safe_window_column_alias(tuple(col.column_alias for col in inner_select_columns))
+
+        partition_by_args: List[SqlExpressionNode] = []
+        entity_column_names: List[str] = []
+        for entity_reference in node.entity_references:
+            entity_spec = EntitySpec.create_from_reference(entity_reference)
+            entity_column_name = self._column_association_resolver.resolve_spec(entity_spec).column_name
+            entity_column_names.append(entity_column_name)
+            partition_by_args.append(
+                SqlColumnReferenceExpression.create(
+                    SqlColumnReference(table_alias=inner_alias, column_name=entity_column_name)
+                )
+            )
+        if node.queried_time_dimension_spec is not None:
+            queried_col_name = self._column_association_resolver.resolve_spec(
+                node.queried_time_dimension_spec
+            ).column_name
+            partition_by_args.append(
+                SqlColumnReferenceExpression.create(
+                    SqlColumnReference(table_alias=inner_alias, column_name=queried_col_name)
+                )
+            )
+
+        window_expr = SqlWindowFunctionExpression.create(
+            sql_function=SqlWindowFunction.get_window_function_for_non_additive_agg(node.agg_by_function),
+            sql_function_args=(
+                SqlColumnReferenceExpression.create(
+                    SqlColumnReference(table_alias=inner_alias, column_name=time_dimension_column_name)
+                ),
+            ),
+            partition_by_args=tuple(partition_by_args),
+            order_by_args=(),
+        )
+        window_select_node = SqlSelectStatementNode.create(
+            description=f"Compute {node.agg_by_function.name}({time_dimension_column_name}) window",
+            select_columns=tuple(inner_select_columns)
+            + (SqlSelectColumn(expr=window_expr, column_alias=window_column_name),),
+            from_source=from_data_set.checked_sql_select_node,
+            from_source_alias=inner_alias,
+        )
+
+        # Build outer `WHERE ds = __mf_sa_win [AND entity IS NOT NULL ...]`.
+        where_conditions: List[SqlExpressionNode] = [
+            SqlComparisonExpression.create(
+                left_expr=SqlColumnReferenceExpression.create(
+                    SqlColumnReference(table_alias=window_subquery_alias, column_name=time_dimension_column_name)
+                ),
+                comparison=SqlComparison.EQUALS,
+                right_expr=SqlColumnReferenceExpression.create(
+                    SqlColumnReference(table_alias=window_subquery_alias, column_name=window_column_name)
+                ),
+            )
+        ]
+        for entity_column_name in entity_column_names:
+            where_conditions.append(
+                SqlIsNullExpression.create(
+                    arg=SqlColumnReferenceExpression.create(
+                        SqlColumnReference(table_alias=window_subquery_alias, column_name=entity_column_name)
+                    ),
+                    negated=True,
+                )
+            )
+
+        where_expr: SqlExpressionNode = (
+            where_conditions[0]
+            if len(where_conditions) == 1
+            else SqlLogicalExpression.create(operator=SqlLogicalOperator.AND, args=tuple(where_conditions))
+        )
+
+        return SqlDataSet(
+            instance_set=output_instance_set,
+            sql_select_node=SqlSelectStatementNode.create(
+                description=node.description,
+                select_columns=output_instance_set.transform(
+                    CreateSelectColumnsForInstances(window_subquery_alias, self._column_association_resolver)
+                ).get_columns(),
+                from_source=window_select_node,
+                from_source_alias=window_subquery_alias,
+                where=where_expr,
+            ),
+        )
+
     def visit_semi_additive_join_node(self, node: SemiAdditiveJoinNode) -> SqlDataSet:
         """Implements the behaviour of SemiAdditiveJoinNode.
 
@@ -1310,11 +1436,23 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         """
         from_data_set: SqlDataSet = self.get_output_data_set(node.parent_node)
 
-        from_data_set_alias = self._next_unique_table_alias()
-
         # Get the output_instance_set of the parent_node
         output_instance_set = from_data_set.instance_set
         output_instance_set = output_instance_set.transform(ChangeAssociatedColumns(self._column_association_resolver))
+
+        if self._use_window_function_for_semi_additive and can_use_window_function_for_semi_additive(
+            node=node,
+            from_data_set=from_data_set,
+            sql_engine_type=self._sql_engine_type,
+            cte_alias_to_select=self._get_cte_alias_to_select_mapping(),
+        ):
+            return self._visit_semi_additive_join_node_with_window(
+                node=node,
+                from_data_set=from_data_set,
+                output_instance_set=output_instance_set,
+            )
+
+        from_data_set_alias = self._next_unique_table_alias()
 
         # Build the JoinDescriptions to handle the row base filtering on the output_data_set
         inner_join_data_set_alias = self._next_unique_table_alias()

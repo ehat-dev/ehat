@@ -54,11 +54,17 @@ class SqlGenerationOptionSet:
         if level is SqlOptimizationLevel.O0:
             pass
         elif level is SqlOptimizationLevel.O1:
-            optimizers = (SqlTableAliasSimplifier(),)
+            optimizers = (SqlTableAliasSimplifier(has_ambiguous_alias_resolution=has_ambiguous_alias_resolution),)
         elif level is SqlOptimizationLevel.O2:
-            optimizers = (SqlColumnPrunerOptimizer(), SqlTableAliasSimplifier())
+            optimizers = (
+                SqlColumnPrunerOptimizer(),
+                SqlTableAliasSimplifier(has_ambiguous_alias_resolution=has_ambiguous_alias_resolution),
+            )
         elif level is SqlOptimizationLevel.O3:
-            optimizers = (SqlColumnPrunerOptimizer(), SqlTableAliasSimplifier())
+            optimizers = (
+                SqlColumnPrunerOptimizer(),
+                SqlTableAliasSimplifier(has_ambiguous_alias_resolution=has_ambiguous_alias_resolution),
+            )
         elif level is SqlOptimizationLevel.O4:
             optimizers = (
                 SqlColumnPrunerOptimizer(),
@@ -66,7 +72,7 @@ class SqlGenerationOptionSet:
                     use_column_alias_in_group_bys=use_column_alias_in_group_by,
                     has_ambiguous_alias_resolution=has_ambiguous_alias_resolution,
                 ),
-                SqlTableAliasSimplifier(),
+                SqlTableAliasSimplifier(has_ambiguous_alias_resolution=has_ambiguous_alias_resolution),
             )
         elif level is SqlOptimizationLevel.O5:
             optimizers = (
@@ -75,7 +81,7 @@ class SqlGenerationOptionSet:
                     use_column_alias_in_group_bys=use_column_alias_in_group_by,
                     has_ambiguous_alias_resolution=has_ambiguous_alias_resolution,
                 ),
-                SqlTableAliasSimplifier(),
+                SqlTableAliasSimplifier(has_ambiguous_alias_resolution=has_ambiguous_alias_resolution),
             )
             allow_cte = True
         else:

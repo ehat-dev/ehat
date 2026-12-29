@@ -147,7 +147,11 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
 
     @staticmethod
     def _select_columns_with_window_functions(select_columns: Tuple[SqlSelectColumn, ...]) -> List[SqlSelectColumn]:
-        return [select_column for select_column in select_columns if select_column.expr.as_window_function_expression]
+        return [
+            select_column
+            for select_column in select_columns
+            if select_column.expr.lineage.contains_window_function_exprs
+        ]
 
     @staticmethod
     def _select_column_for_alias(column_alias: str, select_columns: Sequence[SqlSelectColumn]) -> SqlSelectColumn:
@@ -198,6 +202,8 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
             if select_column.expr.lineage.contains_column_alias_exprs:
                 return False
             if select_column.expr.lineage.contains_aggregate_exprs:
+                return False
+            if select_column.expr.lineage.contains_window_function_exprs:
                 return False
         return (
             len(node.join_descs) == 0
@@ -326,31 +332,42 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         ) > 0 and not SqlRewritingSubQueryReducerVisitor._select_columns_are_column_references(node.select_columns):
             return False
 
-        # If the group by is referencing a window function in the parent node, it can't be reduced.
-        # Window functions can't be included in group by.
+        # Window functions cannot be hoisted into WHERE, GROUP BY, aggregates, outer window functions,
+        # DISTINCT, or past a parent LIMIT.
         parent_column_aliases_with_window_functions = {
             select_column.column_alias
             for select_column in SqlRewritingSubQueryReducerVisitor._select_columns_with_window_functions(
                 from_source_node_as_select_node.select_columns
             )
         }
-        if len(node.group_bys) > 0 and [
-            group_by
-            for group_by in node.group_bys
+        node_has_window_functions = any(
+            select_column.expr.lineage.contains_window_function_exprs for select_column in node.select_columns
+        )
+        if len(parent_column_aliases_with_window_functions) > 0:
             if (
-                group_by.column_alias in parent_column_aliases_with_window_functions
-                or (
-                    group_by.expr.as_column_reference_expression
-                    and group_by.expr.as_column_reference_expression.col_ref.column_name
-                    in parent_column_aliases_with_window_functions
+                node.where is not None
+                or len(node.group_bys) > 0
+                or node.distinct
+                or node_has_window_functions
+                or from_source_node_as_select_node.limit is not None
+                or any(
+                    select_column.expr.lineage.contains_sql_aggregation_exprs for select_column in node.select_columns
                 )
-                or (
-                    group_by.expr.as_string_expression
-                    and group_by.expr.as_string_expression.sql_expr in parent_column_aliases_with_window_functions
+            ):
+                return False
+
+        # If this node computes a window function, do not collapse past a parent LIMIT, child DISTINCT,
+        # or parent true-aggregate SELECT.
+        if node_has_window_functions:
+            if (
+                from_source_node_as_select_node.limit is not None
+                or node.distinct
+                or any(
+                    select_column.expr.lineage.contains_sql_aggregation_exprs
+                    for select_column in from_source_node_as_select_node.select_columns
                 )
-            )
-        ]:
-            return False
+            ):
+                return False
 
         # If the parent select node contains string columns, and this has a GROUP BY, don't reduce as string columns
         # can have special meanings in a GROUP BY. For example,

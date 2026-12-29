@@ -22,6 +22,33 @@ logger = logging.getLogger(__name__)
 class SqlTableAliasSimplifierVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
     """Visits the SQL query plan to see if table aliases can be omitted when rendering column references."""
 
+    def __init__(self, has_ambiguous_alias_resolution: bool = False) -> None:
+        """Initializer.
+
+        Args:
+            has_ambiguous_alias_resolution: When True (e.g. ClickHouse), avoid stripping table aliases from `WHERE`
+            when a column reference matches a non-identity `SELECT` column alias, preventing the engine from
+            resolving the `WHERE` reference to an aggregate or computed `SELECT` alias.
+        """
+        self._has_ambiguous_alias_resolution = has_ambiguous_alias_resolution
+
+    @staticmethod
+    def _where_collides_with_non_identity_select_alias(node: SqlSelectStatementNode) -> bool:
+        """Return True iff `node.where` references a column name shadowed by a non-identity `SELECT` alias."""
+        if node.where is None:
+            return False
+        non_identity_aliases = set()
+        for select_column in node.select_columns:
+            col_ref_expr = select_column.expr.as_column_reference_expression
+            if col_ref_expr is None or col_ref_expr.col_ref.column_name != select_column.column_alias:
+                non_identity_aliases.add(select_column.column_alias)
+        if not non_identity_aliases:
+            return False
+        return any(
+            col_ref_expr.col_ref.column_name in non_identity_aliases
+            for col_ref_expr in node.where.lineage.column_reference_exprs
+        )
+
     @override
     def visit_cte_node(self, node: SqlCteNode) -> SqlPlanNode:
         return node.with_new_select(node.select_statement.accept(self))
@@ -31,6 +58,9 @@ class SqlTableAliasSimplifierVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         should_simplify_table_aliases = len(node.join_descs) == 0
 
         if should_simplify_table_aliases:
+            keep_where_qualified = (
+                self._has_ambiguous_alias_resolution and self._where_collides_with_non_identity_select_alias(node)
+            )
             return SqlSelectStatementNode.create(
                 description=node.description,
                 select_columns=tuple(
@@ -51,7 +81,11 @@ class SqlTableAliasSimplifierVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
                     SqlOrderByDescription(expr=x.expr.rewrite(should_render_table_alias=False), desc=x.desc)
                     for x in node.order_bys
                 ),
-                where=node.where.rewrite(should_render_table_alias=False) if node.where else None,
+                where=(
+                    None
+                    if node.where is None
+                    else (node.where if keep_where_qualified else node.where.rewrite(should_render_table_alias=False))
+                ),
                 limit=node.limit,
                 distinct=node.distinct,
             )
@@ -111,5 +145,10 @@ class SqlTableAliasSimplifier(SqlPlanOptimizer):
     ) b
     """
 
+    def __init__(self, has_ambiguous_alias_resolution: bool = False) -> None:  # noqa: D107
+        self._has_ambiguous_alias_resolution = has_ambiguous_alias_resolution
+
     def optimize(self, node: SqlPlanNode) -> SqlPlanNode:  # noqa: D102
-        return node.accept(SqlTableAliasSimplifierVisitor())
+        return node.accept(
+            SqlTableAliasSimplifierVisitor(has_ambiguous_alias_resolution=self._has_ambiguous_alias_resolution)
+        )

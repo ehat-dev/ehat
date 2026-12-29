@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Callable, Dict, FrozenSet, Optional, Sequence, Tuple, TypeVar
 
@@ -41,8 +42,9 @@ from metricflow.dataset.sql_dataset import SqlDataSet
 from metricflow.plan_conversion.instance_set_transforms.select_columns import CreateSelectColumnsForInstances
 from metricflow.plan_conversion.to_sql_plan.dataflow_to_subquery import DataflowNodeToSqlSubqueryVisitor
 from metricflow.plan_conversion.to_sql_plan.output_column_orderer import OutputColumnOrderer
+from metricflow.protocols.sql_client import SqlEngine
 from metricflow.sql.sql_cte_node import SqlCteNode
-from metricflow.sql.sql_plan import SqlSelectColumn
+from metricflow.sql.sql_plan import SqlPlanNode, SqlSelectColumn
 from metricflow.sql.sql_select_node import SqlSelectStatementNode
 from metricflow.sql.sql_table_node import SqlTableNode
 
@@ -93,11 +95,15 @@ class DataflowNodeToSqlCteVisitor(DataflowNodeToSqlSubqueryVisitor):
         semantic_manifest_lookup: SemanticManifestLookup,
         nodes_to_convert_to_cte: FrozenSet[DataflowPlanNode],
         output_column_orderer: Optional[OutputColumnOrderer] = None,
+        use_window_function_for_semi_additive: bool = False,
+        sql_engine_type: Optional[SqlEngine] = None,
     ) -> None:
         super().__init__(
             column_association_resolver=column_association_resolver,
             semantic_manifest_lookup=semantic_manifest_lookup,
             output_column_orderer=output_column_orderer,
+            use_window_function_for_semi_additive=use_window_function_for_semi_additive,
+            sql_engine_type=sql_engine_type,
         )
         self._nodes_to_convert_to_cte = nodes_to_convert_to_cte
 
@@ -107,6 +113,13 @@ class DataflowNodeToSqlCteVisitor(DataflowNodeToSqlSubqueryVisitor):
     def generated_cte_nodes(self) -> Sequence[SqlCteNode]:
         """Returns the CTE nodes that have been generated while traversing the dataflow plan."""
         return tuple(result.cte_node for result in self._node_to_cte_generation_result.values())
+
+    @override
+    def _get_cte_alias_to_select_mapping(self) -> Mapping[str, SqlPlanNode]:
+        return {
+            result.cte_node.cte_alias: result.cte_node.select_statement
+            for result in self._node_to_cte_generation_result.values()
+        }
 
     def _default_handler(
         self,
