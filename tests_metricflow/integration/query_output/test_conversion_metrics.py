@@ -1,15 +1,30 @@
 from __future__ import annotations
 
+import copy
 import datetime
+import logging
 
 import pytest
 from _pytest.fixtures import FixtureRequest
+from metricflow_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 from metricflow_semantics.test_helpers.config_helpers import MetricFlowTestConfiguration
 
-from metricflow.engine.metricflow_engine import MetricFlowQueryRequest
+import metricflow
+from metricflow.engine.metricflow_engine import MetricFlowEngine, MetricFlowQueryRequest
 from metricflow.protocols.sql_client import SqlClient
+from metricflow.sql.optimizer.optimization_levels import SqlOptimizationLevel
+from metricflow_semantic_interfaces.implementations.metric import (
+    PydanticConversionTypeParams,
+    PydanticMetric,
+    PydanticMetricInput,
+    PydanticMetricTypeParams,
+)
+from metricflow_semantic_interfaces.implementations.semantic_manifest import PydanticSemanticManifest
+from metricflow_semantic_interfaces.type_enums import ConversionCalculationType, MetricType
 from tests_metricflow.integration.conftest import IntegrationTestHelpers
 from tests_metricflow.snapshot_utils import assert_str_snapshot_equal
+
+logger = logging.getLogger(__name__)
 
 
 @pytest.mark.sql_engine_snapshot
@@ -258,3 +273,58 @@ def test_conversion_metric_queried_with_its_conversion_input_metric(
         snapshot_str=query_result.result_df.text_format(),
         sql_engine=sql_client.sql_engine_type,
     )
+
+
+@pytest.mark.usefixtures("create_source_tables")
+def test_conversion_count_without_fill_nulls_o5_matches_o1(
+    caplog: pytest.LogCaptureFixture,
+    simple_semantic_manifest: PydanticSemanticManifest,
+    sql_client: SqlClient,
+) -> None:
+    """Tests that an ungrouped CONVERSIONS metric without fill_nulls_with runs at O5 without fallback and matches O1."""
+    manifest_copy = copy.deepcopy(simple_semantic_manifest)
+    manifest_copy.metrics.append(
+        PydanticMetric(
+            name="visit_buy_conversions_no_fill",
+            description="Conversion count without fill_nulls_with",
+            type=MetricType.CONVERSION,
+            type_params=PydanticMetricTypeParams(
+                conversion_type_params=PydanticConversionTypeParams(
+                    base_metric=PydanticMetricInput(name="visits"),
+                    conversion_metric=PydanticMetricInput(name="buys"),
+                    entity="user",
+                    calculation=ConversionCalculationType.CONVERSIONS,
+                )
+            ),
+        )
+    )
+    engine = MetricFlowEngine(
+        semantic_manifest_lookup=SemanticManifestLookup(manifest_copy),
+        sql_client=sql_client,
+    )
+
+    o5_request = MetricFlowQueryRequest.create(
+        metric_names=("visit_buy_conversions_no_fill",),
+        group_by_names=(),
+        sql_optimization_level=SqlOptimizationLevel.O5,
+    )
+    o1_request = MetricFlowQueryRequest.create(
+        metric_names=("visit_buy_conversions_no_fill",),
+        group_by_names=(),
+        sql_optimization_level=SqlOptimizationLevel.O1,
+    )
+
+    with caplog.at_level(logging.ERROR, logger=metricflow.__name__):
+        o5_explain = engine.explain(o5_request)
+        o5_result = engine.query(o5_request)
+    assert len(caplog.records) == 0, f"Unexpected O5 fallback errors: {[r.getMessage() for r in caplog.records]}"
+    assert "WITH " in o5_explain.sql_statement.sql
+
+    o1_explain = engine.explain(o1_request)
+    assert o5_explain.sql_statement.sql != o1_explain.sql_statement.sql
+
+    o1_result = engine.query(o1_request)
+    assert o5_result.result_df is not None
+    assert o1_result.result_df is not None
+    assert o5_result.result_df.rows == o1_result.result_df.rows
+    assert len(o5_result.result_df.rows) == 1
