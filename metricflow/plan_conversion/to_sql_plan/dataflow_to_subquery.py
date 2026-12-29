@@ -29,7 +29,6 @@ from metricflow_semantics.specs.metadata_spec import MetadataSpec
 from metricflow_semantics.specs.metric_spec import MetricSpec
 from metricflow_semantics.specs.spec_set import InstanceSpecSet
 from metricflow_semantics.specs.where_filter.where_filter_spec import WhereFilterSpec
-from metricflow_semantics.sql.sql_bind_parameters import SqlBindParameterSet
 from metricflow_semantics.sql.sql_exprs import (
     NonPercentileAggregationType,
     SqlAddTimeExpression,
@@ -75,6 +74,10 @@ from metricflow.dataflow.nodes.add_generated_uuid import AddGeneratedUuidColumnN
 from metricflow.dataflow.nodes.aggregate_simple_metric_inputs import AggregateSimpleMetricInputsNode
 from metricflow.dataflow.nodes.alias_specs import AliasSpecsNode
 from metricflow.dataflow.nodes.combine_aggregated_outputs import CombineAggregatedOutputsNode
+from metricflow.dataflow.nodes.compute_conditional_simple_metrics import (
+    ComputeConditionalSimpleMetricsNode,
+    ConditionalSimpleMetricSpec,
+)
 from metricflow.dataflow.nodes.compute_metrics import ComputeMetricsNode
 from metricflow.dataflow.nodes.constrain_time import ConstrainTimeRangeNode
 from metricflow.dataflow.nodes.filter_elements import SelectorNode
@@ -167,6 +170,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         output_column_orderer: Optional[OutputColumnOrderer] = None,
         _retained_output_data_set_cache: Optional[Dict[DataflowPlanNode, SqlDataSet]] = None,
         max_cached_output_data_sets: int = DEFAULT_MAX_CACHED_OUTPUT_DATA_SETS,
+        avoid_nullable_scalar_case_aggregation: bool = False,
     ) -> None:
         """Initializer.
 
@@ -198,6 +202,15 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         self._max_cached_output_data_sets = max_cached_output_data_sets
         self._lru_output_data_set_cache = LruCache[DataflowPlanNode, SqlDataSet](max_cached_output_data_sets)
         self._output_column_orderer = output_column_orderer
+        self._avoid_nullable_scalar_case_aggregation = avoid_nullable_scalar_case_aggregation
+
+    @property
+    def column_association_resolver(self) -> ColumnAssociationResolver:  # noqa: D102
+        return self._column_association_resolver
+
+    @property
+    def semantic_manifest_lookup(self) -> SemanticManifestLookup:  # noqa: D102
+        return self._semantic_manifest_lookup
 
     def _next_unique_table_alias(self) -> str:
         """Return the next unique table alias to use in generating queries."""
@@ -235,6 +248,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             output_column_orderer=self._output_column_orderer,
             _retained_output_data_set_cache=self._retained_output_data_set_cache,
             max_cached_output_data_sets=self._max_cached_output_data_sets,
+            avoid_nullable_scalar_case_aggregation=self._avoid_nullable_scalar_case_aggregation,
         )
 
     # TODO: replace this with a dataflow plan node for cumulative metrics - SL-3324
@@ -780,6 +794,339 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             ),
         )
 
+    @staticmethod
+    def _filter_spec_dedup_key(filter_spec: WhereFilterSpec) -> Tuple[str, Tuple[Tuple[str, Tuple[object, ...]], ...]]:
+        """Build an order-independent, type-preserving deduplication key for a `WhereFilterSpec`."""
+        sorted_items = sorted(filter_spec.bind_parameters.param_items, key=lambda item: item.key)
+        return (
+            filter_spec.where_sql,
+            tuple(
+                (
+                    item.key,
+                    (
+                        item.value.str_value,
+                        (type(item.value.int_value), item.value.int_value)
+                        if item.value.int_value is not None
+                        else None,
+                        item.value.float_value,
+                        item.value.datetime_value,
+                        item.value.date_value,
+                        (type(item.value.bool_value), item.value.bool_value)
+                        if item.value.bool_value is not None
+                        else None,
+                    ),
+                )
+                for item in sorted_items
+            ),
+        )
+
+    def _visit_scalar_conditional_metrics_via_cross_join(
+        self,
+        node: ComputeConditionalSimpleMetricsNode,
+        input_dataset: SqlDataSet,
+        input_column_alias_to_intermediate_column_alias: Dict[str, str],
+        simple_metric_input_name_to_intermediate_col: Dict[str, str],
+    ) -> SqlDataSet:
+        """Render ungrouped conditional metrics as filtered scalar subqueries joined via `CROSS JOIN`.
+
+        Used on ClickHouse where empty non-nullable scalar aggregates return type default `0` instead of `NULL`,
+        preserving exact baseline empty-input behavior without promoting operands to `Nullable(...)` via `CASE`.
+        """
+        grouped_specs: OrderedDict[
+            Tuple[Tuple[str, Tuple[Tuple[str, object], ...]], ...],
+            List[ConditionalSimpleMetricSpec],
+        ] = OrderedDict()
+        for cond_spec in node.conditional_metric_specs:
+            key = tuple(self._filter_spec_dedup_key(fs) for fs in cond_spec.filter_specs)
+            grouped_specs.setdefault(key, []).append(cond_spec)
+
+        branch_subqueries: List[Tuple[str, SqlSelectStatementNode, List[ConditionalSimpleMetricSpec]]] = []
+        for idx, specs_in_group in enumerate(grouped_specs.values()):
+            source_select = (
+                input_dataset.checked_sql_select_node if idx == 0 else input_dataset.checked_sql_select_node.copy()
+            )
+            inner_alias = self._next_unique_table_alias()
+            renamed = ColumnAliasRenamer().rename_via_subquery(
+                select_statement_node=source_select,
+                previous_column_name_to_next_column_name=input_column_alias_to_intermediate_column_alias,
+                description=node.description,
+                inner_query_alias=inner_alias,
+            )
+            branch_where = (
+                self._render_where_constraint_expr(specs_in_group[0].filter_specs)
+                if len(specs_in_group[0].filter_specs) > 0
+                else None
+            )
+            branch_select_cols: List[SqlSelectColumn] = []
+            for cond_spec in specs_in_group:
+                simple_metric_input = self._manifest_object_lookup.simple_metric_name_to_input[
+                    cond_spec.simple_metric_input_spec.element_name
+                ]
+                intermediate_measure_col = simple_metric_input_name_to_intermediate_col[
+                    cond_spec.simple_metric_input_spec.element_name
+                ]
+                measure_col_ref = SqlColumnReferenceExpression.create(
+                    SqlColumnReference(table_alias=inner_alias, column_name=intermediate_measure_col)
+                )
+                agg_expr: SqlExpressionNode = SqlAggregateFunctionExpression.create(
+                    sql_function=SqlFunction.from_aggregation_type(simple_metric_input.agg),
+                    sql_function_args=(measure_col_ref,),
+                )
+                if cond_spec.null_fill_value is not None:
+                    agg_expr = SqlAggregateFunctionExpression.create(
+                        sql_function=SqlFunction.COALESCE,
+                        sql_function_args=(agg_expr, SqlStringExpression.create(str(cond_spec.null_fill_value))),
+                    )
+                output_alias = self._column_association_resolver.resolve_spec(cond_spec.metric_spec).column_name
+                branch_select_cols.append(SqlSelectColumn(expr=agg_expr, column_alias=output_alias))
+
+            branch_stmt = SqlSelectStatementNode.create(
+                description=node.description,
+                select_columns=tuple(branch_select_cols),
+                from_source=renamed.from_source,
+                from_source_alias=renamed.from_source_alias,
+                where=branch_where,
+            )
+            branch_subqueries.append((self._next_unique_table_alias(), branch_stmt, specs_in_group))
+
+        # Project all metric columns in original `node.conditional_metric_specs` order.
+        alias_for_metric: Dict[str, str] = {}
+        for branch_alias, _, specs_in_group in branch_subqueries:
+            for cond_spec in specs_in_group:
+                output_alias = self._column_association_resolver.resolve_spec(cond_spec.metric_spec).column_name
+                alias_for_metric[output_alias] = branch_alias
+
+        metric_select_columns: List[SqlSelectColumn] = []
+        metric_instances: List[MetricInstance] = []
+        for cond_spec in node.conditional_metric_specs:
+            output_column_association = self._column_association_resolver.resolve_spec(cond_spec.metric_spec)
+            output_alias = output_column_association.column_name
+            metric_instances.append(
+                MetricInstance(
+                    associated_columns=(output_column_association,),
+                    defined_from=MetricModelReference(metric_name=cond_spec.metric_spec.element_name),
+                    spec=cond_spec.metric_spec,
+                )
+            )
+            metric_select_columns.append(
+                SqlSelectColumn(
+                    expr=SqlColumnReferenceExpression.create(
+                        SqlColumnReference(table_alias=alias_for_metric[output_alias], column_name=output_alias)
+                    ),
+                    column_alias=output_alias,
+                )
+            )
+
+        output_instance_set = InstanceSet(metric_instances=tuple(metric_instances))
+        if len(branch_subqueries) == 1:
+            return SqlDataSet(instance_set=output_instance_set, sql_select_node=branch_subqueries[0][1])
+
+        first_alias, first_stmt, _ = branch_subqueries[0]
+        join_descs = tuple(
+            SqlJoinDescription(
+                right_source=stmt,
+                right_source_alias=branch_alias,
+                on_condition=None,
+                join_type=SqlJoinType.CROSS_JOIN,
+            )
+            for branch_alias, stmt, _ in branch_subqueries[1:]
+        )
+        return SqlDataSet(
+            instance_set=output_instance_set,
+            sql_select_node=SqlSelectStatementNode.create(
+                description=node.description,
+                select_columns=tuple(metric_select_columns),
+                from_source=first_stmt,
+                from_source_alias=first_alias,
+                join_descs=join_descs,
+            ),
+        )
+
+    def visit_compute_conditional_simple_metrics_node(self, node: ComputeConditionalSimpleMetricsNode) -> SqlDataSet:
+        """Generates a single-pass `SELECT ... AGG(CASE WHEN ... THEN col END) ... GROUP BY ...` query."""
+        input_dataset: SqlDataSet = self.get_output_data_set(node.parent_node)
+
+        # Retain the default `__` prefix on simple-metric input intermediate aliases (filters are barred from
+        # referencing simple-metric inputs), preventing engines like ClickHouse from resolving an unqualified
+        # measure column to a sibling aggregate output alias (e.g. `SUM(__booking_value) AS booking_value`).
+        input_column_alias_to_intermediate_column_alias: Dict[str, str] = {}
+        used_intermediate_aliases: Dict[str, str] = {}
+        spec_to_intermediate_col: Dict[InstanceSpec, str] = {}
+        simple_metric_input_name_to_intermediate_col: Dict[str, str] = {}
+
+        for instance in input_dataset.instance_set.as_tuple:
+            input_col = instance.associated_column.column_name
+            intermediate_col = self._column_association_resolver.resolve_spec(instance.spec).column_name
+            existing_target = input_column_alias_to_intermediate_column_alias.get(input_col)
+            if existing_target is not None and existing_target != intermediate_col:
+                raise MetricFlowInternalError(
+                    LazyFormat(
+                        "Ambiguous intermediate alias mapping for input column",
+                        input_col=input_col,
+                        existing_target=existing_target,
+                        intermediate_col=intermediate_col,
+                    )
+                )
+            existing_source = used_intermediate_aliases.get(intermediate_col)
+            if existing_source is not None and existing_source != input_col:
+                raise MetricFlowInternalError(
+                    LazyFormat(
+                        "Non-injective intermediate alias mapping in ComputeConditionalSimpleMetricsNode",
+                        intermediate_col=intermediate_col,
+                        existing_source=existing_source,
+                        input_col=input_col,
+                    )
+                )
+            input_column_alias_to_intermediate_column_alias[input_col] = intermediate_col
+            used_intermediate_aliases[intermediate_col] = input_col
+            spec_to_intermediate_col[instance.spec] = intermediate_col
+
+        for smi_instance in input_dataset.instance_set.simple_metric_input_instances:
+            simple_metric_input_name_to_intermediate_col[
+                smi_instance.spec.element_name
+            ] = self._column_association_resolver.resolve_spec(smi_instance.spec).column_name
+
+        # Ensure every select column in the parent SQL statement has an entry for `ColumnAliasRenamer`.
+        for select_col in input_dataset.checked_sql_select_node.select_columns:
+            if select_col.column_alias not in input_column_alias_to_intermediate_column_alias:
+                if select_col.column_alias in used_intermediate_aliases:
+                    raise MetricFlowInternalError(
+                        LazyFormat(
+                            "Extra parent SQL column alias collides with intermediate alias",
+                            column_alias=select_col.column_alias,
+                        )
+                    )
+                input_column_alias_to_intermediate_column_alias[select_col.column_alias] = select_col.column_alias
+                used_intermediate_aliases[select_col.column_alias] = select_col.column_alias
+
+        if self._avoid_nullable_scalar_case_aggregation and len(node.group_by_specs.linkable_specs) == 0:
+            return self._visit_scalar_conditional_metrics_via_cross_join(
+                node=node,
+                input_dataset=input_dataset,
+                input_column_alias_to_intermediate_column_alias=input_column_alias_to_intermediate_column_alias,
+                simple_metric_input_name_to_intermediate_col=simple_metric_input_name_to_intermediate_col,
+            )
+
+        inner_query_alias = self._next_unique_table_alias()
+        renamed_outer = ColumnAliasRenamer().rename_via_subquery(
+            select_statement_node=input_dataset.checked_sql_select_node,
+            previous_column_name_to_next_column_name=input_column_alias_to_intermediate_column_alias,
+            description=node.description,
+            inner_query_alias=inner_query_alias,
+        )
+
+        # Build output group-by instances and columns referencing `inner_query_alias`.
+        output_non_metric_instance_set = input_dataset.instance_set.transform(
+            SelectElementsTransform(node.group_by_specs)
+        )
+        output_non_metric_instance_set = output_non_metric_instance_set.transform(
+            ChangeAssociatedColumns(self._column_association_resolver)
+        )
+        output_to_input_column_mapping: OrderedDict[str, str] = OrderedDict()
+        for inst in output_non_metric_instance_set.as_tuple:
+            output_col_name = self._column_association_resolver.resolve_spec(inst.spec).column_name
+            output_to_input_column_mapping[output_col_name] = spec_to_intermediate_col[inst.spec]
+
+        group_by_select_column_set = output_non_metric_instance_set.transform(
+            CreateSelectColumnsForInstances(
+                table_alias=inner_query_alias,
+                column_resolver=self._column_association_resolver,
+                output_to_input_column_mapping=output_to_input_column_mapping,
+            )
+        ).select_column_set
+        group_by_columns = group_by_select_column_set.columns_in_default_order
+
+        # Build optional outer `WHERE (group_1) OR (group_2) ...` when every branch is filtered.
+        where_expr: Optional[SqlExpressionNode] = None
+        single_shared_filter_group = False
+        if node.union_filter_groups is not None:
+            seen_group_keys: set[tuple[tuple[str, tuple[tuple[str, object], ...]], ...]] = set()
+            rendered_group_exprs: List[SqlExpressionNode] = []
+            for filter_group in node.union_filter_groups:
+                group_key = tuple(self._filter_spec_dedup_key(fs) for fs in filter_group)
+                if group_key in seen_group_keys:
+                    continue
+                seen_group_keys.add(group_key)
+                rendered_group = self._render_where_constraint_expr(filter_group)
+                if rendered_group is not None:
+                    rendered_group_exprs.append(rendered_group)
+            if len(rendered_group_exprs) == 1:
+                where_expr = rendered_group_exprs[0]
+                single_shared_filter_group = True
+            elif len(rendered_group_exprs) > 1:
+                where_expr = SqlLogicalExpression.create(
+                    operator=SqlLogicalOperator.OR,
+                    args=tuple(rendered_group_exprs),
+                )
+
+        # Build conditional aggregate select columns and output `MetricInstance`s.
+        metric_select_columns: List[SqlSelectColumn] = []
+        metric_instances: List[MetricInstance] = []
+        for cond_spec in node.conditional_metric_specs:
+            simple_metric_input = self._manifest_object_lookup.simple_metric_name_to_input[
+                cond_spec.simple_metric_input_spec.element_name
+            ]
+            intermediate_measure_col = simple_metric_input_name_to_intermediate_col[
+                cond_spec.simple_metric_input_spec.element_name
+            ]
+            measure_col_ref = SqlColumnReferenceExpression.create(
+                SqlColumnReference(
+                    table_alias=inner_query_alias,
+                    column_name=intermediate_measure_col,
+                )
+            )
+            if len(cond_spec.filter_specs) > 0 and not single_shared_filter_group:
+                cond_expr = self._render_where_constraint_expr(cond_spec.filter_specs)
+                assert cond_expr is not None, LazyFormat(
+                    "Expected non-empty rendered filter expression for conditional metric",
+                    cond_spec=cond_spec,
+                )
+                agg_arg_expr: SqlExpressionNode = SqlCaseExpression.create(
+                    when_to_then_exprs={cond_expr: measure_col_ref},
+                    else_expr=None,
+                )
+            else:
+                agg_arg_expr = measure_col_ref
+
+            metric_expr: SqlExpressionNode = SqlAggregateFunctionExpression.create(
+                sql_function=SqlFunction.from_aggregation_type(simple_metric_input.agg),
+                sql_function_args=(agg_arg_expr,),
+            )
+            if cond_spec.null_fill_value is not None:
+                metric_expr = SqlAggregateFunctionExpression.create(
+                    sql_function=SqlFunction.COALESCE,
+                    sql_function_args=(metric_expr, SqlStringExpression.create(str(cond_spec.null_fill_value))),
+                )
+
+            output_column_association = self._column_association_resolver.resolve_spec(cond_spec.metric_spec)
+            metric_instances.append(
+                MetricInstance(
+                    associated_columns=(output_column_association,),
+                    defined_from=MetricModelReference(metric_name=cond_spec.metric_spec.element_name),
+                    spec=cond_spec.metric_spec,
+                )
+            )
+            metric_select_columns.append(
+                SqlSelectColumn(expr=metric_expr, column_alias=output_column_association.column_name)
+            )
+
+        output_instance_set = output_non_metric_instance_set.transform(AddMetrics(metric_instances))
+        combined_select_column_set = group_by_select_column_set.merge(
+            SelectColumnSet.create(metric_columns=metric_select_columns)
+        )
+
+        return SqlDataSet(
+            instance_set=output_instance_set,
+            sql_select_node=SqlSelectStatementNode.create(
+                description=node.description,
+                select_columns=combined_select_column_set.columns_in_default_order,
+                from_source=renamed_outer.from_source,
+                from_source_alias=renamed_outer.from_source_alias,
+                group_bys=group_by_columns,
+                where=where_expr,
+            ),
+        )
+
     def __make_col_reference_or_coalesce_expr(
         self, column_name: str, null_fill_value: Optional[int], from_data_set_alias: str
     ) -> SqlExpressionNode:
@@ -1017,9 +1364,11 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
 
     def _render_where_constraint_expr(self, filter_specs: Sequence[WhereFilterSpec]) -> Optional[SqlExpressionNode]:
         """Build SqlStringExpression from WhereFilterSpec."""
-        filter_key_to_string_expression: dict[tuple[str, SqlBindParameterSet], SqlStringExpression] = {}
+        filter_key_to_string_expression: dict[tuple[str, tuple[tuple[str, object], ...]], SqlStringExpression] = {}
         for filter_spec in filter_specs:
-            filter_key = (filter_spec.where_sql, filter_spec.bind_parameters)
+            # Key deterministically on sorted bind-parameter items so identical parameter sets in different
+            # declaration orders deduplicate consistently.
+            filter_key = self._filter_spec_dedup_key(filter_spec)
 
             if filter_key in filter_key_to_string_expression:
                 continue

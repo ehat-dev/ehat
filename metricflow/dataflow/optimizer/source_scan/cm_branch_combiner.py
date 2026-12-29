@@ -18,6 +18,7 @@ from metricflow.dataflow.nodes.add_generated_uuid import AddGeneratedUuidColumnN
 from metricflow.dataflow.nodes.aggregate_simple_metric_inputs import AggregateSimpleMetricInputsNode
 from metricflow.dataflow.nodes.alias_specs import AliasSpecsNode
 from metricflow.dataflow.nodes.combine_aggregated_outputs import CombineAggregatedOutputsNode
+from metricflow.dataflow.nodes.compute_conditional_simple_metrics import ComputeConditionalSimpleMetricsNode
 from metricflow.dataflow.nodes.compute_metrics import ComputeMetricsNode
 from metricflow.dataflow.nodes.constrain_time import ConstrainTimeRangeNode
 from metricflow.dataflow.nodes.filter_elements import SelectorNode
@@ -414,6 +415,13 @@ class ComputeMetricsBranchCombiner(DataflowPlanNodeVisitor[ComputeMetricsBranchC
 
     @override
     def visit_window_reaggregation_node(self, node: WindowReaggregationNode) -> ComputeMetricsBranchCombinerResult:
+        self._log_visit_node_type(node)
+        return self._handle_unsupported_node(node)
+
+    @override
+    def visit_compute_conditional_simple_metrics_node(
+        self, node: ComputeConditionalSimpleMetricsNode
+    ) -> ComputeMetricsBranchCombinerResult:
         self._log_visit_node_type(node)
         return self._handle_unsupported_node(node)
 

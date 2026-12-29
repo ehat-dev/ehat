@@ -18,6 +18,7 @@ from metricflow.dataflow.nodes.add_generated_uuid import AddGeneratedUuidColumnN
 from metricflow.dataflow.nodes.aggregate_simple_metric_inputs import AggregateSimpleMetricInputsNode
 from metricflow.dataflow.nodes.alias_specs import AliasSpecsNode
 from metricflow.dataflow.nodes.combine_aggregated_outputs import CombineAggregatedOutputsNode
+from metricflow.dataflow.nodes.compute_conditional_simple_metrics import ComputeConditionalSimpleMetricsNode
 from metricflow.dataflow.nodes.compute_metrics import ComputeMetricsNode
 from metricflow.dataflow.nodes.constrain_time import ConstrainTimeRangeNode
 from metricflow.dataflow.nodes.filter_elements import SelectorNode
@@ -93,11 +94,13 @@ class DataflowNodeToSqlCteVisitor(DataflowNodeToSqlSubqueryVisitor):
         semantic_manifest_lookup: SemanticManifestLookup,
         nodes_to_convert_to_cte: FrozenSet[DataflowPlanNode],
         output_column_orderer: Optional[OutputColumnOrderer] = None,
+        avoid_nullable_scalar_case_aggregation: bool = False,
     ) -> None:
         super().__init__(
             column_association_resolver=column_association_resolver,
             semantic_manifest_lookup=semantic_manifest_lookup,
             output_column_orderer=output_column_orderer,
+            avoid_nullable_scalar_case_aggregation=avoid_nullable_scalar_case_aggregation,
         )
         self._nodes_to_convert_to_cte = nodes_to_convert_to_cte
 
@@ -189,6 +192,14 @@ class DataflowNodeToSqlCteVisitor(DataflowNodeToSqlSubqueryVisitor):
     def visit_compute_metrics_node(self, node: ComputeMetricsNode) -> SqlDataSet:
         return self._default_handler(
             node=node, node_to_select_subquery_function=super().visit_compute_metrics_node, use_column_orderer=False
+        )
+
+    @override
+    def visit_compute_conditional_simple_metrics_node(self, node: ComputeConditionalSimpleMetricsNode) -> SqlDataSet:
+        return self._default_handler(
+            node=node,
+            node_to_select_subquery_function=super().visit_compute_conditional_simple_metrics_node,
+            use_column_orderer=False,
         )
 
     @override

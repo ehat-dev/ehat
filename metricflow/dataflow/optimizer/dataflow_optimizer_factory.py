@@ -4,6 +4,9 @@ from collections.abc import Set
 from enum import Enum
 from typing import FrozenSet, List, Sequence
 
+from metricflow.dataflow.optimizer.conditional_aggregation.conditional_aggregation_optimizer import (
+    ConditionalAggregationOptimizer,
+)
 from metricflow.dataflow.optimizer.dataflow_plan_optimizer import DataflowPlanOptimizer
 from metricflow.dataflow.optimizer.source_scan.source_scan_optimizer import SourceScanOptimizer
 from metricflow.plan_conversion.to_sql_plan.dataflow_to_subquery import DataflowNodeToSqlSubqueryVisitor
@@ -20,6 +23,9 @@ class DataflowPlanOptimization(Enum):
 
     SOURCE_SCAN = 0
     PASSTHROUGH_METRIC_EVALUATION = 1
+    # Values 2 and 3 are reserved for CUMULATIVE_PRE_AGGREGATION and COMMON_SUBGRAPH_DEDUPLICATION so
+    # conditional aggregation runs after source-scan, cumulative pre-aggregation, and subgraph deduplication.
+    CONDITIONAL_AGGREGATION = 4
 
     @staticmethod
     def all_optimizations() -> FrozenSet[DataflowPlanOptimization]:
@@ -28,6 +34,7 @@ class DataflowPlanOptimization(Enum):
             (
                 DataflowPlanOptimization.PASSTHROUGH_METRIC_EVALUATION,
                 DataflowPlanOptimization.SOURCE_SCAN,
+                DataflowPlanOptimization.CONDITIONAL_AGGREGATION,
             )
         )
 
@@ -63,6 +70,8 @@ class DataflowPlanOptimizerFactory:
                 pass
             elif optimization is DataflowPlanOptimization.SOURCE_SCAN:
                 optimizers.append(SourceScanOptimizer())
+            elif optimization is DataflowPlanOptimization.CONDITIONAL_AGGREGATION:
+                optimizers.append(ConditionalAggregationOptimizer(self._node_data_set_resolver))
             else:
                 assert_values_exhausted(optimization)
 

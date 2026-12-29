@@ -17,6 +17,7 @@ from metricflow.dataflow.nodes.add_generated_uuid import AddGeneratedUuidColumnN
 from metricflow.dataflow.nodes.aggregate_simple_metric_inputs import AggregateSimpleMetricInputsNode
 from metricflow.dataflow.nodes.alias_specs import AliasSpecsNode
 from metricflow.dataflow.nodes.combine_aggregated_outputs import CombineAggregatedOutputsNode
+from metricflow.dataflow.nodes.compute_conditional_simple_metrics import ComputeConditionalSimpleMetricsNode
 from metricflow.dataflow.nodes.compute_metrics import ComputeMetricsNode
 from metricflow.dataflow.nodes.constrain_time import ConstrainTimeRangeNode
 from metricflow.dataflow.nodes.filter_elements import SelectorNode
@@ -119,6 +120,11 @@ class _ReadSqlSourceNodeCounter(DataflowPlanNodeVisitor[int]):
         return self._sum_parents(node)
 
     def visit_compute_metrics_node(self, node: ComputeMetricsNode) -> int:  # noqa: D102
+        return self._sum_parents(node)
+
+    def visit_compute_conditional_simple_metrics_node(  # noqa: D102
+        self, node: ComputeConditionalSimpleMetricsNode
+    ) -> int:
         return self._sum_parents(node)
 
     def visit_window_reaggregation_node(self, node: WindowReaggregationNode) -> int:  # noqa: D102
