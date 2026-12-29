@@ -4,6 +4,12 @@ from collections.abc import Set
 from enum import Enum
 from typing import FrozenSet, List, Sequence
 
+from metricflow_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
+from metricflow_semantics.specs.column_assoc import ColumnAssociationResolver
+
+from metricflow.dataflow.optimizer.cumulative_pre_aggregation.cumulative_pre_aggregation_optimizer import (
+    CumulativePreAggregationOptimizer,
+)
 from metricflow.dataflow.optimizer.dataflow_plan_optimizer import DataflowPlanOptimizer
 from metricflow.dataflow.optimizer.source_scan.source_scan_optimizer import SourceScanOptimizer
 from metricflow.plan_conversion.to_sql_plan.dataflow_to_subquery import DataflowNodeToSqlSubqueryVisitor
@@ -15,11 +21,12 @@ class DataflowPlanOptimization(Enum):
 
     Values indicate order of application. Passthrough metric evaluation is applied first as the metric evaluation plan
     is used to generate the initial dataflow plan. The resulting dataflow plan can be fed into the source scan
-    optimizer.
+    optimizer, followed by cumulative pre-aggregation.
     """
 
     SOURCE_SCAN = 0
     PASSTHROUGH_METRIC_EVALUATION = 1
+    CUMULATIVE_PRE_AGGREGATION = 2
 
     @staticmethod
     def all_optimizations() -> FrozenSet[DataflowPlanOptimization]:
@@ -28,6 +35,7 @@ class DataflowPlanOptimization(Enum):
             (
                 DataflowPlanOptimization.PASSTHROUGH_METRIC_EVALUATION,
                 DataflowPlanOptimization.SOURCE_SCAN,
+                DataflowPlanOptimization.CUMULATIVE_PRE_AGGREGATION,
             )
         )
 
@@ -47,12 +55,19 @@ class DataflowPlanOptimizerFactory:
     processing between the DataflowPlanBuilder and the optimizer instances requiring that functionality.
     """
 
-    def __init__(self, node_data_set_resolver: DataflowNodeToSqlSubqueryVisitor) -> None:
+    def __init__(
+        self,
+        node_data_set_resolver: DataflowNodeToSqlSubqueryVisitor,
+        semantic_manifest_lookup: SemanticManifestLookup,
+        column_association_resolver: ColumnAssociationResolver,
+    ) -> None:
         """Initializer.
 
         This collects all of the initialization requirements for the optimizers it manages.
         """
         self._node_data_set_resolver = node_data_set_resolver
+        self._semantic_manifest_lookup = semantic_manifest_lookup
+        self._column_association_resolver = column_association_resolver
 
     def get_optimizers(self, optimizations: Set[DataflowPlanOptimization]) -> Sequence[DataflowPlanOptimizer]:
         """Initializes and returns a sequence of optimizers matching the input optimization requests."""
@@ -63,6 +78,14 @@ class DataflowPlanOptimizerFactory:
                 pass
             elif optimization is DataflowPlanOptimization.SOURCE_SCAN:
                 optimizers.append(SourceScanOptimizer())
+            elif optimization is DataflowPlanOptimization.CUMULATIVE_PRE_AGGREGATION:
+                optimizers.append(
+                    CumulativePreAggregationOptimizer(
+                        semantic_manifest_lookup=self._semantic_manifest_lookup,
+                        node_data_set_resolver=self._node_data_set_resolver,
+                        column_association_resolver=self._column_association_resolver,
+                    )
+                )
             else:
                 assert_values_exhausted(optimization)
 
