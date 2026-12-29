@@ -4,7 +4,33 @@ import logging
 from collections import defaultdict
 from typing import Dict, FrozenSet, List, Set, Tuple
 
-from metricflow_semantics.sql.sql_exprs import SqlExpressionTreeLineage
+from metricflow_semantics.sql.sql_exprs import (
+    SqlAddTimeExpression,
+    SqlAggregateFunctionExpression,
+    SqlArithmeticExpression,
+    SqlBetweenExpression,
+    SqlCaseExpression,
+    SqlCastToTimestampExpression,
+    SqlColumnAliasReferenceExpression,
+    SqlColumnReferenceExpression,
+    SqlComparisonExpression,
+    SqlDateTruncExpression,
+    SqlExpressionNodeVisitor,
+    SqlExpressionTreeLineage,
+    SqlExtractExpression,
+    SqlFunction,
+    SqlGenerateUuidExpression,
+    SqlIntegerExpression,
+    SqlIsNullExpression,
+    SqlLogicalExpression,
+    SqlNullExpression,
+    SqlPercentileExpression,
+    SqlRatioComputationExpression,
+    SqlStringExpression,
+    SqlStringLiteralExpression,
+    SqlSubtractTimeIntervalExpression,
+    SqlWindowFunctionExpression,
+)
 from metricflow_semantics.toolkit.mf_logging.lazy_formattable import LazyFormat
 from typing_extensions import override
 
@@ -22,6 +48,101 @@ from metricflow.sql.sql_select_text_node import SqlSelectTextNode
 from metricflow.sql.sql_table_node import SqlTableNode
 
 logger = logging.getLogger(__name__)
+
+
+class _IsSqlAggregationFunctionVisitor(SqlExpressionNodeVisitor[bool]):
+    """Returns True only for true SQL aggregation functions (excluding scalar COALESCE/CONCAT and window functions)."""
+
+    @override
+    def visit_function_expr(self, node: SqlAggregateFunctionExpression) -> bool:
+        return SqlFunction.is_aggregation(node.sql_function)
+
+    @override
+    def visit_percentile_expr(self, node: SqlPercentileExpression) -> bool:
+        return True
+
+    @override
+    def visit_window_function_expr(self, node: SqlWindowFunctionExpression) -> bool:
+        return False
+
+    @override
+    def visit_string_expr(self, node: SqlStringExpression) -> bool:
+        return False
+
+    @override
+    def visit_column_reference_expr(self, node: SqlColumnReferenceExpression) -> bool:
+        return False
+
+    @override
+    def visit_column_alias_reference_expr(self, node: SqlColumnAliasReferenceExpression) -> bool:
+        return False
+
+    @override
+    def visit_comparison_expr(self, node: SqlComparisonExpression) -> bool:
+        return False
+
+    @override
+    def visit_null_expr(self, node: SqlNullExpression) -> bool:
+        return False
+
+    @override
+    def visit_logical_expr(self, node: SqlLogicalExpression) -> bool:
+        return False
+
+    @override
+    def visit_string_literal_expr(self, node: SqlStringLiteralExpression) -> bool:
+        return False
+
+    @override
+    def visit_is_null_expr(self, node: SqlIsNullExpression) -> bool:
+        return False
+
+    @override
+    def visit_cast_to_timestamp_expr(self, node: SqlCastToTimestampExpression) -> bool:
+        return False
+
+    @override
+    def visit_date_trunc_expr(self, node: SqlDateTruncExpression) -> bool:
+        return False
+
+    @override
+    def visit_extract_expr(self, node: SqlExtractExpression) -> bool:
+        return False
+
+    @override
+    def visit_subtract_time_interval_expr(self, node: SqlSubtractTimeIntervalExpression) -> bool:
+        return False
+
+    @override
+    def visit_add_time_expr(self, node: SqlAddTimeExpression) -> bool:
+        return False
+
+    @override
+    def visit_ratio_computation_expr(self, node: SqlRatioComputationExpression) -> bool:
+        return False
+
+    @override
+    def visit_between_expr(self, node: SqlBetweenExpression) -> bool:
+        return False
+
+    @override
+    def visit_generate_uuid_expr(self, node: SqlGenerateUuidExpression) -> bool:
+        return False
+
+    @override
+    def visit_case_expr(self, node: SqlCaseExpression) -> bool:
+        return False
+
+    @override
+    def visit_arithmetic_expr(self, node: SqlArithmeticExpression) -> bool:
+        return False
+
+    @override
+    def visit_integer_expr(self, node: SqlIntegerExpression) -> bool:
+        return False
+
+
+_IS_SQL_AGGREGATION_VISITOR = _IsSqlAggregationFunctionVisitor()
 
 
 class SqlMapRequiredColumnAliasesVisitor(SqlPlanNodeVisitor[None]):
@@ -77,6 +198,28 @@ class SqlMapRequiredColumnAliasesVisitor(SqlPlanNodeVisitor[None]):
         # SQL DAG can reference a CTE.
         self._cte_node_lookup = cte_alias_mapping_lookup
 
+        # Tracks root nodes seeded at traversal start (and direct CTAS parents) so empty or unmatched initial aliases
+        # at the top-level output fail loudly rather than silently truncating output columns.
+        self._root_nodes: Set[SqlPlanNode] = {start_node}
+
+        # Tracks nodes reached solely via the zero-required-columns fallback (row-multiplicity preservation). Any
+        # ungrouped SELECT in this set must retain opaque `SqlStringExpression` projections because they may hide
+        # an aggregate that changes row count, even when an intermediate fallback SELECT referenced a sibling column.
+        self._fallback_only_nodes: Set[SqlPlanNode] = set()
+
+        # Tracks visited CTEs, the column aliases already propagated into each CTE, and whether fallback-only status
+        # has been propagated into a CTE so shared CTE diamonds never blow up while still supporting fixpoint re-visits.
+        self._visited_cte_nodes: Set[SqlCteNode] = set()
+        self._propagated_cte_aliases: Dict[SqlCteNode, Set[str]] = defaultdict(set)
+        self._propagated_fallback_cte_nodes: Set[SqlCteNode] = set()
+
+    @staticmethod
+    def _contains_sql_aggregation(select_column: SqlSelectColumn) -> bool:
+        """Return True iff `select_column` contains a true SQL aggregation (excluding scalar COALESCE/CONCAT)."""
+        return any(
+            func_expr.accept(_IS_SQL_AGGREGATION_VISITOR) for func_expr in select_column.expr.lineage.function_exprs
+        )
+
     def _search_for_expressions(
         self, select_node: SqlSelectStatementNode, pruned_select_columns: Tuple[SqlSelectColumn, ...]
     ) -> SqlExpressionTreeLineage:
@@ -108,28 +251,66 @@ class SqlMapRequiredColumnAliasesVisitor(SqlPlanNodeVisitor[None]):
     @override
     def visit_cte_node(self, node: SqlCteNode) -> None:
         select_statement = node.select_statement
+        is_fallback_only = node in self._fallback_only_nodes
+        if is_fallback_only:
+            self._fallback_only_nodes.add(select_statement)
         # Copy the tagged aliases from the CTE to the SELECT since when visiting a SELECT, the CTE node (not the SELECT
         # in the CTE) was tagged with the required aliases.
         required_column_aliases_in_this_node = self._current_required_column_alias_mapping.get_aliases(node)
+        already_propagated = self._propagated_cte_aliases[node]
+        if (
+            node in self._visited_cte_nodes
+            and required_column_aliases_in_this_node.issubset(already_propagated)
+            and (not is_fallback_only or node in self._propagated_fallback_cte_nodes)
+        ):
+            return
+
+        self._visited_cte_nodes.add(node)
+        already_propagated.update(required_column_aliases_in_this_node)
+        if is_fallback_only:
+            self._propagated_fallback_cte_nodes.add(node)
         self._current_required_column_alias_mapping.add_aliases(select_statement, required_column_aliases_in_this_node)
         # Visit parent nodes.
         select_statement.accept(self)
 
-    def _visit_parents(self, node: SqlPlanNode) -> None:
-        """Default recursive handler to visit the parents of the given node."""
-        for parent_node in node.parent_nodes:
-            parent_node.accept(self)
-        return
+    def _visit_select_parents(self, node: SqlSelectStatementNode) -> None:
+        """Visit FROM/JOIN sources before CTE definitions (in reverse order) so consumers tag CTEs first."""
+        node.from_source.accept(self)
+        for join_desc in node.join_descs:
+            join_desc.right_source.accept(self)
+        # SQL CTEs can only reference earlier CTEs in the WITH clause, so visiting in reverse order ensures
+        # downstream CTE consumers tag upstream CTEs before the upstream CTEs are traversed.
+        for cte_source in reversed(node.cte_sources):
+            cte_source.accept(self)
 
-    def _map_required_column_aliases_in_potential_cte(
-        self, cte_alias_mapping: SqlCteAliasMapping, table_name: str, column_aliases: Set[str]
+    def _record_required_column_aliases_in_potential_cte(
+        self,
+        cte_alias_mapping: SqlCteAliasMapping,
+        source_node: SqlPlanNode,
+        column_aliases: Set[str],
+        mark_fallback_only: bool = False,
     ) -> None:
-        """A reference to a SQL table might be a CTE. If so, map the required column aliases in the CTEs."""
-        cte_node = cte_alias_mapping.get_cte_node_for_alias(table_name)
+        """If `source_node` references a CTE, record required aliases/fallback status (re-visiting if already visited)."""
+        if not column_aliases and not mark_fallback_only:
+            return
+        sql_table_node = source_node.as_sql_table_node
+        if sql_table_node is None or sql_table_node.sql_table.schema_name is not None:
+            return
 
-        if cte_node is not None:
+        cte_node = cte_alias_mapping.get_cte_node_for_alias(sql_table_node.sql_table.table_name)
+        if cte_node is None:
+            return
+
+        fallback_newly_marked = False
+        if mark_fallback_only and cte_node not in self._fallback_only_nodes:
+            self._fallback_only_nodes.add(cte_node)
+            fallback_newly_marked = True
+
+        if column_aliases:
             self._current_required_column_alias_mapping.add_aliases(cte_node, column_aliases)
-            # `visit_cte_node` will handle propagating the required aliases to all CTEs that this CTE node depends on.
+        if cte_node in self._visited_cte_nodes and (
+            fallback_newly_marked or not column_aliases.issubset(self._propagated_cte_aliases[cte_node])
+        ):
             cte_node.accept(self)
 
     def visit_select_statement_node(self, node: SqlSelectStatementNode) -> None:
@@ -137,6 +318,16 @@ class SqlMapRequiredColumnAliasesVisitor(SqlPlanNodeVisitor[None]):
         cte_alias_mapping = self._cte_node_lookup.get_cte_alias_mapping(node)
 
         initial_required_column_aliases_in_this_node = self._current_required_column_alias_mapping.get_aliases(node)
+
+        # Reject empty or unmatched initial aliases on root SELECTs before adding preservation aliases (DISTINCT,
+        # GROUP BY, ungrouped aggregates) so top-level outputs are never silently truncated.
+        if node in self._root_nodes and not any(
+            select_column.column_alias in initial_required_column_aliases_in_this_node
+            for select_column in node.select_columns
+        ):
+            raise RuntimeError(
+                "No columns are required in this node - this indicates a bug in this visitor or in the inputs."
+            )
 
         # If this SELECT statement uses DISTINCT, all columns are required as removing them would change the meaning of
         # the query.
@@ -150,6 +341,67 @@ class SqlMapRequiredColumnAliasesVisitor(SqlPlanNodeVisitor[None]):
         updated_required_column_aliases_in_this_node.update(
             {group_by_select_column.column_alias for group_by_select_column in node.group_bys}
         )
+
+        # An ungrouped aggregate SELECT (no GROUP BY, at least one true SQL aggregation expression) always returns 1
+        # row. Pruning away all aggregate columns would turn it into a non-aggregate SELECT returning N rows.
+        if len(node.group_bys) == 0:
+            has_any_aggregate = any(
+                self._contains_sql_aggregation(select_column) for select_column in node.select_columns
+            )
+            if has_any_aggregate and not any(
+                self._contains_sql_aggregation(select_column)
+                for select_column in node.select_columns
+                if select_column.column_alias in updated_required_column_aliases_in_this_node
+            ):
+                for select_column in node.select_columns:
+                    if self._contains_sql_aggregation(select_column):
+                        updated_required_column_aliases_in_this_node.add(select_column.column_alias)
+                        break
+
+        required_select_columns_in_this_node = tuple(
+            select_column
+            for select_column in node.select_columns
+            if select_column.column_alias in updated_required_column_aliases_in_this_node
+        )
+
+        is_fallback_only_node = node in self._fallback_only_nodes
+        if len(required_select_columns_in_this_node) == 0:
+            if len(node.select_columns) == 0:
+                raise RuntimeError(
+                    "No columns are required in this node - this indicates a bug in this visitor or in the inputs."
+                )
+            # No columns from this SELECT are referenced by its consumers (e.g. an unreferenced side of a CROSS JOIN,
+            # a subquery under a constant SELECT, or an unused CTE). Mark this node and its parents as fallback-only so
+            # any opaque string aggregate deeper in the branch is preserved, and retain one column for valid SQL.
+            is_fallback_only_node = True
+            self._fallback_only_nodes.add(node)
+            fallback_select_column = node.select_columns[0]
+            updated_required_column_aliases_in_this_node.add(fallback_select_column.column_alias)
+            required_select_columns_in_this_node = (fallback_select_column,)
+
+        # On a fallback-only ungrouped SELECT, any opaque SqlStringExpression may hide an aggregate (e.g. SUM(x)) that
+        # determines row count (1 row vs N/0 rows). Retain all projections so row cardinality is preserved even when
+        # an intermediate fallback SELECT referenced a non-aggregate sibling column.
+        if (
+            is_fallback_only_node
+            and len(node.group_bys) == 0
+            and any(select_column.expr.lineage.contains_string_exprs for select_column in node.select_columns)
+        ):
+            required_select_columns_in_this_node = node.select_columns
+            updated_required_column_aliases_in_this_node.update(
+                select_column.column_alias for select_column in node.select_columns
+            )
+
+        if is_fallback_only_node:
+            for source_node in (node.from_source,) + tuple(join_desc.right_source for join_desc in node.join_descs):
+                self._fallback_only_nodes.add(source_node)
+                self._record_required_column_aliases_in_potential_cte(
+                    cte_alias_mapping=cte_alias_mapping,
+                    source_node=source_node,
+                    column_aliases=set(),
+                    mark_fallback_only=True,
+                )
+
         logger.debug(
             LazyFormat(
                 "Tagging column aliases in parent nodes given what's required in this node",
@@ -158,21 +410,8 @@ class SqlMapRequiredColumnAliasesVisitor(SqlPlanNodeVisitor[None]):
                 updated_required_column_aliases_in_this_node=list(updated_required_column_aliases_in_this_node),
             )
         )
-        # Since additional select columns could have been selected due to DISTINCT or GROUP BY, re-tag.
+        # Re-tag with any aliases added for DISTINCT, GROUP BY, ungrouped aggregates, or empty-reference fallback.
         self._current_required_column_alias_mapping.add_aliases(node, updated_required_column_aliases_in_this_node)
-
-        required_select_columns_in_this_node = tuple(
-            select_column
-            for select_column in node.select_columns
-            if select_column.column_alias in updated_required_column_aliases_in_this_node
-        )
-
-        if len(required_select_columns_in_this_node) == 0:
-            raise RuntimeError(
-                "No columns are required in this node - this indicates a bug in this visitor or in the inputs."
-            )
-        # It's possible for `required_select_columns_in_this_node` to be empty because we traverse through the ancestors
-        # of a CTE node whenever a CTE node is updated. See `test_multi_child_pruning`.
 
         # Based on the expressions in this select statement, figure out what column aliases are needed in the sources of
         # this query (i.e. tables or sub-queries in the FROM or JOIN clauses).
@@ -180,19 +419,26 @@ class SqlMapRequiredColumnAliasesVisitor(SqlPlanNodeVisitor[None]):
 
         # If any of the string expressions don't have context on what columns are used in the expression, then it's
         # impossible to know what columns can be pruned from the parent sources. Tag all columns in parents as required.
-        if any([string_expr.used_columns is None for string_expr in exprs_used_in_this_node.string_exprs]):
-            nodes_to_retain_all_columns = [node.from_source]
-            for join_desc in node.join_descs:
-                nodes_to_retain_all_columns.append(join_desc.right_source)
+        if any(string_expr.used_columns is None for string_expr in exprs_used_in_this_node.string_exprs):
+            nodes_to_retain_all_columns = (node.from_source,) + tuple(
+                join_desc.right_source for join_desc in node.join_descs
+            )
 
             for node_to_retain_all_columns in nodes_to_retain_all_columns:
                 nearest_select_columns = node_to_retain_all_columns.nearest_select_columns(cte_alias_mapping)
-                for select_column in nearest_select_columns or ():
-                    self._current_required_column_alias_mapping.add_alias(
-                        node=node_to_retain_all_columns, column_alias=select_column.column_alias
+                aliases_to_retain = {select_column.column_alias for select_column in nearest_select_columns or ()}
+                if aliases_to_retain:
+                    self._current_required_column_alias_mapping.add_aliases(
+                        node=node_to_retain_all_columns, column_aliases=aliases_to_retain
+                    )
+                    self._record_required_column_aliases_in_potential_cte(
+                        cte_alias_mapping=cte_alias_mapping,
+                        source_node=node_to_retain_all_columns,
+                        column_aliases=aliases_to_retain,
+                        mark_fallback_only=is_fallback_only_node,
                     )
             # TODO: TBD - may be necessary to mark columns in all visible CTEs since a string can reference anything.
-            self._visit_parents(node)
+            self._visit_select_parents(node)
             return
 
         # Create a mapping from the source alias to the column aliases needed from the corresponding source.
@@ -213,26 +459,24 @@ class SqlMapRequiredColumnAliasesVisitor(SqlPlanNodeVisitor[None]):
             self._current_required_column_alias_mapping.add_aliases(
                 node=node.from_source, column_aliases=aliases_required_in_parent
             )
-            from_source_as_sql_table_node = node.from_source.as_sql_table_node
-            if from_source_as_sql_table_node is not None:
-                self._map_required_column_aliases_in_potential_cte(
-                    cte_alias_mapping=cte_alias_mapping,
-                    table_name=from_source_as_sql_table_node.sql_table.table_name,
-                    column_aliases=aliases_required_in_parent,
-                )
+            self._record_required_column_aliases_in_potential_cte(
+                cte_alias_mapping=cte_alias_mapping,
+                source_node=node.from_source,
+                column_aliases=aliases_required_in_parent,
+                mark_fallback_only=is_fallback_only_node,
+            )
         for join_desc in node.join_descs:
             if join_desc.right_source_alias in source_alias_to_required_column_aliases:
                 aliases_required_in_parent = source_alias_to_required_column_aliases[join_desc.right_source_alias]
                 self._current_required_column_alias_mapping.add_aliases(
                     node=join_desc.right_source, column_aliases=aliases_required_in_parent
                 )
-                right_source_as_sql_table_node = join_desc.right_source.as_sql_table_node
-                if right_source_as_sql_table_node is not None:
-                    self._map_required_column_aliases_in_potential_cte(
-                        cte_alias_mapping=cte_alias_mapping,
-                        table_name=right_source_as_sql_table_node.sql_table.table_name,
-                        column_aliases=aliases_required_in_parent,
-                    )
+                self._record_required_column_aliases_in_potential_cte(
+                    cte_alias_mapping=cte_alias_mapping,
+                    source_node=join_desc.right_source,
+                    column_aliases=aliases_required_in_parent,
+                    mark_fallback_only=is_fallback_only_node,
+                )
 
         # Find instances where a column alias is referenced without a table alias. The two cases are:
         # * String expressions like`col_0 + col_1` where a string is used instead of the corresponding SQL object.
@@ -248,20 +492,22 @@ class SqlMapRequiredColumnAliasesVisitor(SqlPlanNodeVisitor[None]):
         # Assume those column aliases are needed from all sources as it may not be possible to know which source it
         # comes from based on the SQL (e.g. if a query reads from two tables, you would need to know the table schema
         # to know which table the column resides)
-        for node_to_retain_columns in (node.from_source,) + tuple(
-            join_desc.right_source for join_desc in node.join_descs
-        ):
-            self._current_required_column_alias_mapping.add_aliases(node_to_retain_columns, column_aliases_to_retain)
-            sql_table_node = node_to_retain_columns.as_sql_table_node
-            if sql_table_node is not None and sql_table_node.sql_table.schema_name is None:
-                self._map_required_column_aliases_in_potential_cte(
+        if column_aliases_to_retain:
+            for node_to_retain_columns in (node.from_source,) + tuple(
+                join_desc.right_source for join_desc in node.join_descs
+            ):
+                self._current_required_column_alias_mapping.add_aliases(
+                    node_to_retain_columns, column_aliases_to_retain
+                )
+                self._record_required_column_aliases_in_potential_cte(
                     cte_alias_mapping=cte_alias_mapping,
-                    table_name=sql_table_node.sql_table.table_name,
+                    source_node=node_to_retain_columns,
                     column_aliases=column_aliases_to_retain,
+                    mark_fallback_only=is_fallback_only_node,
                 )
 
         # Visit recursively.
-        self._visit_parents(node)
+        self._visit_select_parents(node)
         return
 
     def visit_table_node(self, node: SqlTableNode) -> None:
@@ -272,8 +518,13 @@ class SqlMapRequiredColumnAliasesVisitor(SqlPlanNodeVisitor[None]):
         """Pruning cannot be done here since this is an arbitrary user-provided SQL query."""
         return
 
+    @override
     def visit_create_table_as_node(self, node: SqlCreateTableAsNode) -> None:  # noqa: D102
-        return self._visit_parents(node)
+        if node in self._root_nodes:
+            self._root_nodes.add(node.parent_node)
+        required_column_aliases_in_this_node = self._current_required_column_alias_mapping.get_aliases(node)
+        self._current_required_column_alias_mapping.add_aliases(node.parent_node, required_column_aliases_in_this_node)
+        node.parent_node.accept(self)
 
     @property
     def required_column_alias_mapping(self) -> NodeToColumnAliasMapping:

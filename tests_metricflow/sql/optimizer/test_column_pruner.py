@@ -2,13 +2,17 @@ from __future__ import annotations
 
 import logging
 
+import duckdb
 import pytest
 from _pytest.fixtures import FixtureRequest
 from metricflow_semantics.sql.sql_exprs import (
+    SqlAggregateFunctionExpression,
     SqlColumnReference,
     SqlColumnReferenceExpression,
     SqlComparison,
     SqlComparisonExpression,
+    SqlFunction,
+    SqlIntegerExpression,
     SqlIsNullExpression,
     SqlStringExpression,
 )
@@ -17,9 +21,17 @@ from metricflow_semantics.sql.sql_table import SqlTable
 from metricflow_semantics.test_helpers.config_helpers import MetricFlowTestConfiguration
 from metricflow_semantics.toolkit.mf_logging.lazy_formattable import LazyFormat
 
-from metricflow.sql.optimizer.column_pruning.column_pruner import SqlColumnPrunerOptimizer
+from metricflow.sql.optimizer.column_pruning.column_pruner import (
+    SqlColumnPrunerOptimizer,
+    SqlColumnPrunerVisitor,
+)
+from metricflow.sql.optimizer.column_pruning.cte_mapping_lookup_builder import SqlCteAliasMappingLookupBuilderVisitor
+from metricflow.sql.optimizer.column_pruning.node_to_column_alias_maping import NodeToColumnAliasMapping
+from metricflow.sql.optimizer.column_pruning.required_column_aliases import SqlMapRequiredColumnAliasesVisitor
 from metricflow.sql.render.sql_plan_renderer import DefaultSqlPlanRenderer, SqlPlanRenderer
+from metricflow.sql.sql_ctas_node import SqlCreateTableAsNode
 from metricflow.sql.sql_plan import (
+    SqlPlan,
     SqlPlanNode,
     SqlSelectColumn,
 )
@@ -923,3 +935,455 @@ def test_prune_distinct_select(
         sql_plan_node=select_node,
         plan_id="after_pruning",
     )
+
+
+def test_prune_cross_join_with_unreferenced_side(
+    column_pruner: SqlColumnPrunerOptimizer,
+    sql_plan_renderer: SqlPlanRenderer,
+) -> None:
+    """Tests that a CROSS JOIN with an unreferenced subquery retains a valid single column instead of failing."""
+    left_source = SqlSelectStatementNode.create(
+        description="left_source",
+        select_columns=(
+            SqlSelectColumn.from_column_reference(table_alias="t1", column_name="a0"),
+            SqlSelectColumn.from_column_reference(table_alias="t1", column_name="a1"),
+        ),
+        from_source=SqlTableNode.create(sql_table=SqlTable(schema_name="demo", table_name="t1")),
+        from_source_alias="t1",
+    )
+    right_source = SqlSelectStatementNode.create(
+        description="right_source",
+        select_columns=(
+            SqlSelectColumn.from_column_reference(table_alias="t2", column_name="b0"),
+            SqlSelectColumn.from_column_reference(table_alias="t2", column_name="b1"),
+        ),
+        from_source=SqlTableNode.create(sql_table=SqlTable(schema_name="demo", table_name="t2")),
+        from_source_alias="t2",
+    )
+    select_node = SqlSelectStatementNode.create(
+        description="cross_join",
+        select_columns=(SqlSelectColumn.from_column_reference(table_alias="r", column_name="b0"),),
+        from_source=left_source,
+        from_source_alias="l",
+        join_descs=(
+            SqlJoinDescription(
+                right_source=right_source,
+                right_source_alias="r",
+                join_type=SqlJoinType.CROSS_JOIN,
+            ),
+        ),
+    )
+
+    pruned = column_pruner.optimize(select_node)
+    pruned_select = pruned.as_select_node
+    assert pruned_select is not None
+    pruned_left = pruned_select.from_source.as_select_node
+    assert pruned_left is not None
+    assert [col.column_alias for col in pruned_left.select_columns] == ["a0"]
+    pruned_right = pruned_select.join_descs[0].right_source.as_select_node
+    assert pruned_right is not None
+    assert [col.column_alias for col in pruned_right.select_columns] == ["b0"]
+    assert sql_plan_renderer.render_sql_plan(SqlPlan(pruned)).sql
+
+
+def test_prune_ungrouped_aggregate_preserves_cardinality(
+    column_pruner: SqlColumnPrunerOptimizer,
+) -> None:
+    """Tests that ungrouped aggregate SELECT nodes retain an aggregate column to preserve 1-row cardinality."""
+    agg_subquery = SqlSelectStatementNode.create(
+        description="ungrouped_agg",
+        select_columns=(
+            SqlSelectColumn(expr=SqlIntegerExpression.create(1), column_alias="const_col"),
+            SqlSelectColumn(
+                expr=SqlAggregateFunctionExpression.create(
+                    sql_function=SqlFunction.SUM,
+                    sql_function_args=(
+                        SqlColumnReferenceExpression.from_column_reference(table_alias="t1", column_name="val"),
+                    ),
+                ),
+                column_alias="sum_val",
+            ),
+        ),
+        from_source=SqlTableNode.create(sql_table=SqlTable(schema_name="demo", table_name="t1")),
+        from_source_alias="t1",
+    )
+
+    # Case 1: outer SELECT references only the constant column, not the aggregate.
+    select_const_only = SqlSelectStatementNode.create(
+        description="select_const_only",
+        select_columns=(SqlSelectColumn.from_column_reference(table_alias="a", column_name="const_col"),),
+        from_source=agg_subquery,
+        from_source_alias="a",
+    )
+    pruned_const_only = column_pruner.optimize(select_const_only).as_select_node
+    assert pruned_const_only is not None
+    pruned_agg_1 = pruned_const_only.from_source.as_select_node
+    assert pruned_agg_1 is not None
+    assert [col.column_alias for col in pruned_agg_1.select_columns] == ["const_col", "sum_val"]
+
+    # Case 2: outer SELECT references no columns from the ungrouped aggregate side of a CROSS JOIN.
+    right_source = SqlSelectStatementNode.create(
+        description="right_source",
+        select_columns=(SqlSelectColumn.from_column_reference(table_alias="t2", column_name="b0"),),
+        from_source=SqlTableNode.create(sql_table=SqlTable(schema_name="demo", table_name="t2")),
+        from_source_alias="t2",
+    )
+    cross_join = SqlSelectStatementNode.create(
+        description="cross_join",
+        select_columns=(SqlSelectColumn.from_column_reference(table_alias="r", column_name="b0"),),
+        from_source=agg_subquery,
+        from_source_alias="a",
+        join_descs=(
+            SqlJoinDescription(
+                right_source=right_source,
+                right_source_alias="r",
+                join_type=SqlJoinType.CROSS_JOIN,
+            ),
+        ),
+    )
+    pruned_cross = column_pruner.optimize(cross_join).as_select_node
+    assert pruned_cross is not None
+    pruned_agg_2 = pruned_cross.from_source.as_select_node
+    assert pruned_agg_2 is not None
+    assert [col.column_alias for col in pruned_agg_2.select_columns] == ["sum_val"]
+
+
+def test_prune_constant_select_over_subquery(
+    column_pruner: SqlColumnPrunerOptimizer,
+) -> None:
+    """Tests that a constant SELECT over a subquery retains a single column in the subquery."""
+    inner = SqlSelectStatementNode.create(
+        description="inner",
+        select_columns=(
+            SqlSelectColumn.from_column_reference(table_alias="t", column_name="c0"),
+            SqlSelectColumn.from_column_reference(table_alias="t", column_name="c1"),
+        ),
+        from_source=SqlTableNode.create(sql_table=SqlTable(schema_name="demo", table_name="t")),
+        from_source_alias="t",
+    )
+    outer = SqlSelectStatementNode.create(
+        description="outer",
+        select_columns=(SqlSelectColumn(expr=SqlStringExpression.create("1", used_columns=()), column_alias="one"),),
+        from_source=inner,
+        from_source_alias="inner_alias",
+    )
+
+    pruned = column_pruner.optimize(outer).as_select_node
+    assert pruned is not None
+    pruned_inner = pruned.from_source.as_select_node
+    assert pruned_inner is not None
+    assert [col.column_alias for col in pruned_inner.select_columns] == ["c0"]
+
+
+def test_prune_unqualified_where_column_with_cross_join(
+    column_pruner: SqlColumnPrunerOptimizer,
+) -> None:
+    """Tests a CROSS JOIN where an unqualified WHERE column only exists on one side."""
+    left_source = SqlSelectStatementNode.create(
+        description="left_source",
+        select_columns=(
+            SqlSelectColumn.from_column_reference(table_alias="t1", column_name="col_a"),
+            SqlSelectColumn.from_column_reference(table_alias="t1", column_name="col_unused"),
+        ),
+        from_source=SqlTableNode.create(sql_table=SqlTable(schema_name="demo", table_name="t1")),
+        from_source_alias="t1",
+    )
+    right_source = SqlSelectStatementNode.create(
+        description="right_source",
+        select_columns=(
+            SqlSelectColumn.from_column_reference(table_alias="t2", column_name="col_b0"),
+            SqlSelectColumn.from_column_reference(table_alias="t2", column_name="col_b1"),
+        ),
+        from_source=SqlTableNode.create(sql_table=SqlTable(schema_name="demo", table_name="t2")),
+        from_source_alias="t2",
+    )
+    outer = SqlSelectStatementNode.create(
+        description="outer",
+        select_columns=(SqlSelectColumn.from_column_reference(table_alias="l", column_name="col_a"),),
+        from_source=left_source,
+        from_source_alias="l",
+        join_descs=(
+            SqlJoinDescription(
+                right_source=right_source,
+                right_source_alias="r",
+                join_type=SqlJoinType.CROSS_JOIN,
+            ),
+        ),
+        where=SqlStringExpression.create(sql_expr="col_a > 0", used_columns=("col_a",)),
+    )
+
+    pruned = column_pruner.optimize(outer).as_select_node
+    assert pruned is not None
+    pruned_left = pruned.from_source.as_select_node
+    assert pruned_left is not None
+    assert [col.column_alias for col in pruned_left.select_columns] == ["col_a"]
+    pruned_right = pruned.join_descs[0].right_source.as_select_node
+    assert pruned_right is not None
+    assert [col.column_alias for col in pruned_right.select_columns] == ["col_b0"]
+
+
+def test_prune_create_table_as_node(
+    column_pruner: SqlColumnPrunerOptimizer,
+) -> None:
+    """Tests that CTAS propagates all top-level required aliases to its parent SELECT (with and without GROUP BY)."""
+    inner = SqlSelectStatementNode.create(
+        description="inner",
+        select_columns=(
+            SqlSelectColumn.from_column_reference(table_alias="t", column_name="dim_col"),
+            SqlSelectColumn.from_column_reference(table_alias="t", column_name="metric_col"),
+            SqlSelectColumn.from_column_reference(table_alias="t", column_name="unused_col"),
+        ),
+        from_source=SqlTableNode.create(sql_table=SqlTable(schema_name="demo", table_name="t")),
+        from_source_alias="t",
+    )
+    dim_col = SqlSelectColumn.from_column_reference(table_alias="src", column_name="dim_col")
+    metric_col = SqlSelectColumn.from_column_reference(table_alias="src", column_name="metric_col")
+
+    # Without GROUP BY (previously raised RuntimeError: No columns are required in this node).
+    ctas_no_group_by = SqlCreateTableAsNode.create(
+        sql_table=SqlTable(schema_name="demo", table_name="out_no_group_by"),
+        parent_node=SqlSelectStatementNode.create(
+            description="outer_no_group_by",
+            select_columns=(dim_col, metric_col),
+            from_source=inner,
+            from_source_alias="src",
+        ),
+    )
+    pruned_ctas_1 = column_pruner.optimize(ctas_no_group_by)
+    parent_1 = pruned_ctas_1.parent_nodes[0].as_select_node
+    assert parent_1 is not None
+    assert [col.column_alias for col in parent_1.select_columns] == ["dim_col", "metric_col"]
+    inner_1 = parent_1.from_source.as_select_node
+    assert inner_1 is not None
+    assert [col.column_alias for col in inner_1.select_columns] == ["dim_col", "metric_col"]
+
+    # With GROUP BY (previously silently dropped metric_col).
+    ctas_with_group_by = SqlCreateTableAsNode.create(
+        sql_table=SqlTable(schema_name="demo", table_name="out_with_group_by"),
+        parent_node=SqlSelectStatementNode.create(
+            description="outer_with_group_by",
+            select_columns=(dim_col, metric_col),
+            from_source=inner,
+            from_source_alias="src",
+            group_bys=(dim_col,),
+        ),
+    )
+    pruned_ctas_2 = column_pruner.optimize(ctas_with_group_by)
+    parent_2 = pruned_ctas_2.parent_nodes[0].as_select_node
+    assert parent_2 is not None
+    assert [col.column_alias for col in parent_2.select_columns] == ["dim_col", "metric_col"]
+
+
+@pytest.mark.parametrize("scalar_function", [SqlFunction.COALESCE, SqlFunction.CONCAT])
+def test_prune_scalar_function_does_not_mask_aggregate_or_block_pruning(
+    scalar_function: SqlFunction,
+    column_pruner: SqlColumnPrunerOptimizer,
+    sql_plan_renderer: SqlPlanRenderer,
+) -> None:
+    """Tests that scalar COALESCE/CONCAT neither masks a real aggregate nor blocks pruning on non-aggregate SELECTs."""
+    # Case 1: ungrouped SELECT with scalar function before SUM under a constant outer SELECT.
+    # Must retain SUM (not just COALESCE/CONCAT) so both populated (3-row) and empty (0-row) inputs still return 1 row.
+    inner_with_scalar_and_sum = SqlSelectStatementNode.create(
+        description="inner_scalar_sum",
+        select_columns=(
+            SqlSelectColumn(
+                expr=SqlAggregateFunctionExpression.create(
+                    sql_function=scalar_function,
+                    sql_function_args=(SqlIntegerExpression.create(1), SqlIntegerExpression.create(0)),
+                ),
+                column_alias="one",
+            ),
+            SqlSelectColumn(
+                expr=SqlAggregateFunctionExpression.create(
+                    sql_function=SqlFunction.SUM,
+                    sql_function_args=(
+                        SqlColumnReferenceExpression.from_column_reference(table_alias="t", column_name="x"),
+                    ),
+                ),
+                column_alias="total",
+            ),
+        ),
+        from_source=SqlTableNode.create(sql_table=SqlTable(schema_name=None, table_name="t")),
+        from_source_alias="t",
+    )
+    outer = SqlSelectStatementNode.create(
+        description="outer_const",
+        select_columns=(SqlSelectColumn(expr=SqlIntegerExpression.create(42), column_alias="answer"),),
+        from_source=inner_with_scalar_and_sum,
+        from_source_alias="q",
+    )
+
+    pruned = column_pruner.optimize(outer)
+    pruned_select = pruned.as_select_node
+    assert pruned_select is not None
+    pruned_inner = pruned_select.from_source.as_select_node
+    assert pruned_inner is not None
+    assert [col.column_alias for col in pruned_inner.select_columns] == ["total"]
+
+    unpruned_sql = sql_plan_renderer.render_sql_plan(SqlPlan(outer)).sql
+    pruned_sql = sql_plan_renderer.render_sql_plan(SqlPlan(pruned)).sql
+    conn = duckdb.connect(":memory:")
+    try:
+        conn.execute("CREATE TABLE t (x INTEGER)")
+        # Empty table: ungrouped aggregate returns 1 row.
+        assert conn.execute(pruned_sql).fetchall() == conn.execute(unpruned_sql).fetchall() == [(42,)]
+        # Populated table (3 rows): ungrouped aggregate still returns 1 row.
+        conn.execute("INSERT INTO t VALUES (10), (20), (30)")
+        assert conn.execute(pruned_sql).fetchall() == conn.execute(unpruned_sql).fetchall() == [(42,)]
+    finally:
+        conn.close()
+
+    # Case 2: ungrouped non-aggregate SELECT with unused scalar function column should prune it.
+    non_agg_inner = SqlSelectStatementNode.create(
+        description="non_agg_inner",
+        select_columns=(
+            SqlSelectColumn.from_column_reference(table_alias="t", column_name="keep_col"),
+            SqlSelectColumn(
+                expr=SqlAggregateFunctionExpression.create(
+                    sql_function=scalar_function,
+                    sql_function_args=(
+                        SqlColumnReferenceExpression.from_column_reference(table_alias="t", column_name="drop_col"),
+                        SqlIntegerExpression.create(0),
+                    ),
+                ),
+                column_alias="scalar_drop",
+            ),
+        ),
+        from_source=SqlTableNode.create(sql_table=SqlTable(schema_name="demo", table_name="t")),
+        from_source_alias="t",
+    )
+    non_agg_outer = SqlSelectStatementNode.create(
+        description="non_agg_outer",
+        select_columns=(SqlSelectColumn.from_column_reference(table_alias="q", column_name="keep_col"),),
+        from_source=non_agg_inner,
+        from_source_alias="q",
+    )
+    pruned_non_agg = column_pruner.optimize(non_agg_outer).as_select_node
+    assert pruned_non_agg is not None
+    pruned_non_agg_inner = pruned_non_agg.from_source.as_select_node
+    assert pruned_non_agg_inner is not None
+    assert [col.column_alias for col in pruned_non_agg_inner.select_columns] == ["keep_col"]
+
+
+def test_prune_opaque_string_aggregate_preserves_cardinality(
+    column_pruner: SqlColumnPrunerOptimizer,
+    sql_plan_renderer: SqlPlanRenderer,
+) -> None:
+    """Tests that unreferenced ungrouped SELECTs with opaque SqlStringExpressions preserve cardinality directly and nested."""
+    inner = SqlSelectStatementNode.create(
+        description="inner_opaque_agg",
+        select_columns=(
+            SqlSelectColumn(expr=SqlIntegerExpression.create(1), column_alias="one"),
+            SqlSelectColumn(expr=SqlStringExpression.create(sql_expr="SUM(t.x)"), column_alias="total"),
+        ),
+        from_source=SqlTableNode.create(sql_table=SqlTable(schema_name=None, table_name="t")),
+        from_source_alias="t",
+    )
+    direct_outer = SqlSelectStatementNode.create(
+        description="outer_const_direct",
+        select_columns=(SqlSelectColumn(expr=SqlIntegerExpression.create(42), column_alias="answer"),),
+        from_source=inner,
+        from_source_alias="q",
+    )
+    # Nested shape: intermediate SELECT references only `q.one`, under an outer constant SELECT.
+    intermediate = SqlSelectStatementNode.create(
+        description="intermediate",
+        select_columns=(SqlSelectColumn.from_column_reference(table_alias="q", column_name="one"),),
+        from_source=inner,
+        from_source_alias="q",
+    )
+    nested_outer = SqlSelectStatementNode.create(
+        description="outer_const_nested",
+        select_columns=(SqlSelectColumn(expr=SqlIntegerExpression.create(42), column_alias="answer"),),
+        from_source=intermediate,
+        from_source_alias="r",
+    )
+
+    conn = duckdb.connect(":memory:")
+    try:
+        conn.execute("CREATE TABLE t (x INTEGER)")
+        for outer_plan in (direct_outer, nested_outer):
+            pruned = column_pruner.optimize(outer_plan)
+            unpruned_sql = sql_plan_renderer.render_sql_plan(SqlPlan(outer_plan)).sql
+            pruned_sql = sql_plan_renderer.render_sql_plan(SqlPlan(pruned)).sql
+            assert conn.execute(pruned_sql).fetchall() == conn.execute(unpruned_sql).fetchall() == [(42,)]
+
+        conn.execute("INSERT INTO t VALUES (10), (20), (30)")
+        for outer_plan in (direct_outer, nested_outer):
+            pruned = column_pruner.optimize(outer_plan)
+            unpruned_sql = sql_plan_renderer.render_sql_plan(SqlPlan(outer_plan)).sql
+            pruned_sql = sql_plan_renderer.render_sql_plan(SqlPlan(pruned)).sql
+            assert conn.execute(pruned_sql).fetchall() == conn.execute(unpruned_sql).fetchall() == [(42,)]
+    finally:
+        conn.close()
+
+
+def test_root_select_with_no_required_aliases_still_raises() -> None:
+    """Tests that empty initial aliases on plain, aggregate, grouped, or CTAS roots still raise RuntimeError."""
+    plain_root = SqlSelectStatementNode.create(
+        description="plain_root",
+        select_columns=(
+            SqlSelectColumn.from_column_reference(table_alias="t", column_name="c0"),
+            SqlSelectColumn.from_column_reference(table_alias="t", column_name="c1"),
+        ),
+        from_source=SqlTableNode.create(sql_table=SqlTable(schema_name="demo", table_name="t")),
+        from_source_alias="t",
+    )
+    agg_root = SqlSelectStatementNode.create(
+        description="agg_root",
+        select_columns=(
+            SqlSelectColumn(expr=SqlIntegerExpression.create(1), column_alias="one"),
+            SqlSelectColumn(
+                expr=SqlAggregateFunctionExpression.create(
+                    sql_function=SqlFunction.SUM,
+                    sql_function_args=(
+                        SqlColumnReferenceExpression.from_column_reference(table_alias="t", column_name="x"),
+                    ),
+                ),
+                column_alias="total",
+            ),
+        ),
+        from_source=SqlTableNode.create(sql_table=SqlTable(schema_name="demo", table_name="t")),
+        from_source_alias="t",
+    )
+    dim_col = SqlSelectColumn.from_column_reference(table_alias="t", column_name="c0")
+    grouped_root = SqlSelectStatementNode.create(
+        description="grouped_root",
+        select_columns=(
+            dim_col,
+            SqlSelectColumn.from_column_reference(table_alias="t", column_name="c1"),
+        ),
+        from_source=SqlTableNode.create(sql_table=SqlTable(schema_name="demo", table_name="t")),
+        from_source_alias="t",
+        group_bys=(dim_col,),
+    )
+    ctas_agg_root = SqlCreateTableAsNode.create(
+        sql_table=SqlTable(schema_name="demo", table_name="out_table"),
+        parent_node=agg_root,
+    )
+
+    for root_node in (plain_root, agg_root, grouped_root, ctas_agg_root):
+        lookup_builder = SqlCteAliasMappingLookupBuilderVisitor()
+        root_node.accept(lookup_builder)
+        visitor = SqlMapRequiredColumnAliasesVisitor(
+            start_node=root_node,
+            required_column_aliases_in_start_node=frozenset(),
+            cte_alias_mapping_lookup=lookup_builder.cte_alias_mapping_lookup,
+        )
+        with pytest.raises(RuntimeError, match="No columns are required in this node"):
+            root_node.accept(visitor)
+
+
+def test_column_pruner_visitor_mismatched_aliases_returns_original() -> None:
+    """Tests that SqlColumnPrunerVisitor returns the original node rather than emitting a 0-column SELECT."""
+    select_node = SqlSelectStatementNode.create(
+        description="select_node",
+        select_columns=(SqlSelectColumn.from_column_reference(table_alias="t", column_name="actual_col"),),
+        from_source=SqlTableNode.create(sql_table=SqlTable(schema_name="demo", table_name="t")),
+        from_source_alias="t",
+    )
+    mapping = NodeToColumnAliasMapping()
+    mapping.add_alias(node=select_node, column_alias="nonexistent_col")
+
+    pruned = select_node.accept(SqlColumnPrunerVisitor(mapping))
+    assert pruned is select_node
