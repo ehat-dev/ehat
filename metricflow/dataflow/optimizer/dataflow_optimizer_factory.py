@@ -1,13 +1,19 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Set
 from enum import Enum
 from typing import FrozenSet, List, Sequence
 
+from metricflow.dataflow.optimizer.common_subgraph.common_subgraph_deduplication_optimizer import (
+    CommonSubgraphDeduplicationOptimizer,
+)
 from metricflow.dataflow.optimizer.dataflow_plan_optimizer import DataflowPlanOptimizer
 from metricflow.dataflow.optimizer.source_scan.source_scan_optimizer import SourceScanOptimizer
 from metricflow.plan_conversion.to_sql_plan.dataflow_to_subquery import DataflowNodeToSqlSubqueryVisitor
 from metricflow_semantic_interfaces.enum_extension import assert_values_exhausted
+
+logger = logging.getLogger(__name__)
 
 
 class DataflowPlanOptimization(Enum):
@@ -15,11 +21,14 @@ class DataflowPlanOptimization(Enum):
 
     Values indicate order of application. Passthrough metric evaluation is applied first as the metric evaluation plan
     is used to generate the initial dataflow plan. The resulting dataflow plan can be fed into the source scan
-    optimizer.
+    optimizer, followed by common subgraph deduplication (value 2 is reserved for cumulative pre-aggregation so
+    deduplication runs after it when both are enabled).
     """
 
     SOURCE_SCAN = 0
     PASSTHROUGH_METRIC_EVALUATION = 1
+    # Value 2 is reserved for CUMULATIVE_PRE_AGGREGATION so deduplication runs after pre-aggregation.
+    COMMON_SUBGRAPH_DEDUPLICATION = 3
 
     @staticmethod
     def all_optimizations() -> FrozenSet[DataflowPlanOptimization]:
@@ -28,6 +37,7 @@ class DataflowPlanOptimization(Enum):
             (
                 DataflowPlanOptimization.PASSTHROUGH_METRIC_EVALUATION,
                 DataflowPlanOptimization.SOURCE_SCAN,
+                DataflowPlanOptimization.COMMON_SUBGRAPH_DEDUPLICATION,
             )
         )
 
@@ -63,6 +73,8 @@ class DataflowPlanOptimizerFactory:
                 pass
             elif optimization is DataflowPlanOptimization.SOURCE_SCAN:
                 optimizers.append(SourceScanOptimizer())
+            elif optimization is DataflowPlanOptimization.COMMON_SUBGRAPH_DEDUPLICATION:
+                optimizers.append(CommonSubgraphDeduplicationOptimizer())
             else:
                 assert_values_exhausted(optimization)
 

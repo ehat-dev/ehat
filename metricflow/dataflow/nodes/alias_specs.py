@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from abc import ABC
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -13,12 +14,16 @@ from metricflow_semantics.toolkit.visitor import VisitorOutputT
 from metricflow.dataflow.dataflow_plan import DataflowPlanNode
 from metricflow.dataflow.dataflow_plan_visitor import DataflowPlanNodeVisitor
 
+logger = logging.getLogger(__name__)
 
-@dataclass
+
+@dataclass(frozen=True)
 class SpecToAlias:
     """A mapping of an input spec that should be aliased to match an output spec."""
 
+    # Input spec matched against the parent dataset.
     input_spec: InstanceSpec
+    # Replacement spec emitted in the output dataset.
     output_spec: InstanceSpec
 
 

@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import logging
-from collections import defaultdict
-from typing import Dict, FrozenSet, List, Set, Tuple
+from collections import defaultdict, deque
+from typing import Deque, Dict, FrozenSet, List, Set, Tuple
 
 from metricflow_semantics.sql.sql_exprs import SqlExpressionTreeLineage
 from metricflow_semantics.toolkit.mf_logging.lazy_formattable import LazyFormat
@@ -77,6 +77,17 @@ class SqlMapRequiredColumnAliasesVisitor(SqlPlanNodeVisitor[None]):
         # SQL DAG can reference a CTE.
         self._cte_node_lookup = cte_alias_mapping_lookup
 
+        # Tracks which CTE nodes have been traversed and which column aliases have already been propagated
+        # into each CTE, bounding traversal on multi-level shared CTE diamonds to polynomial time
+        # O(V * cols^2 + E * cols^2) instead of O(2^k).
+        self._visited_cte_nodes: Set[SqlCteNode] = set()
+        self._propagated_cte_aliases: Dict[SqlCteNode, Set[str]] = defaultdict(set)
+        # Defers CTEs first referenced with an empty alias set (e.g. row-multiplicity CROSS JOIN) until either
+        # another branch supplies required aliases or traversal finishes and retains all columns to preserve
+        # cardinality (e.g. global aggregates).
+        self._deferred_empty_cte_nodes: Deque[SqlCteNode] = deque()
+        self._deferred_empty_cte_set: Set[SqlCteNode] = set()
+
     def _search_for_expressions(
         self, select_node: SqlSelectStatementNode, pruned_select_columns: Tuple[SqlSelectColumn, ...]
     ) -> SqlExpressionTreeLineage:
@@ -111,6 +122,26 @@ class SqlMapRequiredColumnAliasesVisitor(SqlPlanNodeVisitor[None]):
         # Copy the tagged aliases from the CTE to the SELECT since when visiting a SELECT, the CTE node (not the SELECT
         # in the CTE) was tagged with the required aliases.
         required_column_aliases_in_this_node = self._current_required_column_alias_mapping.get_aliases(node)
+        already_visited = node in self._visited_cte_nodes
+        already_propagated = self._propagated_cte_aliases[node]
+
+        # If this CTE has not been requested with any columns yet (e.g. a CROSS JOIN reference visited before a
+        # column-selecting consumer), defer descending into its SELECT until either a later reference adds required
+        # aliases or finalization retains a minimal column for row multiplicity.
+        select_as_stmt = select_statement.as_select_node
+        if len(required_column_aliases_in_this_node) == 0 and (
+            select_as_stmt is None or (not select_as_stmt.distinct and len(select_as_stmt.group_bys) == 0)
+        ):
+            if not already_visited and node not in self._deferred_empty_cte_set:
+                self._deferred_empty_cte_nodes.append(node)
+                self._deferred_empty_cte_set.add(node)
+            return
+
+        if already_visited and required_column_aliases_in_this_node.issubset(already_propagated):
+            return
+
+        self._visited_cte_nodes.add(node)
+        already_propagated.update(required_column_aliases_in_this_node)
         self._current_required_column_alias_mapping.add_aliases(select_statement, required_column_aliases_in_this_node)
         # Visit parent nodes.
         select_statement.accept(self)
@@ -150,6 +181,22 @@ class SqlMapRequiredColumnAliasesVisitor(SqlPlanNodeVisitor[None]):
         updated_required_column_aliases_in_this_node.update(
             {group_by_select_column.column_alias for group_by_select_column in node.group_bys}
         )
+
+        # An ungrouped aggregate SELECT (no GROUP BY, at least one aggregate expression) always returns 1 row.
+        # Pruning away all aggregate columns would turn it into a non-aggregate SELECT returning N rows.
+        if len(node.group_bys) == 0:
+            has_any_aggregate = any(
+                select_column.expr.lineage.contains_aggregate_exprs for select_column in node.select_columns
+            )
+            if has_any_aggregate and not any(
+                select_column.expr.lineage.contains_aggregate_exprs
+                for select_column in node.select_columns
+                if select_column.column_alias in updated_required_column_aliases_in_this_node
+            ):
+                for select_column in node.select_columns:
+                    if select_column.expr.lineage.contains_aggregate_exprs:
+                        updated_required_column_aliases_in_this_node.add(select_column.column_alias)
+                        break
         logger.debug(
             LazyFormat(
                 "Tagging column aliases in parent nodes given what's required in this node",
@@ -187,9 +234,16 @@ class SqlMapRequiredColumnAliasesVisitor(SqlPlanNodeVisitor[None]):
 
             for node_to_retain_all_columns in nodes_to_retain_all_columns:
                 nearest_select_columns = node_to_retain_all_columns.nearest_select_columns(cte_alias_mapping)
-                for select_column in nearest_select_columns or ():
-                    self._current_required_column_alias_mapping.add_alias(
-                        node=node_to_retain_all_columns, column_alias=select_column.column_alias
+                all_col_aliases = {select_column.column_alias for select_column in nearest_select_columns or ()}
+                self._current_required_column_alias_mapping.add_aliases(
+                    node=node_to_retain_all_columns, column_aliases=all_col_aliases
+                )
+                sql_table_node = node_to_retain_all_columns.as_sql_table_node
+                if sql_table_node is not None and sql_table_node.sql_table.schema_name is None:
+                    self._map_required_column_aliases_in_potential_cte(
+                        cte_alias_mapping=cte_alias_mapping,
+                        table_name=sql_table_node.sql_table.table_name,
+                        column_aliases=all_col_aliases,
                     )
             # TODO: TBD - may be necessary to mark columns in all visible CTEs since a string can reference anything.
             self._visit_parents(node)
@@ -278,4 +332,17 @@ class SqlMapRequiredColumnAliasesVisitor(SqlPlanNodeVisitor[None]):
     @property
     def required_column_alias_mapping(self) -> NodeToColumnAliasMapping:
         """Return the column aliases required at each node as determined after traversal."""
+        while self._deferred_empty_cte_nodes:
+            cte_node = self._deferred_empty_cte_nodes.popleft()
+            self._deferred_empty_cte_set.discard(cte_node)
+            if cte_node in self._visited_cte_nodes:
+                continue
+            if len(self._current_required_column_alias_mapping.get_aliases(cte_node)) == 0:
+                cte_select_stmt = cte_node.select_statement.as_select_node
+                if cte_select_stmt is not None and len(cte_select_stmt.select_columns) > 0:
+                    # Retain all select columns on a genuinely column-free CTE reference so cardinality-affecting
+                    # expressions (e.g. ungrouped global aggregates like `SELECT 1, SUM(x)`) are never dropped.
+                    all_aliases = {col.column_alias for col in cte_select_stmt.select_columns}
+                    self._current_required_column_alias_mapping.add_aliases(cte_node, all_aliases)
+                    cte_node.accept(self)
         return self._current_required_column_alias_mapping

@@ -207,7 +207,13 @@ class DataflowPlanBuilder:
         plan_id = DagId.from_id_prefix(StaticIdPrefix.DATAFLOW_PLAN_PREFIX)
         plan = DataflowPlan(sink_nodes=[sink_node], plan_id=plan_id)
         optimized_plan = self._optimize_plan(plan=plan, option_set=option_set)
-        logger.debug(LazyFormat("Generated final plan", optimized_plan=lambda: optimized_plan.structure_text()))
+        logger.debug(
+            LazyFormat(
+                "Generated final plan",
+                node_count=optimized_plan.node_count,
+                sink_node_id=optimized_plan.sink_node.node_id,
+            )
+        )
         return optimized_plan
 
     def _build_query_output_node(
@@ -386,8 +392,10 @@ class DataflowPlanBuilder:
                 plan = optimizer.optimize(plan)
                 logger.debug(
                     LazyFormat(
-                        lambda: f"After applying optimizer {optimizer.__class__.__name__}, the dataflow plan is:\n"
-                        f"{mf_indent(plan.structure_text())}"
+                        "Applied optimizer to dataflow plan",
+                        optimizer=optimizer.__class__.__name__,
+                        node_count=plan.node_count,
+                        sink_node_id=plan.sink_node.node_id,
                     )
                 )
             except Exception:
