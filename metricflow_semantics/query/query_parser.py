@@ -41,14 +41,8 @@ from metricflow_semantics.query.resolver_inputs.query_resolver_inputs import (
     ResolverInputForQueryLevelWhereFilterIntersection,
 )
 from metricflow_semantics.specs.group_by_metric_spec import GroupByMetricSpec
-from metricflow_semantics.specs.instance_spec import InstanceSpec
-from metricflow_semantics.specs.patterns.metric_time_pattern import MetricTimePattern
-from metricflow_semantics.specs.patterns.minimum_time_grain import MinimumTimeGrainPattern
-from metricflow_semantics.specs.patterns.none_date_part import NoneDatePartPattern
 from metricflow_semantics.specs.query_param_implementations import DimensionOrEntityParameter, MetricParameter
 from metricflow_semantics.specs.query_spec import MetricFlowQuerySpec
-from metricflow_semantics.specs.spec_set import group_specs_by_type
-from metricflow_semantics.specs.time_dimension_spec import TimeDimensionSpec
 from metricflow_semantics.time.dateutil_adjuster import DateutilTimePeriodAdjuster
 from metricflow_semantics.toolkit.assert_one_arg import assert_at_most_one_arg_set
 from metricflow_semantics.toolkit.mf_logging.lazy_formattable import LazyFormat
@@ -154,55 +148,39 @@ class MetricFlowQueryParser:
 
         return matching_saved_queries[0]
 
-    @staticmethod
     def _get_smallest_requested_metric_time_granularity(
-        time_dimension_specs: Sequence[TimeDimensionSpec],
-    ) -> Optional[TimeGranularity]:
-        matching_specs: Sequence[InstanceSpec] = time_dimension_specs
-
-        for pattern_to_apply in (
-            MetricTimePattern(),
-            MinimumTimeGrainPattern(),
-            NoneDatePartPattern(),
-        ):
-            matching_specs = pattern_to_apply.match(matching_specs)
-        # The conversion below is awkward and needs some more thought.
-        time_dimension_specs = group_specs_by_type(matching_specs).time_dimension_specs
-        if len(time_dimension_specs) == 0:
-            return None
-
-        assert (
-            len(time_dimension_specs) == 1
-        ), f"Bug with MinimumTimeGrainPattern - should have returned exactly 1 spec but got {time_dimension_specs}"
-
-        return time_dimension_specs[0].base_granularity
-
-    def _date_part_constraint_granularity(
         self, query_spec: MetricFlowQuerySpec, time_constraint: TimeRangeConstraint
     ) -> Optional[TimeGranularity]:
-        """Constrain source dates before extracting a date part, which has no grain of its own."""
+        """Use the finest requested aggregation time key, including named equivalents of metric time."""
         lookup = self._manifest_lookup.metric_lookup
         # A joined date such as a user's signup time must not set the bounds of an orders query.
-        if not query_spec.metric_specs or not any(
-            spec.date_part is not None
-            and (
-                spec.is_metric_time
-                or all(
+        time_specs = tuple(
+            spec
+            for spec in query_spec.time_dimension_specs
+            if spec.is_metric_time
+            or (
+                query_spec.metric_specs
+                and all(
                     spec.with_alias(None) in lookup.get_aggregation_time_dimension_specs(metric.reference)
                     for metric in query_spec.metric_specs
                 )
             )
-            for spec in query_spec.time_dimension_specs
-        ):
-            return None
-
-        source_grain = max(
-            lookup.get_min_queryable_time_granularity(metric.reference) for metric in query_spec.metric_specs
         )
-        # Two midnight endpoints denote inclusive dates. Explicit clock times, e.g. 02:00 through
-        # 05:00, keep sub-day precision even if the metric's default display grain is coarser.
-        date_only = time_constraint.start_time.time() == time_constraint.end_time.time() == datetime.time.min
-        return max(source_grain, TimeGranularity.DAY if date_only else TimeGranularity.SECOND)
+        # Prefer standard grains to custom periods of unknown length, as in MinimumTimeGrainPattern.
+        grains = [spec.time_granularity for spec in time_specs if spec.time_granularity is not None]
+        if grains:
+            return min(grains, key=lambda grain: (grain.is_custom_granularity, grain.base_granularity)).base_granularity
+        if time_specs and query_spec.metric_specs:
+            # Date parts have no grain. Constrain their source dates before extracting the part,
+            # even when the metric's default display grain is coarser (e.g. weekly bookings).
+            source_grain = max(
+                lookup.get_min_queryable_time_granularity(metric.reference) for metric in query_spec.metric_specs
+            )
+            # Without a requested grain, two midnight endpoints denote inclusive dates.
+            # Explicit clock times, e.g. 02:00 through 05:00, keep sub-day precision.
+            date_only = time_constraint.start_time.time() == time_constraint.end_time.time() == datetime.time.min
+            return max(source_grain, TimeGranularity.DAY if date_only else TimeGranularity.SECOND)
+        return None
 
     def _adjust_time_constraint(
         self,
@@ -214,11 +192,7 @@ class MetricFlowQueryParser:
 
         e.g. [2020-01-15, 2020-2-15] with MONTH granularity -> [2020-01-01, 2020-02-29]
         """
-        metric_time_granularity = MetricFlowQueryParser._get_smallest_requested_metric_time_granularity(
-            query_spec.time_dimension_specs
-        )
-        if metric_time_granularity is None:
-            metric_time_granularity = self._date_part_constraint_granularity(query_spec, time_constraint)
+        metric_time_granularity = self._get_smallest_requested_metric_time_granularity(query_spec, time_constraint)
         if metric_time_granularity is None:
             group_by_item_resolver = GroupByItemResolver(
                 manifest_lookup=self._manifest_lookup,
