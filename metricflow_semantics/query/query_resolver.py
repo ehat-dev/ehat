@@ -59,6 +59,7 @@ from metricflow_semantics.query.suggestion_generator import QueryItemSuggestionG
 from metricflow_semantics.query.validation_rules.duplicate_metric import DuplicateMetricValidationRule
 from metricflow_semantics.query.validation_rules.metric_time_requirements import MetricTimeQueryValidationRule
 from metricflow_semantics.query.validation_rules.query_validator import PostResolutionQueryValidator
+from metricflow_semantics.query.validation_rules.sql_literal_column import SqlLiteralColumnValidationRule
 from metricflow_semantics.query.validation_rules.unique_column_names import UniqueOutputColumnValidationRule
 from metricflow_semantics.semantic_graph.attribute_resolution.group_by_item_set import (
     GroupByItemSet,
@@ -603,6 +604,13 @@ class MetricFlowQueryResolver:
                     resolver_input_for_query=resolver_input_for_query,
                     resolve_group_by_item_result=resolve_group_by_item_result,
                     resolve_metric_result=resolve_metrics_result,
+                ),
+                SqlLiteralColumnValidationRule(
+                    manifest_lookup=self._manifest_lookup,
+                    resolver_input_for_query=resolver_input_for_query,
+                    resolve_group_by_item_result=resolve_group_by_item_result,
+                    resolve_metric_result=resolve_metrics_result,
+                    filter_spec_lookup=filter_spec_lookup,
                 ),
                 UniqueOutputColumnValidationRule(
                     manifest_lookup=self._manifest_lookup,

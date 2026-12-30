@@ -385,17 +385,6 @@ class MetricFlowQueryParser:
 
         raise InvalidQueryException(self.generate_error_message(input_to_issue_set=input_to_issue_set))
 
-    @staticmethod
-    def _validate_output_column_names(query_spec: MetricFlowQuerySpec) -> None:
-        """Check both names because SQL can reference a column before and after aliasing."""
-        for spec in query_spec.metric_specs + query_spec.linkable_specs.as_tuple:
-            for kind, name in (("Column name", spec.dunder_name), ("Output alias", spec.alias)):
-                # An unqualified reference like SELECT TrUe reads a literal instead of the column.
-                if name is not None and name.strip().casefold() in ("true", "false", "null"):
-                    raise InvalidQueryException(
-                        f"{kind} {name!r} is a SQL literal when unquoted. Choose a different name, such as 'is_true'."
-                    )
-
     @mf_log_duration()
     def parse_and_validate_query(
         self,
@@ -580,7 +569,6 @@ class MetricFlowQueryParser:
         )
 
         query_spec = query_resolution.checked_query_spec
-        self._validate_output_column_names(query_spec)
         assert query_resolution.resolution_dag is not None
         if time_constraint_start is not None or time_constraint_end is not None:
             if time_constraint_start is None:

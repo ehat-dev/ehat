@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import textwrap
 
 import pytest
@@ -213,10 +214,10 @@ def test_query_parser_with_object_params(  # noqa: D103
     assert_object_snapshot_equal(request=request, snapshot_configuration=mf_test_configuration, obj=result)
 
 
-@pytest.mark.parametrize("alias", ("true", "FaLsE", "NULL", " true "))
+@pytest.mark.parametrize("alias", ("true", "FaLsE", "NULL", " true ", "true\u200b", "\ufeffNULL", "FalSe\u2060"))
 def test_sql_literal_metric_alias(bookings_query_parser: MetricFlowQueryParser, alias: str) -> None:
     """A bare reference to the alias would select a constant instead of the metric."""
-    with pytest.raises(InvalidQueryException, match=f"{alias!r}.*SQL literal"):
+    with pytest.raises(InvalidQueryException, match=rf"{re.escape(repr(alias))}.*SQL literal"):
         bookings_query_parser.parse_and_validate_query(metrics=(MetricParameter("bookings", alias=alias),))
 
 
@@ -234,31 +235,91 @@ def test_sql_literal_group_by_alias(
         )
 
 
-def test_sql_literal_metric_name_before_aliasing() -> None:
-    """The original metric name is still referenced before the output alias is applied."""
-    metric_yaml = """\
+@pytest.fixture(scope="module")
+def literal_query_parser() -> MetricFlowQueryParser:
+    """Valid manifest with literal column names used at different stages of a query."""
+    definitions = """\
     metric:
       name: "true"
       type: simple
       type_params:
         measure: bookings
+    ---
+    metric:
+      name: booking_ratio
+      type: ratio
+      type_params:
+        numerator: {name: "true"}
+        denominator: {name: bookings}
+    ---
+    metric:
+      name: booking_total
+      type: derived
+      type_params:
+        expr: COALESCE(null, 999)
+        metrics:
+          - name: bookings
+            alias: "null"
+    ---
+    semantic_model:
+      name: listings
+      node_relation: {schema_name: some_schema, alias: listings}
+      defaults: {agg_time_dimension: ds}
+      measures:
+        - {name: listings_count, expr: "1", agg: sum, create_metric: true}
+      entities:
+        - {name: listing, type: primary, expr: listing_id}
+        - {name: "false", type: foreign, expr: flag_id}
+      dimensions:
+        - {name: "true", type: categorical, expr: is_lux}
+        - {name: ds, type: time, type_params: {time_granularity: day}}
     """
-    query_parser = query_parser_from_yaml(
+    return query_parser_from_yaml(
         [
             EXAMPLE_PROJECT_CONFIGURATION_YAML_CONFIG_FILE,
             YamlConfigFile(filepath="bookings.yaml", contents=BOOKINGS_YAML),
-            YamlConfigFile(filepath="metric.yaml", contents=textwrap.dedent(metric_yaml)),
+            YamlConfigFile(filepath="definitions.yaml", contents=textwrap.dedent(definitions)),
         ]
     )
+
+
+def test_sql_literal_metric_name_before_aliasing(literal_query_parser: MetricFlowQueryParser) -> None:
+    """The original metric name is still referenced before the output alias is applied."""
     with pytest.raises(InvalidQueryException, match="'true'.*SQL literal"):
-        query_parser.parse_and_validate_query(metrics=(MetricParameter("true", alias="is_true"),))
+        literal_query_parser.parse_and_validate_query(metrics=(MetricParameter("true", alias="is_true"),))
 
 
-def test_sql_literal_in_longer_alias(bookings_query_parser: MetricFlowQueryParser) -> None:
-    """An alias containing a literal as a substring is a valid column name."""
-    metric = MetricParameter("bookings", alias="is_true")
-    result = bookings_query_parser.parse_and_validate_query(metrics=(metric,), order_by=(OrderByParameter(metric),))
-    if result.query_spec.metric_specs[0].alias != "is_true":
+def test_sql_literal_input_metrics(literal_query_parser: MetricFlowQueryParser) -> None:
+    """Report both the ratio input name and the derived metric input alias."""
+    with pytest.raises(InvalidQueryException, match="(?s)'true'.*SQL literal.*'null'.*SQL literal"):
+        literal_query_parser.parse_and_validate_query(metric_names=("booking_ratio", "booking_total"))
+
+
+def test_sql_literal_join_and_filter(literal_query_parser: MetricFlowQueryParser) -> None:
+    """A join can reference bare column names even when the final name includes an entity path."""
+    with pytest.raises(InvalidQueryException, match="(?s)'true'.*SQL literal.*'false'.*SQL literal"):
+        literal_query_parser.parse_and_validate_query(
+            metric_names=("bookings",),
+            group_by_names=("listing__true",),
+            where_constraint_strs=("{{ Entity('listing__false') }} = 77",),
+        )
+
+
+def test_local_qualified_dimension(literal_query_parser: MetricFlowQueryParser) -> None:
+    """The local dimension stays qualified from the source through the output."""
+    result = literal_query_parser.parse_and_validate_query(
+        metric_names=("listings_count",), group_by_names=("listing__true",)
+    )
+    if result.query_spec.dimension_specs[0].dunder_name != "listing__true":
+        pytest.fail("Expected the qualified dimension name to be preserved.")
+
+
+@pytest.mark.parametrize("alias", ("is_true", "listing__true", "fal\u017fe"))
+def test_sql_literal_in_longer_alias(literal_query_parser: MetricFlowQueryParser, alias: str) -> None:
+    """SQL recognizes whole ASCII keywords only, even if Unicode case folding would yield one."""
+    metric = MetricParameter("bookings", alias=alias)
+    result = literal_query_parser.parse_and_validate_query(metrics=(metric,), order_by=(OrderByParameter(metric),))
+    if result.query_spec.metric_specs[0].alias != alias:
         pytest.fail("Expected the requested metric alias to be preserved.")
 
 
