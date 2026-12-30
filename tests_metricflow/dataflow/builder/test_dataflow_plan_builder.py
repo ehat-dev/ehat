@@ -30,6 +30,7 @@ from metricflow_semantics.test_helpers.snapshot_helpers import assert_plan_snaps
 from metricflow_semantics.time.granularity import ExpandedTimeGranularity
 
 from metricflow.dataflow.builder.dataflow_plan_builder import DataflowPlanBuilder
+from metricflow.dataflow.nodes.join_over_time import JoinOverTimeRangeNode
 from metricflow_semantic_interfaces.implementations.filters.where_filter import PydanticWhereFilter
 from metricflow_semantic_interfaces.naming.keywords import METRIC_TIME_ELEMENT_NAME
 from metricflow_semantic_interfaces.references import EntityReference, MetricReference
@@ -515,6 +516,24 @@ def test_cumulative_metric_no_window_or_grain_with_metric_time(  # noqa: D103
         mf_test_configuration=mf_test_configuration,
         dag_graph=dataflow_plan,
     )
+
+
+def test_filter_only_time_does_not_expand_running_balances(
+    dataflow_plan_builder: DataflowPlanBuilder, query_parser: MetricFlowQueryParser
+) -> None:
+    """A direct plan request bypassing query validation must not sum running balances."""
+    grouped = query_parser.parse_and_validate_query(
+        metric_names=("revenue_all_time",),
+        group_by_names=("metric_time__day",),
+        where_constraint_strs=("{{ TimeDimension('metric_time', 'day') }} >= '2020-01-01'",),
+    ).query_spec
+    ungrouped = MetricFlowQuerySpec(
+        metric_specs=grouped.metric_specs,
+        filter_intersection=grouped.filter_intersection,
+        filter_spec_resolution_lookup=grouped.filter_spec_resolution_lookup,
+    )
+    assert JoinOverTimeRangeNode.__name__ in dataflow_plan_builder.build_plan(grouped).structure_text()
+    assert JoinOverTimeRangeNode.__name__ not in dataflow_plan_builder.build_plan(ungrouped).structure_text()
 
 
 @pytest.mark.sql_engine_snapshot

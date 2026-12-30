@@ -704,7 +704,16 @@ class DataflowPlanBuilder:
             filter_location=WhereFilterLocation.for_metric(metric_spec.reference),
             filter_intersection=metric.filter,
         )
-        cumulative_metric_filter_spec_set = tuple(metric_definition_filter_specs) + metric_spec.where_filter_specs
+        # Legacy measure filters are also normalized to this input, separate from the simple metric's own filter.
+        input_metric_filter_specs = filter_spec_factory.create_from_where_filter_intersection(
+            filter_location=WhereFilterLocation.for_input_metric(
+                input_metric_reference=cumulative_metric_input.as_reference
+            ),
+            filter_intersection=cumulative_metric_input.filter,
+        )
+        cumulative_metric_filter_spec_set = (
+            tuple(metric_definition_filter_specs) + metric_spec.where_filter_specs + tuple(input_metric_filter_specs)
+        )
 
         simple_metric_recipe = self._build_simple_metric_recipe(
             simple_metric_input=self._manifest_object_lookup.simple_metric_name_to_input[cumulative_metric_input.name],
@@ -2017,10 +2026,10 @@ class DataflowPlanBuilder:
             TimeDimensionSpec.with_base_grains(required_agg_time_dimension_specs)
         )
 
-        # If a cumulative metric is queried with metric_time / agg_time_dimension, join over time range.
-        # Otherwise, the simple-metric input will be aggregated over all time.
+        # Only a time group should expand running balances. A filter can require an extra time
+        # column, but cannot by itself request a balance per period.
         unaggregated_simple_metric_input_node: DataflowPlanNode = source_node_recipe.source_node
-        if cumulative and base_required_agg_time_dimension_specs:
+        if cumulative and queried_agg_time_dimension_specs:
             unaggregated_simple_metric_input_node = JoinOverTimeRangeNode.create(
                 parent_node=unaggregated_simple_metric_input_node,
                 queried_agg_time_dimension_specs=base_required_agg_time_dimension_specs,
