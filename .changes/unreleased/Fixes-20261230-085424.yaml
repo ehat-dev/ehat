@@ -1,0 +1,6 @@
+kind: Fixes
+body: Keep all snapshot dates when grouping a semi-additive metric by multiple time dimensions in any order.
+time: 2026-12-30T08:54:24.07929-08:00
+custom:
+    Author: nhandel
+    Issue: N/A

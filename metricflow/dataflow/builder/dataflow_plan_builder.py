@@ -15,6 +15,7 @@ from metricflow_semantics.errors.error_classes import (
 )
 from metricflow_semantics.filters.time_constraint import TimeRangeConstraint
 from metricflow_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
+from metricflow_semantics.model.semantics.element_filter import GroupByItemSetFilter
 from metricflow_semantics.model.semantics.simple_metric_input import SimpleMetricInput
 from metricflow_semantics.naming.linkable_spec_name import StructuredLinkableSpecName
 from metricflow_semantics.query.group_by_item.filter_spec_resolution.filter_location import WhereFilterLocation
@@ -136,7 +137,7 @@ from metricflow_semantic_interfaces.protocols.metric import (
     ConversionTypeParams,
     MetricType,
 )
-from metricflow_semantic_interfaces.references import MetricReference, TimeDimensionReference
+from metricflow_semantic_interfaces.references import MetricReference
 from metricflow_semantic_interfaces.type_enums.time_granularity import TimeGranularity
 from metricflow_semantic_interfaces.validations.unique_valid_name import MetricFlowReservedKeywords
 
@@ -1041,28 +1042,6 @@ class DataflowPlanBuilder:
                 selected_nodes[source_node] = None
 
         return tuple(selected_nodes.keys())
-
-    def _find_non_additive_dimension_in_linkable_specs(
-        self,
-        agg_time_dimension: TimeDimensionReference,
-        linkable_specs: Sequence[LinkableInstanceSpec],
-        non_additive_dimension_spec: NonAdditiveDimensionSpec,
-    ) -> Optional[TimeDimensionSpec]:
-        """Finds the TimeDimensionSpec matching the non_additive_dimension_spec, if any."""
-        queried_time_dimension_spec: Optional[LinkableInstanceSpec] = None
-        for linkable_spec in linkable_specs:
-            dimension_name_match = linkable_spec.element_name == non_additive_dimension_spec.name
-            metric_time_match = (
-                non_additive_dimension_spec.name == agg_time_dimension.element_name
-                and linkable_spec.element_name == self._metric_time_dimension_reference.element_name
-            )
-            if dimension_name_match or metric_time_match:
-                queried_time_dimension_spec = linkable_spec
-                break
-        assert queried_time_dimension_spec is None or isinstance(
-            queried_time_dimension_spec, TimeDimensionSpec
-        ), "Non-additive dimension can only be a time dimension, if specified."
-        return queried_time_dimension_spec
 
     def _find_source_node_recipe(
         self, find_source_node_recipe_input: FindSourceNodeRecipeInput
@@ -2203,12 +2182,22 @@ class DataflowPlanBuilder:
         assert (
             non_additive_dimension_spec
         ), "_build_semi_additive_join_node() should only be called if there is a non_additive_dimension_spec."
-        # Apply semi additive join on the node
-        agg_time_dimension = spec_properties.agg_time_dimension
-        queried_time_dimension_spec: Optional[TimeDimensionSpec] = self._find_non_additive_dimension_in_linkable_specs(
-            agg_time_dimension=agg_time_dimension,
-            linkable_specs=queried_linkable_specs.as_tuple,
-            non_additive_dimension_spec=non_additive_dimension_spec,
+        # Only local time dimensions partition snapshots. A joined model can have a date with the same name.
+        metric_references = tuple(
+            MetricReference(spec.element_name) for spec in spec_properties.simple_metric_input_specs
+        )
+        if non_additive_dimension_spec.name == spec_properties.agg_time_dimension.element_name:
+            # This includes both the model dimension and metric_time at every supported grain and date part.
+            window_specs = self._metric_lookup.get_aggregation_time_dimension_specs(metric_references[0])
+        else:
+            local_items = self._metric_lookup.get_common_group_by_items(
+                metric_references=metric_references,
+                set_filter=GroupByItemSetFilter.create(element_name_allowlist=(non_additive_dimension_spec.name,)),
+                joins_disallowed=True,
+            )
+            window_specs = FrozenOrderedSet(group_specs_by_type(local_items.specs).time_dimension_specs)
+        queried_time_dimension_specs = tuple(
+            spec for spec in queried_linkable_specs.time_dimension_specs if spec in window_specs
         )
         time_dimension_spec = non_additive_dimension_spec.name_as_time_dimension_spec(spec_properties)
         window_groupings = non_additive_dimension_spec.window_grouping_references
@@ -2217,7 +2206,7 @@ class DataflowPlanBuilder:
             entity_references=window_groupings,
             time_dimension_spec=time_dimension_spec,
             agg_by_function=non_additive_dimension_spec.window_choice,
-            queried_time_dimension_spec=queried_time_dimension_spec,
+            queried_time_dimension_specs=queried_time_dimension_specs,
         )
 
     def _choose_time_spine_sources(

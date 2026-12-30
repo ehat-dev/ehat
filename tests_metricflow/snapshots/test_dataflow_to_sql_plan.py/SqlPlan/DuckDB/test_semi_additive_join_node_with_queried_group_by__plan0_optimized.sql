@@ -4,7 +4,7 @@ docstring:
   Tests converting a dataflow plan to a SQL query plan using a SemiAdditiveJoinNode.
 sql_engine: DuckDB
 ---
--- Join on MIN(ds) and [] grouping by ds
+-- Join on MIN(ds) and [] grouping by ds__week
 SELECT
   subq_3.ds__day AS ds__day
   , subq_3.ds__week AS ds__week
@@ -106,4 +106,8 @@ INNER JOIN (
     DATE_TRUNC('week', ds)
 ) subq_5
 ON
-  subq_3.ds__day = subq_5.ds__day__complete
+  (
+    subq_3.ds__day = subq_5.ds__day__complete
+  ) AND (
+    subq_3.ds__week = subq_5.ds__week
+  )
