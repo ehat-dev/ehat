@@ -2013,14 +2013,17 @@ class DataflowPlanBuilder:
                 )
             )
         )
-        base_required_agg_time_dimension_specs = tuple(
-            TimeDimensionSpec.with_base_grains(required_agg_time_dimension_specs)
+        # A filter can require a time column, but only a time group requests a running balance per period.
+        base_required_agg_time_dimension_specs = (
+            tuple(TimeDimensionSpec.with_base_grains(required_agg_time_dimension_specs))
+            if queried_agg_time_dimension_specs
+            else ()
         )
 
-        # Only a time group should expand running balances. A filter can require an extra time
-        # column, but cannot by itself request a balance per period.
+        # If a cumulative metric is queried with metric_time / agg_time_dimension, join over time range.
+        # Otherwise, the simple-metric input will be aggregated over all time.
         unaggregated_simple_metric_input_node: DataflowPlanNode = source_node_recipe.source_node
-        if cumulative and queried_agg_time_dimension_specs:
+        if cumulative and base_required_agg_time_dimension_specs:
             unaggregated_simple_metric_input_node = JoinOverTimeRangeNode.create(
                 parent_node=unaggregated_simple_metric_input_node,
                 queried_agg_time_dimension_specs=base_required_agg_time_dimension_specs,
