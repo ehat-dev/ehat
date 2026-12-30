@@ -7,6 +7,7 @@ from typing import Dict, List, Sequence, Tuple
 import pytest
 import tabulate
 from _pytest.fixtures import FixtureRequest
+from metricflow_semantics.errors.error_classes import UnableToSatisfyQueryError
 from metricflow_semantics.filters.time_constraint import TimeRangeConstraint
 from metricflow_semantics.test_helpers.config_helpers import MetricFlowTestConfiguration
 from metricflow_semantics.test_helpers.snapshot_helpers import assert_str_snapshot_equal
@@ -52,12 +53,20 @@ def test_cumulative_history_before_default_start() -> None:
     rolling = adjuster.expand_time_constraint_for_cumulative_metric(
         TimeRangeConstraint(start_time=start, end_time=start), granularity=TimeGranularity.WEEK, count=1
     )
-    if rolling.start_time != datetime.datetime(1999, 12, 25):
+    if rolling is None or rolling.start_time != datetime.datetime(1999, 12, 25):
         pytest.fail(f"Expected a full week of history, got {rolling}")
 
     all_time = adjuster.expand_time_constraint_for_cumulative_metric(rolling, granularity=None, count=0)
-    if all_time != rolling:
-        pytest.fail(f"Expected to retain {rolling}, got {all_time}")
+    if all_time is not None:
+        pytest.fail(f"Expected no source cutoff for all-time totals, got {all_time}")
+
+
+@pytest.mark.parametrize("grain", [TimeGranularity.DAY, TimeGranularity.MONTH])
+def test_lookback_before_year_one(grain: TimeGranularity) -> None:
+    """Both day and calendar lookbacks should report an unsupported query instead of a date arithmetic error."""
+    bounds = TimeRangeConstraint(start_time=datetime.datetime.min, end_time=datetime.datetime(1, 1, 2))
+    with pytest.raises(UnableToSatisfyQueryError, match="lookback"):
+        DateutilTimePeriodAdjuster().expand_time_constraint_for_cumulative_metric(bounds, granularity=grain, count=1)
 
 
 def test_start_and_end_periods(  # noqa: D103

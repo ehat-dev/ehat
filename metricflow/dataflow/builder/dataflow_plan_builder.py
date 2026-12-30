@@ -1961,12 +1961,13 @@ class DataflowPlanBuilder:
                 )
             )
 
+            # An unbounded cumulative metric needs every fact preceding each requested output date.
             time_constraint = (
-                (cumulative_metric_adjusted_time_constraint or predicate_pushdown_state.time_range_constraint)
-                if not uses_offset  # Time constraints will be applied after offset
-                else None
+                cumulative_metric_adjusted_time_constraint
+                if cumulative
+                else predicate_pushdown_state.time_range_constraint
             )
-            if time_constraint is None:
+            if uses_offset or time_constraint is None:
                 simple_metric_input_ppd_state = PredicatePushdownState.without_time_range_constraint(
                     predicate_pushdown_state
                 )
@@ -2054,11 +2055,14 @@ class DataflowPlanBuilder:
             if (not use_offset_custom_granularity_node)
             and (spec not in source_node_recipe.all_linkable_specs_required_for_source_nodes.as_tuple)
         ]
-        # Apply original time constraint if it wasn't applied to the source node recipe. For cumulative metrics, the constraint
-        # may have been expanded and needs to be narrowed here. For offsets, the constraint was deferred to after the offset.
-        # TODO - Pushdown: Encapsulate all of this window sliding bookkeeping in the pushdown params object
+        # For grouped all-time totals, the time spine already limits output dates. Filtering metric_time
+        # again can discard earlier facts when the group uses a named aggregation date.
         time_range_constraint_to_apply = None
-        if cumulative_metric_adjusted_time_constraint or before_aggregation_time_spine_join_description:
+        if (
+            cumulative_metric_adjusted_time_constraint is not None
+            or before_aggregation_time_spine_join_description
+            or (cumulative and (uses_offset or not queried_agg_time_dimension_specs))
+        ):
             time_range_constraint_to_apply = predicate_pushdown_state.time_range_constraint
         specs_to_keep_for_aggregation = InstanceSpecSet(simple_metric_input_specs=(simple_metric_input_spec,)).merge(
             InstanceSpecSet.create_from_specs(queried_linkable_specs.as_tuple)

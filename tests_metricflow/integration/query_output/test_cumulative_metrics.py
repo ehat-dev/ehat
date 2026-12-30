@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import datetime
+import logging
 
 import pytest
 from _pytest.fixtures import FixtureRequest
@@ -11,6 +12,27 @@ from metricflow.protocols.sql_client import SqlClient
 from metricflow_semantic_interfaces.test_utils import as_datetime
 from tests_metricflow.integration.conftest import IntegrationTestHelpers
 from tests_metricflow.snapshot_utils import assert_str_snapshot_equal
+
+logger = logging.getLogger(__name__)
+
+
+@pytest.mark.parametrize("start, expected", [("2020-04-01", (8000, 12000)), ("2020-04-02", (12000,))])
+def test_all_time_balance_with_overlapping_ranges(
+    it_helpers: IntegrationTestHelpers, start: str, expected: tuple[int, ...]
+) -> None:
+    """A later first output date must not exclude March revenue from the April 2 balance."""
+    day = "revenue_instance__ds__day"
+    result = it_helpers.mf_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=["revenue_all_time"],
+            group_by_names=[day],
+            order_by_names=[day],
+            time_constraint_start=as_datetime(start),
+            time_constraint_end=as_datetime("2020-04-02"),
+        )
+    ).result_df
+    if result is None or tuple(row[1] for row in result.rows) != expected:
+        pytest.fail(f"Unexpected all-time balances from {start}: {result}")
 
 
 @pytest.mark.sql_engine_snapshot

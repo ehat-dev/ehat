@@ -34,7 +34,7 @@ class TimeRangeConstraint(SerializableDataclass):
 
     @staticmethod
     def ALL_TIME_BEGIN() -> datetime.datetime:
-        """Default start for open ranges and cumulative history. Explicit starts may be earlier."""
+        """Default start for open ranges. Explicit starts may be earlier."""
         return datetime.datetime(2000, 1, 1)
 
     @staticmethod

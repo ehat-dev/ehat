@@ -282,15 +282,31 @@ def test_historical_time_range(bookings_query_parser: MetricFlowQueryParser, end
         pytest.fail(f"Expected 1900-01-01 through {end}, got {bounds}")
 
 
-def test_end_only_time_range(bookings_query_parser: MetricFlowQueryParser) -> None:
-    """Week rounding must not move an implicit start into the previous year."""
+@pytest.mark.parametrize(
+    ("start", "expected"), [(None, "2000-01-01"), ("2000-01-01", "1999-12-27"), ("2000-01-02", "1999-12-27")]
+)
+def test_week_at_default_start(bookings_query_parser: MetricFlowQueryParser, start: str | None, expected: str) -> None:
+    """Only an explicit start should expand to the full week crossing the default boundary."""
     result = bookings_query_parser.parse_and_validate_query(
-        metric_names=["bookings"], group_by_names=["metric_time__week"], time_constraint_end=as_datetime("2000-01-01")
+        metric_names=["bookings"],
+        group_by_names=["metric_time__week"],
+        time_constraint_start=as_datetime(start) if start else None,
+        time_constraint_end=as_datetime("2000-01-02"),
     )
     bounds = result.query_spec.time_range_constraint
-    if bounds is None or bounds.start_time != as_datetime("2000-01-01"):
-        pytest.fail(f"Expected the default start of 2000-01-01, got {bounds}")
+    if bounds is None or bounds.start_time != as_datetime(expected):
+        pytest.fail(f"Expected a start of {expected}, got {bounds}")
 
+
+def test_reversed_time_range(bookings_query_parser: MetricFlowQueryParser) -> None:
+    """Reject reversed dates before rounding could turn them into a valid month."""
+    with pytest.raises(UnableToSatisfyQueryError, match="1999-12-01.*precedes.*1999-12-31"):
+        bookings_query_parser.parse_and_validate_query(
+            metric_names=["bookings"],
+            group_by_names=["metric_time__month"],
+            time_constraint_start=as_datetime("1999-12-31"),
+            time_constraint_end=as_datetime("1999-12-01"),
+        )
     with pytest.raises(UnableToSatisfyQueryError, match="default start.*2000-01-01"):
         bookings_query_parser.parse_and_validate_query(
             metric_names=["bookings"], time_constraint_end=as_datetime("1999-12-31")
