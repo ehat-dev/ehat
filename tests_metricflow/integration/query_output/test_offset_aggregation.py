@@ -209,19 +209,24 @@ def test_mixed_filter_uses_shifted_month(
         assert_data_tables_equal(actual, expected)
 
 
-@pytest.mark.parametrize("filter_form", ["all-days", "split", "combined"])
+@pytest.mark.parametrize("filter_form", ["all-days", "split", "combined", "month-split", "month-combined"])
 def test_extracted_month_preserves_forward_shift(
     it_helpers: IntegrationTestHelpers, optimizations: frozenset[DataflowPlanOptimization], filter_form: str
 ) -> None:
     """Filter shifted days before grouping, including leap-day bookings shifted to March 29."""
     day = "{{ TimeDimension('metric_time', 'day') }}"
     march_29 = f"{day} = '2020-03-29'"
+    february = "{{ TimeDimension('metric_time', 'month') }} = '2020-02-01'"
     instant = "{{ Dimension('booking__is_instant') }}"
-    filters = {
-        "all-days": [f"({day} IS NULL OR {day} IS NOT NULL)"],
-        "split": [march_29, instant],
-        "combined": [f"{march_29} AND {instant}"],
-    }
+    leap_day = "WHERE ds = '2020-02-29' AND is_instant"
+    january = "WHERE ds BETWEEN '2020-01-01' AND '2020-01-31' AND is_instant"
+    filters, expected_filter = {
+        "all-days": ([f"({day} IS NULL OR {day} IS NOT NULL)"], ""),
+        "split": ([march_29, instant], leap_day),
+        "combined": ([f"{march_29} AND {instant}"], leap_day),
+        "month-split": ([february, instant], january),
+        "month-combined": ([f"{february} AND {instant}"], january),
+    }[filter_form]
     actual = it_helpers.mf_engine.query(
         MetricFlowQueryRequest.create(
             metric_names=["bookings_1_month_ago"],
@@ -229,7 +234,7 @@ def test_extracted_month_preserves_forward_shift(
                 TimeDimensionParameter(name="metric_time", grain="month"),
                 TimeDimensionParameter(name="metric_time", date_part=DatePart.MONTH),
             ),
-            where_constraints=filters[filter_form],
+            where_constraints=filters,
             dataflow_plan_optimizations=optimizations,
         )
     ).result_df
@@ -240,8 +245,35 @@ def test_extracted_month_preserves_forward_shift(
         SELECT date_trunc('month', ds + INTERVAL 1 MONTH) AS metric_time__month,
                month(ds + INTERVAL 1 MONTH) AS metric_time__extract_month, count(*) AS bookings_1_month_ago
         FROM {it_helpers.source_schema}.fct_bookings
-        {"WHERE ds = '2020-02-29' AND is_instant" if filter_form != "all-days" else ""}
+        {expected_filter}
         GROUP BY 1, 2
+        """
+    )
+    assert_data_tables_equal(actual, expected)
+
+
+def test_mixed_or_on_shifted_month(
+    it_helpers: IntegrationTestHelpers, optimizations: frozenset[DataflowPlanOptimization]
+) -> None:
+    """Include all February output bookings and only instant bookings in other months."""
+    actual = it_helpers.mf_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=["bookings_1_month_ago"],
+            group_by_names=["metric_time__month"],
+            where_constraints=[
+                "{{ TimeDimension('metric_time', 'month') }} = '2020-02-01' OR {{ Dimension('booking__is_instant') }}"
+            ],
+            dataflow_plan_optimizations=optimizations,
+        )
+    ).result_df
+    if actual is None:
+        pytest.fail("Expected bookings for the shifted month or instant bookings.")
+    expected = it_helpers.sql_client.query(
+        f"""
+        SELECT date_trunc('month', ds + INTERVAL 1 MONTH) AS metric_time__month, count(*) AS bookings_1_month_ago
+        FROM {it_helpers.source_schema}.fct_bookings
+        WHERE ds BETWEEN '2020-01-01' AND '2020-01-31' OR is_instant
+        GROUP BY 1
         """
     )
     assert_data_tables_equal(actual, expected)

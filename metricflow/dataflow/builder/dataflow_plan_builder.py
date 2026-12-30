@@ -1466,14 +1466,14 @@ class DataflowPlanBuilder:
             # Since filters referencing only aggregation time dimensions are applied to the time spine,
             # those don't need to be added pre-aggregation since the filtered time-spine + inner join
             # effectively applies the filters.
-            pre_aggregation_filter_specs = tuple(
-                itertools.chain(
-                    metric_filter_split.filters_without_agg_time_dimension_references,
-                    additional_filter_split.filters_without_agg_time_dimension_references,
-                    # Mixed predicates need the fact columns as well as the output dates.
-                    metric_filter_split.filters_with_mixed_references,
-                    additional_filter_split.filters_with_mixed_references,
-                )
+            mixed_filters = (
+                *metric_filter_split.filters_with_mixed_references,
+                *additional_filter_split.filters_with_mixed_references,
+            )
+            pre_aggregation_filter_specs = (
+                *metric_filter_split.filters_without_agg_time_dimension_references,
+                *additional_filter_split.filters_without_agg_time_dimension_references,
+                *mixed_filters,
             )
 
             if child_metric_offset_window is not None:
@@ -1522,6 +1522,9 @@ class DataflowPlanBuilder:
                 # Custom offset windows have special logic handled later.
                 and not offset_grain.is_custom_granularity
                 and join_grain is not None
+                # A mixed predicate needs the shifted date while fact dimensions
+                # are still available, even if it filters the displayed month.
+                and not (child_metric_offset_window and mixed_filters)
                 # Special case: WEEK does not roll up to the larger granularities cleanly, so we can't apply WEEK
                 # aggregation before offset_to_grain join.
                 and not (

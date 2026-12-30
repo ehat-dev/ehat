@@ -118,10 +118,8 @@ def test_offset_metric_with_metric_time_and_dimension_filter(  # noqa: D103
         dataflow_plan_builder=dataflow_plan_builder,
         query_spec=query_spec,
         expectation_description=(
-            "The metric_time portion of the filter should be applied on the time "
-            "spine / output side of the offset join, ideally by pushing it to the "
-            "time spine before the join, while the dimension portion should stay on "
-            "the pre-offset metric input."
+            "The combined predicate should run after the offset join and before "
+            "aggregation, when both the output date and country are available."
         ),
     )
 
