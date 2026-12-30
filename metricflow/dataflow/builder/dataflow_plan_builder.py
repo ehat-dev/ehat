@@ -66,7 +66,7 @@ from metricflow.dataflow.builder.builder_cache import (
     FindSourceNodeRecipeInput,
     FindSourceNodeRecipeResult,
 )
-from metricflow.dataflow.builder.conversion import conversion_aggregation_recipe, validate_conversion_offset
+from metricflow.dataflow.builder.conversion import conversion_aggregation_recipes, conversion_offset_filter
 from metricflow.dataflow.builder.custom_calendar import (
     CustomOffsetProjection,
     build_period_offset,
@@ -488,10 +488,15 @@ class DataflowPlanBuilder:
 
         # Rates need a denominator and grouped counts need groups with no conversions. For a
         # single count the opportunities are only needed for event attribution below.
+        base_aggregation_recipe, matched_aggregation_recipe = conversion_aggregation_recipes(
+            recipe=conversion_simple_metric_recipe,
+            base_recipe=base_simple_metric_recipe,
+            query_helper=self._query_helper,
+        )
         aggregated_base_metric_input_node = None
         if calculation != ConversionCalculationType.CONVERSIONS or queried_linkable_specs:
             aggregated_base_metric_input_node = self.build_aggregated_simple_metric_input(
-                simple_metric_recipe=base_simple_metric_recipe,
+                simple_metric_recipe=base_aggregation_recipe,
                 predicate_pushdown_state=predicate_pushdown_state,
                 option_set=option_set,
             )
@@ -573,11 +578,7 @@ class DataflowPlanBuilder:
         # Matched events now carry the opportunity date. Bounds apply to any newly filled
         # dates on the output spine, never to the purchase dates used for attribution.
         aggregated_conversions_node = self.build_aggregated_simple_metric_input(
-            simple_metric_recipe=conversion_aggregation_recipe(
-                recipe=conversion_simple_metric_recipe,
-                base_recipe=base_simple_metric_recipe,
-                query_helper=self._query_helper,
-            ),
+            simple_metric_recipe=matched_aggregation_recipe,
             predicate_pushdown_state=time_range_only_pushdown_state,
             option_set=option_set,
             source_node_recipe=recipe_with_join_conversion_source_node,
@@ -593,12 +594,14 @@ class DataflowPlanBuilder:
     def _build_conversion_metric_output_node(
         self,
         metric_spec: MetricSpec,
-        queried_linkable_specs: LinkableSpecSet,
+        query_properties: MetricQueryPropertySet,
         filter_spec_factory: WhereFilterSpecFactory,
-        predicate_pushdown_state: PredicatePushdownState,
         option_set: DataflowPlanOptionSet,
     ) -> DataflowPlanNode:
         """Builds a compute metric node for a conversion metric."""
+        queried_linkable_specs = query_properties.group_by_item_spec_set
+        predicate_pushdown_state = query_properties.predicate_pushdown_state
+        offsets = ((metric_spec,) if metric_spec.has_time_offset else ()) + query_properties.input_offsets
         metric_reference = metric_spec.reference
         metric = self._metric_lookup.get_metric(metric_reference)
         conversion_type_params = metric.type_params.conversion_type_params
@@ -648,9 +651,7 @@ class DataflowPlanBuilder:
             option_set=option_set,
             queried_linkable_specs=queried_linkable_specs,
             predicate_pushdown_state=(
-                PredicatePushdownState.with_pushdown_disabled()
-                if metric_spec.has_time_offset
-                else predicate_pushdown_state
+                PredicatePushdownState.with_pushdown_disabled() if offsets else predicate_pushdown_state
             ),
             entity_spec=entity_spec,
             window=TimeWindow.create_from_dsi_time_window(conversion_type_params.window)
@@ -659,42 +660,46 @@ class DataflowPlanBuilder:
             constant_properties=conversion_type_params.constant_properties,
         )
 
-        computed_node = self.build_computed_metrics_node(
+        computed_node: DataflowPlanNode = self.build_computed_metrics_node(
             metric_spec=metric_spec,
             aggregated_node=aggregated_conversion_node,
             option_set=option_set,
             aggregated_to_elements=set(queried_linkable_specs.as_tuple),
         )
-        if not metric_spec.has_time_offset:
-            return computed_node
-
-        filters = self._query_helper.split_filters_by_aggregation_time_dimension_references(
-            metric_reference=metric_reference, filter_specs=metric_spec.where_filter_specs
-        )
-        output_filters = filters.filters_without_agg_time_dimension_references + filters.filters_with_mixed_references
+        # A derived parent may delegate its shift to the inputs. Conversion attribution
+        # must finish first, and only the outermost shift uses the query's date bounds.
         time_specs = tuple(base_metric_recipe.queried_agg_time_dimension_specs)
-        validate_conversion_offset(
-            metric_spec=metric_spec,
-            time_specs=time_specs,
-            output_filters=output_filters,
-            queried_linkable_specs=queried_linkable_specs,
-        )
-        shifted_node = self._build_time_spine_join_node_for_after_aggregation(
-            join_description=JoinToTimeSpineDescription(
-                join_type=SqlJoinType.INNER,
-                offset_window=metric_spec.offset_window,
-                offset_to_grain=metric_spec.offset_to_grain,
-                time_spine_filter_specs=filters.filters_with_only_agg_time_dimension_references,
-            ),
-            source_node=computed_node,
-            dimension_source=computed_node,
-            spine_filter=None,
-            queried_agg_time_dimension_specs=time_specs,
-            time_range_constraint=predicate_pushdown_state.time_range_constraint,
-        )
-        if output_filters:
-            return WhereFilterNode.create(parent_node=shifted_node, filter_specs=output_filters, always_apply=True)
-        return shifted_node
+        for index, offset in enumerate(offsets):
+            filters = self._query_helper.split_filters_by_aggregation_time_dimension_references(
+                metric_reference=metric_reference, filter_specs=offset.where_filter_specs
+            )
+            output_filter = conversion_offset_filter(
+                metric_spec=offset,
+                time_specs=time_specs,
+                filters=filters,
+                queried_linkable_specs=queried_linkable_specs,
+                aggregation_dates=self._metric_lookup.get_aggregation_time_dimension_specs(metric_reference),
+            )
+            computed_node = self._build_time_spine_join_node_for_after_aggregation(
+                join_description=JoinToTimeSpineDescription(
+                    join_type=SqlJoinType.INNER,
+                    offset_window=offset.offset_window,
+                    offset_to_grain=offset.offset_to_grain,
+                    time_spine_filter_specs=filters.filters_with_only_agg_time_dimension_references,
+                ),
+                source_node=computed_node,
+                dimension_source=computed_node,
+                spine_filter=output_filter if output_filter.hidden_dates else None,
+                queried_agg_time_dimension_specs=time_specs,
+                time_range_constraint=predicate_pushdown_state.time_range_constraint
+                if index == len(offsets) - 1
+                else None,
+            )
+            if output_filter.predicates and not output_filter.hidden_dates:
+                computed_node = WhereFilterNode.create(
+                    parent_node=computed_node, filter_specs=output_filter.predicates, always_apply=True
+                )
+        return computed_node
 
     def _build_cumulative_metric_output_node(
         self,
@@ -2768,9 +2773,8 @@ class DataflowPlanBuilder:
         def visit_conversion_metric_query_node(self, node: ConversionMetricQueryNode) -> DataflowPlanNode:
             return self._dataflow_plan_builder._build_conversion_metric_output_node(
                 metric_spec=node.metric_spec,
-                queried_linkable_specs=node.query_properties.group_by_item_spec_set,
+                query_properties=node.query_properties,
                 filter_spec_factory=self._filter_spec_factory,
-                predicate_pushdown_state=node.query_properties.predicate_pushdown_state,
                 option_set=self._option_set,
             )
 

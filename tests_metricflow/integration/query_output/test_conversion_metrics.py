@@ -24,10 +24,14 @@ from metricflow_semantic_interfaces.implementations.metric import (
     PydanticConversionTypeParams,
     PydanticMetric,
     PydanticMetricInput,
+    PydanticMetricInputMeasure,
     PydanticMetricTimeWindow,
     PydanticMetricTypeParams,
 )
 from metricflow_semantic_interfaces.implementations.semantic_manifest import PydanticSemanticManifest
+from metricflow_semantic_interfaces.transformations.replace_input_measures_with_simple_metrics_transformation import (
+    ReplaceInputMeasuresWithSimpleMetricsTransformationRule,
+)
 from metricflow_semantic_interfaces.type_enums import ConversionCalculationType, MetricType
 from metricflow_semantic_interfaces.type_enums.aggregation_type import AggregationType
 from metricflow_semantic_interfaces.type_enums.date_part import DatePart
@@ -39,10 +43,12 @@ logger = logging.getLogger(__name__)
 
 @pytest.mark.duckdb_only
 @pytest.mark.parametrize("impossible", [False, True])
+@pytest.mark.parametrize("legacy_measure", [True, False])
 def test_conversion_event_filters(
     simple_semantic_manifest: PydanticSemanticManifest,
     it_helpers: IntegrationTestHelpers,
     impossible: bool,
+    legacy_measure: bool,
 ) -> None:
     """Filter purchases on their own date and session before matching visits."""
     manifest = deepcopy(simple_semantic_manifest)
@@ -50,13 +56,19 @@ def test_conversion_event_filters(
     rate = metrics["visit_buy_conversion_rate_7days"]
     params = rate.type_params.conversion_type_params
     assert params and params.conversion_metric
-    buys = metrics[params.conversion_metric.name]
-    buys.filter = PydanticWhereFilterIntersection(
-        where_filters=[PydanticWhereFilter(where_sql_template="{{ TimeDimension('buy__ds', 'day') }} < '2020-01-07'")]
-    )
     sessions = "('missing')" if impossible else "('s1', 's14')"
-    params.conversion_metric.filter = PydanticWhereFilterIntersection(
+    predicate = PydanticWhereFilterIntersection(
         where_filters=[PydanticWhereFilter(where_sql_template="{{ Entity('session_id') }} IN " + sessions)]
+    )
+    if legacy_measure:
+        params.conversion_metric = None
+        params.conversion_measure = PydanticMetricInputMeasure(name="buys", filter=predicate)
+        ReplaceInputMeasuresWithSimpleMetricsTransformationRule.transform_model(manifest)
+    else:
+        params.conversion_metric.filter = predicate
+    assert params.conversion_metric
+    metrics[params.conversion_metric.name].filter = PydanticWhereFilterIntersection(
+        where_filters=[PydanticWhereFilter(where_sql_template="{{ TimeDimension('buy__ds', 'day') }} < '2020-01-07'")]
     )
     engine = MetricFlowEngine(SemanticManifestLookup(manifest), it_helpers.sql_client)
     result = engine.query(
@@ -75,6 +87,24 @@ def test_conversion_event_filters(
     )
 
 
+@pytest.mark.duckdb_only
+def test_joined_conversion_event_filter(
+    simple_semantic_manifest: PydanticSemanticManifest, it_helpers: IntegrationTestHelpers
+) -> None:
+    """Both purchases from the California user count, without restricting the sixteen visits."""
+    manifest = deepcopy(simple_semantic_manifest)
+    rate = next(metric for metric in manifest.metrics if metric.name == "visit_buy_conversion_rate_7days")
+    params = rate.type_params.conversion_type_params
+    assert params and params.conversion_metric
+    params.conversion_metric.filter = PydanticWhereFilterIntersection(
+        where_filters=[PydanticWhereFilter(where_sql_template="{{ Dimension('user__home_state_latest') }} = 'CA'")]
+    )
+    engine = MetricFlowEngine(SemanticManifestLookup(manifest), it_helpers.sql_client)
+    result = engine.query(MetricFlowQueryRequest.create(metric_names=(rate.name,))).result_df
+    assert result is not None
+    assert result.rows == ((2 / 16,),)
+
+
 @pytest.fixture
 def offset_conversion_engine(
     simple_semantic_manifest: PydanticSemanticManifest, it_helpers: IntegrationTestHelpers
@@ -82,16 +112,26 @@ def offset_conversion_engine(
     """Add a derived metric that shifts a conversion with a seven-day attribution window."""
     manifest = deepcopy(simple_semantic_manifest)
     rate = "visit_buy_conversion_rate_7days"
-    for grain in ("day", "week"):
+    for name, source, grain, period in (
+        ("wrapped_conversion", rate, None, None),
+        ("prior_day_conversion_rate", rate, "day", None),
+        ("prior_month_conversion_rate", rate, "month", None),
+        ("prior_week_conversion_rate", rate, "week", None),
+        ("prior_day_wrapped", "wrapped_conversion", "day", None),
+        ("two_days_prior", "prior_day_conversion_rate", "day", None),
+        ("start_of_month_wrapped", "wrapped_conversion", None, "month"),
+    ):
         manifest.metrics.append(
             PydanticMetric(
-                name=f"prior_{grain}_conversion_rate",
+                name=name,
                 type=MetricType.DERIVED,
                 type_params=PydanticMetricTypeParams(
-                    expr=rate,
+                    expr=source,
                     metrics=[
                         PydanticMetricInput(
-                            name=rate, offset_window=PydanticMetricTimeWindow(count=1, granularity=grain)
+                            name=source,
+                            offset_to_grain=period,
+                            offset_window=PydanticMetricTimeWindow(count=1, granularity=grain) if grain else None,
                         )
                     ],
                 ),
@@ -105,6 +145,7 @@ def offset_conversion_engine(
     "optimizations", [DataflowPlanOptimization.enabled_optimizations(), DataflowPlanOptimization.all_optimizations()]
 )
 @pytest.mark.parametrize("level", SqlOptimizationLevel)
+@pytest.mark.parametrize("name", ["prior_day_conversion_rate", "prior_day_wrapped"])
 @pytest.mark.parametrize(
     "time_key",
     [
@@ -117,12 +158,13 @@ def test_offset_conversion_rate(
     offset_conversion_engine: MetricFlowEngine,
     optimizations: frozenset[DataflowPlanOptimization],
     time_key: TimeDimensionParameter,
+    name: str,
     level: SqlOptimizationLevel,
 ) -> None:
     """Shift the finished rate, retaining the previous day's visits and subsequent purchases."""
     result = offset_conversion_engine.query(
         MetricFlowQueryRequest.create(
-            metric_names=("prior_day_conversion_rate",),
+            metric_names=(name,),
             dataflow_plan_optimizations=optimizations,
             group_by=(time_key,),
             sql_optimization_level=level,
@@ -143,16 +185,30 @@ def test_offset_conversion_rate(
 @pytest.mark.parametrize(
     "optimizations", [DataflowPlanOptimization.enabled_optimizations(), DataflowPlanOptimization.all_optimizations()]
 )
+@pytest.mark.parametrize("name", ["prior_day_conversion_rate", "prior_day_wrapped"])
+@pytest.mark.parametrize("form", ["dimension", "split", "combined", "hidden_month"])
 def test_offset_conversion_filter_after_attribution(
-    offset_conversion_engine: MetricFlowEngine, optimizations: frozenset[DataflowPlanOptimization]
+    offset_conversion_engine: MetricFlowEngine,
+    optimizations: frozenset[DataflowPlanOptimization],
+    name: str,
+    form: str,
 ) -> None:
     """An output filter must not reassign the Jan 4 purchase to an earlier visit."""
+    day = "{{ TimeDimension('metric_time', 'day') }} = '2020-01-03'"
+    referrer = "{{ Dimension('visit__referrer_id') }} = 'fb_ad_3'"
+    month = "{{ TimeDimension('metric_time', 'month') }} = '2020-01-01'"
+    predicates = {
+        "dimension": (referrer,),
+        "split": (day, referrer),
+        "combined": (day + " AND " + referrer,),
+        "hidden_month": (month + " AND " + referrer,),
+    }
     result = offset_conversion_engine.query(
         MetricFlowQueryRequest.create(
-            metric_names=("prior_day_conversion_rate",),
+            metric_names=(name,),
             dataflow_plan_optimizations=optimizations,
             group_by_names=("metric_time__day", "visit__referrer_id"),
-            where_constraints=("{{ Dimension('visit__referrer_id') }} = 'fb_ad_3'",),
+            where_constraints=predicates[form],
         )
     ).result_df
     assert result is not None
@@ -213,10 +269,75 @@ def test_unsupported_conversion_offset(
         )
 
 
+@pytest.mark.duckdb_only
+@pytest.mark.parametrize(
+    "optimizations", [DataflowPlanOptimization.enabled_optimizations(), DataflowPlanOptimization.all_optimizations()]
+)
+@pytest.mark.parametrize("name, lag", [("prior_day_wrapped", 1), ("two_days_prior", 2)])
+@pytest.mark.parametrize("month", ["2020-01-01", "2020-02-01"])
+def test_nested_conversion_offset(
+    offset_conversion_engine: MetricFlowEngine,
+    optimizations: frozenset[DataflowPlanOptimization],
+    name: str,
+    lag: int,
+    month: str,
+) -> None:
+    """A hidden month filters the final shifted days, and only the final shift consumes the bounds."""
+    result = offset_conversion_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=(name,),
+            group_by_names=("metric_time__day",),
+            order_by_names=("metric_time__day",),
+            dataflow_plan_optimizations=optimizations,
+            where_constraints=("{{ TimeDimension('metric_time', 'month') }} = '" + month + "'",),
+            time_constraint_start=datetime.datetime(2020, 1, 2 + lag),
+            time_constraint_end=datetime.datetime(2020, 1, 3 + lag),
+        )
+    ).result_df
+    assert result is not None
+    expected = (
+        (datetime.datetime(2020, 1, 2 + lag), 0.5),
+        (datetime.datetime(2020, 1, 3 + lag), pytest.approx(2 / 3)),
+    )
+    assert result.rows == (expected if month == "2020-01-01" else ())
+
+
+@pytest.mark.duckdb_only
+@pytest.mark.parametrize(
+    "optimizations", [DataflowPlanOptimization.enabled_optimizations(), DataflowPlanOptimization.all_optimizations()]
+)
+@pytest.mark.parametrize(
+    "name, grain, predicate",
+    [
+        ("start_of_month_wrapped", "month", ("{{ TimeDimension('metric_time', 'day') }} = '2020-01-03'",)),
+        ("prior_day_wrapped", "month", ()),
+        ("prior_month_conversion_rate", "month", ("{{ TimeDimension('metric_time', 'day') }} = '2020-02-03'",)),
+        ("prior_month_conversion_rate", "month", ("{{ TimeDimension('metric_time', date_part_name='dow') }} = 1",)),
+        ("prior_week_conversion_rate", "week", ("{{ TimeDimension('metric_time', 'month') }} = '2020-02-01'",)),
+        ("prior_day_wrapped", "day", ("{{ Dimension('visit__referrer_id') }} = 'fb_ad_3'",)),
+    ],
+)
+def test_unaligned_conversion_filter(
+    offset_conversion_engine: MetricFlowEngine,
+    optimizations: frozenset[DataflowPlanOptimization],
+    name: str,
+    grain: str,
+    predicate: tuple[str, ...],
+) -> None:
+    """A filter cannot subdivide an already attributed rate."""
+    with pytest.raises(UnableToSatisfyQueryError, match="aligned|grouped dimensions"):
+        offset_conversion_engine.query(
+            MetricFlowQueryRequest.create(
+                metric_names=(name,),
+                group_by_names=("metric_time__" + grain,),
+                dataflow_plan_optimizations=optimizations,
+                where_constraints=predicate,
+            )
+        )
+
+
 @pytest.fixture
-def filtered_conversion_engine(
-    simple_semantic_manifest: PydanticSemanticManifest, it_helpers: IntegrationTestHelpers
-) -> MetricFlowEngine:
+def filtered_conversion_manifest(simple_semantic_manifest: PydanticSemanticManifest) -> PydanticSemanticManifest:
     """Only count Jan 2 purchases, with filling enabled on both inputs."""
     manifest = deepcopy(simple_semantic_manifest)
     rate = next(
@@ -227,7 +348,15 @@ def filtered_conversion_engine(
     params.conversion_metric.filter = PydanticWhereFilterIntersection(
         where_filters=[PydanticWhereFilter(where_sql_template="{{ TimeDimension('buy__ds', 'day') }} = '2020-01-02'")]
     )
-    return MetricFlowEngine(SemanticManifestLookup(manifest), it_helpers.sql_client)
+    return manifest
+
+
+@pytest.fixture
+def filtered_conversion_engine(
+    filtered_conversion_manifest: PydanticSemanticManifest, it_helpers: IntegrationTestHelpers
+) -> MetricFlowEngine:
+    """Build the filtered conversion with the default fills."""
+    return MetricFlowEngine(SemanticManifestLookup(filtered_conversion_manifest), it_helpers.sql_client)
 
 
 @pytest.mark.duckdb_only
@@ -263,6 +392,49 @@ def test_filtered_conversion_fill_with_mixed_predicate(filtered_conversion_engin
     ).result_df
     assert result is not None
     assert result.rows == ((datetime.datetime(2020, 1, 1), "fb_ad_1", 1.0),)
+
+
+@pytest.mark.duckdb_only
+@pytest.mark.parametrize(
+    "optimizations", [DataflowPlanOptimization.enabled_optimizations(), DataflowPlanOptimization.all_optimizations()]
+)
+@pytest.mark.parametrize("base_spine, fill", [(True, 0), (False, 7), (True, None)])
+def test_filtered_conversion_group_domain(
+    filtered_conversion_manifest: PydanticSemanticManifest,
+    it_helpers: IntegrationTestHelpers,
+    optimizations: frozenset[DataflowPlanOptimization],
+    base_spine: bool,
+    fill: int | None,
+) -> None:
+    """Keep each real referrer exactly once and fill a missing day only once."""
+    metrics = {metric.name: metric for metric in filtered_conversion_manifest.metrics}
+    rate = metrics["visit_buy_conversion_rate_7days_fill_nulls_with_0"]
+    params = rate.type_params.conversion_type_params
+    assert params and params.base_metric and params.conversion_metric
+    metrics[params.base_metric.name].type_params.join_to_timespine = base_spine
+    metrics[params.conversion_metric.name].type_params.fill_nulls_with = fill
+    engine = MetricFlowEngine(SemanticManifestLookup(filtered_conversion_manifest), it_helpers.sql_client)
+    result = engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=(rate.name,),
+            group_by_names=("metric_time__day", "visit__referrer_id"),
+            order_by_names=("metric_time__day", "visit__referrer_id"),
+            dataflow_plan_optimizations=optimizations,
+            time_constraint_start=datetime.datetime(2020, 1, 2),
+            time_constraint_end=datetime.datetime(2020, 1, 5),
+        )
+    ).result_df
+    assert result is not None
+    assert result.rows == tuple(
+        (datetime.datetime(2020, 1, day), referrer, fill if referrer else None)
+        for day, referrers in (
+            (2, ("fb_ad_1", "fb_ad_3", "homepage_1", "user_2")),
+            (3, ("fb_ad_1", "google_ad_1", "google_ad_2")),
+            (4, ("google_ad_1",)),
+            (5, (None,)),
+        )
+        for referrer in referrers
+    )
 
 
 @pytest.mark.sql_engine_snapshot

@@ -31,6 +31,9 @@ from metricflow_semantic_interfaces.test_utils import (
     metric_with_guaranteed_meta,
     semantic_model_with_guaranteed_meta,
 )
+from metricflow_semantic_interfaces.transformations.semantic_manifest_transformer import (
+    PydanticSemanticManifestTransformer,
+)
 from metricflow_semantic_interfaces.type_enums import (
     AggregationType,
     DimensionType,
@@ -377,6 +380,21 @@ SEMANTIC_MODELS = [
         ),
         (
             metric_with_guaranteed_meta(
+                name="reused_conversion_measure",
+                type=MetricType.CONVERSION,
+                type_params=PydanticMetricTypeParams(
+                    conversion_type_params=PydanticConversionTypeParams(
+                        base_measure=PydanticMetricInputMeasure(name=BASE_MEASURE_NAME),
+                        conversion_measure=PydanticMetricInputMeasure(name=BASE_MEASURE_NAME),
+                        entity=ENTITY_NAME,
+                    )
+                ),
+            ),
+            ["requires distinct base and conversion inputs"],
+            None,
+        ),
+        (
+            metric_with_guaranteed_meta(
                 name="different_fill_on_same_measure",
                 type=MetricType.CONVERSION,
                 type_params=PydanticMetricTypeParams(
@@ -627,3 +645,37 @@ def test_conversion_metrics(  # noqa: D103
         check_error_in_issues(error_substrings=warning_substrings_if_warnings, issues=validation_results.warnings)
     if not error_substrings_if_errors and not warning_substrings_if_warnings:
         assert len(validation_results.all_issues) == 0, "expected this metric to pass validation, but it did not"
+
+
+@pytest.mark.parametrize("legacy_base", [False, True])
+def test_mixed_conversion_input_identity(legacy_base: bool) -> None:
+    """Check identity after migration resolves a legacy measure to the explicitly named simple metric."""
+    simple = metric_with_guaranteed_meta(
+        name=INPUT_BASE_METRIC_NAME,
+        type=MetricType.SIMPLE,
+        type_params=PydanticMetricTypeParams(measure=PydanticMetricInputMeasure(name=BASE_MEASURE_NAME)),
+    )
+    measure = PydanticMetricInputMeasure(name=BASE_MEASURE_NAME)
+    metric_input = PydanticMetricInput(name=simple.name)
+    conversion = metric_with_guaranteed_meta(
+        name="mixed_conversion",
+        type=MetricType.CONVERSION,
+        type_params=PydanticMetricTypeParams(
+            conversion_type_params=PydanticConversionTypeParams(
+                base_measure=measure if legacy_base else None,
+                base_metric=None if legacy_base else metric_input,
+                conversion_measure=None if legacy_base else measure,
+                conversion_metric=metric_input if legacy_base else None,
+                entity=ENTITY_NAME,
+            )
+        ),
+    )
+    manifest = PydanticSemanticManifestTransformer.transform(
+        PydanticSemanticManifest(
+            semantic_models=SEMANTIC_MODELS,
+            metrics=[simple, conversion],
+            project_configuration=EXAMPLE_PROJECT_CONFIGURATION,
+        )
+    )
+    results = VALIDATOR.validate_semantic_manifest(manifest)
+    check_error_in_issues(error_substrings=["requires distinct base and conversion inputs"], issues=results.errors)

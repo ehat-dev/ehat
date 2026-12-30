@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Sequence, Set
 from dataclasses import replace
 
 from metricflow_semantics.errors.error_classes import UnableToSatisfyQueryError
@@ -9,24 +9,24 @@ from metricflow_semantics.specs.linkable_spec_set import LinkableSpecSet
 from metricflow_semantics.specs.metric_spec import MetricSpec
 from metricflow_semantics.specs.simple_metric_input_spec import SimpleMetricRecipe
 from metricflow_semantics.specs.time_dimension_spec import TimeDimensionSpec
-from metricflow_semantics.specs.where_filter.where_filter_spec import WhereFilterSpec
 
-from metricflow.metric_evaluation.metric_query_helper import MetricQueryHelper
+from metricflow.dataflow.builder.offset_spine_filter import OffsetSpineFilter
+from metricflow.metric_evaluation.metric_query_helper import AggregationTimeDimensionFilterSplit, MetricQueryHelper
 from metricflow_semantic_interfaces.type_enums import TimeGranularity
 
 logger = logging.getLogger(__name__)
 
 
-def conversion_aggregation_recipe(
+def conversion_aggregation_recipes(
     recipe: SimpleMetricRecipe, base_recipe: SimpleMetricRecipe, query_helper: MetricQueryHelper
-) -> SimpleMetricRecipe:
-    """Remove consumed event predicates before aggregating by the matched opportunity date."""
+) -> tuple[SimpleMetricRecipe, SimpleMetricRecipe]:
+    """Return the opportunity and attributed-event recipes after consuming purchase filters."""
+    matched = replace(recipe, pre_aggregation_filter_specs=(), deferred_filter_specs=())
     spine_join = recipe.after_aggregation_time_spine_join_description
     if not spine_join:
-        return replace(recipe, pre_aggregation_filter_specs=())
+        return base_recipe, matched
 
-    # A filled numerator can add dates and null dimension values. Use the opportunity's
-    # filters here, keeping each mixed expression intact until the dimensions are available.
+    # A filled calendar follows the opportunity date, never the purchase date.
     filters = query_helper.split_filters_by_aggregation_time_dimension_references(
         metric_reference=base_recipe.simple_metric_input.metric_reference,
         filter_specs=base_recipe.pre_aggregation_filter_specs,
@@ -36,49 +36,58 @@ def conversion_aggregation_recipe(
         for predicate in filters.filters_with_mixed_references
     ):
         raise UnableToSatisfyQueryError("Mixed filters on filled conversions must reference grouped dimensions.")
-    return replace(
-        recipe,
-        pre_aggregation_filter_specs=(),
-        deferred_filter_specs=filters.filters_with_mixed_references
-        + tuple(
-            predicate
-            for predicate in filters.filters_without_agg_time_dimension_references
-            if set(predicate.linkable_specs).issubset(recipe.queried_linkable_specs)
-        ),
-        after_aggregation_time_spine_join_description=replace(
-            spine_join, time_spine_filter_specs=filters.filters_with_only_agg_time_dimension_references
-        ),
+    calendar = replace(spine_join, time_spine_filter_specs=filters.filters_with_only_agg_time_dimension_references)
+    deferred = filters.filters_with_mixed_references + tuple(
+        predicate
+        for predicate in filters.filters_without_agg_time_dimension_references
+        if set(predicate.linkable_specs).issubset(recipe.queried_linkable_specs)
+    )
+    if set(base_recipe.queried_linkable_specs).difference(base_recipe.queried_agg_time_dimension_specs):
+        # A separate numerator calendar adds a NULL referrer even on a day with real
+        # visits. Fill the opportunity groups once and let the combine node apply each
+        # input's configured fill. An entirely empty date still gets one calendar row.
+        if not base_recipe.after_aggregation_time_spine_join_description:
+            base_recipe = replace(
+                base_recipe, after_aggregation_time_spine_join_description=calendar, deferred_filter_specs=deferred
+            )
+        return base_recipe, replace(matched, after_aggregation_time_spine_join_description=None)
+
+    return base_recipe, replace(
+        matched, after_aggregation_time_spine_join_description=calendar, deferred_filter_specs=deferred
     )
 
 
-def validate_conversion_offset(
+def conversion_offset_filter(
     metric_spec: MetricSpec,
     time_specs: Sequence[TimeDimensionSpec],
-    output_filters: Sequence[WhereFilterSpec],
+    filters: AggregationTimeDimensionFilterSplit,
     queried_linkable_specs: LinkableSpecSet,
-) -> None:
-    """A finished conversion rate cannot be reaggregated to remove an extra grouping key."""
+    aggregation_dates: Set[TimeDimensionSpec],
+) -> OffsetSpineFilter:
+    """Check that predicates select whole shifted buckets and retain dates for mixed filters."""
     window = metric_spec.standard_offset_window
     offset_grain = TimeGranularity(window.granularity) if window else metric_spec.offset_to_grain
-    grains = {spec.base_granularity for spec in time_specs if spec.base_granularity}
-    result_grain = min(grains, default=None)
+    # An unprojected month is constant within a day. A day within a month or
+    # a month within a straddling week would require reaggregating the rate.
+    output_filter = OffsetSpineFilter.create(
+        predicates=filters.filters_without_agg_time_dimension_references + filters.filters_with_mixed_references,
+        requested_dates=time_specs,
+        hidden_dates=tuple(spec for spec in aggregation_dates if spec not in time_specs),
+    )
+    required_dates = (*time_specs, *output_filter.hidden_dates)
+    time_filters = filters.filters_with_only_agg_time_dimension_references
+    anchor = (
+        MetricQueryHelper.offset_join_grain(required_dates, (offset_grain,), time_filters) if offset_grain else None
+    )
     if (
-        result_grain is None
-        or offset_grain is None
-        or any(spec.has_custom_grain for spec in time_specs)
-        or result_grain > offset_grain
-        or any(spec.date_part and result_grain not in spec.date_part.compatible_granularities for spec in time_specs)
-        # Weeks can straddle month and year boundaries, even for extracted date parts.
-        or (
-            result_grain is TimeGranularity.WEEK
-            and (
-                offset_grain is not TimeGranularity.WEEK
-                or any(spec.base_granularity != result_grain for spec in time_specs)
-            )
-        )
+        anchor is None
+        or not any(spec.base_granularity == anchor for spec in time_specs)
+        or any(spec.has_custom_grain for spec in required_dates)
+        or any(predicate.linkable_spec_set.time_dimension_specs_with_custom_grain for predicate in time_filters)
     ):
         raise UnableToSatisfyQueryError(
             "Offset conversion metrics require a standard time grain aligned with and at least as fine as the offset."
         )
-    if any(not set(predicate.linkable_specs).issubset(queried_linkable_specs) for predicate in output_filters):
+    if not set(output_filter.value_specs).issubset(queried_linkable_specs):
         raise UnableToSatisfyQueryError("Filters on shifted conversion results must reference grouped dimensions.")
+    return output_filter

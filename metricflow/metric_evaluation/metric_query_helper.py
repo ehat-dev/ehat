@@ -20,7 +20,7 @@ from metricflow_semantics.toolkit.mf_type_aliases import AnyLengthTuple
 from metricflow.metric_evaluation.plan.query_element import MetricQueryElement, MetricQueryPropertySet
 from metricflow.plan_conversion.node_processor import PredicatePushdownState
 from metricflow_semantic_interfaces.references import MetricReference
-from metricflow_semantic_interfaces.type_enums import TimeGranularity
+from metricflow_semantic_interfaces.type_enums import MetricType, TimeGranularity
 
 logger = logging.getLogger(__name__)
 
@@ -127,8 +127,27 @@ class MetricQueryHelper:
             shift_fact_date=shift_fact_date,
         )
 
+    def _has_conversion_input(self, reference: MetricReference) -> bool:
+        """Check for attribution below a derived expression, visiting shared inputs once."""
+        pending = [reference]
+        visited: set[MetricReference] = set()
+        while pending:
+            current = pending.pop()
+            if current in visited:
+                continue
+            visited.add(current)
+            metric = self._metric_lookup.get_metric(current)
+            if metric.type is MetricType.CONVERSION:
+                return True
+            pending.extend(item.as_reference for item in metric.input_metrics)
+        return False
+
     def offset_requires_input_rows(self, metric_spec: MetricSpec, properties: MetricQueryPropertySet) -> bool:
-        """Shift the inputs when an output bucket cannot be mapped to one precomputed value."""
+        """Decide once for both input expansion and the derived output's shift."""
+        # A conversion must own its shift and bounds, even through an identity wrapper.
+        # Pushing just the dimension predicates down can reassign an event to an earlier visit.
+        if self._has_conversion_input(metric_spec.reference):
+            return True
         window = metric_spec.standard_offset_window
         grain = TimeGranularity(window.granularity) if window else metric_spec.offset_to_grain
         if grain is None:
