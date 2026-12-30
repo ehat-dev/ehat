@@ -2054,12 +2054,11 @@ class DataflowPlanBuilder:
             if (not use_offset_custom_granularity_node)
             and (spec not in source_node_recipe.all_linkable_specs_required_for_source_nodes.as_tuple)
         ]
-        # The cumulative join bounds output dates on the time spine. With a named date such as
-        # booking__ds, filtering metric_time again would discard earlier facts in the window.
-        # Ungrouped totals still need the original bounds, as do offsets applied before aggregation.
+        # Only unshifted, grouped balances are bounded on the cumulative time spine. With a named
+        # date such as booking__ds, filtering metric_time again would discard earlier facts in the window.
         time_range_constraint_to_apply = None
         if before_aggregation_time_spine_join_description or (
-            cumulative_metric_adjusted_time_constraint and not queried_agg_time_dimension_specs
+            cumulative_metric_adjusted_time_constraint and (uses_offset or not queried_agg_time_dimension_specs)
         ):
             time_range_constraint_to_apply = predicate_pushdown_state.time_range_constraint
         specs_to_keep_for_aggregation = InstanceSpecSet(simple_metric_input_specs=(simple_metric_input_spec,)).merge(
