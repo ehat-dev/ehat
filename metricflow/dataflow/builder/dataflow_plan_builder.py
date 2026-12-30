@@ -775,12 +775,11 @@ class DataflowPlanBuilder:
             ),
             filter_intersection=cumulative_metric_input.filter,
         )
-        cumulative_metric_filter_spec_set = (
-            tuple(metric_definition_filter_specs) + metric_spec.where_filter_specs + tuple(input_metric_filter_specs)
-        )
+        simple_metric_input = self._manifest_object_lookup.simple_metric_name_to_input[cumulative_metric_input.name]
+        simple_metric_filters = self._simple_metric_definition_filters(simple_metric_input, filter_spec_factory)
 
         simple_metric_recipe = self._build_simple_metric_recipe(
-            simple_metric_input=self._manifest_object_lookup.simple_metric_name_to_input[cumulative_metric_input.name],
+            simple_metric_input=simple_metric_input,
             queried_linkable_specs=required_linkable_specs,
             child_metric_offset_window=metric_spec.offset_window,
             child_metric_offset_to_grain=metric_spec.offset_to_grain,
@@ -792,12 +791,13 @@ class DataflowPlanBuilder:
                 ),
                 cumulative_grain_to_date=cumulative_grain_to_date,
             ),
-            additional_filter_specs=cumulative_metric_filter_spec_set,
+            additional_filter_specs=(*metric_definition_filter_specs, *metric_spec.where_filter_specs),
             input_offsets=query_properties.input_offsets,
             filter_spec_factory=filter_spec_factory,
         )
         aggregated_node = self._build_aggregated_simple_metric_input(
             simple_metric_recipe=simple_metric_recipe,
+            cumulative_input_filters=(*simple_metric_filters, *input_metric_filter_specs),
             predicate_pushdown_state=query_properties.predicate_pushdown_state,
             input_offsets=query_properties.input_offsets,
             option_set=option_set,
@@ -1449,6 +1449,15 @@ class DataflowPlanBuilder:
 
         return base_simple_metric_recipe, conversion_simple_metric_recipe
 
+    @staticmethod
+    def _simple_metric_definition_filters(
+        simple_metric_input: SimpleMetricInput, filter_spec_factory: WhereFilterSpecFactory
+    ) -> Sequence[WhereFilterSpec]:
+        return filter_spec_factory.create_from_where_filter_intersection(
+            filter_location=WhereFilterLocation.for_metric(simple_metric_input.metric_reference),
+            filter_intersection=simple_metric_input.filter,
+        )
+
     def _build_simple_metric_recipe(
         self,
         simple_metric_input: SimpleMetricInput,
@@ -1472,9 +1481,11 @@ class DataflowPlanBuilder:
             )
         )
 
-        metric_defined_filter_specs = filter_spec_factory.create_from_where_filter_intersection(
-            filter_location=WhereFilterLocation.for_metric(simple_metric_input.metric_reference),
-            filter_intersection=simple_metric_input.filter,
+        # Cumulative inputs apply their own filters to transactions before the balance dates are generated.
+        metric_defined_filter_specs = (
+            self._simple_metric_definition_filters(simple_metric_input, filter_spec_factory)
+            if cumulative_description is None
+            else ()
         )
 
         metric_filter_split = self._query_helper.split_filters_by_aggregation_time_dimension_references(
@@ -2051,6 +2062,7 @@ class DataflowPlanBuilder:
         option_set: DataflowPlanOptionSet,
         source_node_recipe: Optional[SourceNodeRecipe] = None,
         input_offsets: tuple[MetricSpec, ...] = (),
+        cumulative_input_filters: Sequence[WhereFilterSpec] = (),
     ) -> DataflowPlanNode:
         logger.debug(
             LazyFormat(
@@ -2139,13 +2151,25 @@ class DataflowPlanBuilder:
             spec_properties=spec_properties,
         )
 
+        # Keep input-only dates out of the balance and offset joins. A bounded query grouped by
+        # a named date still needs metric_time to trim the expanded lookback to the requested range.
+        source_linkable_specs = required_linkable_specs
+        if cumulative_input_filters:
+            if window_constraint:
+                time_spec = self._get_minimum_metric_time_spec_for_metric(simple_metric_input.metric_reference)
+                required_linkable_specs = required_linkable_specs.add_specs(time_dimension_specs=(time_spec,)).dedupe()
+            input_filter_linkables = LinkableSpecSet.merge_iterable(
+                predicate.linkable_spec_set for predicate in cumulative_input_filters
+            ).dedupe()
+            source_linkable_specs = required_linkable_specs.merge(input_filter_linkables).dedupe()
+
         if source_node_recipe is None:
             logger.debug(
                 LazyFormat(
                     "Looking for a simple metric recipe",
                     simple_metric=simple_metric_recipe.simple_metric_input.name,
                     spec_properties=spec_properties,
-                    required_linkable_specs=required_linkable_specs,
+                    required_linkable_specs=source_linkable_specs,
                 )
             )
 
@@ -2163,7 +2187,7 @@ class DataflowPlanBuilder:
                     FindSourceNodeRecipeInput(
                         simple_metric_input_specs=spec_properties.simple_metric_input_specs,
                         predicate_pushdown_state=simple_metric_input_ppd_state,
-                        linkable_spec_set=required_linkable_specs,
+                        linkable_spec_set=source_linkable_specs,
                         optimizations=option_set.optimizations,
                     )
                 )
@@ -2183,7 +2207,7 @@ class DataflowPlanBuilder:
                 LazyFormat(
                     "Unable to join all items in request.",
                     simple_metric_recipe=simple_metric_recipe,
-                    required_linkable_specs=required_linkable_specs,
+                    required_linkable_specs=source_linkable_specs,
                 ).evaluated_value
             )
 
@@ -2204,7 +2228,20 @@ class DataflowPlanBuilder:
         # Historical dimensions are valid on the fact date. Resolve them before
         # replacing it with a cumulative window date or an offset date.
         join_targets: Sequence[JoinDescription] = source_node_recipe.join_targets
-        if join_targets and (
+        if cumulative_input_filters:
+            # Resolve joined dimensions on the transaction date and evaluate mixed predicates intact.
+            balance_specs = required_linkable_specs.replace_custom_granularity_with_base_granularity().dedupe()
+            unaggregated_simple_metric_input_node = self._build_pre_aggregation_plan(
+                source_node=unaggregated_simple_metric_input_node,
+                join_targets=join_targets,
+                custom_granularity_specs=input_filter_linkables.time_dimension_specs_with_custom_grain,
+                where_filter_specs=cumulative_input_filters,
+                specs_to_keep_for_aggregation=balance_specs.as_instance_spec_set.merge(
+                    InstanceSpecSet(simple_metric_input_specs=(simple_metric_input_spec,))
+                ),
+            )
+            join_targets = ()
+        elif join_targets and (
             input_offsets
             or (
                 before_aggregation_time_spine_join_description
