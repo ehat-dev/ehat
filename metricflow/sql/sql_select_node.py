@@ -177,7 +177,8 @@ class SqlSelectStatementNode(SqlPlanNode):
         return tuple(
             column.column_alias
             for column in self.select_columns
-            if column.column_alias not in projected_aliases and column.expr.lineage.contains_string_exprs
+            if column.column_alias not in projected_aliases
+            and any(not expr.is_row_level for expr in column.expr.lineage.string_exprs)
         )
 
     def with_select_columns(self, select_columns: Iterable[SqlSelectColumn]) -> SqlSelectStatementNode:

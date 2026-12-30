@@ -294,12 +294,15 @@ class SqlStringExpression(SqlExpressionNode):
         used_columns: If set, indicates that the expression represented by the string only uses those columns. e.g.
         sql_expr="a + b", used_columns=["a", "b"]. This may be used by optimizers, and if specified, it must be
         complete. e.g. sql_expr="a + b + c", used_columns=["a", "b"] will cause problems.
+        is_row_level: The producer guarantees this expression is evaluated per input row. An unknown
+            expression may contain an aggregate even if it uses no columns, e.g. COUNT(*).
     """
 
     sql_expr: str
     bind_parameter_set: SqlBindParameterSet = SqlBindParameterSet()
     requires_parenthesis: bool = True
     used_columns: Optional[Tuple[str, ...]] = None
+    is_row_level: bool = False
 
     @staticmethod
     def create(  # noqa: D102
@@ -307,6 +310,7 @@ class SqlStringExpression(SqlExpressionNode):
         bind_parameter_set: SqlBindParameterSet = SqlBindParameterSet(),
         requires_parenthesis: bool = True,
         used_columns: Optional[Tuple[str, ...]] = None,
+        is_row_level: bool = False,
     ) -> SqlStringExpression:
         return SqlStringExpression(
             parent_nodes=(),
@@ -314,6 +318,7 @@ class SqlStringExpression(SqlExpressionNode):
             bind_parameter_set=bind_parameter_set,
             requires_parenthesis=requires_parenthesis,
             used_columns=used_columns,
+            is_row_level=is_row_level,
         )
 
     @classmethod
@@ -354,6 +359,7 @@ class SqlStringExpression(SqlExpressionNode):
         return (
             self.sql_expr == other.sql_expr
             and self.used_columns == other.used_columns
+            and self.is_row_level == other.is_row_level
             and self.bind_parameter_set == other.bind_parameter_set
         )
 

@@ -1299,6 +1299,7 @@ def test_prune_opaque_string_aggregate_preserves_cardinality(
                 column_alias="one",
             ),
             SqlSelectColumn(expr=SqlStringExpression.create(sql_expr="SUM(t.x)"), column_alias="total"),
+            SqlSelectColumn(expr=SqlStringExpression.create("CAST(1 AS INT)", is_row_level=True), column_alias="unused"),
         ),
         from_source=SqlTableNode.create(sql_table=SqlTable(schema_name=None, table_name="t")),
         from_source_alias="t",
@@ -1339,6 +1340,7 @@ def test_prune_opaque_string_aggregate_preserves_cardinality(
                     optimized = optimizer.optimize(optimized)
                     sql = sql_plan_renderer.render_sql_plan(SqlPlan(optimized)).sql
                     assert conn.execute(sql).fetchall() == [(expected,)]
+                assert "AS unused" not in sql
 
 
 def test_root_select_with_no_required_aliases_still_raises() -> None:
