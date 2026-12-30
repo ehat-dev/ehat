@@ -52,6 +52,25 @@ def test_aliases_with_metrics(  # noqa: D103
     )
 
 
+@pytest.mark.parametrize("with_order_by", (False, True))
+def test_limit_zero_returns_no_rows(
+    with_order_by: bool,
+    it_helpers: IntegrationTestHelpers,
+) -> None:
+    """A supplied zero limit returns no rows regardless of ordering."""
+    metric = MetricParameter(name="bookings")
+    query_result = it_helpers.mf_engine.query(
+        MetricFlowQueryRequest.create(
+            metrics=(metric,),
+            order_by=(OrderByParameter(metric),) if with_order_by else (),
+            limit=0,
+        )
+    )
+
+    assert query_result.result_df is not None
+    assert query_result.result_df.row_count == 0
+
+
 @pytest.mark.sql_engine_snapshot
 @pytest.mark.duckdb_only
 def test_aliases_without_metrics(  # noqa: D103

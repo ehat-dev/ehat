@@ -203,7 +203,7 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
             len(node.join_descs) == 0
             and len(node.group_bys) == 0
             and len(node.order_bys) == 0
-            and not node.limit
+            and node.limit is None
             and not node.where
         )
 
@@ -430,7 +430,10 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         # For type checking. The above conditionals should ensure the below.
         assert node_where
         assert parent_node_where
-        return SqlLogicalExpression.create(operator=SqlLogicalOperator.AND, args=(node_where, parent_node_where))
+        return SqlLogicalExpression.create(
+            operator=SqlLogicalOperator.AND,
+            args=(node_where.rewrite(column_replacements), parent_node_where),
+        )
 
     @staticmethod
     def _find_matching_select_column(

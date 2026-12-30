@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import cast
+
 import pytest
 from _pytest.fixtures import FixtureRequest
 from metricflow_semantics.sql.sql_exprs import (
@@ -10,6 +12,8 @@ from metricflow_semantics.sql.sql_exprs import (
     SqlComparisonExpression,
     SqlFunction,
     SqlGenerateUuidExpression,
+    SqlLogicalExpression,
+    SqlLogicalOperator,
     SqlStringExpression,
     SqlStringLiteralExpression,
 )
@@ -193,6 +197,93 @@ def test_reduce_sub_query(
         plan_id="after_reducing",
         sql_client=sql_client,
     )
+
+
+def test_reduced_where_rewrites_outer_and_nested_predicates(
+    base_select_statement: SqlSelectStatementNode,
+) -> None:
+    """Nested outer conditions and the inner filter survive source alias rewriting."""
+    outer_where = SqlLogicalExpression.create(
+        operator=SqlLogicalOperator.OR,
+        args=(
+            SqlComparisonExpression.create(
+                left_expr=SqlColumnReferenceExpression.create(SqlColumnReference(table_alias="src2", column_name="ds")),
+                comparison=SqlComparison.LESS_THAN,
+                right_expr=SqlStringLiteralExpression.create("2020-01-03"),
+            ),
+            SqlComparisonExpression.create(
+                left_expr=SqlColumnReferenceExpression.create(SqlColumnReference(table_alias="src2", column_name="ds")),
+                comparison=SqlComparison.GREATER_THAN,
+                right_expr=SqlStringLiteralExpression.create("2020-01-04"),
+            ),
+        ),
+    )
+    outer_node = SqlSelectStatementNode.create(
+        description=base_select_statement.description,
+        select_columns=base_select_statement.select_columns,
+        from_source=base_select_statement.from_source,
+        from_source_alias=base_select_statement.from_source_alias,
+        group_bys=base_select_statement.group_bys,
+        order_bys=base_select_statement.order_bys,
+        where=outer_where,
+    )
+    reduced_node = SqlRewritingSubQueryReducer().optimize(outer_node).as_select_node
+
+    assert reduced_node is not None
+    assert reduced_node.where is not None
+    assert reduced_node.where.description == "Logical Operator AND"
+    assert cast(SqlLogicalExpression, reduced_node.where).args[0].description == "Logical Operator OR"
+    references = reduced_node.where.lineage.column_reference_exprs
+    assert len(references) == 3
+    assert {reference.col_ref.table_alias for reference in references} == {"src0"}
+    assert {reference.col_ref.column_name for reference in references} == {"ds"}
+    expression_descriptions = {expression.description for expression in reduced_node.where.lineage.other_exprs}
+    assert {
+        "< Expression",
+        "String Literal: 2020-01-03",
+        "> Expression",
+        "String Literal: 2020-01-04",
+        ">= Expression",
+        "String Literal: 2020-01-01",
+    }.issubset(expression_descriptions)
+
+
+def test_zero_limit_on_join_source_is_not_reduced(
+    join_select_statement: SqlSelectStatementNode,
+) -> None:
+    """A zero limit on a joined source must remain attached to that source."""
+    right_source = join_select_statement.join_descs[0].right_source.as_select_node
+    assert right_source is not None
+    zero_limit_source = SqlSelectStatementNode.create(
+        description=right_source.description,
+        select_columns=right_source.select_columns,
+        from_source=right_source.from_source,
+        from_source_alias=right_source.from_source_alias,
+        limit=0,
+    )
+    joined_node = SqlSelectStatementNode.create(
+        description=join_select_statement.description,
+        select_columns=join_select_statement.select_columns,
+        from_source=join_select_statement.from_source,
+        from_source_alias=join_select_statement.from_source_alias,
+        join_descs=(
+            SqlJoinDescription(
+                right_source=zero_limit_source,
+                right_source_alias=join_select_statement.join_descs[0].right_source_alias,
+                on_condition=join_select_statement.join_descs[0].on_condition,
+                join_type=join_select_statement.join_descs[0].join_type,
+            ),
+        ),
+        group_bys=join_select_statement.group_bys,
+        where=join_select_statement.where,
+    )
+
+    reduced_node = SqlRewritingSubQueryReducer().optimize(joined_node).as_select_node
+
+    assert reduced_node is not None
+    retained_source = reduced_node.join_descs[0].right_source.as_select_node
+    assert retained_source is not None
+    assert retained_source.limit == 0
 
 
 @pytest.fixture
