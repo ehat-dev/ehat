@@ -2410,7 +2410,9 @@ class DataflowPlanBuilder:
                     requested_dates=queried_agg_time_dimension_specs,
                     # Include custom keys even if no standard grain was needed for alignment.
                     hidden_dates=tuple(
-                        spec for spec in required_agg_time_dimension_specs if spec not in queried_agg_time_dimension_specs
+                        spec
+                        for spec in required_agg_time_dimension_specs
+                        if spec not in queried_agg_time_dimension_specs
                     ),
                     grouped_specs=queried_linkable_specs.as_tuple,
                     has_date_filter=bool(after_aggregation_time_spine_join_description.time_spine_filter_specs),

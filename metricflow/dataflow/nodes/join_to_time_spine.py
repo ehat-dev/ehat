@@ -114,6 +114,14 @@ class JoinToTimeSpineNode(DataflowPlanNode, ABC):
             props += (DisplayedProperty("standard_offset_window", self.standard_offset_window),)
         if self.offset_to_grain:
             props += (DisplayedProperty("offset_to_grain", self.offset_to_grain),)
+        if self.filter_time_dimension_specs:
+            props += (DisplayedProperty("filter_time_dimension_specs", self.filter_time_dimension_specs),)
+        if self.period_start_spec:
+            props += (DisplayedProperty("period_start_spec", self.period_start_spec),)
+        if self.period_value_specs:
+            props += (DisplayedProperty("period_value_specs", self.period_value_specs),)
+        if self.shift_fact_date:
+            props += (DisplayedProperty("shift_fact_date", self.shift_fact_date),)
         return props
 
     def functionally_identical(self, other_node: DataflowPlanNode) -> bool:  # noqa: D102

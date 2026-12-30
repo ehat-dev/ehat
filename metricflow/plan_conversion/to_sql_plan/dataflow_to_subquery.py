@@ -126,6 +126,7 @@ from metricflow.plan_conversion.spec_transforms import (
     CreateSelectCoalescedColumnsForLinkableSpecs,
     SelectOnlyLinkableSpecs,
 )
+from metricflow.plan_conversion.to_sql_plan.intermediate_metric_column_resolver import IntermediateMetricColumnResolver
 from metricflow.plan_conversion.to_sql_plan.output_column_orderer import OutputColumnOrderer
 from metricflow.plan_conversion.to_sql_plan.sql_join_builder import ColumnEqualityDescription, SqlPlanJoinBuilder
 from metricflow.sql.column_alias_renamer import ColumnAliasRenamer
@@ -155,40 +156,6 @@ from metricflow_semantic_interfaces.validations.unique_valid_name import MetricF
 logger = logging.getLogger(__name__)
 
 DEFAULT_MAX_CACHED_OUTPUT_DATA_SETS = 1000
-
-
-class _IntermediateMetricColumnResolver(ColumnAssociationResolver):
-    """Keep physical metric names through combines and ordering until the final alias projection."""
-
-    def __init__(self, resolver: ColumnAssociationResolver, instance_set: InstanceSet) -> None:  # noqa: D107
-        self._resolver = resolver
-        self._instance_set = instance_set
-        self._metric_columns: Dict[InstanceSpec, ColumnAssociation] = {
-            metric.spec.without_filter_specs(): metric.associated_column
-            for metric in instance_set.metric_instances
-            if metric.associated_column != resolver.resolve_spec(metric.spec)
-        }
-
-    def metric_name_swaps(self) -> Mapping[str, str]:
-        """Exchange each conflicting metric name with the distinct name used for its numeric column."""
-        swaps = {}
-        for spec, association in self._metric_columns.items():
-            name = self._resolver.resolve_spec(spec).column_name
-            swaps[name] = association.column_name
-            swaps[association.column_name] = name
-        return swaps
-
-    def resolve_spec(self, spec: InstanceSpec) -> ColumnAssociation:  # noqa: D102
-        if self._metric_columns:
-            override_column = self._metric_columns.get(spec.without_filter_specs())
-            if override_column is not None:
-                return override_column
-        return self._resolver.resolve_spec(spec)
-
-    def with_options(self, dunder_prefix_simple_metric_inputs: bool) -> _IntermediateMetricColumnResolver:  # noqa: D102
-        return _IntermediateMetricColumnResolver(
-            self._resolver.with_options(dunder_prefix_simple_metric_inputs), self._instance_set
-        )
 
 
 class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
@@ -236,8 +203,8 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         self._lru_output_data_set_cache = LruCache[DataflowPlanNode, SqlDataSet](max_cached_output_data_sets)
         self._output_column_orderer = output_column_orderer
 
-    def _intermediate_column_resolver(self, instance_set: InstanceSet) -> _IntermediateMetricColumnResolver:
-        return _IntermediateMetricColumnResolver(self._column_association_resolver, instance_set)
+    def _intermediate_column_resolver(self, instance_set: InstanceSet) -> IntermediateMetricColumnResolver:
+        return IntermediateMetricColumnResolver(self._column_association_resolver, instance_set)
 
     def _next_unique_table_alias(self) -> str:
         """Return the next unique table alias to use in generating queries."""
@@ -1015,23 +982,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
 
         resolver = self._intermediate_column_resolver(input_dataset.instance_set)
         output_instance_set = input_dataset.instance_set.transform(ChangeAssociatedColumns(resolver))
-        output_alias_by_spec = {
-            instance.spec: instance.associated_column.column_name for instance in output_instance_set.as_tuple
-        }
-        reserved_aliases = set(output_alias_by_spec.values())
-
-        # Legacy filters can refer to simple metric inputs without the dunder. Keep the prefix when
-        # another column owns the bare name, e.g. Entity('geo') must read geo while SUM reads __geo.
-        filter_resolver = resolver.with_options(dunder_prefix_simple_metric_inputs=False)
-        input_to_filter_alias = {}
-        filter_to_output_alias = {}
-        for instance in input_dataset.instance_set.as_tuple:
-            output_alias = output_alias_by_spec[instance.spec]
-            filter_alias = filter_resolver.resolve_spec(instance.spec).column_name
-            if filter_alias in reserved_aliases:
-                filter_alias = output_alias
-            input_to_filter_alias[instance.associated_column.column_name] = filter_alias
-            filter_to_output_alias[filter_alias] = output_alias
+        input_to_filter_alias, filter_to_output_alias = resolver.filter_aliases(output_instance_set)
 
         # Expose the filter names in a subquery so WHERE can use them before the outer SELECT restores
         # the output names (e.g. SELECT subq.bookings AS __bookings FROM (...) subq WHERE bookings > 0).

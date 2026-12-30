@@ -18,6 +18,11 @@ from metricflow_semantics.toolkit.mf_logging.lazy_formattable import LazyFormat
 from metricflow_semantics.toolkit.string_helpers import mf_indent
 from typing_extensions import override
 
+from metricflow.sql.optimizer.reduction_guard import (
+    captures_raw_sql_alias,
+    preserves_row_count,
+    projects_column_references,
+)
 from metricflow.sql.optimizer.sql_query_plan_optimizer import SqlPlanOptimizer
 from metricflow.sql.sql_ctas_node import SqlCreateTableAsNode
 from metricflow.sql.sql_cte_node import SqlCteNode
@@ -140,13 +145,6 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         return len(combined_lineage.string_exprs) > 0
 
     @staticmethod
-    def _select_columns_are_column_references(select_columns: Tuple[SqlSelectColumn, ...]) -> bool:
-        for select_column in select_columns:
-            if not select_column.expr.as_column_reference_expression:
-                return False
-        return True
-
-    @staticmethod
     def _select_columns_with_window_functions(select_columns: Tuple[SqlSelectColumn, ...]) -> List[SqlSelectColumn]:
         return [select_column for select_column in select_columns if select_column.expr.as_window_function_expression]
 
@@ -221,73 +219,32 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         Reducing this node means eliminating the SELECT of this node and merging it with the parent SELECT. This
         checks for the cases where we are able to reduce.
         """
-        # If this node has joins, then don't collapse this as it can be complex.
-        if len(node.join_descs) > 0:
+        # CTEs require alias mapping across scopes. Handle joins separately.
+        source = node.from_source.as_select_node
+        if source is None or node.join_descs or source.cte_sources:
             return False
-
-        # If the parent node defines CTEs, don't reduce for simplicity. It's possible to improve this by keeping track
-        # of the CTE-alias mapping as the SQL plan is traversed and then allowing for reduction if there are no
-        # alias collisions (e.g. with other CTEs or the alias in the FROM clause).
-        from_clause_node = node.from_source.as_select_node
-        if from_clause_node is not None:
-            if len(from_clause_node.cte_sources) > 0:
-                return False
-
-        # If the parent node is not a SELECT statement, then this can't be collapsed. e.g. with a table as a parent like
-        # SELECT foo FROM bar
-        from_source_node_as_select_node = node.from_source.as_select_node
-        if from_source_node_as_select_node is None:
+        if self._statement_contains_difficult_expressions(node):
             return False
-
-        # More conditions where we don't want to collapse. It's not impossible with these cases, but not reducing in
-        # these cases for simplicity.
-
-        # Re-writing string expressions / column alias expressions not yet supported, so don't reduce in those cases.
-        if SqlRewritingSubQueryReducerVisitor._statement_contains_difficult_expressions(node):
-            return False
-
-        # Don't reduce distinct selects
-        if node.distinct or from_source_node_as_select_node.distinct:
-            return False
-
-        # Moving LIMIT past a filter, aggregation or sort can change the rows.
-        # A plain projection may still merge consecutive limits, including zero.
-        if from_source_node_as_select_node.limit is not None and (
-            node.where is not None
-            or node.group_bys
-            or node.order_bys
-            or not self._select_columns_are_column_references(node.select_columns)
-        ):
-            return False
-
-        # Flattening only substitutes referenced columns. Dropping the last aggregate here
-        # would undo the pruner's cardinality protection, e.g. SELECT 1 FROM (SELECT SUM(x) ...).
-        projected_aliases = {
-            reference.col_ref.column_name
-            for column in node.select_columns
-            for reference in column.expr.lineage.column_reference_exprs
-            if reference.col_ref.table_alias == node.from_source_alias
-        }
-        if from_source_node_as_select_node.missing_aggregate_aliases(projected_aliases):
+        if not preserves_row_count(node, source):
             return False
 
         # Skip this case for simplicity of reasoning.
-        if len(node.order_bys) > 0 and len(from_source_node_as_select_node.order_bys) > 0:
+        if len(node.order_bys) > 0 and len(source.order_bys) > 0:
             return False
 
         # Skip this case for simplicity of reasoning.
-        if len(from_source_node_as_select_node.group_bys) > 0 and len(node.group_bys) > 0:
+        if len(source.group_bys) > 0 and len(node.group_bys) > 0:
             return False
 
         # Skip this case for readability.
-        if any(col.expr.is_verbose for col in from_source_node_as_select_node.select_columns):
+        if any(col.expr.is_verbose for col in source.select_columns):
             return False
 
         # Reducing substitutes the parent's select expressions into the places that
         # reference them. A non-deterministic expression (e.g. GEN_RANDOM_UUID() selected
         # as a de-duplication key) would then be re-evaluated at every reference site
         # instead of once, which changes the meaning of the query.
-        if any(not col.expr.is_deterministic for col in from_source_node_as_select_node.select_columns):
+        if any(not col.expr.is_deterministic for col in source.select_columns):
             return False
 
         # If there is a column in the parent group by that is not used in the current select statement, don't reduce or it
@@ -313,19 +270,16 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
             for select_column in node.select_columns
             if select_column.expr.as_column_reference_expression
         }
-        all_parent_group_bys_used_in_current_select = True
-        for group_by in from_source_node_as_select_node.group_bys:
+        for group_by in source.group_bys:
             parent_group_by_select = SqlGroupByRewritingVisitor._find_matching_select(
-                expr=group_by.expr, select_columns=from_source_node_as_select_node.select_columns
+                expr=group_by.expr, select_columns=source.select_columns
             )
             if parent_group_by_select and parent_group_by_select.column_alias not in current_select_column_refs:
-                all_parent_group_bys_used_in_current_select = False
-        if not all_parent_group_bys_used_in_current_select:
-            return False
+                return False
 
         # Don't reduce if the ORDER BYs aren't column reference expressions or column alias reference expressions for simplicity.
         # Also for simplicity, the ORDER BY must match one of the SELECT expressions.
-        for order_by in node.order_bys or from_source_node_as_select_node.order_bys:
+        for order_by in node.order_bys or source.order_bys:
             try:
                 if not self._get_matching_column_for_order_by(
                     order_by_expr=order_by.expr, select_columns=node.select_columns
@@ -336,37 +290,15 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
 
         # If the parent has a GROUP BY and this has a WHERE, avoid reducing as the WHERE could reference an
         # aggregation expression.
-        if len(from_source_node_as_select_node.group_bys) > 0 and node.where:
+        if len(source.group_bys) > 0 and node.where:
             return False
 
-        # ClickHouse substitutes SELECT aliases into unqualified expressions. Source references can
-        # be qualified later, but raw SQL cannot. Keep a raw WHERE in its original scope, and avoid
-        # projecting a new alias over raw SELECT text (e.g. day AS orders, revenue / orders AS avg).
-        if self._has_ambiguous_alias_resolution:
-            from_where = from_source_node_as_select_node.where
-            if from_where is not None and from_where.lineage.contains_string_exprs:
-                return False
-            # Absence of the alias in the text proves there is no capture. A substring match
-            # can be conservative (e.g. id in order_id), but never requires parsing or changing SQL.
-            new_aliases = {
-                column.column_alias
-                for column in node.select_columns
-                if column.expr.as_column_reference_expression is None
-                or column.expr.as_column_reference_expression.col_ref.column_name != column.column_alias
-            }
-            if new_aliases and any(
-                alias in raw.sql_expr
-                for column in from_source_node_as_select_node.select_columns
-                for raw in column.expr.lineage.string_exprs
-                for alias in new_aliases
-            ):
-                return False
+        if self._has_ambiguous_alias_resolution and captures_raw_sql_alias(node, source):
+            return False
 
         # If the parent has a GROUP BY, the case where it's easiest to merge this with the parent is if all select
         # columns are column references.
-        if len(
-            from_source_node_as_select_node.group_bys
-        ) > 0 and not SqlRewritingSubQueryReducerVisitor._select_columns_are_column_references(node.select_columns):
+        if len(source.group_bys) > 0 and not projects_column_references(node):
             return False
 
         # If the group by is referencing a window function in the parent node, it can't be reduced.
@@ -374,7 +306,7 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         parent_column_aliases_with_window_functions = {
             select_column.column_alias
             for select_column in SqlRewritingSubQueryReducerVisitor._select_columns_with_window_functions(
-                from_source_node_as_select_node.select_columns
+                source.select_columns
             )
         }
         if len(node.group_bys) > 0 and [
@@ -421,7 +353,7 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         # item in the SELECT to group by.
 
         if len(node.group_bys) > 0 and SqlRewritingSubQueryReducerVisitor._select_columns_contain_string_expressions(
-            select_columns=from_source_node_as_select_node.select_columns,
+            select_columns=source.select_columns,
         ):
             return False
 
