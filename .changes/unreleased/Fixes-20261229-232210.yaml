@@ -1,0 +1,6 @@
+kind: Fixes
+body: Correct time grouping, range boundaries, offsets, input filters and null filling. Preserve SQL aliases, limits and aggregate rows, and avoid optimizer retries for conversion counts and table writes.
+time: 2026-12-29T23:22:10.73935-08:00
+custom:
+    Author: nhandel
+    Issue: 1957 2163 2164
