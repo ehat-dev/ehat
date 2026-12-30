@@ -32,7 +32,10 @@ class DuplicateOutputColumnIssue(MetricFlowQueryResolutionIssue):
 
     @override
     def ui_description(self, associated_input: MetricFlowQueryResolverInput) -> str:
-        return f"Query contains duplicate output column names: {self.duplicate_column_names}"
+        return (
+            f"Query contains duplicate output column names: {self.duplicate_column_names}. "
+            "Names must be unique ignoring case."
+        )
 
     @override
     def with_path_prefix(self, path_prefix: MetricFlowQueryResolutionPath) -> DuplicateOutputColumnIssue:

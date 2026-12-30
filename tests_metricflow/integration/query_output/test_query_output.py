@@ -116,7 +116,8 @@ def test_result_order_survives_output_projection(
 
 
 @pytest.mark.duckdb_only
-def test_top_three_with_crossed_output_aliases(it_helpers: IntegrationTestHelpers) -> None:
+@pytest.mark.parametrize("level", (SqlOptimizationLevel.O1, SqlOptimizationLevel.O5))
+def test_top_three_with_crossed_output_aliases(it_helpers: IntegrationTestHelpers, level: SqlOptimizationLevel) -> None:
     """Both sort keys have their source names reused, and ties must be broken by day."""
     bookings = MetricParameter(name="bookings", alias="total")
     day = TimeDimensionParameter(name="metric_time__day", alias="BOOKINGS")
@@ -128,6 +129,7 @@ def test_top_three_with_crossed_output_aliases(it_helpers: IntegrationTestHelper
             where_constraints=("{{ Dimension('booking__is_instant') }}",),
             order_by=(OrderByParameter(bookings, descending=True), OrderByParameter(day, descending=True)),
             limit=3,
+            sql_optimization_level=level,
         )
     ).result_df
     expected = it_helpers.sql_client.query(
