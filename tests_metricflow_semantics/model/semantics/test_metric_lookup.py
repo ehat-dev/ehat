@@ -56,9 +56,9 @@ def test_ambiguous_ratio_inputs(
         SemanticManifestLookup(manifest)
 
 
-@pytest.mark.parametrize("alias", ["views ", "views\n", '"views"'])
+@pytest.mark.parametrize("alias", ["views ", "views\n", '"views"', "$views"])
 def test_malformed_ratio_alias(simple_semantic_manifest: PydanticSemanticManifest, alias: str) -> None:
-    """SQL can resolve a malformed alias to the same column as the other input."""
+    """An alias must form a single unquoted identifier."""
     manifest = deepcopy(simple_semantic_manifest)
     ratio = next(metric for metric in manifest.metrics if metric.name == "bookings_per_view")
     ratio.type_params.numerator = PydanticMetricInput(name="bookings", alias=alias)

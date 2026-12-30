@@ -239,8 +239,8 @@ class RatioMetricRule(SemanticManifestValidationRule[SemanticManifestT], Generic
             )
 
         for role, alias in (("numerator", numerator.alias), ("denominator", denominator.alias)):
-            # SQL emits aliases unquoted. Check the whole identifier so "total\n" can't stand for "total".
-            if alias is not None and not (alias.isascii() and alias.isidentifier()):
+            # Check the whole Unicode identifier, allowing $ only after the first character (e.g. total$usd).
+            if alias is not None and (alias.startswith("$") or not alias.replace("$", "_").isidentifier()):
                 return error(f"has invalid {role} alias {alias!r}. Use an unquoted SQL identifier.")
 
         # An alias such as TOTAL can collide with the unaliased metric total.
