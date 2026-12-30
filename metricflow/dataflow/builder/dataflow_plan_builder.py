@@ -67,6 +67,11 @@ from metricflow.dataflow.builder.builder_cache import (
     FindSourceNodeRecipeResult,
 )
 from metricflow.dataflow.builder.conversion import conversion_aggregation_recipe, validate_conversion_offset
+from metricflow.dataflow.builder.custom_calendar import (
+    CustomOffsetProjection,
+    build_period_offset,
+    time_spine_projection,
+)
 from metricflow.dataflow.builder.node_evaluator import (
     LinkableInstanceSatisfiabilityEvaluation,
     NodeEvaluatorForLinkableInstances,
@@ -94,7 +99,6 @@ from metricflow.dataflow.nodes.join_to_time_spine import JoinToTimeSpineNode
 from metricflow.dataflow.nodes.metric_time_transform import MetricTimeDimensionTransformNode
 from metricflow.dataflow.nodes.min_max import MinMaxNode
 from metricflow.dataflow.nodes.offset_base_grain_by_custom_grain import OffsetBaseGrainByCustomGrainNode
-from metricflow.dataflow.nodes.offset_custom_granularity import OffsetCustomGranularityNode
 from metricflow.dataflow.nodes.order_by_limit import OrderByLimitNode
 from metricflow.dataflow.nodes.read_sql_source import ReadSqlSourceNode
 from metricflow.dataflow.nodes.semi_additive_join import SemiAdditiveJoinNode
@@ -672,7 +676,6 @@ class DataflowPlanBuilder:
         validate_conversion_offset(
             metric_spec=metric_spec,
             time_specs=time_specs,
-            time_range_constraint=predicate_pushdown_state.time_range_constraint,
             output_filters=output_filters,
             queried_linkable_specs=queried_linkable_specs,
         )
@@ -1820,9 +1823,9 @@ class DataflowPlanBuilder:
             offset_to_grain=join_description.offset_to_grain,
         )
 
-        # TODO: this will break if you query by agg_time_dimension but apply a time constraint on metric_time.
-        # To fix when enabling time range constraints for agg_time_dimension.
-        if queried_agg_time_dimension_specs and time_range_constraint is not None:
+        # A named, custom or extracted key has already been bounded on the spine. Only
+        # standard metric time supports the existing post-join range predicate.
+        if time_range_constraint and DataSet.is_time_constraint_spec(join_spec):
             output_node = ConstrainTimeRangeNode.create(
                 parent_node=output_node, time_range_constraint=time_range_constraint
             )
@@ -1990,7 +1993,7 @@ class DataflowPlanBuilder:
         input_offsets: tuple[MetricSpec, ...],
         spec_properties: SimpleMetricInputSpecProperties,
         alignment: OffsetInputAlignment,
-        use_custom_grain: bool,
+        custom_projection: Optional[CustomOffsetProjection],
         output_constraint: Optional[TimeRangeConstraint],
     ) -> tuple[DataflowPlanNode, tuple[WhereFilterSpec, ...]]:
         """Apply each shift to its input date, retaining final predicates for the aggregation."""
@@ -2014,6 +2017,7 @@ class DataflowPlanBuilder:
                 node = WhereFilterNode.create(parent_node=node, filter_specs=filters)
             if join:
                 final = index == len(stages) - 1
+                projection = custom_projection if index == 0 else None
                 period_filter = None
                 if final and alignment.period_start:
                     predicates = tuple(
@@ -2030,11 +2034,11 @@ class DataflowPlanBuilder:
                     intermediate=not final,
                     join_description=join,
                     spec_properties=spec_properties,
-                    queried_agg_time_dimension_specs=queried_specs,
+                    queried_agg_time_dimension_specs=projection.spine_specs if projection else queried_specs,
                     metric_source_node=node,
-                    use_offset_custom_granularity_node=use_custom_grain and index == 0,
+                    use_offset_custom_granularity_node=bool(projection and projection.shift_period),
                     time_range_constraint=output_constraint
-                    if final and (alignment.join_grain or alignment.period_start or input_offsets)
+                    if final and (projection or alignment.join_grain or alignment.period_start or input_offsets)
                     else None,
                 )
             filters = output_filters
@@ -2227,11 +2231,17 @@ class DataflowPlanBuilder:
             )
 
         # If querying an offset metric, join to time spine before aggregation.
-        use_offset_custom_granularity_node = bool(
-            before_aggregation_time_spine_join_description
-            and before_aggregation_time_spine_join_description.custom_offset_window
-            and {spec.time_granularity_name for spec in queried_agg_time_dimension_specs}
-            == {before_aggregation_time_spine_join_description.custom_offset_window.granularity}
+        custom_window = (
+            before_aggregation_time_spine_join_description.custom_offset_window
+            if before_aggregation_time_spine_join_description
+            else None
+        )
+        custom_projection = (
+            CustomOffsetProjection.for_recipe(
+                simple_metric_recipe, required_agg_time_dimension_specs, custom_window.granularity
+            )
+            if custom_window
+            else None
         )
         pre_aggregation_filters = simple_metric_recipe.pre_aggregation_filter_specs
         alignment = OffsetInputAlignment()
@@ -2248,26 +2258,32 @@ class DataflowPlanBuilder:
                 input_offsets=input_offsets,
                 spec_properties=spec_properties,
                 alignment=alignment,
-                use_custom_grain=use_offset_custom_granularity_node,
+                custom_projection=custom_projection,
                 output_constraint=predicate_pushdown_state.time_range_constraint,
             )
 
+        custom_specs = (
+            custom_projection.custom_specs_to_join
+            if custom_projection
+            else required_linkable_specs.time_dimension_specs_with_custom_grain
+        )
         custom_granularity_specs_to_join = [
             spec
-            for spec in required_linkable_specs.time_dimension_specs_with_custom_grain
-            # In some circumstances, the custom grain has already been joined.
-            if (not use_offset_custom_granularity_node)
-            and (spec not in source_node_recipe.all_linkable_specs_required_for_source_nodes.as_tuple)
+            for spec in custom_specs
+            if spec not in source_node_recipe.all_linkable_specs_required_for_source_nodes.as_tuple
         ]
         # Apply original time constraint if it wasn't applied to the source node recipe. For cumulative metrics, the constraint
         # may have been expanded and needs to be narrowed here. For offsets, the constraint was deferred to after the offset.
         # TODO - Pushdown: Encapsulate all of this window sliding bookkeeping in the pushdown params object
         time_range_constraint_to_apply = None
-        if (cumulative and window_constraint and not uses_offset) or (
-            before_aggregation_time_spine_join_description
-            and not alignment.join_grain
-            and not alignment.period_start
-            and not input_offsets
+        if not custom_window and (
+            (cumulative and window_constraint and not uses_offset)
+            or (
+                before_aggregation_time_spine_join_description
+                and not alignment.join_grain
+                and not alignment.period_start
+                and not input_offsets
+            )
         ):
             time_range_constraint_to_apply = predicate_pushdown_state.time_range_constraint
         specs_to_keep_for_aggregation = InstanceSpecSet(simple_metric_input_specs=(simple_metric_input_spec,)).merge(
@@ -2519,8 +2535,51 @@ class DataflowPlanBuilder:
                 if time_dimension_spec not in required_specs:
                     required_specs += (time_dimension_spec,)
 
+        # A filter-only custom grain must be looked up on the shifted date. An ordinary
+        # spine can supply a custom grain directly if the selected source defines it.
+        if custom_offset_window:
+            available_custom_grains: Sequence[str] = ()
+            # Bound the shifted spine before joining a potentially finer fact timestamp.
+            constraint_grain = self._get_base_grain_for_custom_grain(custom_offset_window.granularity)
+            # A shifted day cannot recover a fact's hour, nor a shifted week its weekday.
+            if any(
+                (spec.base_granularity is not None and spec.base_granularity < constraint_grain)
+                or (spec.date_part is not None and constraint_grain not in spec.date_part.compatible_granularities)
+                for spec in required_specs
+            ):
+                raise UnableToSatisfyQueryError(
+                    f"Custom offsets cannot project or filter aggregation time finer than the {constraint_grain.value} "
+                    "grain of their calendar."
+                )
+        else:
+            smallest_time_spine_source = self._choose_time_spine_sources(required_specs)[0]
+            available_custom_grains = smallest_time_spine_source.custom_grain_names
+            constraint_grain = smallest_time_spine_source.base_granularity
+
+        if time_range_constraint and (
+            custom_offset_window or not DataSet.is_time_constraint_spec(join_on_time_dimension_spec)
+        ):
+            required_specs += (
+                DataSet.metric_time_dimension_spec(ExpandedTimeGranularity.from_time_granularity(constraint_grain)),
+            )
+
+        # A two-hour window grouped by day number still needs that day's midnight from a
+        # daily spine. Only expand the spine bucket, leaving the fact predicate exact.
+        if (
+            time_range_constraint
+            and not custom_offset_window
+            and all(spec.date_part for spec in specs_to_keep_for_aggregation)
+        ):
+            time_range_constraint = self._time_period_adjuster.expand_time_constraint_to_fill_granularity(
+                time_constraint=time_range_constraint, granularity=max(constraint_grain, TimeGranularity.SECOND)
+            )
+
+        if use_offset_custom_granularity_node:
+            required_specs = tuple(FrozenOrderedSet(required_specs))
+            custom_grain_specs_to_join: tuple[TimeDimensionSpec, ...] = ()
+        else:
+            required_specs, custom_grain_specs_to_join = time_spine_projection(required_specs, available_custom_grains)
         should_dedupe = False
-        custom_grain_specs_to_join: Tuple[TimeDimensionSpec, ...] = ()
         if custom_offset_window:
             time_spine_node = self.build_custom_offset_time_spine_node(
                 offset_window=custom_offset_window,
@@ -2531,21 +2590,7 @@ class DataflowPlanBuilder:
                 time_spine_node
             ).instance_set.spec_set.time_dimension_specs
         else:
-            time_spine_sources = self._choose_time_spine_sources(required_specs)
-            smallest_time_spine_source = time_spine_sources[0]  # these are already sorted by base grain
             read_node = self._choose_time_spine_read_node(smallest_time_spine_source)
-
-            # If any custom grains cannot be satisfied by the time spine read node, they will need to be joined later.
-            updated_required_specs: Tuple[TimeDimensionSpec, ...] = ()
-            for spec in required_specs:
-                if (
-                    spec.has_custom_grain
-                    and spec.time_granularity_name not in smallest_time_spine_source.custom_grain_names
-                ):
-                    custom_grain_specs_to_join += (spec,)
-                    updated_required_specs += (spec.with_base_grain(),)
-                else:
-                    updated_required_specs += (spec,)
 
             # Change the column aliases to match the specs that were requested in the query.
             time_spine_data_set = self._node_data_set_resolver.get_output_data_set(read_node)
@@ -2558,7 +2603,7 @@ class DataflowPlanBuilder:
                         ).spec,
                         output_spec=required_spec,
                     )
-                    for required_spec in updated_required_specs
+                    for required_spec in required_specs
                 ),
             )
             # If the base grain of the time spine isn't selected, it will have duplicate rows that need deduping.
@@ -2592,11 +2637,7 @@ class DataflowPlanBuilder:
         """Builds an OffsetByCustomGranularityNode used for custom offset windows."""
         time_spine_read_node = self._get_time_spine_read_node_for_custom_grain(offset_window.granularity)
         if use_offset_custom_granularity_node:
-            return OffsetCustomGranularityNode.create(
-                time_spine_node=time_spine_read_node,
-                offset_window=offset_window,
-                required_time_spine_specs=required_time_spine_specs,
-            )
+            return build_period_offset(time_spine_read_node, offset_window, required_time_spine_specs)
 
         return OffsetBaseGrainByCustomGrainNode.create(
             time_spine_node=time_spine_read_node,

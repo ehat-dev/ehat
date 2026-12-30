@@ -3,10 +3,8 @@ from __future__ import annotations
 import logging
 from collections.abc import Sequence
 from dataclasses import replace
-from typing import Optional
 
 from metricflow_semantics.errors.error_classes import UnableToSatisfyQueryError
-from metricflow_semantics.filters.time_constraint import TimeRangeConstraint
 from metricflow_semantics.specs.linkable_spec_set import LinkableSpecSet
 from metricflow_semantics.specs.metric_spec import MetricSpec
 from metricflow_semantics.specs.simple_metric_input_spec import SimpleMetricRecipe
@@ -56,7 +54,6 @@ def conversion_aggregation_recipe(
 def validate_conversion_offset(
     metric_spec: MetricSpec,
     time_specs: Sequence[TimeDimensionSpec],
-    time_range_constraint: Optional[TimeRangeConstraint],
     output_filters: Sequence[WhereFilterSpec],
     queried_linkable_specs: LinkableSpecSet,
 ) -> None:
@@ -83,9 +80,5 @@ def validate_conversion_offset(
         raise UnableToSatisfyQueryError(
             "Offset conversion metrics require a standard time grain aligned with and at least as fine as the offset."
         )
-    if time_range_constraint and not any(
-        spec.is_metric_time and spec.base_granularity == result_grain for spec in time_specs
-    ):
-        raise UnableToSatisfyQueryError("Bounded conversion offsets require metric_time at the finest queried grain.")
     if any(not set(predicate.linkable_specs).issubset(queried_linkable_specs) for predicate in output_filters):
         raise UnableToSatisfyQueryError("Filters on shifted conversion results must reference grouped dimensions.")

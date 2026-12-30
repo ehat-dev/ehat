@@ -74,7 +74,10 @@ class MetricTimeQueryValidationRule(PostResolutionQueryValidationRule):
         valid_agg_time_dimensions: OrderedSet[
             LinkableInstanceSpec
         ] = self._manifest_lookup.metric_lookup.get_aggregation_time_dimension_specs(metric_reference)
-        return len(valid_agg_time_dimensions.intersection(self._resolve_group_by_item_result.group_by_item_specs)) > 0
+        # Match the resolved dimension before its output alias is applied.
+        return any(
+            spec in valid_agg_time_dimensions for spec in self._resolve_group_by_item_result.linkable_element_set.specs
+        )
 
     def _validate_cumulative_metric(
         self,

@@ -104,22 +104,35 @@ def offset_conversion_engine(
 @pytest.mark.parametrize(
     "optimizations", [DataflowPlanOptimization.enabled_optimizations(), DataflowPlanOptimization.all_optimizations()]
 )
+@pytest.mark.parametrize("level", SqlOptimizationLevel)
+@pytest.mark.parametrize(
+    "time_key",
+    [
+        TimeDimensionParameter("metric_time", grain="day"),
+        TimeDimensionParameter("visit__ds", grain="day"),
+        TimeDimensionParameter("visit__ds", grain="day", alias="visit_day"),
+    ],
+)
 def test_offset_conversion_rate(
-    offset_conversion_engine: MetricFlowEngine, optimizations: frozenset[DataflowPlanOptimization]
+    offset_conversion_engine: MetricFlowEngine,
+    optimizations: frozenset[DataflowPlanOptimization],
+    time_key: TimeDimensionParameter,
+    level: SqlOptimizationLevel,
 ) -> None:
     """Shift the finished rate, retaining the previous day's visits and subsequent purchases."""
     result = offset_conversion_engine.query(
         MetricFlowQueryRequest.create(
             metric_names=("prior_day_conversion_rate",),
             dataflow_plan_optimizations=optimizations,
-            group_by_names=("metric_time__day",),
-            order_by_names=("metric_time__day",),
+            group_by=(time_key,),
+            sql_optimization_level=level,
             time_constraint_start=datetime.datetime(2020, 1, 3),
             time_constraint_end=datetime.datetime(2020, 1, 5),
         )
     ).result_df
     assert result is not None
-    assert result.rows == (
+    assert result.column_names[0] == (time_key.alias or f"{time_key.name}__day")
+    assert tuple(sorted(result.rows)) == (
         (datetime.datetime(2020, 1, 3), 0.5),
         (datetime.datetime(2020, 1, 4), pytest.approx(2 / 3)),
         (datetime.datetime(2020, 1, 5), None),
@@ -172,7 +185,12 @@ def test_offset_conversion_filter_after_attribution(
             ),
             "aligned",
         ),
-        ("prior_day_conversion_rate", (TimeDimensionParameter("visit__ds", grain="day"),), "require metric_time"),
+        ("prior_day_conversion_rate", (TimeDimensionParameter("visit__ds", date_part=DatePart.DAY),), "aligned"),
+        (
+            "prior_week_conversion_rate",
+            (TimeDimensionParameter("visit__ds", grain="week"), TimeDimensionParameter("metric_time", grain="month")),
+            "aligned",
+        ),
     ],
 )
 def test_unsupported_conversion_offset(

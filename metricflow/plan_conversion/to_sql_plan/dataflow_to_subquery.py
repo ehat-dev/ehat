@@ -28,6 +28,7 @@ from metricflow_semantics.specs.instance_spec import InstanceSpec
 from metricflow_semantics.specs.metadata_spec import MetadataSpec
 from metricflow_semantics.specs.metric_spec import MetricSpec
 from metricflow_semantics.specs.spec_set import InstanceSpecSet
+from metricflow_semantics.specs.time_dimension_spec import TimeDimensionSpec
 from metricflow_semantics.specs.where_filter.where_filter_spec import WhereFilterSpec
 from metricflow_semantics.sql.sql_bind_parameters import SqlBindParameterSet
 from metricflow_semantics.sql.sql_exprs import (
@@ -2195,7 +2196,11 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         cte = SqlCteNode.create(
             SqlSelectStatementNode.create(
                 description="Get Custom Granularity Bounds",
-                select_columns=time_spine_data_set.checked_sql_select_node.select_columns + new_select_columns,
+                select_columns=(
+                    SqlSelectColumn(expr=base_column_expr, column_alias=base_grain_column_name),
+                    SqlSelectColumn(expr=custom_column_expr, column_alias=custom_grain_column_name),
+                )
+                + new_select_columns,
                 from_source=time_spine_data_set.checked_sql_select_node,
                 from_source_alias=time_spine_alias,
             ),
@@ -2316,20 +2321,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             new_instance = base_grain_instance.with_new_spec(
                 new_spec=spec, column_association_resolver=self._column_association_resolver
             )
-            if spec.date_part:
-                expr: SqlExpressionNode = SqlExtractExpression.create(
-                    date_part=spec.date_part, arg=offset_base_column_ref
-                )
-            else:
-                assert (
-                    spec.time_granularity is not None
-                ), "Got no time granularity or date part for required time spine spec."
-                if spec.time_granularity.base_granularity == base_grain.base_granularity:
-                    expr = offset_base_column_ref
-                else:
-                    expr = SqlDateTruncExpression.create(
-                        time_granularity=spec.time_granularity.base_granularity, arg=offset_base_column_ref
-                    )
+            expr = self._custom_offset_expression(spec, offset_base_column_ref, base_grain)
             requested_columns += (SqlSelectColumn(expr=expr, column_alias=new_instance.associated_column.column_name),)
             requested_instances += (new_instance,)
 
@@ -2347,6 +2339,22 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 from_source_alias=offset_base_grain_subquery_alias,
             ),
         )
+
+    @staticmethod
+    def _custom_offset_expression(
+        spec: TimeDimensionSpec, shifted_date: SqlExpressionNode, base_grain: ExpandedTimeGranularity
+    ) -> SqlExpressionNode:
+        """Derive each filter and output key from the shifted date.
+
+        A whole-period offset uses its date-valued label as the date for standard time expressions.
+        For a day-level offset or a second calendar, the shifted date is the physical spine key.
+        """
+        if spec.date_part:
+            return SqlExtractExpression.create(date_part=spec.date_part, arg=shifted_date)
+        if spec.has_custom_grain or spec.time_granularity == base_grain:
+            return shifted_date
+        assert spec.base_granularity is not None
+        return SqlDateTruncExpression.create(time_granularity=spec.base_granularity, arg=shifted_date)
 
     def visit_offset_custom_granularity_node(self, node: OffsetCustomGranularityNode) -> SqlDataSet:  # noqa: D102
         """Build a SQL query that offsets the given custom grain by the requested number of periods.
@@ -2430,7 +2438,10 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             )
             requested_instances += (new_instance,)
             requested_columns += (
-                SqlSelectColumn(expr=offset_column_ref_expr, column_alias=new_instance.associated_column.column_name),
+                SqlSelectColumn(
+                    expr=self._custom_offset_expression(required_spec, offset_column_ref_expr, base_grain),
+                    column_alias=new_instance.associated_column.column_name,
+                ),
             )
         return SqlDataSet(
             instance_set=InstanceSet(time_dimension_instances=(base_grain_instance,) + requested_instances),

@@ -14,7 +14,6 @@ from metricflow_semantics.sql.sql_exprs import (
     SqlAddTimeExpression,
     SqlAggregateFunctionExpression,
     SqlArithmeticExpression,
-    SqlArithmeticOperator,
     SqlBetweenExpression,
     SqlCaseExpression,
     SqlCastToTimestampExpression,
@@ -327,23 +326,22 @@ class DefaultSqlExpressionRenderer(SqlExpressionRenderer):
             bind_parameter_set=arg_rendered.bind_parameter_set,
         )
 
-    def visit_add_time_expr(self, node: SqlAddTimeExpression) -> SqlExpressionRenderResult:  # noqa: D102
+    def _render_add_time_count(self, node: SqlAddTimeExpression) -> tuple[TimeGranularity, SqlExpressionRenderResult]:
+        """Convert quarters to months after grouping the count, e.g. (row_number - 1) * 3."""
+        count = node.count_expr.accept(self)
+        count_sql = f"({count.sql})" if node.count_expr.requires_parenthesis else count.sql
         granularity = node.granularity
-        count_expr = node.count_expr
         if granularity is TimeGranularity.QUARTER:
             granularity = TimeGranularity.MONTH
-            count_expr = SqlArithmeticExpression.create(
-                left_expr=node.count_expr,
-                operator=SqlArithmeticOperator.MULTIPLY,
-                right_expr=SqlIntegerExpression.create(3),
-            )
+            count_sql = f"({count_sql} * 3)"
+        return granularity, SqlExpressionRenderResult(sql=count_sql, bind_parameter_set=count.bind_parameter_set)
 
+    def visit_add_time_expr(self, node: SqlAddTimeExpression) -> SqlExpressionRenderResult:  # noqa: D102
         arg_rendered = node.arg.accept(self)
-        count_rendered = count_expr.accept(self)
-        count_sql = f"({count_rendered.sql})" if count_expr.requires_parenthesis else count_rendered.sql
+        granularity, count_rendered = self._render_add_time_count(node)
 
         return SqlExpressionRenderResult(
-            sql=f"DATEADD({granularity.value}, {count_sql}, {arg_rendered.sql})",
+            sql=f"DATEADD({granularity.value}, {count_rendered.sql}, {arg_rendered.sql})",
             bind_parameter_set=SqlBindParameterSet.merge_iterable(
                 (arg_rendered.bind_parameter_set, count_rendered.bind_parameter_set)
             ),
