@@ -137,7 +137,42 @@ def offset_conversion_engine(
                 ),
             )
         )
+    manifest.metrics.append(
+        PydanticMetric(
+            name="prior_rate_by_session",
+            type=MetricType.DERIVED,
+            type_params=PydanticMetricTypeParams(
+                expr="session",
+                metrics=[
+                    PydanticMetricInput(
+                        name=rate,
+                        alias="session",
+                        offset_window=PydanticMetricTimeWindow(count=1, granularity="day"),
+                    )
+                ],
+            ),
+        )
+    )
     return MetricFlowEngine(SemanticManifestLookup(manifest), it_helpers.sql_client)
+
+
+@pytest.mark.duckdb_only
+@pytest.mark.parametrize("level", SqlOptimizationLevel)
+def test_offset_conversion_alias_matches_entity(
+    offset_conversion_engine: MetricFlowEngine, level: SqlOptimizationLevel
+) -> None:
+    """The shifted expression must use the conversion rate even when its input alias names the session key."""
+    groups = ("metric_time__day", "session")
+    results = []
+    for metric in ("prior_day_conversion_rate", "prior_rate_by_session"):
+        result = offset_conversion_engine.query(
+            MetricFlowQueryRequest.create(
+                metric_names=(metric,), group_by_names=groups, order_by_names=groups, sql_optimization_level=level
+            )
+        ).result_df
+        assert result is not None and any(row[-1] is not None for row in result.rows)
+        results.append(result.rows)
+    assert results[0] == results[1]
 
 
 @pytest.mark.duckdb_only
@@ -357,6 +392,26 @@ def filtered_conversion_engine(
 ) -> MetricFlowEngine:
     """Build the filtered conversion with the default fills."""
     return MetricFlowEngine(SemanticManifestLookup(filtered_conversion_manifest), it_helpers.sql_client)
+
+
+@pytest.mark.duckdb_only
+@pytest.mark.parametrize("optimizations", [frozenset(), DataflowPlanOptimization.all_optimizations()])
+def test_conversion_fill_uses_all_opportunity_dates(
+    filtered_conversion_engine: MetricFlowEngine, optimizations: frozenset[DataflowPlanOptimization]
+) -> None:
+    """The purchase calendar has no visit month. A gap cannot add a second row with a NULL month."""
+    day = datetime.datetime(2020, 1, 2)
+    result = filtered_conversion_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=("visit_buy_conversion_rate_7days_fill_nulls_with_0",),
+            group_by_names=("metric_time__day", "visit__ds__month"),
+            time_constraint_start=day,
+            time_constraint_end=day,
+            dataflow_plan_optimizations=optimizations,
+        )
+    ).result_df
+    assert result is not None
+    assert result.rows == ((day, datetime.datetime(2020, 1, 1), 0.0),)
 
 
 @pytest.mark.duckdb_only

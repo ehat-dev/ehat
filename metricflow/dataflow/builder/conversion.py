@@ -42,10 +42,10 @@ def conversion_aggregation_recipes(
         for predicate in filters.filters_without_agg_time_dimension_references
         if set(predicate.linkable_specs).issubset(recipe.queried_linkable_specs)
     )
-    if set(base_recipe.queried_linkable_specs).difference(base_recipe.queried_agg_time_dimension_specs):
-        # A separate numerator calendar adds a NULL referrer even on a day with real
-        # visits. Fill the opportunity groups once and let the combine node apply each
-        # input's configured fill. An entirely empty date still gets one calendar row.
+    if not set(base_recipe.queried_linkable_specs).issubset(recipe.queried_agg_time_dimension_specs):
+        # The purchase calendar can only supply its own time keys. For example, a visit
+        # month alongside metric_time__day would produce an extra NULL month on empty days.
+        # Fill the opportunity groups once and let the combine node apply each input's fill.
         if not base_recipe.after_aggregation_time_spine_join_description:
             base_recipe = replace(
                 base_recipe, after_aggregation_time_spine_join_description=calendar, deferred_filter_specs=deferred

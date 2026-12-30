@@ -2,17 +2,19 @@ from __future__ import annotations
 
 import datetime
 import logging
+from collections import Counter
 
 import pytest
 from _pytest.fixtures import FixtureRequest
 from metricflow_semantics.errors.error_classes import InvalidQueryException
 from metricflow_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 from metricflow_semantics.query.query_parser import MetricFlowQueryParser
-from metricflow_semantics.specs.query_param_implementations import TimeDimensionParameter
+from metricflow_semantics.specs.query_param_implementations import MetricParameter, TimeDimensionParameter
 from metricflow_semantics.test_helpers.config_helpers import MetricFlowTestConfiguration
 
 from metricflow.engine.metricflow_engine import MetricFlowEngine, MetricFlowQueryRequest
 from metricflow.protocols.sql_client import SqlClient
+from metricflow.sql.optimizer.optimization_levels import SqlOptimizationLevel
 from metricflow_semantic_interfaces.implementations.filters.where_filter import (
     PydanticWhereFilter,
     PydanticWhereFilterIntersection,
@@ -360,3 +362,31 @@ def test_cumulative_explicit_bounds_without_group(query_parser: MetricFlowQueryP
         time_constraint_start=as_datetime("2020-02-01"),
         time_constraint_end=as_datetime("2020-02-29"),
     )
+
+
+@pytest.mark.duckdb_only
+@pytest.mark.parametrize("level", SqlOptimizationLevel)
+def test_period_aggregation_metric_named_like_entity(
+    simple_semantic_manifest: PydanticSemanticManifest,
+    it_helpers: IntegrationTestHelpers,
+    level: SqlOptimizationLevel,
+) -> None:
+    """Preserve the numeric alias throughout window reaggregation and grouping."""
+    manifest = simple_semantic_manifest.copy(deep=True)
+    original = next(metric for metric in manifest.metrics if metric.name == "revenue_all_time")
+    manifest.metrics.append(original.copy(deep=True, update={"name": "user"}))
+    engine = MetricFlowEngine(SemanticManifestLookup(manifest), it_helpers.sql_client)
+    results = []
+    for name in (original.name, "user"):
+        result = engine.query(
+            MetricFlowQueryRequest.create(
+                metrics=(MetricParameter(name=name, alias="amount"),),
+                group_by_names=("metric_time__month", "user"),
+                time_constraint_start=datetime.datetime(2020, 1, 1),
+                time_constraint_end=datetime.datetime(2020, 3, 31),
+                sql_optimization_level=level,
+            )
+        ).result_df
+        assert result is not None and any(row[-1] is not None for row in result.rows)
+        results.append(Counter(result.rows))
+    assert results[0] == results[1]

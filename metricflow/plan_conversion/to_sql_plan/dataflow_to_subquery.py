@@ -452,7 +452,9 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 sql_select_node=SqlSelectStatementNode.create(
                     description="Require a matching dimension row",
                     select_columns=from_data_set.instance_set.transform(
-                        CreateSelectColumnsForInstances(from_data_set_alias, self._column_association_resolver)
+                        CreateSelectColumnsForInstances(
+                            from_data_set_alias, self._intermediate_column_resolver(from_data_set.instance_set)
+                        )
                     ).get_columns(),
                     from_source=from_data_set.checked_sql_select_node,
                     from_source_alias=from_data_set_alias,
@@ -1486,7 +1488,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             [output_parent_instance_set, InstanceSet(time_dimension_instances=output_time_spine_instances)]
         )
         select_columns = output_time_spine_columns + create_simple_select_columns_for_instance_sets(
-            self._column_association_resolver,
+            self._intermediate_column_resolver(output_parent_instance_set),
             OrderedDict({parent_alias: output_parent_instance_set}),
         )
 
@@ -1979,12 +1981,11 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             SelectElementsTransform(exclude_specs=InstanceSpecSet(time_dimension_specs=(order_by_instance.spec,)))
         )
 
+        resolver = self._intermediate_column_resolver(output_instance_set)
         # Can't include window function in a group by, so we use a subquery and apply group by in the outer query.
         subquery_select_columns = output_instance_set.transform(
             SelectElementsTransform(exclude_specs=InstanceSpecSet(metric_specs=(metric_instance.spec,)))
-        ).transform(
-            CreateSelectColumnsForInstances(parent_data_set_alias, self._column_association_resolver)
-        ).get_columns() + (
+        ).transform(CreateSelectColumnsForInstances(parent_data_set_alias, resolver)).get_columns() + (
             metric_select_column,
         )
         subquery = SqlSelectStatementNode.create(
@@ -1996,7 +1997,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         subquery_alias = self._next_unique_table_alias()
 
         outer_query_select_columns = output_instance_set.transform(
-            CreateSelectColumnsForInstances(subquery_alias, self._column_association_resolver)
+            CreateSelectColumnsForInstances(subquery_alias, resolver)
         ).get_columns()
         return SqlDataSet(
             instance_set=output_instance_set,
