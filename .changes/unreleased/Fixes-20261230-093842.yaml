@@ -1,0 +1,6 @@
+kind: Fixes
+body: Filter shifted custom periods by the correct year or date part and order periods by their calendar dates, even when their labels sort differently.
+time: 2026-12-30T09:38:42.550998-08:00
+custom:
+    Author: nhandel
+    Issue: None

@@ -743,6 +743,8 @@ class SqlFunction(Enum):
     # Field management functions
     COALESCE = "COALESCE"
     CONCAT = "CONCAT"
+    # Resolve a typed date label or the physical start of a named custom period.
+    CUSTOM_PERIOD_DATE = "CUSTOM_PERIOD_DATE"
 
     @staticmethod
     def distinct_aggregation_functions() -> Sequence[SqlFunction]:

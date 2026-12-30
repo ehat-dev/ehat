@@ -19,7 +19,7 @@ INNER JOIN (
   -- Offset Custom Granularity
   SELECT
     ds__alien_day
-    , LEAD(ds__alien_day, 3) OVER (ORDER BY ds__alien_day) AS ds__alien_day__lead
+    , LEAD(ds__alien_day, 3) OVER (ORDER BY MIN(ds__day)) AS ds__alien_day__lead
   FROM cte_2
   GROUP BY
     ds__alien_day

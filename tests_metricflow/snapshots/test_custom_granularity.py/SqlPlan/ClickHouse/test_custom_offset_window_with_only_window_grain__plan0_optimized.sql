@@ -27,7 +27,10 @@ FROM (
     INNER JOIN (
       SELECT
         ds__alien_day
-        , LEAD(ds__alien_day, 1) OVER (ORDER BY ds__alien_day) AS ds__alien_day__lead
+        , leadInFrame(toNullable(ds__alien_day), 1) OVER (
+          ORDER BY MIN(ds__day)
+          ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+        ) AS ds__alien_day__lead
       FROM cte_6
       GROUP BY
         ds__alien_day

@@ -46,8 +46,14 @@ FROM (
     INNER JOIN (
       SELECT
         ds__alien_day
-        , LEAD(ds__alien_day__first_value, 1) OVER (ORDER BY ds__alien_day) AS ds__alien_day__first_value__lead
-        , LEAD(ds__alien_day__last_value, 1) OVER (ORDER BY ds__alien_day) AS ds__alien_day__last_value__lead
+        , leadInFrame(toNullable(ds__alien_day__first_value), 1) OVER (
+          ORDER BY ds__alien_day__first_value
+          ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+        ) AS ds__alien_day__first_value__lead
+        , leadInFrame(toNullable(ds__alien_day__last_value), 1) OVER (
+          ORDER BY ds__alien_day__first_value
+          ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+        ) AS ds__alien_day__last_value__lead
       FROM (
         SELECT
           ds__alien_day

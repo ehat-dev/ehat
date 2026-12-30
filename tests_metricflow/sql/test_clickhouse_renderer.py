@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+
 import pytest
 from metricflow_semantics.errors.error_classes import UnsupportedEngineFeatureError
 from metricflow_semantics.sql.sql_exprs import (
@@ -16,6 +18,9 @@ from metricflow_semantics.sql.sql_exprs import (
     SqlPercentileFunctionType,
     SqlStringLiteralExpression,
     SqlSubtractTimeIntervalExpression,
+    SqlWindowFunction,
+    SqlWindowFunctionExpression,
+    SqlWindowOrderByArgument,
 )
 
 from metricflow.sql.render.clickhouse import (
@@ -27,6 +32,8 @@ from metricflow.sql.sql_plan import SqlPlan
 from metricflow.sql.sql_select_text_node import SqlSelectTextNode
 from metricflow_semantic_interfaces.type_enums.date_part import DatePart
 from metricflow_semantic_interfaces.type_enums.time_granularity import TimeGranularity
+
+logger = logging.getLogger(__name__)
 
 
 @pytest.fixture
@@ -51,6 +58,25 @@ def test_supported_percentile_function_types(clickhouse_renderer: ClickHouseSqlE
     assert SqlPercentileFunctionType.APPROXIMATE_CONTINUOUS in clickhouse_renderer.supported_percentile_function_types
     assert SqlPercentileFunctionType.DISCRETE not in clickhouse_renderer.supported_percentile_function_types
     assert SqlPercentileFunctionType.APPROXIMATE_DISCRETE not in clickhouse_renderer.supported_percentile_function_types
+
+
+def test_lead_reads_later_rows_and_preserves_missing_dates(
+    clickhouse_renderer: ClickHouseSqlExpressionRenderer,
+) -> None:
+    """Custom calendar offsets must see following rows and yield NULL beyond the last period."""
+    date = SqlColumnReferenceExpression.create(SqlColumnReference("spine", "calendar_date"))
+    expr = SqlWindowFunctionExpression.create(
+        sql_function=SqlWindowFunction.LEAD,
+        sql_function_args=(date, SqlIntegerExpression.create(2)),
+        partition_by_args=(SqlColumnReferenceExpression.create(SqlColumnReference("spine", "calendar")),),
+        order_by_args=(SqlWindowOrderByArgument(expr=date),),
+    )
+    actual = " ".join(clickhouse_renderer.render_sql_expr(expr).sql.split())
+    if actual != (
+        "leadInFrame(toNullable(spine.calendar_date), 2) OVER ( PARTITION BY spine.calendar "
+        "ORDER BY spine.calendar_date ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING )"
+    ):
+        pytest.fail(f"Expected a nullable lead over the full partition, got {actual}")
 
 
 def test_date_trunc_day(clickhouse_renderer: ClickHouseSqlExpressionRenderer) -> None:

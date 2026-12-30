@@ -1,0 +1,271 @@
+from __future__ import annotations
+
+import datetime as dt
+import logging
+
+import pytest
+from metricflow_semantics.errors.error_classes import UnableToSatisfyQueryError
+from metricflow_semantics.specs.query_param_implementations import TimeDimensionParameter
+
+from metricflow.engine.metricflow_engine import MetricFlowEngine, MetricFlowQueryRequest
+from metricflow.sql.optimizer.optimization_levels import SqlOptimizationLevel
+from metricflow_semantic_interfaces.implementations.metric import PydanticMetric, PydanticMetricTimeWindow
+from metricflow_semantic_interfaces.implementations.semantic_manifest import PydanticSemanticManifest
+from metricflow_semantic_interfaces.implementations.time_spine import PydanticTimeSpineCustomGranularityColumn
+from metricflow_semantic_interfaces.type_enums import TimeGranularity
+from metricflow_semantic_interfaces.type_enums.date_part import DatePart
+from tests_metricflow.fixtures.manifest_fixtures import MetricFlowEngineTestFixture
+from tests_metricflow.integration.conftest import IntegrationTestHelpers
+
+logger = logging.getLogger(__name__)
+
+pytestmark = [
+    pytest.mark.duckdb_only,
+    pytest.mark.parametrize("level", (SqlOptimizationLevel.O0, SqlOptimizationLevel.O5)),
+]
+
+
+@pytest.mark.parametrize(
+    "predicate",
+    [
+        "{{ TimeDimension('metric_time', 'year') }} = '2020-01-01'",
+        "{{ TimeDimension('metric_time', 'day', date_part_name='year') }} = 2020",
+        "{{ TimeDimension('booking__paid_at', 'alien_day') }} IS NOT NULL",
+    ],
+)
+def test_shifted_calendar_filters(
+    it_helpers: IntegrationTestHelpers, level: SqlOptimizationLevel, predicate: str
+) -> None:
+    """Truncate shifted labels to the year, but map unrelated payment dates independently."""
+    result = it_helpers.mf_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=("bookings_offset_one_alien_day",),
+            group_by_names=("metric_time__alien_day",),
+            order_by_names=("metric_time__alien_day",),
+            where_constraints=(predicate,),
+            sql_optimization_level=level,
+        )
+    ).result_df
+    expected = ((dt.datetime(2020, 1, 3), 31), (dt.datetime(2020, 1, 4), 256))
+    if result is None or result.rows != expected:
+        pytest.fail(f"Expected {expected}, got {result}")
+
+
+def test_bound_named_custom_offset(it_helpers: IntegrationTestHelpers, level: SqlOptimizationLevel) -> None:
+    """Constrain the shifted label while retaining all bookings from its source period."""
+    label = dt.datetime(2020, 1, 3)
+    result = it_helpers.mf_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=("bookings_offset_one_alien_day",),
+            group_by_names=("booking__ds__alien_day",),
+            time_constraint_start=label,
+            time_constraint_end=label,
+            sql_optimization_level=level,
+        )
+    ).result_df
+    expected = ((label, 31),)
+    if result is None or result.rows != expected:
+        pytest.fail(f"Expected {expected}, got {result}")
+
+
+@pytest.fixture
+def hourly_custom_offset_engine(
+    simple_semantic_manifest: PydanticSemanticManifest, it_helpers: IntegrationTestHelpers
+) -> MetricFlowEngine:
+    """Use a daily calendar to shift hourly facts."""
+    manifest = simple_semantic_manifest.copy(deep=True)
+    metric = next(item for item in manifest.metrics if item.name == "subdaily_offset_window_metric")
+    # Keep the source hour visible when the request groups by an extracted part.
+    metric.time_granularity = "hour"
+    inputs = metric.type_params.metrics
+    if not inputs:
+        pytest.fail("Expected an input to the hourly fixture metric")
+    inputs[0].offset_window = PydanticMetricTimeWindow(count=1, granularity="alien_day")
+    return MetricFlowEngineTestFixture.from_parameters(it_helpers.sql_client, manifest).metricflow_engine
+
+
+def test_bounded_hourly_custom_offset(
+    hourly_custom_offset_engine: MetricFlowEngine, level: SqlOptimizationLevel
+) -> None:
+    """A shifted daily key must take precedence over the original, finer fact timestamp."""
+    label = dt.datetime(2020, 1, 4)
+    result = hourly_custom_offset_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=("subdaily_offset_window_metric",),
+            group_by_names=("metric_time__alien_day",),
+            time_constraint_start=label,
+            time_constraint_end=label,
+            sql_optimization_level=level,
+        )
+    ).result_df
+    expected = ((label, 12),)
+    if result is None or result.rows != expected:
+        pytest.fail(f"Expected {expected}, got {result}")
+
+
+def test_filter_finer_than_custom_offset(
+    hourly_custom_offset_engine: MetricFlowEngine, level: SqlOptimizationLevel
+) -> None:
+    """The shifted day does not encode an hour. Never treat all facts as midnight."""
+    with pytest.raises(UnableToSatisfyQueryError, match="finer than the day grain"):
+        hourly_custom_offset_engine.query(
+            MetricFlowQueryRequest.create(
+                metric_names=("subdaily_offset_window_metric",),
+                group_by_names=("metric_time__day",),
+                where_constraints=(
+                    "EXTRACT(hour FROM {{ TimeDimension('user__archived_at', 'hour') }}) = 2 "
+                    "AND {{ Dimension('user__home_state') }} IS NOT NULL",
+                ),
+                sql_optimization_level=level,
+            )
+        )
+
+
+@pytest.fixture
+def calendar_engine(
+    simple_semantic_manifest: PydanticSemanticManifest, it_helpers: IntegrationTestHelpers
+) -> MetricFlowEngine:
+    """Shift the fixture bookings through both a date calendar and a string calendar."""
+    manifest = simple_semantic_manifest.copy(deep=True)
+    daily_spine = next(
+        spine
+        for spine in manifest.project_configuration.time_spines
+        if spine.primary_column.time_granularity == TimeGranularity.DAY
+    )
+    daily_spine.custom_granularities = (
+        *daily_spine.custom_granularities,
+        PydanticTimeSpineCustomGranularityColumn(name="fiscal_quarter"),
+    )
+    for name, source, count, grain in (
+        ("current_period", "bookings", 0, "alien_day"),
+        ("filled_period", "bookings_fill_nulls_with_0", 1, "alien_day"),
+        ("filled_quarter", "bookings_fill_nulls_with_0", 1, "fiscal_quarter"),
+    ):
+        manifest.metrics.append(
+            PydanticMetric.parse_obj(
+                {
+                    "name": name,
+                    "type": "derived",
+                    "type_params": {
+                        "expr": source,
+                        "metrics": [{"name": source, "offset_window": {"count": count, "granularity": grain}}],
+                    },
+                }
+            )
+        )
+    return MetricFlowEngineTestFixture.from_parameters(it_helpers.sql_client, manifest).metricflow_engine
+
+
+@pytest.mark.parametrize("metric", ["bookings_offset_one_alien_day", "filled_period"])
+def test_filter_by_second_calendar(calendar_engine: MetricFlowEngine, level: SqlOptimizationLevel, metric: str) -> None:
+    """Look up a different calendar on the shifted physical day, even when grouping by the offset grain."""
+    filters = (
+        "{{ TimeDimension('metric_time', 'fiscal_quarter') }} = 'FQ4 2030'",
+        "{{ TimeDimension('metric_time', 'year') }} = '2020-01-01'",
+    )
+    result = calendar_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=(metric,),
+            group_by_names=("metric_time__alien_day",),
+            where_constraints=filters,
+            sql_optimization_level=level,
+        )
+    ).result_df
+    expected = ((dt.datetime(2020, 1, 3), 31), (dt.datetime(2020, 1, 4), 15))
+    if result is None or tuple(sorted(result.rows)) != expected:
+        pytest.fail(f"Expected {expected}, got {result}")
+
+
+def test_date_part_finer_than_custom_offset(
+    simple_semantic_manifest: PydanticSemanticManifest, it_helpers: IntegrationTestHelpers, level: SqlOptimizationLevel
+) -> None:
+    """A weekly calendar cannot assign a shifted weekday to a daily booking."""
+    manifest = simple_semantic_manifest.copy(deep=True)
+    calendar = next(
+        spine
+        for spine in manifest.project_configuration.time_spines
+        if spine.primary_column.time_granularity == TimeGranularity.DAY
+    )
+    calendar.primary_column.time_granularity = TimeGranularity.WEEK
+    engine = MetricFlowEngineTestFixture.from_parameters(it_helpers.sql_client, manifest).metricflow_engine
+    with pytest.raises(UnableToSatisfyQueryError, match="finer than the week grain"):
+        engine.explain(
+            MetricFlowQueryRequest.create(
+                metric_names=("bookings_offset_one_alien_day",),
+                group_by=(TimeDimensionParameter("metric_time", date_part=DatePart.DOW),),
+                sql_optimization_level=level,
+            )
+        )
+
+
+def test_filled_period_bounds(calendar_engine: MetricFlowEngine, level: SqlOptimizationLevel) -> None:
+    """The physical dates for these two labels start in 2030 and 2040, not January 2020."""
+    result = calendar_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=("filled_period",),
+            group_by_names=("booking__ds__alien_day",),
+            order_by_names=("booking__ds__alien_day",),
+            time_constraint_start=dt.datetime(2020, 1, 4),
+            time_constraint_end=dt.datetime(2020, 1, 5),
+            sql_optimization_level=level,
+        )
+    ).result_df
+    expected = ((dt.datetime(2020, 1, 4), 256), (dt.datetime(2020, 1, 5), 0))
+    if result is None or result.rows != expected:
+        pytest.fail(f"Expected {expected}, got {result}")
+
+
+def test_partial_day_custom_offset(hourly_custom_offset_engine: MetricFlowEngine, level: SqlOptimizationLevel) -> None:
+    """A daily offset cannot represent a range selecting just four hours of a shifted day."""
+    with pytest.raises(UnableToSatisfyQueryError, match="complete day periods"):
+        hourly_custom_offset_engine.explain(
+            MetricFlowQueryRequest.create(
+                metric_names=("subdaily_offset_window_metric",),
+                group_by=(TimeDimensionParameter("metric_time", date_part=DatePart.DAY),),
+                time_constraint_start=dt.datetime(2030, 1, 1, 2),
+                time_constraint_end=dt.datetime(2030, 1, 1, 5),
+                sql_optimization_level=level,
+            )
+        )
+
+
+@pytest.mark.parametrize(
+    "predicate",
+    (
+        "{{ TimeDimension('metric_time', 'year') }} = '2020-01-01'",
+        "{{ TimeDimension('metric_time', 'day', date_part_name='year') }} = 2020",
+    ),
+)
+def test_string_period_dates(calendar_engine: MetricFlowEngine, level: SqlOptimizationLevel, predicate: str) -> None:
+    """FQ1 2021 follows FQ4 2020 and starts in February 2020. Labels do not sort by date."""
+    result = calendar_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=("filled_quarter",),
+            group_by_names=("metric_time__fiscal_quarter",),
+            order_by_names=("metric_time__fiscal_quarter",),
+            time_constraint_start=dt.datetime(2020, 2, 1),
+            time_constraint_end=dt.datetime(2021, 2, 1),
+            where_constraints=(predicate,),
+            sql_optimization_level=level,
+        )
+    ).result_df
+    expected = (("FQ1 2021", 46), ("FQ2 2021", 172), ("FQ3 2021", 0), ("FQ4 2021", 0))
+    if result is None or result.rows != expected:
+        pytest.fail(f"Expected {expected}, got {result}")
+
+
+def test_zero_period_offset(calendar_engine: MetricFlowEngine, level: SqlOptimizationLevel) -> None:
+    """Keep the original label and the first period's bookings without a lookahead window."""
+    query = MetricFlowQueryRequest.create(
+        metric_names=("current_period",),
+        group_by_names=("metric_time__alien_day",),
+        where_constraints=("{{ TimeDimension('metric_time', 'year') }} = '2020-01-01'",),
+        order_by_names=("metric_time__alien_day",),
+        sql_optimization_level=level,
+    )
+    result = calendar_engine.query(query)
+    if "LEAD(" in result.sql.upper():
+        pytest.fail("A zero shift should not generate a window")
+    expected = ((dt.datetime(2020, 1, 2), 31), (dt.datetime(2020, 1, 3), 256))
+    if result.result_df is None or result.result_df.rows != expected:
+        pytest.fail(f"Expected {expected}, got {result.result_df}")
