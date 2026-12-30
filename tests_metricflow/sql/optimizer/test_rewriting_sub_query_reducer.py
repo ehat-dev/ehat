@@ -250,16 +250,36 @@ def test_reduced_where_rewrites_outer_and_nested_predicates() -> None:
     }.issubset(expression_descriptions)
 
 
-@pytest.mark.parametrize("limit", (0, 1))
-def test_limit_before_aggregation(limit: int) -> None:
-    """The aggregate consumes the limited input and emits a row even for an empty input."""
-    limited = SqlSelectStatementNode.create(
+def _limited_observations(limit: int) -> SqlSelectStatementNode:
+    return SqlSelectStatementNode.create(
         description="Limited observations",
         select_columns=(SqlSelectColumn.from_column_reference("t", "id"),),
         from_source=SqlTableNode.create(sql_table=SqlTable(schema_name=None, table_name="observations")),
         from_source_alias="t",
         limit=limit,
     )
+
+
+@pytest.mark.parametrize("inner, outer", [(0, 2), (2, 0), (1, 2), (2, 1)])
+def test_consecutive_projection_limits(inner: int, outer: int) -> None:
+    """Plain projections can collapse into one SELECT with the tighter limit, including zero."""
+    query = SqlSelectStatementNode.create(
+        description="Project the limited rows",
+        select_columns=(SqlSelectColumn.from_column_reference("q", "id"),),
+        from_source=_limited_observations(inner),
+        from_source_alias="q",
+        limit=outer,
+    )
+    reduced = SqlRewritingSubQueryReducer().optimize(query).as_select_node
+    assert reduced is not None
+    assert reduced.from_source.as_sql_table_node is not None
+    assert reduced.limit == min(inner, outer)
+
+
+@pytest.mark.parametrize("limit", (0, 1))
+def test_limit_before_aggregation(limit: int) -> None:
+    """The aggregate consumes the limited input and emits a row even for an empty input."""
+    limited = _limited_observations(limit)
     query = SqlSelectStatementNode.create(
         description="Count the limited rows",
         select_columns=(

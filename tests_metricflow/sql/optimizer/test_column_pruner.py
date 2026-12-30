@@ -945,43 +945,42 @@ def test_prune_distinct_select(
     )
 
 
+def _cross_join(
+    projected_column: SqlSelectColumn,
+    where: SqlExpressionNode | None = None,
+) -> SqlSelectStatementNode:
+    """Make a join with two disjoint pairs of columns so dependencies can be traced to one side."""
+
+    def source(table: str, columns: tuple[str, str]) -> SqlSelectStatementNode:
+        return SqlSelectStatementNode.create(
+            description=table,
+            select_columns=tuple(SqlSelectColumn.from_column_reference(table, name) for name in columns),
+            from_source=SqlTableNode.create(sql_table=SqlTable(schema_name="demo", table_name=table)),
+            from_source_alias=table,
+        )
+
+    return SqlSelectStatementNode.create(
+        description="cross_join",
+        select_columns=(projected_column,),
+        from_source=source("t1", ("a0", "a1")),
+        from_source_alias="l",
+        join_descs=(
+            SqlJoinDescription(
+                right_source=source("t2", ("b0", "b1")),
+                right_source_alias="r",
+                join_type=SqlJoinType.CROSS_JOIN,
+            ),
+        ),
+        where=where,
+    )
+
+
 def test_prune_cross_join_with_unreferenced_side(
     column_pruner: SqlColumnPrunerOptimizer,
     sql_plan_renderer: SqlPlanRenderer,
 ) -> None:
     """Tests that a CROSS JOIN with an unreferenced subquery retains a valid single column instead of failing."""
-    left_source = SqlSelectStatementNode.create(
-        description="left_source",
-        select_columns=(
-            SqlSelectColumn.from_column_reference(table_alias="t1", column_name="a0"),
-            SqlSelectColumn.from_column_reference(table_alias="t1", column_name="a1"),
-        ),
-        from_source=SqlTableNode.create(sql_table=SqlTable(schema_name="demo", table_name="t1")),
-        from_source_alias="t1",
-    )
-    right_source = SqlSelectStatementNode.create(
-        description="right_source",
-        select_columns=(
-            SqlSelectColumn.from_column_reference(table_alias="t2", column_name="b0"),
-            SqlSelectColumn.from_column_reference(table_alias="t2", column_name="b1"),
-        ),
-        from_source=SqlTableNode.create(sql_table=SqlTable(schema_name="demo", table_name="t2")),
-        from_source_alias="t2",
-    )
-    select_node = SqlSelectStatementNode.create(
-        description="cross_join",
-        select_columns=(SqlSelectColumn.from_column_reference(table_alias="r", column_name="b0"),),
-        from_source=left_source,
-        from_source_alias="l",
-        join_descs=(
-            SqlJoinDescription(
-                right_source=right_source,
-                right_source_alias="r",
-                join_type=SqlJoinType.CROSS_JOIN,
-            ),
-        ),
-    )
-
+    select_node = _cross_join(SqlSelectColumn.from_column_reference("r", "b0"))
     pruned = column_pruner.optimize(select_node)
     pruned_select = pruned.as_select_node
     assert pruned_select is not None
@@ -1087,47 +1086,19 @@ def test_prune_unqualified_where_column_with_cross_join(
     column_pruner: SqlColumnPrunerOptimizer,
 ) -> None:
     """Tests a CROSS JOIN where an unqualified WHERE column only exists on one side."""
-    left_source = SqlSelectStatementNode.create(
-        description="left_source",
-        select_columns=(
-            SqlSelectColumn.from_column_reference(table_alias="t1", column_name="col_a"),
-            SqlSelectColumn.from_column_reference(table_alias="t1", column_name="col_unused"),
-        ),
-        from_source=SqlTableNode.create(sql_table=SqlTable(schema_name="demo", table_name="t1")),
-        from_source_alias="t1",
-    )
-    right_source = SqlSelectStatementNode.create(
-        description="right_source",
-        select_columns=(
-            SqlSelectColumn.from_column_reference(table_alias="t2", column_name="col_b0"),
-            SqlSelectColumn.from_column_reference(table_alias="t2", column_name="col_b1"),
-        ),
-        from_source=SqlTableNode.create(sql_table=SqlTable(schema_name="demo", table_name="t2")),
-        from_source_alias="t2",
-    )
-    outer = SqlSelectStatementNode.create(
-        description="outer",
-        select_columns=(SqlSelectColumn.from_column_reference(table_alias="l", column_name="col_a"),),
-        from_source=left_source,
-        from_source_alias="l",
-        join_descs=(
-            SqlJoinDescription(
-                right_source=right_source,
-                right_source_alias="r",
-                join_type=SqlJoinType.CROSS_JOIN,
-            ),
-        ),
-        where=SqlStringExpression.create(sql_expr="col_a > 0", used_columns=("col_a",)),
+    outer = _cross_join(
+        projected_column=SqlSelectColumn.from_column_reference("l", "a0"),
+        where=SqlStringExpression.create(sql_expr="a1 > 0", used_columns=("a1",)),
     )
 
     pruned = column_pruner.optimize(outer).as_select_node
     assert pruned is not None
     pruned_left = pruned.from_source.as_select_node
     assert pruned_left is not None
-    assert [col.column_alias for col in pruned_left.select_columns] == ["col_a"]
+    assert [col.column_alias for col in pruned_left.select_columns] == ["a0", "a1"]
     pruned_right = pruned.join_descs[0].right_source.as_select_node
     assert pruned_right is not None
-    assert [col.column_alias for col in pruned_right.select_columns] == ["col_b0"]
+    assert [col.column_alias for col in pruned_right.select_columns] == ["b0"]
 
 
 def test_prune_create_table_as_node(

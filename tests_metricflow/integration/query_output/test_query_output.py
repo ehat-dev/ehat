@@ -53,8 +53,10 @@ def test_aliases_with_metrics(  # noqa: D103
 
 
 @pytest.mark.parametrize("with_order_by", (False, True))
+@pytest.mark.parametrize("grouped", (False, True))
 def test_limit_zero_returns_no_rows(
     with_order_by: bool,
+    grouped: bool,
     it_helpers: IntegrationTestHelpers,
 ) -> None:
     """A supplied zero limit returns no rows regardless of ordering."""
@@ -62,6 +64,7 @@ def test_limit_zero_returns_no_rows(
     query_result = it_helpers.mf_engine.query(
         MetricFlowQueryRequest.create(
             metrics=(metric,),
+            group_by=(TimeDimensionParameter(name="metric_time__day"),) if grouped else (),
             order_by=(OrderByParameter(metric),) if with_order_by else (),
             limit=0,
         )
@@ -69,6 +72,14 @@ def test_limit_zero_returns_no_rows(
 
     assert query_result.result_df is not None
     assert query_result.result_df.row_count == 0
+
+
+def test_zero_limit_overrides_saved_query_limit(it_helpers: IntegrationTestHelpers) -> None:
+    """A caller can request an empty result even if the saved query sets a positive limit."""
+    result = it_helpers.mf_engine.query(
+        MetricFlowQueryRequest.create(saved_query_name="p0_booking_with_order_by_and_limit", limit=0)
+    ).result_df
+    assert result is not None and result.row_count == 0
 
 
 @pytest.mark.sql_engine_snapshot

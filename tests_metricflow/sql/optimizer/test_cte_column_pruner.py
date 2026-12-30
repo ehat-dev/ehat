@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from collections import Counter
 
 import duckdb
 import pytest
@@ -17,12 +18,16 @@ from metricflow_semantics.sql.sql_join_type import SqlJoinType
 from metricflow_semantics.sql.sql_table import SqlTable
 from metricflow_semantics.test_helpers.config_helpers import MetricFlowTestConfiguration
 from metricflow_semantics.toolkit.string_helpers import mf_dedent
+from typing_extensions import override
 
 from metricflow.sql.optimizer.column_pruning.column_pruner import SqlColumnPrunerOptimizer
+from metricflow.sql.optimizer.column_pruning.cte_mapping_lookup_builder import SqlCteAliasMappingLookupBuilderVisitor
+from metricflow.sql.optimizer.column_pruning.required_column_aliases import SqlMapRequiredColumnAliasesVisitor
 from metricflow.sql.render.sql_plan_renderer import DefaultSqlPlanRenderer, SqlPlanRenderer
 from metricflow.sql.sql_cte_node import SqlCteNode
 from metricflow.sql.sql_plan import (
     SqlPlan,
+    SqlPlanNode,
     SqlSelectColumn,
 )
 from metricflow.sql.sql_select_node import SqlJoinDescription, SqlSelectStatementNode
@@ -598,19 +603,12 @@ def test_string_expression_without_used_columns_reading_cte(
                 cte_alias="cte_source_0",
                 select_statement=SqlSelectStatementNode.create(
                     description="CTE source 0",
-                    select_columns=(
+                    select_columns=tuple(
                         SqlSelectColumn(
-                            expr=SqlColumnReferenceExpression.create(
-                                col_ref=SqlColumnReference(table_alias="test_table_alias", column_name="col_0")
-                            ),
-                            column_alias="cte_source_0__col_0",
-                        ),
-                        SqlSelectColumn(
-                            expr=SqlColumnReferenceExpression.create(
-                                col_ref=SqlColumnReference(table_alias="test_table_alias", column_name="col_1")
-                            ),
-                            column_alias="cte_source_0__col_1",
-                        ),
+                            expr=SqlColumnReferenceExpression.from_column_reference("test_table_alias", name),
+                            column_alias=f"cte_source_0__{name}",
+                        )
+                        for name in ("col_0", "col_1")
                     ),
                     from_source=SqlTableNode.create(
                         sql_table=SqlTable(schema_name="test_schema", table_name="test_table")
@@ -799,8 +797,13 @@ def test_deep_shared_cte_diamond_does_not_blow_up(
             )
         )
 
-    # Test both topological order and reversed order (reversed order directly exercises the `issubset` memoization
-    # guard on already-visited CTEs, which would otherwise blow up to O(2^20)).
+    class CountingVisitor(SqlMapRequiredColumnAliasesVisitor):
+        @override
+        def visit_select_statement_node(self, node: SqlSelectStatementNode) -> None:
+            visits[node] += 1
+            super().visit_select_statement_node(node)
+
+    # Reversing the order lets a definition be visited before its consumers identify the required columns.
     for ordered_ctes in (tuple(cte_nodes), tuple(reversed(cte_nodes))):
         top_level = SqlSelectStatementNode.create(
             description="top_level",
@@ -809,6 +812,19 @@ def test_deep_shared_cte_diamond_does_not_blow_up(
             from_source_alias="final",
             cte_sources=ordered_ctes,
         )
+
+        visits: Counter[SqlPlanNode] = Counter()
+        lookup_builder = SqlCteAliasMappingLookupBuilderVisitor()
+        top_level.accept(lookup_builder)
+        top_level.accept(
+            CountingVisitor(
+                start_node=top_level,
+                required_column_aliases_in_start_node=frozenset({"col_keep"}),
+                cte_alias_mapping_lookup=lookup_builder.cte_alias_mapping_lookup,
+            )
+        )
+        # Each definition propagates at most once initially and once when its required set grows.
+        assert all(1 <= visits[cte.select_statement] <= 2 for cte in ordered_ctes)
 
         pruned = column_pruner.optimize(top_level).as_select_node
         assert pruned is not None

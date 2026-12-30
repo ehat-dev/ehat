@@ -118,6 +118,15 @@ def test_filter_by_entity_with_simple_metric(
     assert expected is not None and actual is not None
     check_data_tables_are_equal(expected_table=expected, actual_table=actual)
 
+    excluded = engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=[metric_name],
+            group_by_names=["metric_time"],
+            where_constraints=["{{ Entity('homonymous_metric_and_entity') }} <> 'dummy_entity_value'"],
+        )
+    ).result_df
+    assert excluded is not None and excluded.row_count == 0
+
 
 def test_qualified_dimension_and_metric_filter(name_edge_case_it_helpers: IntegrationTestHelpers) -> None:
     """A qualified dimension stays distinct from a same-named metric even in a selective filter."""

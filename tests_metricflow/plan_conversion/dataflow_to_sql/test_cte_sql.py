@@ -149,6 +149,7 @@ def test_nested_cte(
         ("bookings", (), False),
         ("bookings", ("metric_time__day",), False),
         ("bookings_growth_2_weeks", ("metric_time__day",), True),
+        ("visit_buy_conversions", (), False),
         ("visit_buy_conversion_rate_7days", ("metric_time__day",), True),
     ],
 )
