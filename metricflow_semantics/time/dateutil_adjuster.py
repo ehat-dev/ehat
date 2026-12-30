@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import datetime
+import logging
 from typing import Optional
 
 import dateutil.relativedelta
@@ -11,6 +12,8 @@ from typing_extensions import override
 
 from metricflow_semantic_interfaces.enum_extension import assert_values_exhausted
 from metricflow_semantic_interfaces.type_enums import TimeGranularity
+
+logger = logging.getLogger(__name__)
 
 
 class DateutilTimePeriodAdjuster(TimePeriodAdjuster):
@@ -54,7 +57,8 @@ class DateutilTimePeriodAdjuster(TimePeriodAdjuster):
         adjusted_start = self.adjust_to_start_of_period(granularity, time_constraint.start_time)
         adjusted_end = self.adjust_to_end_of_period(granularity, time_constraint.end_time)
 
-        if adjusted_start < TimeRangeConstraint.ALL_TIME_BEGIN():
+        # Keep the default boundary when rounding crosses it (e.g. the week of 2000-01-01).
+        if adjusted_start < TimeRangeConstraint.ALL_TIME_BEGIN() <= time_constraint.start_time:
             adjusted_start = TimeRangeConstraint.ALL_TIME_BEGIN()
         if adjusted_end > TimeRangeConstraint.ALL_TIME_END():
             adjusted_end = TimeRangeConstraint.ALL_TIME_END()
@@ -171,8 +175,8 @@ class DateutilTimePeriodAdjuster(TimePeriodAdjuster):
                 end_time=time_constraint.end_time,
             )
 
-        # if no window is specified we want to accumulate from the beginning of time
+        # Accumulate from the default start unless the requested history goes further back.
         return TimeRangeConstraint(
-            start_time=TimeRangeConstraint.ALL_TIME_BEGIN(),
+            start_time=min(TimeRangeConstraint.ALL_TIME_BEGIN(), time_constraint.start_time),
             end_time=time_constraint.end_time,
         )

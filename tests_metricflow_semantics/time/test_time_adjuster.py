@@ -7,6 +7,7 @@ from typing import Dict, List, Sequence, Tuple
 import pytest
 import tabulate
 from _pytest.fixtures import FixtureRequest
+from metricflow_semantics.filters.time_constraint import TimeRangeConstraint
 from metricflow_semantics.test_helpers.config_helpers import MetricFlowTestConfiguration
 from metricflow_semantics.test_helpers.snapshot_helpers import assert_str_snapshot_equal
 from metricflow_semantics.time.dateutil_adjuster import DateutilTimePeriodAdjuster
@@ -20,7 +21,6 @@ logger = logging.getLogger(__name__)
 def date_times_to_check() -> Sequence[datetime.datetime]:  # noqa: D103
     date_times = []
     # Cover leap years, non-leap years
-    # 1900 was tested to work, though that requires a change to `TimeRangeConstraint.ALL_TIME_BEGIN`
     for year in (2000, 2000, 2021):
         start_date_time = datetime.datetime(year=year, month=1, day=1)
         end_date_time = datetime.datetime(year=year, month=12, day=31)
@@ -43,6 +43,21 @@ def grain_to_count_in_year() -> Dict[TimeGranularity, int]:
         TimeGranularity.QUARTER: 4,
         TimeGranularity.YEAR: 1,
     }
+
+
+def test_cumulative_history_before_default_start() -> None:
+    """Neither a rolling window nor all-time accumulation should lose requested history."""
+    adjuster = DateutilTimePeriodAdjuster()
+    start = datetime.datetime(2000, 1, 1)
+    rolling = adjuster.expand_time_constraint_for_cumulative_metric(
+        TimeRangeConstraint(start_time=start, end_time=start), granularity=TimeGranularity.WEEK, count=1
+    )
+    if rolling.start_time != datetime.datetime(1999, 12, 25):
+        pytest.fail(f"Expected a full week of history, got {rolling}")
+
+    all_time = adjuster.expand_time_constraint_for_cumulative_metric(rolling, granularity=None, count=0)
+    if all_time != rolling:
+        pytest.fail(f"Expected to retain {rolling}, got {all_time}")
 
 
 def test_start_and_end_periods(  # noqa: D103

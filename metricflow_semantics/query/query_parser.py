@@ -5,7 +5,7 @@ import logging
 from dataclasses import dataclass
 from typing import List, Optional, Sequence, Tuple, Union
 
-from metricflow_semantics.errors.error_classes import InvalidQueryException
+from metricflow_semantics.errors.error_classes import InvalidQueryException, UnableToSatisfyQueryError
 from metricflow_semantics.filters.time_constraint import TimeRangeConstraint
 from metricflow_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 from metricflow_semantics.naming.dunder_scheme import DunderNamingScheme
@@ -573,6 +573,11 @@ class MetricFlowQueryParser:
         if time_constraint_start is not None or time_constraint_end is not None:
             if time_constraint_start is None:
                 time_constraint_start = TimeRangeConstraint.ALL_TIME_BEGIN()
+                if time_constraint_end is not None and time_constraint_end < time_constraint_start:
+                    raise UnableToSatisfyQueryError(
+                        f"The end time {time_constraint_end} precedes the default start time {time_constraint_start}. "
+                        "Specify an earlier start time."
+                    )
                 logger.debug(
                     LazyFormat(lambda: f"time_constraint_start was None, so it was set to {time_constraint_start}")
                 )

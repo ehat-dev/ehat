@@ -27,20 +27,14 @@ class TimeRangeConstraint(SerializableDataclass):
                 )
             )
 
-        if self.start_time < TimeRangeConstraint.ALL_TIME_BEGIN():
-            logger.warning(
-                LazyFormat(
-                    lambda: f"start_time={self.start_time} exceeds the limits of {TimeRangeConstraint.ALL_TIME_BEGIN()}"
-                )
-            )
-
         if self.end_time > TimeRangeConstraint.ALL_TIME_END():
             raise UnableToSatisfyQueryError(
                 f"end_time={self.end_time} exceeds the limits of {TimeRangeConstraint.ALL_TIME_END()}"
             )
 
     @staticmethod
-    def ALL_TIME_BEGIN() -> datetime.datetime:  # noqa: D102
+    def ALL_TIME_BEGIN() -> datetime.datetime:
+        """Default start for open ranges and cumulative history. Explicit starts may be earlier."""
         return datetime.datetime(2000, 1, 1)
 
     @staticmethod
