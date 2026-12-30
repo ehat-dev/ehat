@@ -149,7 +149,7 @@ class MetricFlowQueryParser:
         return matching_saved_queries[0]
 
     def _get_smallest_requested_metric_time_granularity(
-        self, query_spec: MetricFlowQuerySpec
+        self, query_spec: MetricFlowQuerySpec, time_constraint: TimeRangeConstraint
     ) -> Optional[TimeGranularity]:
         """Use the finest requested aggregation time key, including named equivalents of metric time."""
         lookup = self._manifest_lookup.metric_lookup
@@ -176,7 +176,10 @@ class MetricFlowQueryParser:
             source_grain = max(
                 lookup.get_min_queryable_time_granularity(metric.reference) for metric in query_spec.metric_specs
             )
-            return max(source_grain, TimeGranularity.SECOND)
+            # Without a requested grain, two midnight endpoints denote inclusive dates.
+            # Explicit clock times, e.g. 02:00 through 05:00, keep sub-day precision.
+            date_only = time_constraint.start_time.time() == time_constraint.end_time.time() == datetime.time.min
+            return max(source_grain, TimeGranularity.DAY if date_only else TimeGranularity.SECOND)
         return None
 
     def _adjust_time_constraint(
@@ -189,7 +192,7 @@ class MetricFlowQueryParser:
 
         e.g. [2020-01-15, 2020-2-15] with MONTH granularity -> [2020-01-01, 2020-02-29]
         """
-        metric_time_granularity = self._get_smallest_requested_metric_time_granularity(query_spec)
+        metric_time_granularity = self._get_smallest_requested_metric_time_granularity(query_spec, time_constraint)
         if metric_time_granularity is None:
             group_by_item_resolver = GroupByItemResolver(
                 manifest_lookup=self._manifest_lookup,

@@ -214,3 +214,25 @@ def test_snapshot_partition_uses_only_local_snapshot_dates(
         """
     )
     assert_data_tables_equal(result.result_df, expected)
+
+
+@pytest.mark.parametrize("level", SqlOptimizationLevel)
+@pytest.mark.parametrize(
+    "metric, dimension",
+    [("archived_users", "metric_time"), ("subdaily_join_to_time_spine_metric", "user__archived_at")],
+)
+def test_date_part_includes_full_last_day(
+    it_helpers: IntegrationTestHelpers, level: SqlOptimizationLevel, metric: str, dimension: str
+) -> None:
+    """A day number has no grain. An inclusive calendar date must include all twelve hourly events."""
+    result = it_helpers.mf_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=(metric,),
+            group_by=(TimeDimensionParameter(dimension, date_part=DatePart.DAY),),
+            time_constraint_start=datetime.datetime(2020, 1, 1),
+            time_constraint_end=datetime.datetime(2020, 1, 1),
+            sql_optimization_level=level,
+        )
+    ).result_df
+    assert result is not None
+    assert result.rows == ((1, 12),)
