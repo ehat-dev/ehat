@@ -23,6 +23,7 @@ from metricflow_semantic_interfaces.implementations.filters.where_filter import 
 from metricflow_semantic_interfaces.implementations.metric import (
     PydanticConversionTypeParams,
     PydanticMetric,
+    PydanticMetricAggregationParams,
     PydanticMetricInput,
     PydanticMetricInputMeasure,
     PydanticMetricTimeWindow,
@@ -412,6 +413,58 @@ def test_conversion_fill_uses_all_opportunity_dates(
     ).result_df
     assert result is not None
     assert result.rows == ((day, datetime.datetime(2020, 1, 1), 0.0),)
+
+
+@pytest.mark.duckdb_only
+@pytest.mark.parametrize("optimizations", [frozenset(), DataflowPlanOptimization.all_optimizations()])
+def test_conversion_fill_preserves_payment_month(
+    simple_semantic_manifest: PydanticSemanticManifest,
+    it_helpers: IntegrationTestHelpers,
+    optimizations: frozenset[DataflowPlanOptimization],
+) -> None:
+    """The Feb 29 booking was paid on Mar 1. Filling cannot synthesize a February payment."""
+    manifest = deepcopy(simple_semantic_manifest)
+    for name, date in (("ordered", "ds"), ("settled", "paid_at")):
+        manifest.metrics.append(
+            PydanticMetric(
+                name=name,
+                type=MetricType.SIMPLE,
+                type_params=PydanticMetricTypeParams(
+                    expr="guest_id",
+                    metric_aggregation_params=PydanticMetricAggregationParams(
+                        semantic_model="bookings_source", agg=AggregationType.COUNT_DISTINCT, agg_time_dimension=date
+                    ),
+                    join_to_timespine=name == "settled",
+                    fill_nulls_with=0,
+                ),
+            )
+        )
+    rate = PydanticMetric(
+        name="payment_rate",
+        type=MetricType.CONVERSION,
+        type_params=PydanticMetricTypeParams(
+            conversion_type_params=PydanticConversionTypeParams(
+                base_metric=PydanticMetricInput(name="ordered"),
+                conversion_metric=PydanticMetricInput(name="settled"),
+                entity="guest",
+                window=PydanticMetricTimeWindow(count=2, granularity="day"),
+            )
+        ),
+    )
+    manifest.metrics.append(rate)
+    day = datetime.datetime(2020, 2, 29)
+    engine = MetricFlowEngine(SemanticManifestLookup(manifest), it_helpers.sql_client)
+    result = engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=(rate.name,),
+            group_by_names=("metric_time__day", "booking__paid_at__month"),
+            time_constraint_start=day,
+            time_constraint_end=day,
+            dataflow_plan_optimizations=optimizations,
+        )
+    ).result_df
+    assert result is not None
+    assert result.rows == ((datetime.datetime(2020, 3, 1), day, 1.0),)
 
 
 @pytest.mark.duckdb_only

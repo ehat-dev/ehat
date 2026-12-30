@@ -101,7 +101,7 @@ from metricflow.dataflow.optimizer.dataflow_optimizer_factory import (
 from metricflow.dataset.dataset_classes import DataSet
 from metricflow.metric_evaluation.dfs_me_planner import DepthFirstSearchMetricEvaluationPlanner
 from metricflow.metric_evaluation.me_plan_table_formatter import MetricEvaluationPlanTableFormatter
-from metricflow.metric_evaluation.metric_query_helper import MetricQueryHelper, OffsetInputAlignment
+from metricflow.metric_evaluation.metric_query_helper import MetricQueryHelper
 from metricflow.metric_evaluation.metric_query_planner import MetricEvaluationPlanner
 from metricflow.metric_evaluation.passthrough.passthrough_me_planner import PassThroughMetricEvaluationPlanner
 from metricflow.metric_evaluation.plan.me_edges import MetricQueryDependencyEdge
@@ -2012,20 +2012,12 @@ class DataflowPlanBuilder:
         )
         custom_projection = None
         pre_aggregation_filters = simple_metric_recipe.pre_aggregation_filter_specs
-        alignment = OffsetInputAlignment()
         if queried_agg_time_dimension_specs and (before_aggregation_time_spine_join_description or input_offsets):
-            alignment = self._query_helper.offset_input_alignment(
-                queried_agg_time_dimension_specs,
-                required_agg_time_dimension_specs,
-                before_aggregation_time_spine_join_description,
-                input_offsets,
-            )
             shifted_input = self.input_plan_builder.apply_input_offsets(
                 source=unaggregated_simple_metric_input_node,
                 recipe=simple_metric_recipe,
                 input_offsets=input_offsets,
                 spec_properties=spec_properties,
-                alignment=alignment,
                 aggregation_specs=required_agg_time_dimension_specs,
                 output_constraint=predicate_pushdown_state.time_range_constraint,
             )

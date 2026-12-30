@@ -252,12 +252,32 @@ def calendar_engine(
         *daily_spine.custom_granularities,
         PydanticTimeSpineCustomGranularityColumn(name="fiscal_quarter"),
     )
+    manifest.metrics.append(
+        PydanticMetric.parse_obj(
+            {
+                "name": "early_archives",
+                "type": "derived",
+                "type_params": {"expr": "archived_users", "metrics": [{"name": "archived_users"}]},
+                "filter": {
+                    "where_filters": [
+                        {
+                            "where_sql_template": "EXTRACT(hour FROM {{ TimeDimension('user__archived_at', 'hour') }}) = 2"
+                        }
+                    ]
+                },
+            }
+        )
+    )
     for name, source, count, grain in (
         ("filled_period", "bookings_fill_nulls_with_0", 1, "alien_day"),
         ("filled_quarter", "bookings_fill_nulls_with_0", 1, "fiscal_quarter"),
         ("nested_period", "bookings_offset_one_alien_day", 2, "day"),
         ("moved_ratio", "bookings_per_booker", 1, "alien_day"),
         ("shifted_ratio", "moved_ratio", 2, "day"),
+        ("monthly_ratio", "moved_ratio", 1, "month"),
+        ("custom_after_month", "bookings_1_month_ago", 1, "alien_day"),
+        ("moved_early_archives", "early_archives", 1, "alien_day"),
+        ("next_early_archives", "moved_early_archives", 1, "day"),
         ("moved_hours", "archived_users", 1, "alien_day"),
         ("next_day", "moved_hours", 1, "day"),
         ("next_hour", "moved_hours", 1, "hour"),
@@ -515,6 +535,8 @@ def test_lag_after_custom_offset_on_hourly_facts(
         ("first_month_of_year", "month", "= '2030-02-03'", (dt.datetime(2030, 2, 1), 15)),
         ("shifted_ratio", "month", "BETWEEN '2030-01-03' AND '2030-01-20'", (dt.datetime(2030, 1, 1), 2.5)),
         ("shifted_ratio", "alien_day", "BETWEEN '2030-01-03' AND '2030-01-20'", (dt.datetime(2020, 1, 4), 2.5)),
+        # March 28–31 all map back to Feb 28. Count each shifted booking just once.
+        ("monthly_ratio", "month", "BETWEEN '2030-03-01' AND '2030-03-31'", (dt.datetime(2030, 3, 1), 54 / 34)),
     ],
 )
 def test_shifted_custom_period_filter(
@@ -535,5 +557,29 @@ def test_shifted_custom_period_filter(
         )
     ).result_df
     assert result is not None
-    # 15 bookings from 6 guests shifted into January. The year anchor uses those facts once.
     assert result.rows == (expected,)
+
+
+@pytest.mark.parametrize(
+    "metric, count",
+    [
+        # The standard shift moves December's 31 bookings into January before applying the calendar.
+        ("custom_after_month", 31),
+        # Only one archive passes the hour filter. No shifted day has to reproduce the source hour.
+        ("next_early_archives", 1),
+    ],
+)
+def test_custom_calendar_uses_shifted_input(
+    calendar_engine: MetricFlowEngine, level: SqlOptimizationLevel, metric: str, count: int
+) -> None:
+    """Apply the custom calendar to the preceding stage's dates and filtered facts."""
+    result = calendar_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=(metric,),
+            group_by_names=("metric_time__month",),
+            where_constraints=("{{ TimeDimension('metric_time', 'month') }} = '2030-01-01'",),
+            sql_optimization_level=level,
+        )
+    ).result_df
+    assert result is not None
+    assert result.rows == ((dt.datetime(2030, 1, 1), count),)

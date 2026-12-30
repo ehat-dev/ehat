@@ -42,10 +42,12 @@ def conversion_aggregation_recipes(
         for predicate in filters.filters_without_agg_time_dimension_references
         if set(predicate.linkable_specs).issubset(recipe.queried_linkable_specs)
     )
-    if not set(base_recipe.queried_linkable_specs).issubset(recipe.queried_agg_time_dimension_specs):
-        # The purchase calendar can only supply its own time keys. For example, a visit
-        # month alongside metric_time__day would produce an extra NULL month on empty days.
-        # Fill the opportunity groups once and let the combine node apply each input's fill.
+    # Only dates shared by both inputs can be synthesized from the opportunity date.
+    # A February booking can be paid in March. Preserve the actual payment month.
+    shared_dates = set(base_recipe.queried_agg_time_dimension_specs).intersection(
+        recipe.queried_agg_time_dimension_specs
+    )
+    if not set(base_recipe.queried_linkable_specs).issubset(shared_dates):
         if not base_recipe.after_aggregation_time_spine_join_description:
             base_recipe = replace(
                 base_recipe, after_aggregation_time_spine_join_description=calendar, deferred_filter_specs=deferred

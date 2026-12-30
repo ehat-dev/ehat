@@ -101,6 +101,16 @@ class MetricQueryHelper:
         if not grains:
             return OffsetInputAlignment()
 
+        if first_join is None:
+            # A source-only predicate (e.g. archive hour) has already run before
+            # the first offset. A later daily calendar cannot reproduce its hour.
+            output_dates = {
+                spec
+                for offset in input_offsets
+                for predicate in offset.where_filter_specs
+                for spec in predicate.linkable_spec_set.time_dimension_specs
+            }
+            required_specs = tuple(spec for spec in required_specs if spec in output_dates)
         hidden = tuple(spec for spec in required_specs if spec not in queried_specs and not spec.has_custom_grain)
         if any(spec.has_custom_grain for spec in queried_specs):
             # Use the physical anchor, but still replace hidden months and years with output dates.
@@ -119,7 +129,7 @@ class MetricQueryHelper:
                 # A hidden date selects a period without narrowing the source
                 # anchor, even if another compatible shift follows it.
                 join_grain = cls.offset_join_grain(queried_specs, grains)
-        elif hidden and all(shift.standard_offset_window for shift in shifts):
+        elif hidden:
             # Shift each fact forward at every compatible calendar stage. Looking up
             # April 29 and 30 backwards through March would count February 29 twice.
             shift_fact_date = (
@@ -152,7 +162,11 @@ class MetricQueryHelper:
         """Decide once for both input expansion and the derived output's shift."""
         # Keep outer shifts and their predicates through custom calendars. Conversions also
         # own their shifts so predicate pushdown cannot reassign a purchase to an earlier visit.
-        if properties.input_offsets or self._has_conversion_input(metric_spec.reference):
+        if (
+            properties.input_offsets
+            or metric_spec.custom_offset_window
+            or self._has_conversion_input(metric_spec.reference)
+        ):
             return True
         window = metric_spec.standard_offset_window
         grain = TimeGranularity(window.granularity) if window else metric_spec.offset_to_grain
