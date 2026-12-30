@@ -9,7 +9,11 @@ from typing import Union, cast
 import pytest
 from _pytest.fixtures import FixtureRequest
 from metricflow_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
-from metricflow_semantics.specs.query_param_implementations import MetricParameter
+from metricflow_semantics.specs.query_param_implementations import (
+    DimensionOrEntityParameter,
+    MetricParameter,
+    OrderByParameter,
+)
 from metricflow_semantics.test_helpers.config_helpers import MetricFlowTestConfiguration
 
 from metricflow.engine.metricflow_engine import MetricFlowEngine, MetricFlowQueryRequest
@@ -295,3 +299,44 @@ def test_offset_conversion_alias_matches_entity(
         results.append(result.rows)
     if results[0] != results[1]:
         pytest.fail("Changing the input alias changed the conversion rates per session")
+
+
+@pytest.mark.duckdb_only
+@pytest.mark.parametrize("level", [SqlOptimizationLevel.O0, SqlOptimizationLevel.O5])
+@pytest.mark.parametrize("metric_first", [False, True])
+def test_derived_metric_and_input_alias_named_like_entity(
+    simple_semantic_manifest: PydanticSemanticManifest,
+    it_helpers: IntegrationTestHelpers,
+    level: SqlOptimizationLevel,
+    metric_first: bool,
+) -> None:
+    """Keep the listing key distinct when both the raw expression input and its result are named listing."""
+    manifest = simple_semantic_manifest.copy(deep=True)
+    manifest.metrics.append(
+        PydanticMetric(
+            name="listing",
+            type=MetricType.DERIVED,
+            type_params=PydanticMetricTypeParams(
+                expr="listing * 2", metrics=[PydanticMetricInput(name="bookings", alias="listing")]
+            ),
+        )
+    )
+    engine = MetricFlowEngine(SemanticManifestLookup(manifest), it_helpers.sql_client)
+    metric = MetricParameter("listing", alias="total" if metric_first else None)
+    entity = DimensionOrEntityParameter("listing", alias=None if metric_first else "listing_key")
+    order = (OrderByParameter(metric, descending=True), OrderByParameter(entity))
+    result = engine.query(
+        MetricFlowQueryRequest.create(
+            metrics=(metric,),
+            group_by=(entity,),
+            order_by=order if metric_first else order[::-1],
+            sql_optimization_level=level,
+        )
+    ).result_df
+    expected = it_helpers.sql_client.query(
+        f"SELECT listing_id AS {entity.alias or entity.name}, 2 * COUNT(*) AS {metric.alias or metric.name} "
+        f"FROM {it_helpers.source_schema}.fct_bookings GROUP BY 1 ORDER BY {'2 DESC, 1' if metric_first else '1, 2 DESC'}"
+    )
+    if result is None or result.column_descriptions != expected.column_descriptions:
+        pytest.fail(f"Expected {expected.column_descriptions}, got {result and result.column_descriptions}")
+    check_data_tables_are_equal(expected_table=expected, actual_table=result, ignore_order=False)

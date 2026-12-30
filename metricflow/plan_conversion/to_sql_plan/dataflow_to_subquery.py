@@ -625,6 +625,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         group_by_aliases = {
             instance.associated_column.column_name for instance in output_instance_set.linkable_instances
         }
+        swaps = resolver.metric_name_swaps()
         for metric_spec in node.computed_metric_specs:
             metric = self._metric_lookup.get_metric(metric_spec.reference)
 
@@ -768,8 +769,11 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                         spec=metric_spec,
                     )
                 )
+            # Use the same temporary names for computed and retained columns. If the input alias,
+            # metric and key are all geo, the key already occupies __geo here, so the result uses geo.
+            output_name = output_column_association.column_name
             metric_select_columns.append(
-                SqlSelectColumn(expr=metric_expr, column_alias=output_column_association.column_name)
+                SqlSelectColumn(expr=metric_expr, column_alias=swaps.get(output_name, output_name))
             )
 
         transform_func: InstanceSetTransform = AddMetrics(metric_instances)
@@ -781,7 +785,6 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         # Metric expressions, including raw derived SQL, expect their inputs by metric name.
         # Temporarily exchange the conflicting names (geo key, __geo metric) for this SELECT.
         # Restore the key outside it so ClickHouse cannot capture a reference in the expression.
-        swaps = resolver.metric_name_swaps()
         source = from_data_set.checked_sql_select_node
         if swaps:
             source = self._swap_column_names(source, swaps)
