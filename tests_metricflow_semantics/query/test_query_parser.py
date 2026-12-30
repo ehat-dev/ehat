@@ -279,6 +279,12 @@ def literal_query_parser() -> MetricFlowQueryParser:
           window: 7 days
           constant_properties: [{base_property: "true", conversion_property: "true"}]
     ---
+    metric:
+      name: filtered_listings
+      type: simple
+      type_params: {measure: listings_count}
+      filter: "{{ Entity('false') }} = 1"
+    ---
     semantic_model:
       name: listings
       node_relation: {schema_name: some_schema, alias: listings}
@@ -355,12 +361,77 @@ def test_sql_literal_distinct_values(literal_query_parser: MetricFlowQueryParser
         literal_query_parser.parse_and_validate_query(group_by_names=("booking__is_instant", "listing__true"))
 
 
-def test_sql_literal_filter_metric(literal_query_parser: MetricFlowQueryParser) -> None:
-    """Reject a metric used only by a filter before planning its subquery."""
-    with pytest.raises(InvalidQueryException, match="'null'.*SQL literal"):
+@pytest.mark.parametrize(
+    ("metric", "literal"),
+    (("null", "null"), ("booking_ratio", "null"), ("latest_views", "false"), ("filtered_listings", "false")),
+)
+def test_sql_literal_filter_metric(literal_query_parser: MetricFlowQueryParser, metric: str, literal: str) -> None:
+    """Check the metric, its inputs and its filters before planning its subquery."""
+    with pytest.raises(InvalidQueryException, match=rf"'{literal}'.*SQL literal"):
         literal_query_parser.parse_and_validate_query(
-            metric_names=("bookings",), where_constraint_strs=("{{ Metric('null', group_by=['listing']) }} > 1",)
+            metric_names=("bookings",), where_constraint_strs=("{{ Metric('%s', group_by=['listing']) }} > 1" % metric,)
         )
+
+
+@pytest.mark.parametrize("quoted", (False, True))
+@pytest.mark.parametrize(("metric", "column"), (("sales", "false"), ("booking_conversion", "true")))
+def test_sql_literal_physical_inputs(quoted: bool, metric: str, column: str) -> None:
+    """Only implicit names are unsafe in the measure and the conversion-side aggregation time."""
+    measure_expr = ", expr: '\"false\"'" if quoted else ""
+    time_expr = ", expr: '\"true\"'" if quoted else ""
+    definitions = """\
+    metric:
+      name: booking_conversion
+      type: conversion
+      type_params:
+        conversion_type_params:
+          base_measure: bookings
+          conversion_measure: purchases
+          entity: listing
+          window: 7 days
+    ---
+    metric:
+      name: sales
+      type: simple
+      type_params: {measure: "false"}
+    ---
+    semantic_model:
+      name: transactions
+      node_relation: {schema_name: some_schema, alias: transactions}
+      defaults: {agg_time_dimension: ds}
+      measures:
+        - {name: "false", agg: sum%s}
+        - {name: purchases, agg: sum, expr: "1", agg_time_dimension: "true"}
+      entities:
+        - {name: transaction, type: primary, expr: transaction_id}
+        - {name: listing, type: foreign, expr: listing_id}
+      dimensions:
+        - {name: ds, type: time, type_params: {time_granularity: day}}
+        - {name: "true", type: time%s, type_params: {time_granularity: day}}
+    """ % (
+        measure_expr,
+        time_expr,
+    )
+    parser = query_parser_from_yaml(
+        [
+            EXAMPLE_PROJECT_CONFIGURATION_YAML_CONFIG_FILE,
+            YamlConfigFile(filepath="bookings.yaml", contents=BOOKINGS_YAML),
+            YamlConfigFile(filepath="transactions.yaml", contents=textwrap.dedent(definitions)),
+        ]
+    )
+    if quoted:
+        parser.parse_and_validate_query(metric_names=(metric,))
+    else:
+        with pytest.raises(InvalidQueryException, match=rf"'{column}'.*SQL literal"):
+            parser.parse_and_validate_query(metric_names=(metric,))
+
+
+def test_local_qualified_distinct_values(literal_query_parser: MetricFlowQueryParser) -> None:
+    """The shared listing entity and the qualified dimension can both come from listings."""
+    literal_query_parser.parse_and_validate_query(group_by_names=("listing", "listing__true"))
+    literal_query_parser.parse_and_validate_query(
+        group_by_names=("listing__true",), where_constraint_strs=("{{ Entity('listing') }} = 1",)
+    )
 
 
 def test_local_qualified_dimension(literal_query_parser: MetricFlowQueryParser) -> None:

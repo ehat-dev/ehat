@@ -611,6 +611,7 @@ class MetricFlowQueryResolver:
                     resolve_group_by_item_result=resolve_group_by_item_result,
                     resolve_metric_result=resolve_metrics_result,
                     filter_spec_lookup=filter_spec_lookup,
+                    build_filter_spec_lookup=self._build_filter_spec_lookup,
                 ),
                 UniqueOutputColumnValidationRule(
                     manifest_lookup=self._manifest_lookup,
