@@ -37,6 +37,7 @@ from metricflow_semantics.sql.sql_exprs import (
     SqlStringExpression,
     SqlStringLiteralExpression,
     SqlSubtractTimeIntervalExpression,
+    SqlWindowFunction,
     SqlWindowFunctionExpression,
 )
 from metricflow_semantics.toolkit.string_helpers import mf_indent
@@ -384,6 +385,10 @@ class DefaultSqlExpressionRenderer(SqlExpressionRenderer):
             bind_parameter_set=bind_parameter_set,
         )
 
+    def _render_window_call(self, function: SqlWindowFunction, args: tuple[str, ...]) -> tuple[str, bool]:
+        """Return the function call and whether an ordered window should span the whole partition."""
+        return f"{function.value}({', '.join(args)})", function.allows_frame_clause
+
     def visit_window_function_expr(self, node: SqlWindowFunctionExpression) -> SqlExpressionRenderResult:  # noqa: D102
         sql_function_args_rendered = [self.render_sql_expr(x) for x in node.sql_function_args]
         partition_by_args_rendered = [self.render_sql_expr(x) for x in node.partition_by_args]
@@ -400,7 +405,9 @@ class DefaultSqlExpressionRenderer(SqlExpressionRenderer):
         for arg_rendered in args_rendered:
             combined_params = combined_params.merge(arg_rendered.bind_parameter_set)
 
-        sql_function_args_string = ", ".join([x.sql for x in sql_function_args_rendered])
+        call, use_full_frame = self._render_window_call(
+            node.sql_function, tuple(x.sql for x in sql_function_args_rendered)
+        )
         window_string_lines: List[str] = []
         if len(partition_by_args_rendered) == 1:
             window_string_lines.append(f"PARTITION BY {partition_by_args_rendered[0].sql}")
@@ -431,20 +438,20 @@ class DefaultSqlExpressionRenderer(SqlExpressionRenderer):
                 )
             )
 
-        if len(order_by_args_rendered) > 0 and node.sql_function.allows_frame_clause:
+        if order_by_args_rendered and use_full_frame:
             window_string_lines.append("ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING")
 
         window_string = "\n".join(window_string_lines)
 
         if len(window_string_lines) <= 1:
             return SqlExpressionRenderResult(
-                sql=f"{node.sql_function.value}({sql_function_args_string}) OVER ({window_string})",
+                sql=f"{call} OVER ({window_string})",
                 bind_parameter_set=combined_params,
             )
         else:
             indented_window_string = mf_indent(window_string, indent_prefix=SqlRenderingConstants.INDENT)
             return SqlExpressionRenderResult(
-                sql=f"{node.sql_function.value}({sql_function_args_string}) OVER (\n{indented_window_string}\n)",
+                sql=f"{call} OVER (\n{indented_window_string}\n)",
                 bind_parameter_set=combined_params,
             )
 
