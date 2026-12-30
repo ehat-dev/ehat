@@ -102,9 +102,7 @@ class MetricQueryHelper:
         shift_fact_date = False
         if window and hidden and join_grain is not None:
             # Shift each fact forward once so March 29–31 cannot all count February 29.
-            shift_fact_date = all(
-                spec.base_granularity and spec.base_granularity > TimeGranularity.WEEK for spec in queried_specs
-            )
+            shift_fact_date = join_grain > TimeGranularity.WEEK
             join_grain = cls.offset_join_grain((*queried_specs, *hidden), grains)
         return OffsetInputAlignment(
             join_grain=join_grain,

@@ -8,11 +8,13 @@ from collections.abc import Mapping
 
 import pytest
 from metricflow_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
+from metricflow_semantics.specs.query_param_implementations import TimeDimensionParameter
 
 from metricflow.dataflow.optimizer.dataflow_optimizer_factory import DataflowPlanOptimization
 from metricflow.engine.metricflow_engine import MetricFlowEngine, MetricFlowQueryRequest
 from metricflow_semantic_interfaces.implementations.metric import PydanticMetric
 from metricflow_semantic_interfaces.implementations.semantic_manifest import PydanticSemanticManifest
+from metricflow_semantic_interfaces.type_enums.date_part import DatePart
 from tests_metricflow.fixtures.manifest_fixtures import MetricFlowEngineTestFixture, SemanticManifestSetup
 from tests_metricflow.integration.conftest import IntegrationTestHelpers
 from tests_metricflow.sql.compare_data_table import assert_data_tables_equal
@@ -101,6 +103,66 @@ def test_hidden_month_preserves_prior_month_day_lookup(
             """
         )
         assert_data_tables_equal(actual, expected)
+
+
+def test_visible_month_with_date_part_preserves_whole_month(
+    it_helpers: IntegrationTestHelpers, optimizations: frozenset[DataflowPlanOptimization]
+) -> None:
+    """A compatible date part keeps month-end bookings even with a hidden day filter."""
+    day = "{{ TimeDimension('metric_time', 'day') }}"
+    expected = it_helpers.sql_client.query(
+        f"""
+        SELECT date_trunc('month', ds) + INTERVAL 1 MONTH AS metric_time__month,
+               month(metric_time__month) AS metric_time__extract_month, count(*) AS bookings_1_month_ago
+        FROM {it_helpers.source_schema}.fct_bookings
+        GROUP BY ALL
+        """
+    )
+    for filters in ((), (f"({day} IS NULL OR {day} IS NOT NULL)",)):
+        actual = it_helpers.mf_engine.query(
+            MetricFlowQueryRequest.create(
+                metric_names=["bookings_1_month_ago"],
+                group_by=(
+                    TimeDimensionParameter(name="metric_time", grain="month"),
+                    TimeDimensionParameter(name="metric_time", date_part=DatePart.MONTH),
+                ),
+                where_constraints=filters,
+                dataflow_plan_optimizations=optimizations,
+            )
+        ).result_df
+        if actual is None:
+            pytest.fail("Expected bookings for the prior-month metric")
+        assert_data_tables_equal(actual, expected)
+
+
+def test_hidden_month_with_grouped_dimension(
+    it_helpers: IntegrationTestHelpers, optimizations: frozenset[DataflowPlanOptimization]
+) -> None:
+    """Filter individual output months and booking types before rolling up to a year."""
+    month = "{{ TimeDimension('metric_time', 'month') }}"
+    instant = "{{ Dimension('booking__is_instant') }}"
+    actual = it_helpers.mf_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=["bookings_1_month_ago"],
+            group_by_names=["metric_time__year", "booking__is_instant"],
+            where_constraints=[f"({month} = '2020-02-01' AND {instant}) OR {month} = '2020-03-01'"],
+            dataflow_plan_optimizations=optimizations,
+        )
+    ).result_df
+    if actual is None:
+        pytest.fail("Expected bookings for the prior-month metric")
+    expected = it_helpers.sql_client.query(
+        f"""
+        SELECT date_trunc('year', spine.ds) AS metric_time__year, b.is_instant AS booking__is_instant,
+               count(*) AS bookings_1_month_ago
+        FROM {it_helpers.source_schema}.mf_time_spine AS spine
+        JOIN {it_helpers.source_schema}.fct_bookings AS b ON b.ds = spine.ds - INTERVAL 1 MONTH
+        WHERE (date_trunc('month', spine.ds) = '2020-02-01' AND b.is_instant)
+           OR date_trunc('month', spine.ds) = '2020-03-01'
+        GROUP BY ALL
+        """
+    )
+    assert_data_tables_equal(actual, expected)
 
 
 def _lagged_engine(
