@@ -146,6 +146,7 @@ from metricflow_semantic_interfaces.type_enums import (
     ConversionCalculationType,
     MetricType,
     PeriodAggregation,
+    TimeGranularity,
 )
 from metricflow_semantic_interfaces.validations.unique_valid_name import MetricFlowReservedKeywords
 
@@ -1442,7 +1443,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
 
         requested_agg_time_dimension_specs = FrozenOrderedSet(node.requested_agg_time_dimension_specs)
         time_dimension_specs_to_pass_from_time_spine = requested_agg_time_dimension_specs.union(
-            (node.join_on_time_dimension_spec,)
+            (node.join_on_time_dimension_spec,), node.filter_time_dimension_specs
         )
 
         # Build join expression.
@@ -1453,14 +1454,41 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             time_granularity_name=node.join_on_time_dimension_spec.time_granularity_name,
             date_part=node.join_on_time_dimension_spec.date_part,
         ).associated_column.column_name
-        join_description = SqlPlanJoinBuilder.make_join_to_time_spine_join_description(
-            node=node,
-            time_spine_alias=time_spine_alias,
-            time_spine_column_name=time_spine_join_column_name,
-            parent_column_name=parent_join_column_name,
-            parent_sql_select_node=parent_data_set.checked_sql_select_node,
-            parent_alias=parent_alias,
-        )
+        if (
+            node.join_type is SqlJoinType.LEFT_OUTER
+            and not node.standard_offset_window
+            and not node.offset_to_grain
+            and len(requested_agg_time_dimension_specs) > 1
+            # A day or hour identifies its calendar labels. A week can span two months.
+            and (
+                node.join_on_time_dimension_spec.has_custom_grain
+                or node.join_on_time_dimension_spec.base_granularity_sort_key > TimeGranularity.DAY.to_int()
+            )
+        ):
+            # Match the entire requested tuple, excluding filter-only dates.
+            join_description = SqlPlanJoinBuilder.make_column_equality_sql_join_description(
+                right_source_node=parent_data_set.checked_sql_select_node,
+                left_source_alias=time_spine_alias,
+                right_source_alias=parent_alias,
+                join_type=node.join_type,
+                column_equality_descriptions=tuple(
+                    ColumnEqualityDescription(
+                        left_column_alias=time_spine_data_set.column_association_for_time_dimension(spec).column_name,
+                        right_column_alias=parent_data_set.column_association_for_time_dimension(spec).column_name,
+                        treat_nulls_as_equal=spec.has_custom_grain,
+                    )
+                    for spec in requested_agg_time_dimension_specs
+                ),
+            )
+        else:
+            join_description = SqlPlanJoinBuilder.make_join_to_time_spine_join_description(
+                node=node,
+                time_spine_alias=time_spine_alias,
+                time_spine_column_name=time_spine_join_column_name,
+                parent_column_name=parent_join_column_name,
+                parent_sql_select_node=parent_data_set.checked_sql_select_node,
+                parent_alias=parent_alias,
+            )
 
         # Build new instances and columns.
         output_parent_instance_set = parent_data_set.instance_set.transform(

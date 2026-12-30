@@ -1,18 +1,36 @@
 from __future__ import annotations
 
+import copy
 import datetime
 import logging
 
 import pytest
 from _pytest.fixtures import FixtureRequest
 from metricflow_semantics.errors.error_classes import UnableToSatisfyQueryError
-from metricflow_semantics.specs.query_param_implementations import OrderByParameter, TimeDimensionParameter
+from metricflow_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
+from metricflow_semantics.specs.query_param_implementations import (
+    DimensionOrEntityParameter,
+    OrderByParameter,
+    TimeDimensionParameter,
+)
 from metricflow_semantics.test_helpers.config_helpers import MetricFlowTestConfiguration
 
 from metricflow.dataflow.optimizer.dataflow_optimizer_factory import DataflowPlanOptimization
-from metricflow.engine.metricflow_engine import MetricFlowQueryRequest
+from metricflow.engine.metricflow_engine import MetricFlowEngine, MetricFlowQueryRequest
 from metricflow.protocols.sql_client import SqlClient, SqlEngine
+from metricflow_semantic_interfaces.implementations.filters.where_filter import (
+    PydanticWhereFilter,
+    PydanticWhereFilterIntersection,
+)
+from metricflow_semantic_interfaces.implementations.metric import (
+    PydanticCumulativeTypeParams,
+    PydanticMetric,
+    PydanticMetricInput,
+    PydanticMetricTypeParams,
+)
+from metricflow_semantic_interfaces.implementations.semantic_manifest import PydanticSemanticManifest
 from metricflow_semantic_interfaces.type_enums.date_part import DatePart
+from metricflow_semantic_interfaces.type_enums.metric_type import MetricType
 from tests_metricflow.integration.conftest import IntegrationTestHelpers
 from tests_metricflow.snapshot_utils import assert_str_snapshot_equal
 
@@ -486,5 +504,132 @@ def test_filled_calendar_mixed_finer_grain(it_helpers: IntegrationTestHelpers) -
         )
     ).result_df
     expected = ((datetime.datetime(2020, 1, 1), True, 6, 6),)
+    if result is None or result.rows != expected:
+        pytest.fail(f"Expected {expected}, got {result}")
+
+
+@pytest.mark.duckdb_only
+@pytest.mark.parametrize("group_by", ["metric_time__month", "booking__ds__month"])
+@pytest.mark.parametrize("combined", [True, False])
+def test_filled_calendar_week_crossing_year(it_helpers: IntegrationTestHelpers, group_by: str, combined: bool) -> None:
+    """The December week label must not exclude matching January dates from the requested range."""
+    week = "{{ TimeDimension('metric_time', 'week') }} = '2019-12-30'"
+    instant = "{{ Dimension('booking__is_instant') }}"
+    result = it_helpers.mf_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=("bookings_join_to_time_spine",),
+            group_by_names=(group_by, "booking__is_instant"),
+            time_constraint_start=datetime.datetime(2020, 1, 1),
+            time_constraint_end=datetime.datetime(2020, 1, 31),
+            where_constraints=(f"{week} AND {instant}",) if combined else (week, instant),
+        )
+    ).result_df
+    expected = ((datetime.datetime(2020, 1, 1), True, 6),)
+    if result is None or result.rows != expected:
+        pytest.fail(f"Expected {expected}, got {result}")
+
+
+@pytest.mark.duckdb_only
+def test_filled_calendar_partial_month(it_helpers: IntegrationTestHelpers) -> None:
+    """A hidden year must not remove a partial month of empty days."""
+    result = it_helpers.mf_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=("bookings_fill_nulls_with_0",),
+            group_by=(
+                TimeDimensionParameter(name="metric_time", date_part=DatePart.MONTH),
+                DimensionOrEntityParameter(name="booking__is_instant"),
+            ),
+            time_constraint_start=datetime.datetime(2020, 1, 15),
+            time_constraint_end=datetime.datetime(2020, 1, 20),
+            where_constraints=(
+                "{{ TimeDimension('metric_time', 'year') }} = '2020-01-01' AND {{ Dimension('booking__is_instant') }} IS NULL",
+            ),
+        )
+    ).result_df
+    if result is None or result.rows != ((1, None, 0),):
+        pytest.fail(f"Expected one January gap, got {result}")
+
+
+@pytest.mark.duckdb_only
+def test_filled_calendar_split_week(it_helpers: IntegrationTestHelpers) -> None:
+    """Only the January portion of this week has matching facts."""
+    result = it_helpers.mf_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=("bookings_join_to_time_spine",),
+            group_by_names=("metric_time__week", "metric_time__month", "booking__is_instant"),
+            where_constraints=(
+                "{{ TimeDimension('metric_time', 'day') }} BETWEEN '2019-12-30' AND '2020-01-05' "
+                "AND {{ Dimension('booking__is_instant') }}",
+            ),
+        )
+    ).result_df
+    expected = ((datetime.datetime(2019, 12, 30), datetime.datetime(2020, 1, 1), True, 6),)
+    if result is None or result.rows != expected:
+        pytest.fail(f"Expected {expected}, got {result}")
+
+
+@pytest.mark.duckdb_only
+def test_filled_calendar_input_filter(
+    it_helpers: IntegrationTestHelpers, simple_semantic_manifest: PydanticSemanticManifest
+) -> None:
+    """Derived input and cumulative definition filters constrain facts without removing gaps."""
+    manifest = copy.deepcopy(simple_semantic_manifest)
+    predicate = PydanticWhereFilter(
+        where_sql_template="{{ TimeDimension('metric_time', 'month') }} = '2020-01-01' AND {{ Dimension('booking__is_instant') }}"
+    )
+    filters = PydanticWhereFilterIntersection(where_filters=[predicate])
+    source = PydanticMetricInput(name="bookings_fill_nulls_with_0", filter=filters)
+    manifest.metrics.append(
+        PydanticMetric(
+            name="filtered_bookings",
+            type=MetricType.DERIVED,
+            type_params=PydanticMetricTypeParams(metrics=[source], expr=source.name),
+        )
+    )
+    manifest.metrics.append(
+        PydanticMetric(
+            name="running_filtered_bookings",
+            type=MetricType.CUMULATIVE,
+            type_params=PydanticMetricTypeParams(
+                cumulative_type_params=PydanticCumulativeTypeParams(metric=PydanticMetricInput(name=source.name))
+            ),
+            filter=filters,
+        )
+    )
+    engine = MetricFlowEngine(
+        semantic_manifest_lookup=SemanticManifestLookup(manifest), sql_client=it_helpers.sql_client
+    )
+    result = engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=("filtered_bookings", "running_filtered_bookings"),
+            group_by_names=("metric_time__day",),
+            order_by_names=("metric_time__day",),
+            time_constraint_start=datetime.datetime(2020, 1, 1),
+            time_constraint_end=datetime.datetime(2020, 1, 3),
+        )
+    ).result_df
+    expected = (
+        (datetime.datetime(2020, 1, 1), 3, 15),
+        (datetime.datetime(2020, 1, 2), 3, 18),
+        (datetime.datetime(2020, 1, 3), 0, 18),
+    )
+    if result is None or result.rows != expected:
+        pytest.fail(f"Expected {expected}, got {result}")
+
+
+@pytest.mark.duckdb_only
+def test_filled_calendar_offset_dimension_filter(it_helpers: IntegrationTestHelpers) -> None:
+    """A shifted input must also exclude filled rows with a NULL grouped dimension."""
+    result = it_helpers.mf_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=("bookings_growth_2_weeks_fill_nulls_with_0",),
+            group_by_names=("metric_time__day", "booking__is_instant"),
+            order_by_names=("metric_time__day",),
+            where_constraints=("{{ Dimension('booking__is_instant') }}",),
+            time_constraint_start=datetime.datetime(2020, 1, 1),
+            time_constraint_end=datetime.datetime(2020, 1, 5),
+        )
+    ).result_df
+    expected = ((datetime.datetime(2020, 1, 1), True, -3), (datetime.datetime(2020, 1, 2), True, -3))
     if result is None or result.rows != expected:
         pytest.fail(f"Expected {expected}, got {result}")

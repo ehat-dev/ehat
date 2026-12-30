@@ -22,6 +22,7 @@ class JoinToTimeSpineNode(DataflowPlanNode, ABC):
 
     Attributes:
         requested_agg_time_dimension_specs: Time dimensions requested in the query.
+        filter_time_dimension_specs: Calendar columns used only to recheck predicates after the join.
         join_type: Join type to use when joining to time spine.
         join_on_time_dimension_spec: The time dimension to use in the join ON condition.
         standard_offset_window: Time window to offset the parent dataset by when joining to time spine.
@@ -36,6 +37,7 @@ class JoinToTimeSpineNode(DataflowPlanNode, ABC):
     join_type: SqlJoinType
     standard_offset_window: Optional[TimeWindow]
     offset_to_grain: Optional[TimeGranularity]
+    filter_time_dimension_specs: tuple[TimeDimensionSpec, ...] = ()
 
     def __post_init__(self) -> None:  # noqa: D105
         super().__post_init__()
@@ -60,6 +62,7 @@ class JoinToTimeSpineNode(DataflowPlanNode, ABC):
         join_type: SqlJoinType,
         standard_offset_window: Optional[TimeWindow] = None,
         offset_to_grain: Optional[TimeGranularity] = None,
+        filter_time_dimension_specs: Sequence[TimeDimensionSpec] = (),
     ) -> JoinToTimeSpineNode:
         return JoinToTimeSpineNode(
             parent_nodes=(metric_source_node, time_spine_node),
@@ -70,6 +73,7 @@ class JoinToTimeSpineNode(DataflowPlanNode, ABC):
             join_type=join_type,
             standard_offset_window=standard_offset_window,
             offset_to_grain=offset_to_grain,
+            filter_time_dimension_specs=tuple(filter_time_dimension_specs),
         )
 
     @classmethod
@@ -94,6 +98,8 @@ class JoinToTimeSpineNode(DataflowPlanNode, ABC):
             props += (DisplayedProperty("standard_offset_window", self.standard_offset_window),)
         if self.offset_to_grain:
             props += (DisplayedProperty("offset_to_grain", self.offset_to_grain),)
+        if self.filter_time_dimension_specs:
+            props += (DisplayedProperty("filter_time_dimension_specs", self.filter_time_dimension_specs),)
         return props
 
     def functionally_identical(self, other_node: DataflowPlanNode) -> bool:  # noqa: D102
@@ -104,6 +110,7 @@ class JoinToTimeSpineNode(DataflowPlanNode, ABC):
             and other_node.requested_agg_time_dimension_specs == self.requested_agg_time_dimension_specs
             and other_node.join_on_time_dimension_spec == self.join_on_time_dimension_spec
             and other_node.join_type == self.join_type
+            and other_node.filter_time_dimension_specs == self.filter_time_dimension_specs
         )
 
     def with_new_parents(self, new_parent_nodes: Sequence[DataflowPlanNode]) -> JoinToTimeSpineNode:  # noqa: D102
@@ -116,6 +123,7 @@ class JoinToTimeSpineNode(DataflowPlanNode, ABC):
             requested_agg_time_dimension_specs=self.requested_agg_time_dimension_specs,
             standard_offset_window=self.standard_offset_window,
             offset_to_grain=self.offset_to_grain,
+            filter_time_dimension_specs=self.filter_time_dimension_specs,
             join_type=self.join_type,
             join_on_time_dimension_spec=self.join_on_time_dimension_spec,
         )

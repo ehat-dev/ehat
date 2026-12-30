@@ -469,6 +469,11 @@ class ComputeMetricsBranchCombiner(DataflowPlanNodeVisitor[ComputeMetricsBranchC
 
         # A single projection cannot preserve both row multiplicities.
         if self._current_left_node.distinct != current_right_node.distinct:
+            self._log_combine_failure(
+                left_node=self._current_left_node,
+                right_node=current_right_node,
+                combine_failure_reason="only one selector removes duplicate rows",
+            )
             return ComputeMetricsBranchCombinerResult()
 
         # For the SelectorNode to be combined, the linkable specs have to be the same for the left and right.
