@@ -1533,18 +1533,17 @@ class DataflowPlanBuilder:
             else:
                 before_aggregation_time_spine_join_description = join_to_time_spine_description
 
-            # The below update to `deferred_filter_specs` reproduces a bug where filters are re-applied for time-offset
-            # joins. Since time-offset joins use an inner join, new rows cannot be produced by the join and filters
-            # do not need to be reapplied. The below will be removed in the bug fix PR.
-
-            deferred_filter_specs = tuple(
-                filter_spec
-                for filter_spec in itertools.chain(
-                    additional_filter_split.filters_without_agg_time_dimension_references,
-                    additional_filter_split.filters_with_mixed_references,
+            # Keep the existing single-shift behavior. A nested shift has already applied these
+            # predicates to its own dates, which can differ from the final output dates.
+            if not input_offsets:
+                deferred_filter_specs = tuple(
+                    filter_spec
+                    for filter_spec in itertools.chain(
+                        additional_filter_split.filters_without_agg_time_dimension_references,
+                        additional_filter_split.filters_with_mixed_references,
+                    )
+                    if set(filter_spec.linkable_specs).issubset(queried_linkable_specs)
                 )
-                if set(filter_spec.linkable_specs).issubset(queried_linkable_specs)
-            )
 
         # Handle case without `join_to_timespine` set.
         if not (simple_metric_input.join_to_timespine and (len(queried_agg_time_dimension_specs) > 0)):

@@ -74,6 +74,57 @@ def _lagged_engine(
     return MetricFlowEngine(semantic_manifest_lookup=SemanticManifestLookup(manifest), sql_client=it_helpers.sql_client)
 
 
+@pytest.mark.parametrize("combined", [True, False], ids=["combined", "separate"])
+def test_grouped_filter_between_offsets(
+    it_helpers: IntegrationTestHelpers,
+    simple_semantic_manifest: PydanticSemanticManifest,
+    optimizations: frozenset[DataflowPlanOptimization],
+    combined: bool,
+) -> None:
+    """The one-day lag selects February bookings before the two-day lag moves them into March."""
+    day = "{{ TimeDimension('metric_time', 'day') }}"
+    february = f"{day} BETWEEN '2020-02-01' AND '2020-02-29'"
+    regular = "NOT {{ Dimension('booking__is_instant') }}"
+    filters = [f"{february} AND {regular}"] if combined else [february, regular]
+    manifest = simple_semantic_manifest.copy(deep=True)
+    manifest.metrics.append(
+        PydanticMetric.parse_obj(
+            {
+                "name": "february_bookings",
+                "type": "derived",
+                "filter": {"where_filters": [{"where_sql_template": predicate} for predicate in filters]},
+                "type_params": {
+                    "expr": "bookings",
+                    "metrics": [{"name": "bookings", "offset_window": {"count": 1, "granularity": "day"}}],
+                },
+            }
+        )
+    )
+    engine = _lagged_engine(it_helpers, manifest, "february_bookings")
+    actual = engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=["lagged_metric"],
+            group_by_names=["metric_time__day", "booking__is_instant"],
+            where_constraints=[
+                f"{day} BETWEEN '2020-03-01' AND '2020-03-04'",
+                "{{ TimeDimension('metric_time', 'year') }} = '2020-01-01'",
+            ],
+            dataflow_plan_optimizations=optimizations,
+        )
+    ).result_df
+    assert actual is not None
+    expected = it_helpers.sql_client.query(
+        f"""
+        SELECT ds + INTERVAL 3 DAY AS metric_time__day, is_instant AS booking__is_instant, count(*) AS lagged_metric
+        FROM {it_helpers.source_schema}.fct_bookings
+        WHERE ds + INTERVAL 1 DAY BETWEEN '2020-02-01' AND '2020-02-29' AND NOT is_instant
+          AND ds + INTERVAL 3 DAY BETWEEN '2020-03-01' AND '2020-03-04'
+        GROUP BY 1, 2
+        """
+    )
+    assert_data_tables_equal(actual, expected)
+
+
 @pytest.mark.parametrize("partial_month", [False, True])
 def test_monthly_lag_of_ratio(
     it_helpers: IntegrationTestHelpers,
