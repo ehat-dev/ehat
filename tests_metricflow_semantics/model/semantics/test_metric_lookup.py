@@ -1,14 +1,67 @@
 from __future__ import annotations
 
 import logging
+from copy import deepcopy
 
+import pytest
+from metricflow_semantics.errors.error_classes import InvalidManifestException
 from metricflow_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 
-from metricflow_semantic_interfaces.implementations.metric import PydanticMetricTimeWindow
+from metricflow_semantic_interfaces.implementations.metric import PydanticMetricInput, PydanticMetricTimeWindow
+from metricflow_semantic_interfaces.implementations.semantic_manifest import PydanticSemanticManifest
 from metricflow_semantic_interfaces.references import MetricReference
 from metricflow_semantic_interfaces.type_enums import TimeGranularity
+from metricflow_semantic_interfaces.validations.semantic_manifest_validator import SemanticManifestValidator
+from metricflow_semantic_interfaces.validations.validator_helpers import SemanticManifestValidationException
 
 logger = logging.getLogger(__name__)
+
+
+@pytest.mark.parametrize(
+    "numerator, denominator",
+    [
+        (
+            PydanticMetricInput(name="bookings", filter="{{ Dimension('booking__is_instant') }}"),
+            PydanticMetricInput(name="bookings"),
+        ),
+        (
+            PydanticMetricInput(name="bookings", alias="VIEWS"),
+            PydanticMetricInput(name="views"),
+        ),
+        (
+            PydanticMetricInput(name="views", alias="total", offset_window=PydanticMetricTimeWindow.parse("1 month")),
+            PydanticMetricInput(name="views", alias="total"),
+        ),
+        (
+            PydanticMetricInput(name="views"),
+            PydanticMetricInput(name="views", offset_to_grain="year"),
+        ),
+    ],
+)
+def test_ambiguous_ratio_inputs(
+    simple_semantic_manifest: PydanticSemanticManifest, numerator: PydanticMetricInput, denominator: PydanticMetricInput
+) -> None:
+    """Both validation and building the compiler lookup must reject an ambiguous ratio."""
+    manifest = deepcopy(simple_semantic_manifest)
+    ratio = next(metric for metric in manifest.metrics if metric.name == "bookings_per_view")
+    ratio.type_params.numerator = numerator
+    ratio.type_params.denominator = denominator
+
+    message = "bookings_per_view.*numerator.*denominator.*alias"
+    with pytest.raises(SemanticManifestValidationException, match=message):
+        SemanticManifestValidator().checked_validations(manifest)
+    with pytest.raises(InvalidManifestException, match=message):
+        SemanticManifestLookup(manifest)
+
+
+def test_identical_ratio_inputs(simple_semantic_manifest: PydanticSemanticManifest) -> None:
+    """An empty filter list and an alias matching the original name don't change the calculation."""
+    manifest = deepcopy(simple_semantic_manifest)
+    ratio = next(metric for metric in manifest.metrics if metric.name == "bookings_per_view")
+    ratio.type_params.numerator = PydanticMetricInput(name="views", alias="views", filter=[])
+
+    SemanticManifestValidator().checked_validations(manifest)
+    SemanticManifestLookup(manifest)
 
 
 def test_min_queryable_time_granularity_for_different_agg_time_grains(  # noqa: D103

@@ -216,6 +216,54 @@ class CumulativeMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
         return issues
 
 
+class RatioMetricRule(SemanticManifestValidationRule[SemanticManifestT], Generic[SemanticManifestT]):
+    """Require distinct output names for different ratio inputs."""
+
+    @staticmethod
+    def input_alias_error(metric: Metric) -> Optional[ValidationError]:
+        """Check the names used to reference the two inputs after aggregation."""
+        if metric.type is not MetricType.RATIO:
+            return None
+        numerator = metric.type_params.numerator
+        denominator = metric.type_params.denominator
+        if numerator is None or denominator is None:
+            return None
+
+        # An alias such as TOTAL can collide with the unaliased metric total.
+        numerator_name = numerator.post_aggregation_reference.element_name
+        denominator_name = denominator.post_aggregation_reference.element_name
+        if numerator_name.casefold() != denominator_name.casefold():
+            return None
+
+        # An omitted filter and an empty filter list both apply no predicates.
+        numerator_filters = tuple(numerator.filter.where_filters) if numerator.filter else ()
+        denominator_filters = tuple(denominator.filter.where_filters) if denominator.filter else ()
+        if (
+            numerator.name == denominator.name
+            and numerator_filters == denominator_filters
+            and numerator.offset_window == denominator.offset_window
+            and numerator.offset_to_grain == denominator.offset_to_grain
+        ):
+            return None
+
+        return ValidationError(
+            context=MetricContext(
+                file_context=FileContext.from_metadata(metric.metadata),
+                metric=MetricModelReference(metric_name=metric.name),
+            ),
+            message=(
+                f"Ratio metric '{metric.name}' has different inputs but the numerator '{numerator_name}' and "
+                f"denominator '{denominator_name}' resolve to the same column. Give one input a distinct alias."
+            ),
+        )
+
+    @classmethod
+    @validate_safely(whats_being_done="checking ratio input aliases")
+    def validate_manifest(cls, semantic_manifest: SemanticManifestT) -> Sequence[ValidationIssue]:  # noqa: D102
+        errors = (cls.input_alias_error(metric) for metric in semantic_manifest.metrics)
+        return [error for error in errors if error is not None]
+
+
 class DerivedMetricRule(SemanticManifestValidationRule[SemanticManifestT], Generic[SemanticManifestT]):
     """Checks that derived metrics are configured properly."""
 

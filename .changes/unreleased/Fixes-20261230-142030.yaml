@@ -1,0 +1,6 @@
+kind: Fixes
+body: Reject ratio metrics whose different inputs resolve to the same column name, even when the names differ only in case.
+time: 2026-12-30T14:20:30.118312-08:00
+custom:
+    Author: nhandel
+    Issue: "1156"
