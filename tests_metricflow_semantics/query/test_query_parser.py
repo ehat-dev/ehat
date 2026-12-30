@@ -213,6 +213,55 @@ def test_query_parser_with_object_params(  # noqa: D103
     assert_object_snapshot_equal(request=request, snapshot_configuration=mf_test_configuration, obj=result)
 
 
+@pytest.mark.parametrize("alias", ("true", "FaLsE", "NULL", " true "))
+def test_sql_literal_metric_alias(bookings_query_parser: MetricFlowQueryParser, alias: str) -> None:
+    """A bare reference to the alias would select a constant instead of the metric."""
+    with pytest.raises(InvalidQueryException, match=f"{alias!r}.*SQL literal"):
+        bookings_query_parser.parse_and_validate_query(metrics=(MetricParameter("bookings", alias=alias),))
+
+
+@pytest.mark.parametrize(
+    "group_by",
+    (TimeDimensionParameter(MTD, "day", alias="TrUe"), DimensionOrEntityParameter("booking__is_instant", alias="TrUe")),
+)
+def test_sql_literal_group_by_alias(
+    bookings_query_parser: MetricFlowQueryParser, group_by: TimeDimensionParameter | DimensionOrEntityParameter
+) -> None:
+    """A literal cannot serve as an unquoted sort key."""
+    with pytest.raises(InvalidQueryException, match="'TrUe'.*SQL literal"):
+        bookings_query_parser.parse_and_validate_query(
+            metric_names=("bookings",), group_by=(group_by,), order_by=(OrderByParameter(group_by),)
+        )
+
+
+def test_sql_literal_metric_name_before_aliasing() -> None:
+    """The original metric name is still referenced before the output alias is applied."""
+    metric_yaml = """\
+    metric:
+      name: "true"
+      type: simple
+      type_params:
+        measure: bookings
+    """
+    query_parser = query_parser_from_yaml(
+        [
+            EXAMPLE_PROJECT_CONFIGURATION_YAML_CONFIG_FILE,
+            YamlConfigFile(filepath="bookings.yaml", contents=BOOKINGS_YAML),
+            YamlConfigFile(filepath="metric.yaml", contents=textwrap.dedent(metric_yaml)),
+        ]
+    )
+    with pytest.raises(InvalidQueryException, match="'true'.*SQL literal"):
+        query_parser.parse_and_validate_query(metrics=(MetricParameter("true", alias="is_true"),))
+
+
+def test_sql_literal_in_longer_alias(bookings_query_parser: MetricFlowQueryParser) -> None:
+    """An alias containing a literal as a substring is a valid column name."""
+    metric = MetricParameter("bookings", alias="is_true")
+    result = bookings_query_parser.parse_and_validate_query(metrics=(metric,), order_by=(OrderByParameter(metric),))
+    if result.query_spec.metric_specs[0].alias != "is_true":
+        pytest.fail("Expected the requested metric alias to be preserved.")
+
+
 def test_order_by_granularity_conversion(
     request: FixtureRequest,
     mf_test_configuration: MetricFlowTestConfiguration,

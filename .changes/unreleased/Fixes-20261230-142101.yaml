@@ -1,0 +1,6 @@
+kind: Fixes
+body: Reject metric and group-by column names and aliases that SQL reads as TRUE, FALSE, or NULL to prevent incorrect results and sorting errors.
+time: 2026-12-30T14:21:01.053418-08:00
+custom:
+    Author: nhandel
+    Issue: "2058"
