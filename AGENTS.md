@@ -1,5 +1,7 @@
 # MetricFlow Project Rules
 
+Read [ARCHITECTURE.md](ARCHITECTURE.md) for package boundaries, compiler responsibilities and review checks.
+
 This project uses **hatch** for dependency management and testing:
 
 - Dependencies: Use `hatch` commands, not `pip install` directly.
