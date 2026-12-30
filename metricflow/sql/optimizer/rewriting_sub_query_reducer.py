@@ -203,7 +203,7 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
             len(node.join_descs) == 0
             and len(node.group_bys) == 0
             and len(node.order_bys) == 0
-            and not node.limit
+            and node.limit is None
             and not node.where
         )
 
@@ -229,6 +229,17 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         # SELECT foo FROM bar
         from_source_node_as_select_node = node.from_source.as_select_node
         if from_source_node_as_select_node is None:
+            return False
+
+        # Moving LIMIT past a filter, aggregation or sort can change the rows.
+        # A plain projection may still merge consecutive limits, including zero.
+        if from_source_node_as_select_node.limit is not None and (
+            node.distinct
+            or node.where is not None
+            or node.group_bys
+            or node.order_bys
+            or not self._select_columns_are_column_references(node.select_columns)
+        ):
             return False
 
         # More conditions where we don't want to collapse. It's not impossible with these cases, but not reducing in

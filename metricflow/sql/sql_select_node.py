@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import typing
 from dataclasses import dataclass
 from typing import Iterable, Optional, Sequence, Tuple
@@ -172,6 +173,30 @@ class SqlSelectStatementNode(SqlPlanNode):
             where=self.where,
             limit=self.limit,
             distinct=self.distinct,
+        )
+
+    def project_output_columns(
+        self, description: str, select_columns: Sequence[SqlSelectColumn], source_alias: str
+    ) -> SqlSelectStatementNode:
+        """Rename or reorder output columns without hiding an explicit sort inside a subquery."""
+        if not self.order_bys:
+            return SqlSelectStatementNode.create(
+                description=description, select_columns=select_columns, from_source=self, from_source_alias=source_alias
+            )
+
+        # Trino can discard ORDER BY inside FROM. Keep the final projection in the
+        # ordered SELECT, where both the ordering and any LIMIT apply to the result.
+        expressions = {column.column_alias: column.expr for column in self.select_columns}
+        projected = []
+        for column in select_columns:
+            reference = column.expr.as_column_reference_expression
+            if reference is None or reference.col_ref.table_alias != source_alias:
+                raise ValueError(f"Expected an output column reference to {source_alias!r}, got {column.expr!r}")
+            projected.append(
+                SqlSelectColumn(expr=expressions[reference.col_ref.column_name], column_alias=column.column_alias)
+            )
+        return dataclasses.replace(
+            self, _description=f"{self.description}\n{description}", select_columns=tuple(projected)
         )
 
     def with_where_clause(self, where: Optional[SqlExpressionNode]) -> SqlSelectStatementNode:
