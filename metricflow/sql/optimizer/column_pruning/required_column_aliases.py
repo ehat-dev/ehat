@@ -272,8 +272,18 @@ class SqlMapRequiredColumnAliasesVisitor(SqlPlanNodeVisitor[None]):
         """Pruning cannot be done here since this is an arbitrary user-provided SQL query."""
         return
 
-    def visit_create_table_as_node(self, node: SqlCreateTableAsNode) -> None:  # noqa: D102
-        return self._visit_parents(node)
+    @override
+    def visit_create_table_as_node(self, node: SqlCreateTableAsNode) -> None:
+        """The SELECT supplies the table schema, including columns outside the GROUP BY."""
+        required_aliases = self._current_required_column_alias_mapping.get_aliases(node)
+        # A GROUP BY key could otherwise mask an empty or mismatched output projection.
+        select_node = node.parent_node.as_select_node
+        if select_node is not None and not any(
+            col.column_alias in required_aliases for col in select_node.select_columns
+        ):
+            raise RuntimeError("No columns are required in this node for CREATE TABLE AS.")
+        self._current_required_column_alias_mapping.add_aliases(node.parent_node, required_aliases)
+        node.parent_node.accept(self)
 
     @property
     def required_column_alias_mapping(self) -> NodeToColumnAliasMapping:

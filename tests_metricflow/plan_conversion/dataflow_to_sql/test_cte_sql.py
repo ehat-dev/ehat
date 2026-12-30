@@ -3,9 +3,12 @@ from __future__ import annotations
 import logging
 from typing import FrozenSet, Mapping
 
+import pytest
 from _pytest.fixtures import FixtureRequest
+from metricflow_semantics.query.query_parser import MetricFlowQueryParser
 from metricflow_semantics.specs.simple_metric_input_spec import SimpleMetricInputSpec
 from metricflow_semantics.specs.spec_set import InstanceSpecSet
+from metricflow_semantics.sql.sql_table import SqlTable
 from metricflow_semantics.test_helpers.config_helpers import MetricFlowTestConfiguration
 from metricflow_semantics.test_helpers.snapshot_helpers import (
     assert_str_snapshot_equal,
@@ -13,12 +16,14 @@ from metricflow_semantics.test_helpers.snapshot_helpers import (
 )
 from metricflow_semantics.toolkit.string_helpers import mf_indent
 
+from metricflow.dataflow.builder.dataflow_plan_builder import DataflowPlanBuilder
 from metricflow.dataflow.dataflow_plan import (
     DataflowPlanNode,
 )
 from metricflow.dataflow.dataflow_plan_analyzer import DataflowPlanAnalyzer
 from metricflow.dataflow.nodes.filter_elements import SelectorNode
 from metricflow.plan_conversion.to_sql_plan.dataflow_to_sql import DataflowToSqlPlanConverter
+from metricflow.protocols.sql_client import SqlClient
 from metricflow.sql.optimizer.optimization_levels import SqlGenerationOptionSet, SqlOptimizationLevel
 from metricflow.sql.render.sql_plan_renderer import DefaultSqlPlanRenderer
 from tests_metricflow.fixtures.manifest_fixtures import MetricFlowEngineTestFixture, SemanticManifestSetup
@@ -134,3 +139,54 @@ def test_nested_cte(
         node=dataflow_plan.sink_node,
         nodes_to_convert_to_cte=frozenset(common_nodes),
     )
+
+
+@pytest.mark.duckdb_only
+@pytest.mark.usefixtures("create_source_tables")
+@pytest.mark.parametrize(
+    "metric, groups",
+    [
+        ("bookings", ()),
+        ("bookings", ("metric_time__day",)),
+        ("bookings_growth_2_weeks", ("metric_time__day",)),
+        ("visit_buy_conversions", ()),
+        ("visit_buy_conversion_rate_7days", ("metric_time__day",)),
+    ],
+)
+def test_create_table_as_select_at_o5(
+    metric: str,
+    groups: tuple[str, ...],
+    query_parser: MetricFlowQueryParser,
+    dataflow_plan_builder: DataflowPlanBuilder,
+    dataflow_to_sql_converter: DataflowToSqlPlanConverter,
+    sql_client: SqlClient,
+) -> None:
+    """A table write should preserve SELECT outputs, including shared branches, without retrying."""
+    query = query_parser.parse_and_validate_query(metric_names=(metric,), group_by_names=groups)
+    table = SqlTable(schema_name=None, table_name="ctas_result")
+
+    options = SqlGenerationOptionSet.options_for_level(SqlOptimizationLevel.O5, use_column_alias_in_group_by=False)
+
+    def render(output: SqlTable | None) -> str:
+        plan = dataflow_plan_builder.build_plan(query.query_spec, output_sql_table=output)
+        common_nodes = DataflowPlanAnalyzer.find_common_branches(plan)
+        # Run O5 directly so a retry at a lower level cannot hide a conversion or pruning failure.
+        result = dataflow_to_sql_converter.convert_using_specifics(
+            dataflow_plan_node=plan.sink_node,
+            sql_query_plan_id=None,
+            optimizers=options.optimizers,
+            nodes_to_convert_to_cte=frozenset(common_nodes),
+        )
+        sql = sql_client.sql_plan_renderer.render_sql_plan(result.sql_plan).sql
+        assert ("WITH " in sql) == bool(common_nodes)
+        return sql
+
+    expected = sql_client.query(f"SELECT * FROM ({render(None)}) q ORDER BY ALL")
+    statement = render(table)
+    sql_client.execute(statement)
+    try:
+        actual = sql_client.query(f"SELECT * FROM {table.sql} ORDER BY ALL")
+        assert actual.column_names == expected.column_names
+        assert actual.rows == expected.rows
+    finally:
+        sql_client.execute(f"DROP TABLE {table.sql}")
