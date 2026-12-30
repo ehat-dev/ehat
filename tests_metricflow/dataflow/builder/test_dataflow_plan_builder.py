@@ -30,7 +30,6 @@ from metricflow_semantics.test_helpers.snapshot_helpers import assert_plan_snaps
 from metricflow_semantics.time.granularity import ExpandedTimeGranularity
 
 from metricflow.dataflow.builder.dataflow_plan_builder import DataflowPlanBuilder
-from metricflow.dataflow.nodes.order_by_limit import OrderByLimitNode
 from metricflow_semantic_interfaces.implementations.filters.where_filter import PydanticWhereFilter
 from metricflow_semantic_interfaces.naming.keywords import METRIC_TIME_ELEMENT_NAME
 from metricflow_semantic_interfaces.references import EntityReference, MetricReference
@@ -213,15 +212,16 @@ def test_limit_rows_plan(
 
 def test_limit_zero_node_description(dataflow_plan_builder: DataflowPlanBuilder) -> None:
     """The plan description includes a supplied zero limit and omits an absent one."""
-    dataflow_plan = dataflow_plan_builder.build_plan(
-        MetricFlowQuerySpec(metric_specs=(MetricSpec.create(element_name="bookings"),))
+    bookings = MetricSpec.create(element_name="bookings")
+    zero_limit = dataflow_plan_builder.build_plan(MetricFlowQuerySpec(metric_specs=(bookings,), limit=0))
+    order_only = dataflow_plan_builder.build_plan(
+        MetricFlowQuerySpec(
+            metric_specs=(bookings,), order_by_specs=(OrderBySpec(instance_spec=bookings, descending=True),)
+        )
     )
 
-    zero_limit_node = OrderByLimitNode.create(order_by_specs=(), parent_node=dataflow_plan.sink_node, limit=0)
-    absent_limit_node = OrderByLimitNode.create(order_by_specs=(), parent_node=dataflow_plan.sink_node)
-
-    assert zero_limit_node.description.endswith(" Limit 0")
-    assert " Limit " not in absent_limit_node.description
+    assert zero_limit.sink_node.parent_nodes[0].description == "Order By [] Limit 0"
+    assert order_only.sink_node.parent_nodes[0].description == "Order By ['bookings']"
 
 
 @pytest.mark.sql_engine_snapshot

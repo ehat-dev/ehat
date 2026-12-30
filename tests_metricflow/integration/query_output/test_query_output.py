@@ -84,13 +84,13 @@ def test_zero_limit_overrides_saved_query_limit(it_helpers: IntegrationTestHelpe
 
 
 @pytest.mark.parametrize("level", SqlOptimizationLevel)
-@pytest.mark.parametrize("alias", [None, "booked_on"])
+@pytest.mark.parametrize("day_alias, metric_alias", [(None, None), ("booked_on", None), ("bookings", "total")])
 def test_result_order_survives_output_projection(
-    it_helpers: IntegrationTestHelpers, level: SqlOptimizationLevel, alias: str | None
+    it_helpers: IntegrationTestHelpers, level: SqlOptimizationLevel, day_alias: str | None, metric_alias: str | None
 ) -> None:
-    """An inner sort can select the right five days without ordering the returned rows."""
-    day = TimeDimensionParameter(name="metric_time__day", alias=alias)
-    bookings = MetricParameter(name="bookings")
+    """Return the top five days in order, even when the day's alias shadows the original metric name."""
+    day = TimeDimensionParameter(name="metric_time__day", alias=day_alias)
+    bookings = MetricParameter(name="bookings", alias=metric_alias)
     request = MetricFlowQueryRequest.create(
         metrics=(bookings,),
         group_by=(day,),
@@ -102,7 +102,10 @@ def test_result_order_survives_output_projection(
     root = explanation.convert_to_execution_plan_result.convert_to_sql_plan_result.sql_plan.render_node.as_select_node
     assert root and root.limit == 5
     assert tuple(order.desc for order in root.order_bys) == (True, False)
-    assert tuple(column.column_alias for column in root.select_columns) == (alias or day.name, bookings.name)
+    assert tuple(column.column_alias for column in root.select_columns) == (
+        day_alias or day.name,
+        metric_alias or bookings.name,
+    )
     result = it_helpers.mf_engine.query(request).result_df
     assert result is not None and result.row_count == 5
     expected = it_helpers.sql_client.query(
