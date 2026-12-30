@@ -156,7 +156,7 @@ class DataflowNodeToSqlCteVisitor(DataflowNodeToSqlSubqueryVisitor):
             cte_node=cte_source,
             select_columns=CreateSelectColumnsForInstances(
                 table_alias=cte_alias,
-                column_resolver=self._column_association_resolver,
+                column_resolver=self._intermediate_column_resolver(select_from_subquery_dataset.instance_set),
             )
             .transform(select_from_subquery_dataset.instance_set)
             .get_columns(self._output_column_orderer if use_column_orderer else None),

@@ -310,13 +310,27 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         if len(from_source_node_as_select_node.group_bys) > 0 and node.where:
             return False
 
-        # Some engines (ClickHouse, https://github.com/ClickHouse/ClickHouse/issues/23194) resolve unqualified names
-        # in WHERE to SELECT aliases. Column references are always table-qualified, so the only way a hoisted WHERE
-        # can collide with an alias is through raw SQL text (SqlStringExpression). Skip the reduction in that case,
-        # otherwise the result is ILLEGAL_AGGREGATION or a silently wrong value.
+        # ClickHouse substitutes SELECT aliases into unqualified expressions. Source references can
+        # be qualified later, but raw SQL cannot. Keep a raw WHERE in its original scope, and avoid
+        # projecting a new alias over raw SELECT text (e.g. day AS orders, revenue / orders AS avg).
         if self._has_ambiguous_alias_resolution:
             from_where = from_source_node_as_select_node.where
             if from_where is not None and from_where.lineage.contains_string_exprs:
+                return False
+            # Absence of the alias in the text proves there is no capture. A substring match
+            # can be conservative (e.g. id in order_id), but never requires parsing or changing SQL.
+            new_aliases = {
+                column.column_alias
+                for column in node.select_columns
+                if column.expr.as_column_reference_expression is None
+                or column.expr.as_column_reference_expression.col_ref.column_name != column.column_alias
+            }
+            if new_aliases and any(
+                alias in raw.sql_expr
+                for column in from_source_node_as_select_node.select_columns
+                for raw in column.expr.lineage.string_exprs
+                for alias in new_aliases
+            ):
                 return False
 
         # If the parent has a GROUP BY, the case where it's easiest to merge this with the parent is if all select
