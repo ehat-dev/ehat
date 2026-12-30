@@ -146,6 +146,7 @@ from metricflow_semantic_interfaces.type_enums import (
     ConversionCalculationType,
     MetricType,
     PeriodAggregation,
+    TimeGranularity,
 )
 from metricflow_semantic_interfaces.validations.unique_valid_name import MetricFlowReservedKeywords
 
@@ -342,6 +343,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 DataflowNodeToSqlSubqueryVisitor._make_time_range_comparison_expr(
                     table_alias=time_spine_table_alias,
                     column_alias=time_spine_source.base_column,
+                    source_granularity=time_spine_source.base_granularity,
                     time_range_constraint=time_range_constraint,
                 )
                 if time_range_constraint
@@ -1196,6 +1198,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         constrain_metric_time_column_condition = DataflowNodeToSqlSubqueryVisitor._make_time_range_comparison_expr(
             table_alias=from_data_set_alias,
             column_alias=time_dimension_instance_for_metric_time.associated_column.column_name,
+            source_granularity=time_dimension_instance_for_metric_time.spec.base_granularity,
             time_range_constraint=node.time_range_constraint,
         )
 
@@ -2025,37 +2028,45 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
 
     @staticmethod
     def _make_time_range_comparison_expr(
-        table_alias: str, column_alias: str, time_range_constraint: TimeRangeConstraint
+        table_alias: str,
+        column_alias: str,
+        source_granularity: Optional[TimeGranularity],
+        time_range_constraint: TimeRangeConstraint,
     ) -> SqlExpressionNode:
-        """Build an expression like "ds BETWEEN CAST('2020-01-01' AS TIMESTAMP) AND CAST('2020-01-02' AS TIMESTAMP).
-
-        If the constraint uses day or larger grain, only render to the date level. Otherwise, render to the timestamp level.
-        """
-
-        def strip_time_from_dt(ts: dt.datetime) -> dt.datetime:
-            date_obj = ts.date()
-            return dt.datetime(date_obj.year, date_obj.month, date_obj.day)
-
-        constraint_uses_day_or_larger_grain = True
-        for constraint_input in (time_range_constraint.start_time, time_range_constraint.end_time):
-            if strip_time_from_dt(constraint_input) != constraint_input:
-                constraint_uses_day_or_larger_grain = False
-                break
-
-        time_format_to_render = (
-            ISO8601_PYTHON_FORMAT if constraint_uses_day_or_larger_grain else ISO8601_PYTHON_TS_FORMAT
-        )
+        """Filter source buckets through the last second of the inclusive range."""
+        column = SqlColumnReferenceExpression.from_column_reference(table_alias, column_alias)
+        start = time_range_constraint.start_time
+        end = time_range_constraint.end_time
+        if source_granularity is not None and source_granularity < TimeGranularity.SECOND:
+            # Use the last source bucket (e.g. 23:59:59.999) without rounding into the next second.
+            # Literal bounds let each dialect match the column type, including BigQuery TIMESTAMP and DATETIME.
+            fractional_digits = {
+                TimeGranularity.MILLISECOND: 3,
+                TimeGranularity.MICROSECOND: 6,
+                TimeGranularity.NANOSECOND: 9,
+            }[source_granularity]
+            start_literal = start.isoformat(sep=" ")
+            end_literal = end.strftime(ISO8601_PYTHON_TS_FORMAT) + "." + "9" * fractional_digits
+        elif source_granularity is not None and TimeGranularity.DAY.is_smaller_than_or_equal(source_granularity):
+            # Calendar buckets start at midnight. A partial first day excludes that midnight.
+            # Keep both literals date-only for date columns such as ClickHouse Date32.
+            first_date = start.date()
+            if start.time() != dt.time.min:
+                first_date += dt.timedelta(days=1)
+            start_literal = first_date.isoformat()
+            end_literal = end.date().isoformat()
+        else:
+            # Date literals suffice only when both endpoints are midnight.
+            time_format = (
+                ISO8601_PYTHON_FORMAT if start.time() == end.time() == dt.time.min else ISO8601_PYTHON_TS_FORMAT
+            )
+            start_literal = start.strftime(time_format)
+            end_literal = end.strftime(time_format)
 
         return SqlBetweenExpression.create(
-            column_arg=SqlColumnReferenceExpression.create(
-                SqlColumnReference(table_alias=table_alias, column_name=column_alias)
-            ),
-            start_expr=SqlStringLiteralExpression.create(
-                literal_value=time_range_constraint.start_time.strftime(time_format_to_render),
-            ),
-            end_expr=SqlStringLiteralExpression.create(
-                literal_value=time_range_constraint.end_time.strftime(time_format_to_render),
-            ),
+            column_arg=column,
+            start_expr=SqlStringLiteralExpression.create(start_literal),
+            end_expr=SqlStringLiteralExpression.create(end_literal),
         )
 
     def visit_offset_base_grain_by_custom_grain_node(self, node: OffsetBaseGrainByCustomGrainNode) -> SqlDataSet:

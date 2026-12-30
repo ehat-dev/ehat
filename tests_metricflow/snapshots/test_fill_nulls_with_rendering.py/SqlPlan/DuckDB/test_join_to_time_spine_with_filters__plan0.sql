@@ -12,7 +12,7 @@ FROM (
     subq_16.metric_time__day
     , COALESCE(subq_16.__bookings_fill_nulls_with_0, 0) AS bookings_fill_nulls_with_0
   FROM (
-    -- Constrain Time Range to [2020-01-03T00:00:00, 2020-01-05T00:00:00]
+    -- Constrain Time Range to [2020-01-03T00:00:00, 2020-01-05T23:59:59]
     SELECT
       subq_15.metric_time__day
       , subq_15.__bookings_fill_nulls_with_0
@@ -26,7 +26,7 @@ FROM (
         SELECT
           subq_13.metric_time__day
         FROM (
-          -- Constrain Time Range to [2020-01-03T00:00:00, 2020-01-05T00:00:00]
+          -- Constrain Time Range to [2020-01-03T00:00:00, 2020-01-05T23:59:59]
           SELECT
             subq_12.metric_time__day
             , subq_12.metric_time__week
@@ -102,7 +102,7 @@ FROM (
                 , subq_4.metric_time__week
                 , subq_4.__bookings_fill_nulls_with_0 AS bookings_fill_nulls_with_0
               FROM (
-                -- Constrain Time Range to [2020-01-03T00:00:00, 2020-01-05T00:00:00]
+                -- Constrain Time Range to [2020-01-03T00:00:00, 2020-01-05T23:59:59]
                 SELECT
                   subq_3.ds__day
                   , subq_3.ds__week

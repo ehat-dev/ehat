@@ -177,10 +177,37 @@ class MetricFlowQueryParser:
 
         return time_dimension_specs[0].base_granularity
 
+    def _date_part_constraint_granularity(
+        self, query_spec: MetricFlowQuerySpec, time_constraint: TimeRangeConstraint
+    ) -> Optional[TimeGranularity]:
+        """Constrain source dates before extracting a date part, which has no grain of its own."""
+        lookup = self._manifest_lookup.metric_lookup
+        # A joined date such as a user's signup time must not set the bounds of an orders query.
+        if not query_spec.metric_specs or not any(
+            spec.date_part is not None
+            and (
+                spec.is_metric_time
+                or all(
+                    spec.with_alias(None) in lookup.get_aggregation_time_dimension_specs(metric.reference)
+                    for metric in query_spec.metric_specs
+                )
+            )
+            for spec in query_spec.time_dimension_specs
+        ):
+            return None
+
+        source_grain = max(
+            lookup.get_min_queryable_time_granularity(metric.reference) for metric in query_spec.metric_specs
+        )
+        # Two midnight endpoints denote inclusive dates. Explicit clock times, e.g. 02:00 through
+        # 05:00, keep sub-day precision even if the metric's default display grain is coarser.
+        date_only = time_constraint.start_time.time() == time_constraint.end_time.time() == datetime.time.min
+        return max(source_grain, TimeGranularity.DAY if date_only else TimeGranularity.SECOND)
+
     def _adjust_time_constraint(
         self,
         resolution_dag: GroupByItemResolutionDag,
-        time_dimension_specs_in_query: Sequence[TimeDimensionSpec],
+        query_spec: MetricFlowQuerySpec,
         time_constraint: TimeRangeConstraint,
     ) -> TimeRangeConstraint:
         """Change the time range so that the ends are at the ends of the requested time granularity windows.
@@ -188,10 +215,11 @@ class MetricFlowQueryParser:
         e.g. [2020-01-15, 2020-2-15] with MONTH granularity -> [2020-01-01, 2020-02-29]
         """
         metric_time_granularity = MetricFlowQueryParser._get_smallest_requested_metric_time_granularity(
-            time_dimension_specs_in_query
+            query_spec.time_dimension_specs
         )
         if metric_time_granularity is None:
-            # This indicates there were no metric time specs in the query, so use smallest available granularity for metric_time.
+            metric_time_granularity = self._date_part_constraint_granularity(query_spec, time_constraint)
+        if metric_time_granularity is None:
             group_by_item_resolver = GroupByItemResolver(
                 manifest_lookup=self._manifest_lookup,
                 resolution_dag=resolution_dag,
@@ -589,7 +617,7 @@ class MetricFlowQueryParser:
 
             time_constraint = self._adjust_time_constraint(
                 resolution_dag=query_resolution.resolution_dag,
-                time_dimension_specs_in_query=query_spec.time_dimension_specs,
+                query_spec=query_spec,
                 time_constraint=time_constraint,
             )
             logger.debug(LazyFormat(lambda: f"Time constraint after adjustment is: {time_constraint}"))
