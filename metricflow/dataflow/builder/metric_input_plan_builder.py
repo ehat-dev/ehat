@@ -28,6 +28,7 @@ from metricflow_semantics.toolkit.mf_logging.lazy_formattable import LazyFormat
 
 from metricflow.dataflow.builder.custom_calendar import (
     CustomOffsetProjection,
+    alias_time_spine,
     build_period_offset,
     custom_mappings,
     time_spine_projection,
@@ -36,7 +37,6 @@ from metricflow.dataflow.builder.offset_spine_filter import OffsetSpineFilter
 from metricflow.dataflow.builder.simple_metric_input_spec_properties import SimpleMetricInputSpecProperties
 from metricflow.dataflow.builder.source_node import SourceNodeBuilder, SourceNodeSet
 from metricflow.dataflow.dataflow_plan import DataflowPlanNode
-from metricflow.dataflow.nodes.alias_specs import AliasSpecsNode, SpecToAlias
 from metricflow.dataflow.nodes.constrain_time import ConstrainTimeRangeNode
 from metricflow.dataflow.nodes.filter_elements import SelectorNode
 from metricflow.dataflow.nodes.join_to_base import JoinDescription, JoinOnEntitiesNode
@@ -647,20 +647,7 @@ class MetricInputPlanBuilder:
         else:
             read_node = self._choose_time_spine_read_node(smallest_time_spine_source)
 
-            # Change the column aliases to match the specs that were requested in the query.
-            time_spine_data_set = self._node_data_set_resolver.get_output_data_set(read_node)
-            time_spine_node = AliasSpecsNode.create(
-                parent_node=read_node,
-                change_specs=tuple(
-                    SpecToAlias(
-                        input_spec=time_spine_data_set.instance_from_time_dimension_grain_and_date_part(
-                            time_granularity_name=required_spec.time_granularity_name, date_part=required_spec.date_part
-                        ).spec,
-                        output_spec=required_spec,
-                    )
-                    for required_spec in required_specs
-                ),
-            )
+            time_spine_node = alias_time_spine(read_node, required_specs)
             # If the base grain of the time spine isn't selected, it will have duplicate rows that need deduping.
             should_dedupe = ExpandedTimeGranularity.from_time_granularity(
                 smallest_time_spine_source.base_granularity

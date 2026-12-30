@@ -194,8 +194,10 @@ class DefaultSqlExpressionRenderer(SqlExpressionRenderer):
         # The manifest describes the base date's grain but has no SQL type for the label.
         # Check the type, never its contents. Cast inside CASE so both arms bind as timestamps.
         if self.sql_engine is SqlEngine.CLICKHOUSE:
+            # assumeNotNull removes Nullable, including inside LowCardinality(Nullable(Date)).
+            type_sql = f"toTypeName(assumeNotNull({label}))"
             return (
-                f"if(startsWith(toTypeName(assumeNotNull({label})), 'Date'), "
+                f"if(startsWith({type_sql}, 'Date') OR startsWith({type_sql}, 'LowCardinality(Date'), "
                 f"accurateCastOrNull({label}, 'DateTime64(3)'), {period_start})"
             )
         if self.sql_engine in (SqlEngine.REDSHIFT, SqlEngine.VERTICA):
@@ -206,8 +208,9 @@ class DefaultSqlExpressionRenderer(SqlExpressionRenderer):
             else:
                 catalog, schema_key, type_key = "v_catalog.odbc_columns", "schema_name", "data_type_name"
                 catalog_filter = ""
+            schema_sql = "CURRENT_SCHEMA()" if schema == "''" else schema
             temporal = (
-                f"EXISTS (SELECT 1 FROM {catalog} WHERE LOWER({schema_key}) = LOWER({schema})"
+                f"EXISTS (SELECT 1 FROM {catalog} WHERE LOWER({schema_key}) = LOWER({schema_sql})"
                 f" AND LOWER(table_name) = LOWER({table}) AND LOWER(column_name) = LOWER({column})"
                 f"{catalog_filter} AND (UPPER({type_key}) = 'DATE' OR UPPER({type_key}) LIKE 'TIMESTAMP%'))"
             )
@@ -218,8 +221,15 @@ class DefaultSqlExpressionRenderer(SqlExpressionRenderer):
             elif self.sql_engine is SqlEngine.SNOWFLAKE:
                 type_sql = f"SYSTEM$TYPEOF({label})"
             temporal = f"UPPER({type_sql}) LIKE 'DATE%' OR UPPER({type_sql}) LIKE 'TIMESTAMP%'"
+        # Both CASE branches must bind. A numeric period ID like 202401 has no direct
+        # timestamp cast on PostgreSQL. Only a temporal label reaches the conversion.
+        text_type = "STRING" if self.sql_engine in (SqlEngine.BIGQUERY, SqlEngine.DATABRICKS) else "VARCHAR"
+        label_text = f"CAST({label} AS {text_type})"
+        if self.sql_engine is SqlEngine.BIGQUERY:
+            # Timestamp strings can include a UTC offset, which DATETIME cannot parse directly.
+            label_text = f"CAST({label_text} AS TIMESTAMP)"
         return (
-            f"CASE WHEN {temporal} THEN CAST({label} AS {self.timestamp_data_type})"
+            f"CASE WHEN {temporal} THEN CAST({label_text} AS {self.timestamp_data_type})"
             f" ELSE CAST({period_start} AS {self.timestamp_data_type}) END"
         )
 

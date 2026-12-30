@@ -288,8 +288,9 @@ def calendar_engine(
 
 
 @pytest.mark.parametrize("apply_year_filter", [False, True])
+@pytest.mark.parametrize("metric", ["bookings_offset_one_alien_day", "filled_period"])
 def test_filter_by_second_calendar(
-    calendar_engine: MetricFlowEngine, level: SqlOptimizationLevel, apply_year_filter: bool
+    calendar_engine: MetricFlowEngine, level: SqlOptimizationLevel, apply_year_filter: bool, metric: str
 ) -> None:
     """Look up a different calendar on the shifted physical day, even when grouping by the offset grain."""
     filters = ["{{ TimeDimension('metric_time', 'fiscal_quarter') }} = 'FQ4 2030'"]
@@ -297,7 +298,7 @@ def test_filter_by_second_calendar(
         filters.append("{{ TimeDimension('metric_time', 'year') }} = '2020-01-01'")
     result = calendar_engine.query(
         MetricFlowQueryRequest.create(
-            metric_names=("bookings_offset_one_alien_day",),
+            metric_names=(metric,),
             group_by_names=("metric_time__alien_day",),
             where_constraints=filters,
             sql_optimization_level=level,

@@ -13,6 +13,7 @@ from metricflow_semantics.sql.sql_join_type import SqlJoinType
 from metricflow_semantics.toolkit.collections.ordered_set import FrozenOrderedSet
 
 from metricflow.dataflow.dataflow_plan import DataflowPlanNode
+from metricflow.dataflow.nodes.alias_specs import AliasSpecsNode, SpecToAlias
 from metricflow.dataflow.nodes.filter_elements import SelectorNode
 from metricflow.dataflow.nodes.join_to_custom_granularity import JoinToCustomGranularityNode
 from metricflow.dataflow.nodes.join_to_time_spine import JoinToTimeSpineNode
@@ -75,6 +76,22 @@ def time_spine_projection(
     return tuple(inputs), to_join
 
 
+def alias_time_spine(source: ReadSqlSourceNode, requested: Sequence[TimeDimensionSpec]) -> AliasSpecsNode:
+    """Expose the physical calendar columns under the requested time keys."""
+    return AliasSpecsNode.create(
+        parent_node=source,
+        change_specs=tuple(
+            SpecToAlias(
+                input_spec=source.data_set.instance_from_time_dimension_grain_and_date_part(
+                    time_granularity_name=spec.time_granularity_name, date_part=spec.date_part
+                ).spec,
+                output_spec=spec,
+            )
+            for spec in requested
+        ),
+    )
+
+
 def build_period_offset(
     source: ReadSqlSourceNode, offset_window: TimeWindow, required_specs: Sequence[TimeDimensionSpec]
 ) -> DataflowPlanNode:
@@ -94,17 +111,22 @@ def build_period_offset(
 
     # A fiscal filter needs the shifted physical date, while the displayed period's
     # year and bounds still depend on its label. Both sides have one row per source date.
-    physical_node: DataflowPlanNode = OffsetBaseGrainByCustomGrainNode.create(
-        time_spine_node=source,
-        offset_window=offset_window,
-        required_time_spine_specs=TimeDimensionSpec.with_base_grains(secondary),
-    )
-    for spec in secondary:
-        physical_node = JoinToCustomGranularityNode.create(parent_node=physical_node, time_dimension_spec=spec)
-
     source_key = source.data_set.instance_from_time_dimension_grain_and_date_part(
         time_granularity_name=offset_window.granularity
     ).spec.with_base_grain()
+    physical_node: DataflowPlanNode
+    if offset_window.count:
+        physical_node = OffsetBaseGrainByCustomGrainNode.create(
+            time_spine_node=source,
+            offset_window=offset_window,
+            required_time_spine_specs=TimeDimensionSpec.with_base_grains(secondary),
+        )
+    else:
+        # Gap filling already uses output dates. Skip the ordinal lookup and both LEAD(..., 0) windows.
+        physical_node = alias_time_spine(source, TimeDimensionSpec.with_base_grains((source_key, *secondary)))
+    for spec in secondary:
+        physical_node = JoinToCustomGranularityNode.create(parent_node=physical_node, time_dimension_spec=spec)
+
     # Drop the ordinal dates before combining branches. They may share names with label-derived keys.
     return JoinToTimeSpineNode.create(
         metric_source_node=SelectorNode.create(
