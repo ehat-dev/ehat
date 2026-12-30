@@ -83,6 +83,26 @@ class RewritableSqlClauses:
         )
 
 
+def _captures_raw_sql_alias(node: SqlSelectStatementNode, source: SqlSelectStatementNode) -> bool:
+    """Keep raw SQL in its original scope when SELECT aliases can shadow unqualified inputs."""
+    # ClickHouse can substitute a new alias in WHERE or SELECT, e.g. day AS orders, revenue / orders.
+    if source.where is not None and source.where.lineage.contains_string_exprs:
+        return True
+    new_aliases = {
+        column.column_alias
+        for column in node.select_columns
+        if column.expr.as_column_reference_expression is None
+        or column.expr.as_column_reference_expression.col_ref.column_name != column.column_alias
+    }
+    # Absence proves no capture. A substring match (e.g. id in order_id) is conservative.
+    return bool(new_aliases) and any(
+        alias in raw.sql_expr
+        for column in source.select_columns
+        for raw in column.expr.lineage.string_exprs
+        for alias in new_aliases
+    )
+
+
 class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
     """Visits the SQL query plan to simplify sub-queries. On each visit, return a simplified node.
 
@@ -310,14 +330,8 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         if len(from_source_node_as_select_node.group_bys) > 0 and node.where:
             return False
 
-        # Some engines (ClickHouse, https://github.com/ClickHouse/ClickHouse/issues/23194) resolve unqualified names
-        # in WHERE to SELECT aliases. Column references are always table-qualified, so the only way a hoisted WHERE
-        # can collide with an alias is through raw SQL text (SqlStringExpression). Skip the reduction in that case,
-        # otherwise the result is ILLEGAL_AGGREGATION or a silently wrong value.
-        if self._has_ambiguous_alias_resolution:
-            from_where = from_source_node_as_select_node.where
-            if from_where is not None and from_where.lineage.contains_string_exprs:
-                return False
+        if self._has_ambiguous_alias_resolution and _captures_raw_sql_alias(node, from_source_node_as_select_node):
+            return False
 
         # If the parent has a GROUP BY, the case where it's easiest to merge this with the parent is if all select
         # columns are column references.
