@@ -120,12 +120,12 @@ class TimeSpineSource:
             if spec.time_granularity and spec.has_custom_grain
         }
 
-        # DAY supports every available date part. A week can straddle two larger periods.
-        # For example, the week of December 30 also includes days in January.
-        required_grains = {spec.base_granularity or TimeGranularity.DAY for spec in required_time_spine_specs}
-        smallest_required_standard_grain = min(required_grains)
-        if smallest_required_standard_grain is TimeGranularity.WEEK and len(required_grains) > 1:
-            smallest_required_standard_grain = TimeGranularity.DAY
+        # Standard grains can be satisfied by any time spine with a base grain that's <= the standard grain. If date part was
+        # requested instead of grain, assume DAY since is is the largest grain that's compatible with all supported date parts.
+        smallest_required_standard_grain = min(
+            TimeGranularity.DAY if spec.time_granularity is None else spec.time_granularity.base_granularity
+            for spec in required_time_spine_specs
+        )
         compatible_time_spines_for_standard_grains = {
             grain: time_spine_source
             for grain, time_spine_source in time_spine_sources.items()

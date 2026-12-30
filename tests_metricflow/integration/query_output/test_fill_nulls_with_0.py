@@ -511,16 +511,11 @@ def test_filled_calendar_mixed_finer_grain(it_helpers: IntegrationTestHelpers) -
         pytest.fail(f"Expected {expected}, got {result}")
 
 
-@pytest.mark.duckdb_only
-@pytest.mark.parametrize("group_by", ["metric_time__month", "booking__ds__month"])
-@pytest.mark.parametrize("combined", [True, False])
-def test_filled_calendar_week_crossing_year(
-    it_helpers: IntegrationTestHelpers,
-    simple_semantic_manifest: PydanticSemanticManifest,
-    group_by: str,
-    combined: bool,
-) -> None:
-    """A weekly spine cannot distinguish the December and January portions of the same week."""
+@pytest.fixture
+def manifest_with_weekly_spine(
+    it_helpers: IntegrationTestHelpers, simple_semantic_manifest: PydanticSemanticManifest
+) -> PydanticSemanticManifest:
+    """Provide both calendar sources so the planner has to choose between them."""
     manifest = copy.deepcopy(simple_semantic_manifest)
     weekly = PydanticNodeRelation(schema_name=it_helpers.source_schema, alias="weekly_spine")
     it_helpers.sql_client.execute(
@@ -533,8 +528,48 @@ def test_filled_calendar_week_crossing_year(
             primary_column=PydanticTimeSpinePrimaryColumn(name="ds", time_granularity=TimeGranularity.WEEK),
         )
     )
+    return manifest
+
+
+@pytest.mark.duckdb_only
+def test_filled_calendar_weekly_facts(
+    it_helpers: IntegrationTestHelpers, manifest_with_weekly_spine: PydanticSemanticManifest
+) -> None:
+    """Weekly facts belong only to the month containing the week start."""
+    bookings = next(model for model in manifest_with_weekly_spine.semantic_models if model.name == "bookings_source")
+    date = next(dimension for dimension in bookings.dimensions if dimension.name == "ds")
+    if date.type_params is None:
+        pytest.fail("Expected the booking date to have a grain.")
+    date.expr = "DATE_TRUNC('week', ds)"
+    date.type_params.time_granularity = TimeGranularity.WEEK
     engine = MetricFlowEngine(
-        semantic_manifest_lookup=SemanticManifestLookup(manifest), sql_client=it_helpers.sql_client
+        semantic_manifest_lookup=SemanticManifestLookup(manifest_with_weekly_spine), sql_client=it_helpers.sql_client
+    )
+    result = engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=("bookings_fill_nulls_with_0",),
+            group_by_names=("metric_time__week", "metric_time__month"),
+            time_constraint_start=datetime.datetime(2019, 12, 30),
+            time_constraint_end=datetime.datetime(2020, 1, 5),
+        )
+    ).result_df
+    expected = ((datetime.datetime(2019, 12, 30), datetime.datetime(2019, 12, 1), 15),)
+    if result is None or result.rows != expected:
+        pytest.fail(f"Expected {expected}, got {result}")
+
+
+@pytest.mark.duckdb_only
+@pytest.mark.parametrize("group_by", ["metric_time__month", "booking__ds__month"])
+@pytest.mark.parametrize("combined", [True, False])
+def test_filled_calendar_week_crossing_year(
+    it_helpers: IntegrationTestHelpers,
+    manifest_with_weekly_spine: PydanticSemanticManifest,
+    group_by: str,
+    combined: bool,
+) -> None:
+    """A weekly spine cannot distinguish the December and January portions of the same week."""
+    engine = MetricFlowEngine(
+        semantic_manifest_lookup=SemanticManifestLookup(manifest_with_weekly_spine), sql_client=it_helpers.sql_client
     )
     week = "{{ TimeDimension('metric_time', 'week') }} = '2019-12-30'"
     instant = "{{ Dimension('booking__is_instant') }}"

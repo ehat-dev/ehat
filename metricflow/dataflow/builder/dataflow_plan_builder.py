@@ -1717,6 +1717,7 @@ class DataflowPlanBuilder:
         queried_agg_time_dimension_specs: Sequence[TimeDimensionSpec],
         time_range_constraint: Optional[TimeRangeConstraint],
         filter_time_specs: Sequence[TimeDimensionSpec],
+        split_weeks: bool,
     ) -> DataflowPlanNode:
         """Build a node that joins the time spine to the aggregated input for the given simple metric.
 
@@ -1726,6 +1727,7 @@ class DataflowPlanBuilder:
             queried_agg_time_dimension_specs: The group-by-item specs in the query that are aggregation time dimensions
             for the metric.
             filter_time_specs: Calendar columns referenced by the post-join filter.
+            split_weeks: Whether facts within a week can belong to different calendar periods.
             time_range_constraint: The time range that should be filtered.
 
         Returns: A sub-DAG with the time-spine join and appropriate filters.
@@ -1748,6 +1750,7 @@ class DataflowPlanBuilder:
         time_spine_node = self._build_time_spine_node(
             queried_time_spine_specs=(*queried_agg_time_dimension_specs, *hidden_dates),
             constrain_physical_time=constrain_physical_time,
+            split_weeks=split_weeks,
             time_range_constraint=time_range_constraint,
             where_filter_specs=join_description.time_spine_filter_specs,
             join_on_time_dimension_spec=join_spec,
@@ -2117,6 +2120,7 @@ class DataflowPlanBuilder:
                 join_description=after_aggregation_time_spine_join_description,
                 source_node=aggregate_node,
                 filter_time_specs=tuple(spec for spec in required_agg_time_dimension_specs if spec in filter_inputs),
+                split_weeks=not uses_offset and simple_metric_input.agg_time_dimension_grain < TimeGranularity.WEEK,
                 queried_agg_time_dimension_specs=queried_agg_time_dimension_specs,
                 time_range_constraint=predicate_pushdown_state.time_range_constraint,
             )
@@ -2302,6 +2306,7 @@ class DataflowPlanBuilder:
         custom_offset_window: Optional[TimeWindow] = None,
         use_offset_custom_granularity_node: bool = False,
         constrain_physical_time: bool = False,
+        split_weeks: bool = False,
     ) -> DataflowPlanNode:
         """Return the time spine node needed to satisfy the specs."""
         required_specs = tuple(queried_time_spine_specs)
@@ -2327,7 +2332,15 @@ class DataflowPlanBuilder:
                 time_spine_node
             ).instance_set.spec_set.time_dimension_specs
         else:
-            time_spine_sources = self._choose_time_spine_sources(required_specs)
+            # A weekly spine loses January days in the week of December 30. Finer facts
+            # need both portions of the week, but weekly facts belong to the start date.
+            source_specs = required_specs
+            if split_weeks:
+                grains = {spec.base_granularity or TimeGranularity.DAY for spec in required_specs}
+                if min(grains) is TimeGranularity.WEEK and len(grains) > 1:
+                    day = ExpandedTimeGranularity.from_time_granularity(TimeGranularity.DAY)
+                    source_specs += (DataSet.metric_time_dimension_spec(day),)
+            time_spine_sources = self._choose_time_spine_sources(source_specs)
             smallest_time_spine_source = time_spine_sources[0]  # these are already sorted by base grain
             read_node = self._choose_time_spine_read_node(smallest_time_spine_source)
 
