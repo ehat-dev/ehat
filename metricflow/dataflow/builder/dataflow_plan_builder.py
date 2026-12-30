@@ -1409,10 +1409,11 @@ class DataflowPlanBuilder:
         descendant_filter_specs includes all filter specs required to compute the metric in the query. This includes the
         filters in the query and any filter in the definition of metrics in between.
         """
+        agg_time_dimension_specs = self._metric_lookup.get_aggregation_time_dimension_specs(
+            metric_reference=MetricReference(simple_metric_input.name),
+        )
         queried_agg_time_dimension_specs = FrozenOrderedSet(queried_linkable_specs.time_dimension_specs).intersection(
-            self._metric_lookup.get_aggregation_time_dimension_specs(
-                metric_reference=MetricReference(simple_metric_input.name),
-            )
+            agg_time_dimension_specs
         )
 
         metric_defined_filter_specs = filter_spec_factory.create_from_where_filter_intersection(
@@ -1453,6 +1454,14 @@ class DataflowPlanBuilder:
         # Handle time offset case.
         if child_metric_offset_window is not None or child_metric_offset_to_grain is not None:
             time_spine_filters = tuple(filters_with_only_agg_time_dimension_references)
+            # A day can subdivide a shifted month even when the same predicate
+            # also references a fact dimension. Only aggregation dates affect the join.
+            filter_time_specs = tuple(
+                spec
+                for predicate in pre_aggregation_filter_specs
+                for spec in predicate.linkable_spec_set.time_dimension_specs
+                if spec in agg_time_dimension_specs
+            )
 
             # Since filters referencing only aggregation time dimensions are applied to the time spine,
             # those don't need to be added pre-aggregation since the filtered time-spine + inner join
@@ -1461,8 +1470,7 @@ class DataflowPlanBuilder:
                 itertools.chain(
                     metric_filter_split.filters_without_agg_time_dimension_references,
                     additional_filter_split.filters_without_agg_time_dimension_references,
-                    # It is incorrect to apply filters referencing both aggregation time dimensions and non-aggregation
-                    # time dimensions. However, this reproduces existing behavior until a fix can be made.
+                    # Mixed predicates need the fact columns as well as the output dates.
                     metric_filter_split.filters_with_mixed_references,
                     additional_filter_split.filters_with_mixed_references,
                 )
@@ -1496,12 +1504,10 @@ class DataflowPlanBuilder:
                 0
             ].time_granularity
 
-            # Filter-only dates can subdivide a requested group. Keep the finer anchor
-            # until after applying the predicate, even for a time-only filter on the spine.
             join_grain = self._query_helper.offset_join_grain(
                 queried_agg_time_dimension_specs,
                 (offset_grain.base_granularity,),
-                time_spine_filters if child_metric_offset_window else (),
+                filter_time_specs if child_metric_offset_window else (),
             )
             join_to_time_spine_description = JoinToTimeSpineDescription(
                 join_type=SqlJoinType.INNER,

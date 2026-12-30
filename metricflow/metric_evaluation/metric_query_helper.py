@@ -46,7 +46,7 @@ class MetricQueryHelper:
     def offset_join_grain(
         time_specs: Iterable[TimeDimensionSpec],
         offset_grains: Iterable[TimeGranularity],
-        time_filters: Iterable[WhereFilterSpec] = (),
+        filter_time_specs: tuple[TimeDimensionSpec, ...] = (),
     ) -> Optional[TimeGranularity]:
         """Return a requested anchor only if whole output buckets can be shifted together.
 
@@ -59,14 +59,11 @@ class MetricQueryHelper:
             return None
         anchor = min(grains)
         grains.update(offset_grains)
-        filtered_specs = tuple(
-            spec for predicate in time_filters for spec in predicate.linkable_spec_set.time_dimension_specs
-        )
-        grains.update(spec.base_granularity for spec in filtered_specs if spec.base_granularity)
+        grains.update(spec.base_granularity for spec in filter_time_specs if spec.base_granularity)
         # A weekday can vary within a month. A week can even span two calendar years.
         if any(
             spec.date_part and (anchor is TimeGranularity.WEEK or anchor not in spec.date_part.compatible_granularities)
-            for spec in (*specs, *filtered_specs)
+            for spec in (*specs, *filter_time_specs)
         ):
             return None
         if min(grains) < anchor or (anchor is TimeGranularity.WEEK and anchor < max(grains)):
