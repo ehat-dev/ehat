@@ -5,6 +5,7 @@ import logging
 
 import pytest
 from _pytest.fixtures import FixtureRequest
+from metricflow_semantics.errors.error_classes import UnableToSatisfyQueryError
 from metricflow_semantics.test_helpers.config_helpers import MetricFlowTestConfiguration
 
 from metricflow.engine.metricflow_engine import MetricFlowQueryRequest
@@ -35,38 +36,60 @@ def test_all_time_balance_with_overlapping_ranges(
         pytest.fail(f"Unexpected all-time balances from {start}: {result}")
 
 
-def test_all_time_offset_mid_month(it_helpers: IntegrationTestHelpers) -> None:
+@pytest.mark.parametrize("groups", [("metric_time__day",), ("metric_time__week", "booking__ds__day")])
+def test_all_time_offset_mid_month(it_helpers: IntegrationTestHelpers, groups: tuple[str, ...]) -> None:
     """Each requested day needs the month-opening balance, even when the first is outside the output range."""
     result = it_helpers.mf_engine.query(
         MetricFlowQueryRequest.create(
             metric_names=["bookings_all_time_at_start_of_month"],
-            group_by_names=["metric_time__day"],
+            group_by_names=groups,
+            order_by_names=[groups[-1]],
             time_constraint_start=as_datetime("2020-01-15"),
             time_constraint_end=as_datetime("2020-01-20"),
         )
     ).result_df
-    if result is None or tuple(row[1] for row in result.rows) != (36,) * 6:
+    if result is None:
+        pytest.fail("Missing offset balances")
+    day_index = result.with_lower_case_column_names().column_name_index(groups[-1])
+    expected = tuple((datetime.datetime(2020, 1, day), 36) for day in range(15, 21))
+    if tuple((row[day_index], row[-1]) for row in result.rows) != expected:
         pytest.fail(f"Expected six days of opening balances, got {result}")
 
 
-@pytest.mark.parametrize(
-    "filters, expected", [((), 4000), (("{{ TimeDimension('revenue_instance__ds', 'day') }} = '2020-04-02'",), 12000)]
-)
+@pytest.mark.parametrize("filter_by_day, expected", [(False, 4000), (True, 12000)])
 def test_all_time_total_with_date_constraint(
-    it_helpers: IntegrationTestHelpers, filters: tuple[str, ...], expected: int
+    it_helpers: IntegrationTestHelpers, filter_by_day: bool, expected: int
 ) -> None:
     """A named date filter selects a running balance. Without a calendar join, limit the transactions instead."""
     day = as_datetime("2020-04-02")
+    timestamp_type = it_helpers.sql_client.sql_plan_renderer.expr_renderer.timestamp_data_type
+    day_filter = f"{{{{ TimeDimension('revenue_instance__ds', 'day') }}}} = CAST('2020-04-02' AS {timestamp_type})"
     result = it_helpers.mf_engine.query(
         MetricFlowQueryRequest.create(
             metric_names=["revenue_all_time"],
-            where_constraints=filters,
+            where_constraints=[day_filter] if filter_by_day else [],
             time_constraint_start=day,
             time_constraint_end=day,
         )
     ).result_df
     if result is None or result.rows != ((expected,),):
         pytest.fail(f"Expected {expected}, got {result}")
+
+
+@pytest.mark.parametrize("grain, date", [("month", "2020-04-01"), ("year", "2020-01-01")])
+def test_all_time_total_with_coarse_date_filter(it_helpers: IntegrationTestHelpers, grain: str, date: str) -> None:
+    """A period label alone cannot exclude April 2 revenue from the April 1 balance."""
+    timestamp_type = it_helpers.sql_client.sql_plan_renderer.expr_renderer.timestamp_data_type
+    date_filter = f"{{{{ TimeDimension('revenue_instance__ds', '{grain}') }}}} = CAST('{date}' AS {timestamp_type})"
+    with pytest.raises(UnableToSatisfyQueryError, match="group by"):
+        it_helpers.mf_engine.query(
+            MetricFlowQueryRequest.create(
+                metric_names=["revenue_all_time"],
+                where_constraints=[date_filter],
+                time_constraint_start=as_datetime("2020-01-01"),
+                time_constraint_end=as_datetime("2020-04-01"),
+            )
+        )
 
 
 @pytest.mark.sql_engine_snapshot

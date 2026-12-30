@@ -1742,9 +1742,9 @@ class DataflowPlanBuilder:
             offset_to_grain=join_description.offset_to_grain,
         )
 
-        # TODO: this will break if you query by agg_time_dimension but apply a time constraint on metric_time.
-        # To fix when enabling time range constraints for agg_time_dimension.
-        if queried_agg_time_dimension_specs and time_range_constraint is not None:
+        # A named join key was bounded on the spine. Reapplying the range to a coarser
+        # metric_time label (e.g. Monday for a requested Saturday) drops valid dates.
+        if join_spec.is_metric_time and time_range_constraint is not None:
             output_node = ConstrainTimeRangeNode.create(
                 parent_node=output_node, time_range_constraint=time_range_constraint
             )
@@ -2022,6 +2022,18 @@ class DataflowPlanBuilder:
         # Otherwise, the simple-metric input will be aggregated over all time.
         unaggregated_simple_metric_input_node: DataflowPlanNode = source_node_recipe.source_node
         if cumulative and base_required_agg_time_dimension_specs:
+            # A filter-only month key would include later facts in the same month, even for a single day.
+            if (
+                not queried_agg_time_dimension_specs
+                and predicate_pushdown_state.time_range_constraint
+                and all(
+                    spec.base_granularity != spec_properties.agg_time_dimension_grain
+                    for spec in base_required_agg_time_dimension_specs
+                )
+            ):
+                raise UnableToSatisfyQueryError(
+                    "For a cumulative metric filtered on a coarser date, group by metric_time or the aggregation date."
+                )
             unaggregated_simple_metric_input_node = JoinOverTimeRangeNode.create(
                 parent_node=unaggregated_simple_metric_input_node,
                 queried_agg_time_dimension_specs=base_required_agg_time_dimension_specs,
@@ -2283,6 +2295,15 @@ class DataflowPlanBuilder:
             time_spine_sources = self._choose_time_spine_sources(required_specs)
             smallest_time_spine_source = time_spine_sources[0]  # these are already sorted by base grain
             read_node = self._choose_time_spine_read_node(smallest_time_spine_source)
+
+            # Retain a comparable metric_time at the named join grain until the range filter runs.
+            join_grain = join_on_time_dimension_spec.base_granularity
+            if time_range_constraint and not join_on_time_dimension_spec.is_metric_time and join_grain is not None:
+                constraint_spec = DataSet.metric_time_dimension_spec(
+                    ExpandedTimeGranularity.from_time_granularity(join_grain)
+                )
+                if constraint_spec not in required_specs:
+                    required_specs += (constraint_spec,)
 
             # If any custom grains cannot be satisfied by the time spine read node, they will need to be joined later.
             updated_required_specs: Tuple[TimeDimensionSpec, ...] = ()
