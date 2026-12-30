@@ -1427,13 +1427,17 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
 
         requested_agg_time_dimension_specs = FrozenOrderedSet(node.requested_agg_time_dimension_specs)
         time_dimension_specs_to_pass_from_time_spine = requested_agg_time_dimension_specs.union(
-            node.join_on_time_dimension_specs
+            (*node.join_on_time_dimension_specs, *node.filter_time_dimension_specs)
         )
 
         join_columns = tuple(
             ColumnEqualityDescription(
-                left_column_alias=time_spine_data_set.instance_from_time_dimension_grain_and_date_part(
-                    time_granularity_name=spec.time_granularity_name, date_part=spec.date_part
+                left_column_alias=(
+                    time_spine_data_set.instance_for_time_dimension(node.period_start_spec)
+                    if node.period_start_spec
+                    else time_spine_data_set.instance_from_time_dimension_grain_and_date_part(
+                        time_granularity_name=spec.time_granularity_name, date_part=spec.date_part
+                    )
                 ).associated_column.column_name,
                 right_column_alias=self._column_association_resolver.resolve_spec(spec).column_name,
                 # An hour can exist on both sides even when its daily calendar mapping is missing.
@@ -1441,10 +1445,28 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             )
             for spec in node.join_on_time_dimension_specs
         )
+        for value_spec in node.period_value_specs:
+            alias = self._column_association_resolver.resolve_spec(value_spec).column_name
+            join_columns += (
+                ColumnEqualityDescription(left_column_alias=alias, right_column_alias=alias, treat_nulls_as_equal=True),
+            )
+        # For a week split across calendar periods, use the start of the intersection.
+        # Jan 2 belongs to the week of Dec 30, but the January portion starts on Jan 1.
+        calendar_boundary = None
+        if node.period_start_spec and node.period_start_spec.base_granularity is TimeGranularity.WEEK:
+            calendar_specs = tuple(
+                spec
+                for spec in requested_agg_time_dimension_specs
+                if spec.base_granularity and spec.base_granularity > TimeGranularity.WEEK
+            )
+            if calendar_specs:
+                boundary = min(calendar_specs, key=lambda spec: spec.base_granularity_sort_key)
+                calendar_boundary = self._column_association_resolver.resolve_spec(boundary).column_name
         join_description = SqlPlanJoinBuilder.make_join_to_time_spine_join_description(
             node=node,
             time_spine_alias=time_spine_alias,
             join_columns=join_columns,
+            calendar_boundary=calendar_boundary,
             parent_sql_select_node=parent_data_set.checked_sql_select_node,
             parent_alias=parent_alias,
         )
@@ -1499,7 +1521,9 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         # Does not apply if one of the granularities selected matches the time spine column granularity.
         where_filter: Optional[SqlExpressionNode] = None
         need_where_filter = (
-            node.offset_to_grain and node.join_on_time_dimension_specs[0] not in requested_agg_time_dimension_specs
+            node.offset_to_grain
+            and not node.period_start_spec
+            and node.join_on_time_dimension_specs[0] not in requested_agg_time_dimension_specs
         )
 
         # Filter down to one row per granularity period requested in the group by. Any other granularities
@@ -1509,6 +1533,8 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 table_alias=time_spine_alias, column_name=join_columns[0].right_column_alias
             )
             for requested_spec in node.requested_agg_time_dimension_specs:
+                if requested_spec.date_part:
+                    continue
                 column_name = self._column_association_resolver.resolve_spec(requested_spec).column_name
                 column_to_filter_expr = SqlColumnReferenceExpression.from_column_reference(
                     table_alias=time_spine_alias, column_name=column_name
