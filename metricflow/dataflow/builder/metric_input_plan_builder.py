@@ -223,7 +223,7 @@ class MetricInputPlanBuilder:
     def _join_before_aggregation(
         self,
         join_description: JoinToTimeSpineDescription,
-        spec_properties: SimpleMetricInputSpecProperties,
+        input_grain: TimeGranularity,
         queried_agg_time_dimension_specs: Sequence[TimeDimensionSpec],
         metric_source_node: DataflowPlanNode,
         use_offset_custom_granularity_node: bool,
@@ -242,11 +242,7 @@ class MetricInputPlanBuilder:
             if use_offset_custom_granularity_node
             else TimeDimensionSpec.with_base_grains(queried_agg_time_dimension_specs)
         )
-        join_spec_grain = (
-            self.base_grain_for_custom_grain(join_description.custom_offset_window.granularity)
-            if join_description.custom_offset_window
-            else alignment.join_grain or spec_properties.agg_time_dimension_grain
-        )
+        join_spec_grain = input_grain if join_description.custom_offset_window else alignment.join_grain or input_grain
         join_on_time_dimension_spec = self._determine_time_spine_join_spec(
             join_spec_grain=join_spec_grain,
             required_time_spine_specs=required_time_spine_specs,
@@ -335,11 +331,18 @@ class MetricInputPlanBuilder:
         )
         queried_specs = tuple(recipe.queried_agg_time_dimension_specs)
         projection = None
+        shifted_grain = None
         for index, (join, output_filters) in enumerate(stages):
             if filters:
                 mappings = custom_mappings(LinkableSpecSet(), filters)
                 if mappings:
                     original_specs = self._node_data_set_resolver.get_output_data_set(node).instance_set.spec_set
+                    # Unrelated dates such as payment time are already mapped on the source.
+                    mappings = tuple(
+                        spec
+                        for spec in mappings
+                        if spec in aggregation_specs or spec not in original_specs.time_dimension_specs
+                    )
                     node = self.build_pre_aggregation_plan(
                         source_node=node,
                         specs_to_keep_for_aggregation=original_specs,
@@ -350,6 +353,20 @@ class MetricInputPlanBuilder:
                     node = WhereFilterNode.create(parent_node=node, filter_specs=filters)
             if join:
                 final = index == len(stages) - 1
+                # A shifted calendar day replaces the original fact timestamp. A later
+                # shift must use that day, even if the source also exposes an hour.
+                if join.custom_offset_window:
+                    shifted_grain = self.base_grain_for_custom_grain(join.custom_offset_window.granularity)
+                elif shifted_grain:
+                    next_grain = (
+                        TimeGranularity(join.standard_offset_window.granularity)
+                        if join.standard_offset_window
+                        else join.offset_to_grain
+                    )
+                    if next_grain and next_grain < shifted_grain:
+                        raise UnableToSatisfyQueryError(
+                            f"Cannot shift a custom calendar date finer than the {shifted_grain.value} grain."
+                        )
                 projection = (
                     CustomOffsetProjection.for_stage(
                         queried_specs, aggregation_specs, output_filters, join.custom_offset_window.granularity, final
@@ -360,9 +377,9 @@ class MetricInputPlanBuilder:
                 period_filter = None
                 # A filled gap may only use values surviving earlier metric filters.
                 dimension_source = node
-                # Only incompatible shifts need a finer intermediate anchor. For
-                # compatible periods, carrying the outer filter day duplicates each month.
-                intermediate = not final and alignment.join_grain is None
+                # Compatible standard periods share an anchor. A custom calendar always
+                # joins physical dates before a later shift selects its period start.
+                intermediate = not final and (alignment.join_grain is None or join.custom_offset_window is not None)
                 if alignment.period_start and not intermediate:
                     period_filter = OffsetSpineFilter.for_period(
                         output_filters, queried_specs, alignment.filter_time_specs
@@ -374,7 +391,7 @@ class MetricInputPlanBuilder:
                     period_filter=period_filter,
                     intermediate=intermediate,
                     join_description=join,
-                    spec_properties=spec_properties,
+                    input_grain=shifted_grain or spec_properties.agg_time_dimension_grain,
                     queried_agg_time_dimension_specs=projection.spine_specs if projection else queried_specs,
                     metric_source_node=node,
                     use_offset_custom_granularity_node=bool(projection and projection.shift_period),

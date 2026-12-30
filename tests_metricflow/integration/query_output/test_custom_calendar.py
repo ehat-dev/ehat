@@ -256,6 +256,11 @@ def calendar_engine(
         ("filled_period", "bookings_fill_nulls_with_0", 1, "alien_day"),
         ("filled_quarter", "bookings_fill_nulls_with_0", 1, "fiscal_quarter"),
         ("nested_period", "bookings_offset_one_alien_day", 2, "day"),
+        ("moved_ratio", "bookings_per_booker", 1, "alien_day"),
+        ("shifted_ratio", "moved_ratio", 2, "day"),
+        ("moved_hours", "archived_users", 1, "alien_day"),
+        ("next_day", "moved_hours", 1, "day"),
+        ("next_hour", "moved_hours", 1, "hour"),
     ):
         manifest.metrics.append(
             PydanticMetric.parse_obj(
@@ -269,6 +274,16 @@ def calendar_engine(
                 }
             )
         )
+    source = "bookings_offset_one_alien_day"
+    manifest.metrics.append(
+        PydanticMetric.parse_obj(
+            {
+                "name": "first_month_of_year",
+                "type": "derived",
+                "type_params": {"expr": source, "metrics": [{"name": source, "offset_to_grain": "year"}]},
+            }
+        )
+    )
     return MetricFlowEngineTestFixture.from_parameters(it_helpers.sql_client, manifest).metricflow_engine
 
 
@@ -467,3 +482,57 @@ def test_period_start_hidden_custom_key(it_helpers: IntegrationTestHelpers, leve
         ).result_df
         assert result is not None
         assert result.rows == expected.rows
+
+
+def test_lag_after_custom_offset_on_hourly_facts(
+    calendar_engine: MetricFlowEngine, level: SqlOptimizationLevel
+) -> None:
+    """The outer shift starts at the shifted day, even though source hours remain available."""
+    result = calendar_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=("next_day",),
+            group_by_names=("metric_time__alien_day",),
+            sql_optimization_level=level,
+        )
+    ).result_df
+    assert result is not None
+    # The twelve Jan 1 events move to Jan 1, 2030 and then Jan 2, 2030. That period is labeled Jan 4.
+    assert result.rows == ((dt.datetime(2020, 1, 4), 12),)
+    with pytest.raises(UnableToSatisfyQueryError, match="finer than the day grain"):
+        calendar_engine.explain(
+            MetricFlowQueryRequest.create(
+                metric_names=("next_hour",),
+                group_by_names=("metric_time__alien_day",),
+                sql_optimization_level=level,
+            )
+        )
+
+
+@pytest.mark.parametrize(
+    "metric, group, predicate, expected",
+    [
+        ("first_month_of_year", "month", "= '2030-02-03'", (dt.datetime(2030, 2, 1), 15)),
+        ("shifted_ratio", "month", "BETWEEN '2030-01-03' AND '2030-01-20'", (dt.datetime(2030, 1, 1), 2.5)),
+        ("shifted_ratio", "alien_day", "BETWEEN '2030-01-03' AND '2030-01-20'", (dt.datetime(2020, 1, 4), 2.5)),
+    ],
+)
+def test_shifted_custom_period_filter(
+    calendar_engine: MetricFlowEngine,
+    level: SqlOptimizationLevel,
+    metric: str,
+    group: str,
+    predicate: str,
+    expected: tuple[dt.datetime, float],
+) -> None:
+    """Keep the intermediate physical date separate from the outer period and its filters."""
+    result = calendar_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=(metric,),
+            group_by_names=(f"metric_time__{group}",),
+            where_constraints=("{{ TimeDimension('metric_time', 'day') }} " + predicate,),
+            sql_optimization_level=level,
+        )
+    ).result_df
+    assert result is not None
+    # 15 bookings from 6 guests shifted into January. The year anchor uses those facts once.
+    assert result.rows == (expected,)

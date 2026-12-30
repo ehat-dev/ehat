@@ -150,16 +150,14 @@ class MetricQueryHelper:
 
     def offset_requires_input_rows(self, metric_spec: MetricSpec, properties: MetricQueryPropertySet) -> bool:
         """Decide once for both input expansion and the derived output's shift."""
-        # A conversion must own its shift and bounds, even through an identity wrapper.
-        # Pushing just the dimension predicates down can reassign an event to an earlier visit.
-        if self._has_conversion_input(metric_spec.reference):
+        # Keep outer shifts and their predicates through custom calendars. Conversions also
+        # own their shifts so predicate pushdown cannot reassign a purchase to an earlier visit.
+        if properties.input_offsets or self._has_conversion_input(metric_spec.reference):
             return True
         window = metric_spec.standard_offset_window
         grain = TimeGranularity(window.granularity) if window else metric_spec.offset_to_grain
         if grain is None:
             return False
-        if properties.input_offsets:
-            return True
         time_specs = self._metric_lookup.get_aggregation_time_dimension_specs(metric_spec.reference).intersection(
             properties.group_by_item_spec_set.time_dimension_specs
         )

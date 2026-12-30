@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import logging
+from typing import cast
+
 import pytest
 from _pytest.fixtures import FixtureRequest
 from metricflow_semantics.specs.query_param_implementations import OrderByParameter, TimeDimensionParameter
@@ -7,10 +10,16 @@ from metricflow_semantics.test_helpers.config_helpers import MetricFlowTestConfi
 
 from metricflow.engine.metricflow_engine import MetricFlowQueryRequest
 from metricflow.protocols.sql_client import SqlClient
+from metricflow.sql.optimizer.optimization_levels import SqlOptimizationLevel
+from metricflow_semantic_interfaces.implementations.metric import PydanticMetric
+from metricflow_semantic_interfaces.implementations.semantic_manifest import PydanticSemanticManifest
 from metricflow_semantic_interfaces.type_enums.date_part import DatePart
 from metricflow_semantic_interfaces.type_enums.time_granularity import TimeGranularity
+from tests_metricflow.fixtures.manifest_fixtures import MetricFlowEngineTestFixture
 from tests_metricflow.integration.conftest import IntegrationTestHelpers
 from tests_metricflow.snapshot_utils import assert_str_snapshot_equal
+
+logger = logging.getLogger(__name__)
 
 
 @pytest.mark.sql_engine_snapshot
@@ -582,3 +591,54 @@ def test_non_default_grain_where_constraint_with_cumulative_offset_to_grain(  # 
         snapshot_str=query_result.result_df.text_format(),
         sql_engine=sql_client.sql_engine_type,
     )
+
+
+@pytest.mark.parametrize("level", [SqlOptimizationLevel.O0, SqlOptimizationLevel.O5])
+def test_custom_payment_date_filter_before_offset(
+    it_helpers: IntegrationTestHelpers, simple_semantic_manifest: PydanticSemanticManifest, level: SqlOptimizationLevel
+) -> None:
+    """Resolve the payment calendar once before shifting the booking date."""
+    manifest = simple_semantic_manifest.copy(deep=True)
+    paid_at_filter = {"where_sql_template": "{{ TimeDimension('booking__paid_at', 'alien_day') }} IS NOT NULL"}
+    offset = {"count": 2, "granularity": "day"}
+    manifest.metrics.extend(
+        (
+            PydanticMetric.parse_obj(
+                {
+                    "name": "paid_bookings",
+                    "type": "derived",
+                    "type_params": {"expr": "bookings", "metrics": [{"name": "bookings"}]},
+                    "filter": {"where_filters": [paid_at_filter]},
+                }
+            ),
+            PydanticMetric.parse_obj(
+                {
+                    "name": "shifted_paid_bookings",
+                    "type": "derived",
+                    "type_params": {
+                        "expr": "paid_bookings",
+                        "metrics": [{"name": "paid_bookings", "offset_window": offset}],
+                    },
+                }
+            ),
+        )
+    )
+    engine = MetricFlowEngineTestFixture.from_parameters(it_helpers.sql_client, manifest).metricflow_engine
+    result = engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=("shifted_paid_bookings",),
+            group_by_names=("metric_time__month",),
+            sql_optimization_level=level,
+        )
+    ).result_df
+    expected = it_helpers.sql_client.query(
+        f"""
+        SELECT COUNT(*)
+        FROM {it_helpers.source_schema}.fct_bookings b
+        JOIN {it_helpers.source_schema}.mf_time_spine s ON b.paid_at = s.ds
+        WHERE s.alien_day IS NOT NULL
+        """
+    )
+    assert result is not None
+    assert expected.rows[0][0]
+    assert sum(cast(int, row[1]) for row in result.rows) == expected.rows[0][0]
