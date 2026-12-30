@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from copy import deepcopy
 from typing import Optional
 
 import pytest
@@ -51,6 +52,7 @@ from metricflow_semantic_interfaces.validations.metrics import (
     MetricsNonAdditiveDimensionsRule,
     MetricsPercentileAggregationRule,
     MetricTimeGranularityRule,
+    RatioMetricRule,
 )
 from metricflow_semantic_interfaces.validations.semantic_manifest_validator import (
     SemanticManifestValidator,
@@ -953,6 +955,20 @@ def test_generated_metrics_only() -> None:  # noqa: D103
             project_configuration=EXAMPLE_PROJECT_CONFIGURATION,
         )
     )
+
+
+def test_ratio_alias_error_context(simple_semantic_manifest: PydanticSemanticManifest) -> None:
+    """Report the invalid denominator alias at the ratio's source location."""
+    manifest = deepcopy(simple_semantic_manifest)
+    ratio = next(metric for metric in manifest.metrics if metric.name == "bookings_per_view")
+    ratio.type_params.denominator = PydanticMetricInput(name="views", alias="two words")
+    validator = SemanticManifestValidator[PydanticSemanticManifest]([RatioMetricRule()])
+
+    with pytest.raises(
+        SemanticManifestValidationException,
+        match=r"with metric `bookings_per_view` in file .* on line #\d+.*denominator alias 'two words'",
+    ):
+        validator.checked_validations(manifest)
 
 
 def test_derived_metric() -> None:  # noqa: D103

@@ -28,6 +28,8 @@ logger = logging.getLogger(__name__)
             PydanticMetricInput(name="bookings", alias="VIEWS"),
             PydanticMetricInput(name="views"),
         ),
+        (PydanticMetricInput(name="views", alias="views"), PydanticMetricInput(name="views")),
+        (PydanticMetricInput(name="views", alias="Total"), PydanticMetricInput(name="views", alias="total")),
         (
             PydanticMetricInput(name="views", alias="total", offset_window=PydanticMetricTimeWindow.parse("1 month")),
             PydanticMetricInput(name="views", alias="total"),
@@ -54,11 +56,27 @@ def test_ambiguous_ratio_inputs(
         SemanticManifestLookup(manifest)
 
 
-def test_identical_ratio_inputs(simple_semantic_manifest: PydanticSemanticManifest) -> None:
-    """An empty filter list and an alias matching the original name don't change the calculation."""
+@pytest.mark.parametrize("alias", ["views ", "views\n", '"views"'])
+def test_malformed_ratio_alias(simple_semantic_manifest: PydanticSemanticManifest, alias: str) -> None:
+    """SQL can resolve a malformed alias to the same column as the other input."""
     manifest = deepcopy(simple_semantic_manifest)
     ratio = next(metric for metric in manifest.metrics if metric.name == "bookings_per_view")
-    ratio.type_params.numerator = PydanticMetricInput(name="views", alias="views", filter=[])
+    ratio.type_params.numerator = PydanticMetricInput(name="bookings", alias=alias)
+
+    message = "bookings_per_view.*numerator alias.*unquoted"
+    with pytest.raises(SemanticManifestValidationException, match=message):
+        SemanticManifestValidator().checked_validations(manifest)
+    with pytest.raises(InvalidManifestException, match=message):
+        SemanticManifestLookup(manifest)
+
+
+@pytest.mark.parametrize("alias", [None, "v", "View__Total"])
+def test_identical_ratio_inputs(simple_semantic_manifest: PydanticSemanticManifest, alias: str | None) -> None:
+    """Matching aliases and empty or omitted filters allow the planner to reuse the input."""
+    manifest = deepcopy(simple_semantic_manifest)
+    ratio = next(metric for metric in manifest.metrics if metric.name == "bookings_per_view")
+    ratio.type_params.numerator = PydanticMetricInput(name="views", alias=alias, filter=[])
+    ratio.type_params.denominator = PydanticMetricInput(name="views", alias=alias)
 
     SemanticManifestValidator().checked_validations(manifest)
     SemanticManifestLookup(manifest)

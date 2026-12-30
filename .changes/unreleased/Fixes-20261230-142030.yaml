@@ -1,5 +1,5 @@
 kind: Fixes
-body: Reject ratio metrics whose different inputs resolve to the same column name, even when the names differ only in case.
+body: A malformed or conflicting ratio input alias now blocks loading the entire manifest. Use unquoted identifiers and give different inputs distinct names even when ignoring case.
 time: 2026-12-30T14:20:30.118312-08:00
 custom:
     Author: nhandel

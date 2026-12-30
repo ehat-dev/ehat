@@ -217,7 +217,7 @@ class CumulativeMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
 
 
 class RatioMetricRule(SemanticManifestValidationRule[SemanticManifestT], Generic[SemanticManifestT]):
-    """Require distinct output names for different ratio inputs."""
+    """Require unambiguous column names for ratio inputs."""
 
     @staticmethod
     def input_alias_error(metric: Metric) -> Optional[ValidationError]:
@@ -229,32 +229,46 @@ class RatioMetricRule(SemanticManifestValidationRule[SemanticManifestT], Generic
         if numerator is None or denominator is None:
             return None
 
+        def error(message: str) -> ValidationError:
+            return ValidationError(
+                context=MetricContext(
+                    file_context=FileContext.from_metadata(metric.metadata),
+                    metric=MetricModelReference(metric_name=metric.name),
+                ),
+                message=f"Ratio metric '{metric.name}' {message}",
+            )
+
+        for role, alias in (("numerator", numerator.alias), ("denominator", denominator.alias)):
+            # SQL emits aliases unquoted. Check the whole identifier so "total\n" can't stand for "total".
+            if alias is not None and not (alias.isascii() and alias.isidentifier()):
+                return error(f"has invalid {role} alias {alias!r}. Use an unquoted SQL identifier.")
+
         # An alias such as TOTAL can collide with the unaliased metric total.
         numerator_name = numerator.post_aggregation_reference.element_name
         denominator_name = denominator.post_aggregation_reference.element_name
         if numerator_name.casefold() != denominator_name.casefold():
             return None
 
-        # An omitted filter and an empty filter list both apply no predicates.
-        numerator_filters = tuple(numerator.filter.where_filters) if numerator.filter else ()
-        denominator_filters = tuple(denominator.filter.where_filters) if denominator.filter else ()
+        def filter_templates(item: MetricInput) -> tuple[str, ...]:
+            return tuple(f.where_sql_template for f in item.filter.where_filters) if item.filter else ()
+
+        def offset(item: MetricInput) -> Optional[tuple[int, str]]:
+            window = item.offset_window
+            return (window.count, window.granularity) if window else None
+
+        # The planner projects separate columns even for an explicit alias matching the other input's name.
         if (
             numerator.name == denominator.name
-            and numerator_filters == denominator_filters
-            and numerator.offset_window == denominator.offset_window
+            and numerator.alias == denominator.alias
+            and filter_templates(numerator) == filter_templates(denominator)
+            and offset(numerator) == offset(denominator)
             and numerator.offset_to_grain == denominator.offset_to_grain
         ):
             return None
 
-        return ValidationError(
-            context=MetricContext(
-                file_context=FileContext.from_metadata(metric.metadata),
-                metric=MetricModelReference(metric_name=metric.name),
-            ),
-            message=(
-                f"Ratio metric '{metric.name}' has different inputs but the numerator '{numerator_name}' and "
-                f"denominator '{denominator_name}' resolve to the same column. Give one input a distinct alias."
-            ),
+        return error(
+            f"has a numerator '{numerator_name}' and denominator '{denominator_name}' that resolve to the same "
+            "column. Give one input a distinct alias."
         )
 
     @classmethod
