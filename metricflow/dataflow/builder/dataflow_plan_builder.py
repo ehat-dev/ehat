@@ -1873,11 +1873,17 @@ class DataflowPlanBuilder:
             spec_properties=spec_properties,
         )
 
-        # Keep input-only dates out of the balance and offset joins. A bounded query grouped by
-        # a named date still needs metric_time to trim the expanded lookback to the requested range.
+        # The cumulative join bounds output dates on the spine. With a named date such as
+        # booking__ds, filtering metric_time again would discard earlier facts in the window.
+        queried_agg_time_dimension_specs = tuple(simple_metric_recipe.queried_agg_time_dimension_specs)
+        ungrouped_cumulative_constraint = (
+            output_constraint if cumulative and not queried_agg_time_dimension_specs and not uses_offset else None
+        )
+
+        # Keep dates used only in input filters out of the balance and offset joins.
         source_linkable_specs = required_linkable_specs
         if cumulative_input_filters:
-            if window_constraint:
+            if ungrouped_cumulative_constraint:
                 time_spec = self._get_minimum_metric_time_spec_for_metric(simple_metric_input.metric_reference)
                 required_linkable_specs = required_linkable_specs.add_specs(time_dimension_specs=(time_spec,)).dedupe()
             input_filter_linkables = LinkableSpecSet.merge_iterable(
@@ -1932,8 +1938,6 @@ class DataflowPlanBuilder:
                     required_linkable_specs=source_linkable_specs,
                 ).evaluated_value
             )
-
-        queried_agg_time_dimension_specs = tuple(simple_metric_recipe.queried_agg_time_dimension_specs)
 
         required_agg_time_dimension_specs = tuple(
             FrozenOrderedSet(required_linkable_specs.time_dimension_specs).intersection(
@@ -2042,8 +2046,6 @@ class DataflowPlanBuilder:
             if spec not in source_calendars
             and spec not in source_node_recipe.all_linkable_specs_required_for_source_nodes.as_tuple
         ]
-        # Unshifted cumulative metrics still need to trim their expanded history.
-        time_range_constraint_to_apply = output_constraint if cumulative and not uses_offset else None
         specs_to_keep_for_aggregation = InstanceSpecSet(simple_metric_input_specs=(simple_metric_input_spec,)).merge(
             InstanceSpecSet.create_from_specs(queried_linkable_specs.as_tuple)
         )
@@ -2052,7 +2054,7 @@ class DataflowPlanBuilder:
             join_targets=join_targets,
             custom_granularity_specs=custom_granularity_specs_to_join,
             where_filter_specs=pre_aggregation_filters,
-            time_range_constraint=time_range_constraint_to_apply,
+            time_range_constraint=ungrouped_cumulative_constraint,
             specs_to_keep_for_aggregation=specs_to_keep_for_aggregation,
             spec_properties=spec_properties,
             queried_linkable_specs_for_semi_additive_join=queried_linkable_specs,
