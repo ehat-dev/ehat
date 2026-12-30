@@ -12,6 +12,7 @@ from metricflow_semantics.test_helpers.config_helpers import MetricFlowTestConfi
 
 from metricflow.engine.metricflow_engine import MetricFlowQueryRequest
 from metricflow.protocols.sql_client import SqlClient
+from metricflow.sql.optimizer.optimization_levels import SqlOptimizationLevel
 from tests_metricflow.integration.conftest import IntegrationTestHelpers
 from tests_metricflow.snapshot_utils import assert_str_snapshot_equal
 
@@ -80,6 +81,33 @@ def test_zero_limit_overrides_saved_query_limit(it_helpers: IntegrationTestHelpe
         MetricFlowQueryRequest.create(saved_query_name="p0_booking_with_order_by_and_limit", limit=0)
     ).result_df
     assert result is not None and result.row_count == 0
+
+
+@pytest.mark.parametrize("level", SqlOptimizationLevel)
+@pytest.mark.parametrize("alias", [None, "booked_on"])
+def test_result_order_survives_output_projection(
+    it_helpers: IntegrationTestHelpers, level: SqlOptimizationLevel, alias: str | None
+) -> None:
+    """An inner sort can select the right five days without ordering the returned rows."""
+    day = TimeDimensionParameter(name="metric_time__day", alias=alias)
+    bookings = MetricParameter(name="bookings")
+    request = MetricFlowQueryRequest.create(
+        metrics=(bookings,),
+        group_by=(day,),
+        order_by=(OrderByParameter(bookings, descending=True), OrderByParameter(day)),
+        limit=5,
+        sql_optimization_level=level,
+    )
+    explanation = it_helpers.mf_engine.explain(request)
+    root = explanation.convert_to_execution_plan_result.convert_to_sql_plan_result.sql_plan.render_node.as_select_node
+    assert root and root.limit == 5
+    assert tuple(order.desc for order in root.order_bys) == (True, False)
+    result = it_helpers.mf_engine.query(request).result_df
+    assert result is not None and result.row_count == 5
+    expected = it_helpers.sql_client.query(
+        f"SELECT ds, COUNT(*) FROM {it_helpers.source_schema}.fct_bookings GROUP BY ds ORDER BY COUNT(*) DESC, ds LIMIT 5"
+    )
+    assert result.rows == expected.rows
 
 
 @pytest.mark.sql_engine_snapshot
