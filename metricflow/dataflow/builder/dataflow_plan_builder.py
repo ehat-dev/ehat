@@ -684,6 +684,8 @@ class DataflowPlanBuilder:
                 time_spine_filter_specs=filters.filters_with_only_agg_time_dimension_references,
             ),
             source_node=computed_node,
+            dimension_source=computed_node,
+            spine_filter=None,
             queried_agg_time_dimension_specs=time_specs,
             time_range_constraint=predicate_pushdown_state.time_range_constraint,
         )
