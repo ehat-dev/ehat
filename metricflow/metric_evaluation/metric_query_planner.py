@@ -20,6 +20,7 @@ from metricflow.metric_evaluation.metric_query_helper import MetricQueryHelper
 from metricflow.metric_evaluation.plan.me_plan import (
     MetricEvaluationPlan,
 )
+from metricflow.metric_evaluation.plan.query_element import MetricQueryElement
 from metricflow.plan_conversion.node_processor import PredicatePushdownState
 from metricflow_semantic_interfaces.references import MetricReference
 from metricflow_semantic_interfaces.type_enums import TimeGranularity
@@ -50,6 +51,18 @@ class MetricEvaluationPlanner(ABC):
     ) -> MetricEvaluationPlan:
         """Builds a plan for the given metrics / group-by items."""
         raise NotImplementedError
+
+    def _input_query_elements(
+        self, query_element: MetricQueryElement, filter_spec_factory: WhereFilterSpecFactory
+    ) -> Sequence[MetricQueryElement]:
+        """Expand a derived metric identically in both evaluation planners."""
+        properties, filters = self._query_helper.input_properties_and_filters(query_element)
+        input_specs = self._build_input_metric_specs_for_derived_metric(
+            metric_name=query_element.metric_name,
+            additional_filter_specs=filters,
+            filter_spec_factory=filter_spec_factory,
+        )
+        return tuple(MetricQueryElement(metric_spec=spec, query_properties=properties) for spec in input_specs)
 
     def _build_input_metric_specs_for_derived_metric(
         self,

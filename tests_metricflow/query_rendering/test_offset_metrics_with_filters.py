@@ -257,7 +257,6 @@ def test_nested_offset_metric_with_non_queried_element_in_filter(  # noqa: D103
         expectation_description=(
             "The non-queried listing filter should be available for filtering the "
             "nested offset metric, but it should not remain part of the aggregation "
-            "grain after filtering. The current snapshot does not reflect the "
-            "correct result."
+            "grain after filtering."
         ),
     )

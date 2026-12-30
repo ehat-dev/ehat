@@ -1449,9 +1449,13 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         parent_join_column_name = self._column_association_resolver.resolve_spec(
             node.join_on_time_dimension_spec
         ).column_name
-        time_spine_join_column_name = time_spine_data_set.instance_from_time_dimension_grain_and_date_part(
-            time_granularity_name=node.join_on_time_dimension_spec.time_granularity_name,
-            date_part=node.join_on_time_dimension_spec.date_part,
+        time_spine_join_column_name = (
+            time_spine_data_set.instance_for_time_dimension(node.period_start_spec)
+            if node.period_start_spec
+            else time_spine_data_set.instance_from_time_dimension_grain_and_date_part(
+                time_granularity_name=node.join_on_time_dimension_spec.time_granularity_name,
+                date_part=node.join_on_time_dimension_spec.date_part,
+            )
         ).associated_column.column_name
         join_description = SqlPlanJoinBuilder.make_join_to_time_spine_join_description(
             node=node,
@@ -1512,7 +1516,9 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         # Does not apply if one of the granularities selected matches the time spine column granularity.
         where_filter: Optional[SqlExpressionNode] = None
         need_where_filter = (
-            node.offset_to_grain and node.join_on_time_dimension_spec not in requested_agg_time_dimension_specs
+            node.offset_to_grain
+            and not node.period_start_spec
+            and node.join_on_time_dimension_spec not in requested_agg_time_dimension_specs
         )
 
         # Filter down to one row per granularity period requested in the group by. Any other granularities

@@ -1,0 +1,6 @@
+kind: Fixes
+body: Apply nested time offsets before grouping when needed so filtered metrics return one row per date and lagged ratios include the correct input periods.
+time: 2026-12-30T09:39:19.643879-08:00
+custom:
+    Author: nhandel
+    Issue: None
