@@ -15,6 +15,7 @@ from metricflow.protocols.sql_client import SqlClient
 from metricflow.sql.optimizer.optimization_levels import SqlOptimizationLevel
 from tests_metricflow.integration.conftest import IntegrationTestHelpers
 from tests_metricflow.snapshot_utils import assert_str_snapshot_equal
+from tests_metricflow.sql.compare_data_table import check_data_tables_are_equal
 
 
 @pytest.mark.sql_engine_snapshot
@@ -112,6 +113,31 @@ def test_result_order_survives_output_projection(
         f"SELECT ds, COUNT(*) FROM {it_helpers.source_schema}.fct_bookings GROUP BY ds ORDER BY COUNT(*) DESC, ds LIMIT 5"
     )
     assert result.rows == expected.rows
+
+
+@pytest.mark.duckdb_only
+def test_top_three_with_crossed_output_aliases(it_helpers: IntegrationTestHelpers) -> None:
+    """Both sort keys have their source names reused, and ties must be broken by day."""
+    bookings = MetricParameter(name="bookings", alias="total")
+    day = TimeDimensionParameter(name="metric_time__day", alias="BOOKINGS")
+    instant = DimensionOrEntityParameter(name="booking__is_instant", alias="Metric_Time__Day")
+    result = it_helpers.mf_engine.query(
+        MetricFlowQueryRequest.create(
+            metrics=(bookings,),
+            group_by=(day, instant),
+            where_constraints=("{{ Dimension('booking__is_instant') }}",),
+            order_by=(OrderByParameter(bookings, descending=True), OrderByParameter(day, descending=True)),
+            limit=3,
+        )
+    ).result_df
+    expected = it_helpers.sql_client.query(
+        f"""SELECT ds AS BOOKINGS, is_instant AS Metric_Time__Day, COUNT(*) AS total
+            FROM {it_helpers.source_schema}.fct_bookings
+            WHERE is_instant GROUP BY ds, is_instant ORDER BY COUNT(*) DESC, ds DESC LIMIT 3"""
+    )
+    if result is None or result.column_descriptions != expected.column_descriptions:
+        pytest.fail(f"Expected columns {expected.column_descriptions}, got {result}")
+    check_data_tables_are_equal(expected_table=expected, actual_table=result, ignore_order=False)
 
 
 @pytest.mark.sql_engine_snapshot

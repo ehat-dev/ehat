@@ -557,6 +557,15 @@ def test_invalid_group_by_metric(bookings_query_parser: MetricFlowQueryParser) -
         )
 
 
+def test_output_alias_collides_with_metric_ignoring_case(bookings_query_parser: MetricFlowQueryParser) -> None:
+    """Reject a day alias that would make the metric's output name ambiguous in SQL."""
+    with pytest.raises(InvalidQueryException, match="duplicate output column names.*BoOkInGs"):
+        bookings_query_parser.parse_and_validate_query(
+            metrics=(MetricParameter(name="bookings"),),
+            group_by=(TimeDimensionParameter(name="metric_time__day", alias="BoOkInGs"),),
+        )
+
+
 def test_parse_and_validate_metric_with_duplicate_metric_alias(
     request: FixtureRequest,
     mf_test_configuration: MetricFlowTestConfiguration,
