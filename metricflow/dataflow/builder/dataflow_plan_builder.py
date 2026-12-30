@@ -1497,11 +1497,9 @@ class DataflowPlanBuilder:
                 0
             ].time_granularity
 
-            # A separate date filter can select part of a bucket, just as it can in a mixed predicate.
-            # For example, the first seven days of March should select only seven source days.
-            filter_splits_group = (
+            # An offset can split a group even without a filter, e.g. a month shift across a week.
+            window_splits_group = (
                 child_metric_offset_window is not None
-                and bool(time_spine_filters)
                 and self._query_helper.offset_join_grain(
                     queried_agg_time_dimension_specs, (offset_grain.base_granularity,), time_spine_filters
                 )
@@ -1514,7 +1512,7 @@ class DataflowPlanBuilder:
                 time_spine_filter_specs=time_spine_filters,
             )
             if (
-                not filter_splits_group
+                not window_splits_group
                 and not metric_filter_split.filters_with_mixed_references
                 and not additional_filter_split.filters_with_mixed_references
                 and smallest_queried_agg_time_grain

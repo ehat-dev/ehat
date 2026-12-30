@@ -96,18 +96,18 @@ class MetricQueryHelper:
             timestamps = tuple(spec for spec in queried_specs if spec.base_granularity)
             if timestamps:
                 period_start = min(timestamps, key=lambda spec: spec.base_granularity_sort_key)
-        # A hidden date selects a period without narrowing the source anchor.
-        join_specs = queried_specs if period_start else (*queried_specs, *hidden)
-        # A day filter can select part of a month. Shift each fact forward once so
-        # March 29, 30 and 31 cannot all count the same February 29 bookings.
-        shift_fact_date = (
-            window is not None
-            and bool(hidden)
-            and all(spec.base_granularity and spec.base_granularity > TimeGranularity.WEEK for spec in queried_specs)
-            and cls.offset_join_grain(queried_specs, grains) is not None
-        )
+        # A filter can subdivide a compatible bucket, but cannot introduce a new anchor.
+        # For example, an annual total with a monthly lag still looks up each output day.
+        join_grain = cls.offset_join_grain(queried_specs, grains)
+        shift_fact_date = False
+        if window and hidden and join_grain is not None:
+            # Shift each fact forward once so March 29–31 cannot all count February 29.
+            shift_fact_date = all(
+                spec.base_granularity and spec.base_granularity > TimeGranularity.WEEK for spec in queried_specs
+            )
+            join_grain = cls.offset_join_grain((*queried_specs, *hidden), grains)
         return OffsetInputAlignment(
-            join_grain=cls.offset_join_grain(join_specs, grains),
+            join_grain=join_grain,
             shift_fact_date=shift_fact_date,
             filter_time_specs=hidden,
             period_start=period_start,

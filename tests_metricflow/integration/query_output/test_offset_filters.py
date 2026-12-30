@@ -70,6 +70,39 @@ def test_offset_mixed_predicate(
         assert_data_tables_equal(actual, expected)
 
 
+@pytest.mark.parametrize("grain", ["year", "week"])
+def test_hidden_month_preserves_prior_month_day_lookup(
+    it_helpers: IntegrationTestHelpers, optimizations: frozenset[DataflowPlanOptimization], grain: str
+) -> None:
+    """A month filter selects output days without changing how they map to source bookings."""
+    month = "{{ TimeDimension('metric_time', 'month') }}"
+    for filters, output_filter in (
+        ((), ""),
+        ((f"({month} IS NULL OR {month} IS NOT NULL)",), ""),
+        ((f"{month} = '2020-03-01'",), "WHERE date_trunc('month', spine.ds) = '2020-03-01'"),
+    ):
+        actual = it_helpers.mf_engine.query(
+            MetricFlowQueryRequest.create(
+                metric_names=["bookings_1_month_ago"],
+                group_by_names=[f"metric_time__{grain}"],
+                where_constraints=filters,
+                dataflow_plan_optimizations=optimizations,
+            )
+        ).result_df
+        if actual is None:
+            pytest.fail("Expected bookings for the prior-month metric")
+        expected = it_helpers.sql_client.query(
+            f"""
+            SELECT date_trunc('{grain}', spine.ds) AS metric_time__{grain}, count(*) AS bookings_1_month_ago
+            FROM {it_helpers.source_schema}.mf_time_spine AS spine
+            JOIN {it_helpers.source_schema}.fct_bookings AS b ON b.ds = spine.ds - INTERVAL 1 MONTH
+            {output_filter}
+            GROUP BY 1
+            """
+        )
+        assert_data_tables_equal(actual, expected)
+
+
 def _lagged_engine(
     it_helpers: IntegrationTestHelpers,
     simple_semantic_manifest: PydanticSemanticManifest,
