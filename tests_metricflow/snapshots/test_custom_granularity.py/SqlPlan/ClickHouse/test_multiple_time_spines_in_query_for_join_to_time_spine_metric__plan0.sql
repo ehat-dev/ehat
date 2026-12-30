@@ -473,7 +473,19 @@ FROM (
         , subq_4.metric_time__hour
     ) subq_5
     ON
-      subq_10.metric_time__hour = subq_5.metric_time__hour
+      (
+        (
+          subq_10.metric_time__alien_day = subq_5.metric_time__alien_day
+        ) OR (
+          (
+            subq_10.metric_time__alien_day IS NULL
+          ) AND (
+            subq_5.metric_time__alien_day IS NULL
+          )
+        )
+      ) AND (
+        subq_10.metric_time__hour = subq_5.metric_time__hour
+      )
   ) subq_11
 ) subq_12
 SETTINGS join_use_nulls = 1

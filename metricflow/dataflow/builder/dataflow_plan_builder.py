@@ -1736,7 +1736,10 @@ class DataflowPlanBuilder:
             metric_source_node=source_node,
             time_spine_node=time_spine_node,
             requested_agg_time_dimension_specs=queried_agg_time_dimension_specs,
-            join_on_time_dimension_spec=join_spec,
+            # Shifted joins use an anchor. An unshifted spine has one row per requested tuple.
+            join_on_time_dimension_specs=(join_spec,)
+            if join_description.uses_offset
+            else queried_agg_time_dimension_specs,
             join_type=join_description.join_type,
             standard_offset_window=join_description.standard_offset_window,
             offset_to_grain=join_description.offset_to_grain,
@@ -1770,7 +1773,7 @@ class DataflowPlanBuilder:
             metric_source_node=metric_source_node,
             time_spine_node=time_spine_node,
             requested_agg_time_dimension_specs=queried_agg_time_dimension_specs,
-            join_on_time_dimension_spec=join_spec,
+            join_on_time_dimension_specs=(join_spec,),
             standard_offset_window=metric_spec.standard_offset_window,
             offset_to_grain=metric_spec.offset_to_grain,
             join_type=SqlJoinType.INNER,
@@ -1857,7 +1860,7 @@ class DataflowPlanBuilder:
             metric_source_node=metric_source_node,
             time_spine_node=time_spine_node,
             requested_agg_time_dimension_specs=required_time_spine_specs,
-            join_on_time_dimension_spec=join_on_time_dimension_spec,
+            join_on_time_dimension_specs=(join_on_time_dimension_spec,),
             standard_offset_window=join_description.standard_offset_window,
             offset_to_grain=join_description.offset_to_grain,
             join_type=join_description.join_type,
