@@ -2318,12 +2318,11 @@ class DataflowPlanBuilder:
                 required_specs += (
                     DataSet.metric_time_dimension_spec(ExpandedTimeGranularity.from_time_granularity(constraint_grain)),
                 )
-                if all(spec.date_part for spec in specs_to_keep_for_aggregation):
-                    # A two-hour window grouped by day number still needs midnight from a daily spine.
-                    # Expand the spine bucket only, leaving the fact predicate exact.
-                    time_range_constraint = self._time_period_adjuster.expand_time_constraint_to_fill_granularity(
-                        time_constraint=time_range_constraint, granularity=max(constraint_grain, TimeGranularity.SECOND)
-                    )
+                # A partial day still needs midnight from a daily spine. Expand only the spine range,
+                # leaving the fact predicate at its original precision.
+                time_range_constraint = self._time_period_adjuster.expand_time_constraint_to_fill_granularity(
+                    time_constraint=time_range_constraint, granularity=max(constraint_grain, TimeGranularity.SECOND)
+                )
 
             required_specs, custom_grain_specs_to_join = time_spine_projection(
                 required_specs, smallest_time_spine_source.custom_grain_names

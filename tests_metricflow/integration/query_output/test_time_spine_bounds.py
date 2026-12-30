@@ -4,9 +4,14 @@ import datetime as dt
 import logging
 
 import pytest
+from metricflow_semantics.filters.time_constraint import TimeRangeConstraint
+from metricflow_semantics.query.query_parser import MetricFlowQueryParser
 from metricflow_semantics.specs.query_param_implementations import TimeDimensionParameter
 
+from metricflow.dataflow.builder.dataflow_plan_builder import DataflowPlanBuilder
 from metricflow.engine.metricflow_engine import MetricFlowEngine, MetricFlowQueryRequest, OutputColumnOrderMode
+from metricflow.plan_conversion.to_sql_plan.dataflow_to_sql import DataflowToSqlPlanConverter
+from metricflow.plan_conversion.to_sql_plan.output_column_orderer import TypeGroupedOrderer
 from metricflow.sql.optimizer.optimization_levels import SqlOptimizationLevel
 from metricflow_semantic_interfaces.implementations.semantic_manifest import PydanticSemanticManifest
 from metricflow_semantic_interfaces.type_enums.date_part import DatePart
@@ -133,6 +138,50 @@ def test_bounded_named_hour(
         pytest.fail(f"Expected the output alias {key.alias}, got {result}")
     if result is None or tuple(sorted(result.rows)) != expected:
         pytest.fail(f"Expected {expected} for {key}, got {result}")
+
+
+@pytest.mark.parametrize(
+    "keys, expected",
+    [
+        ((TimeDimensionParameter("user__archived_at", grain="day"),), (dt.datetime(2020, 1, 1), 4)),
+        ((TimeDimensionParameter("user__archived_at", grain="alien_day"),), (dt.datetime(2020, 1, 3), 4)),
+        (
+            (
+                TimeDimensionParameter("user__archived_at", date_part=DatePart.DAY),
+                TimeDimensionParameter("user__archived_at", grain="month"),
+            ),
+            (1, dt.datetime(2020, 1, 1), 4),
+        ),
+    ],
+)
+def test_partial_day_on_daily_spine(
+    it_helpers: IntegrationTestHelpers,
+    query_parser: MetricFlowQueryParser,
+    dataflow_plan_builder: DataflowPlanBuilder,
+    dataflow_to_sql_converter: DataflowToSqlPlanConverter,
+    level: SqlOptimizationLevel,
+    keys: tuple[TimeDimensionParameter, ...],
+    expected: tuple[object, ...],
+) -> None:
+    """Keep the midnight spine row while counting only the four events from 02:00 through 05:59."""
+    query = query_parser.parse_and_validate_query(
+        metric_names=("subdaily_join_to_time_spine_metric",), group_by=keys
+    ).query_spec
+    # Supply the resolved hourly range directly so calendar expansion in the parser cannot mask a missing spine row.
+    query = query.with_time_range_constraint(
+        TimeRangeConstraint(start_time=dt.datetime(2020, 1, 1, 2), end_time=dt.datetime(2020, 1, 1, 5, 59, 59))
+    )
+    client = it_helpers.sql_client
+    plan = dataflow_to_sql_converter.convert_to_sql_plan(
+        sql_engine_type=client.sql_engine_type,
+        dataflow_plan_node=dataflow_plan_builder.build_plan(query).sink_node,
+        optimization_level=level,
+        output_column_orderer=TypeGroupedOrderer(query.input_spec_order),
+    )
+    statement = client.sql_plan_renderer.render_sql_plan(plan.sql_plan)
+    result = client.query(statement.sql, statement.bind_parameter_set)
+    if result.rows != (expected,):
+        pytest.fail(f"Expected one group {expected} for {keys}, got {result.rows}")
 
 
 @pytest.mark.parametrize(
