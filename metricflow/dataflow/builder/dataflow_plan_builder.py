@@ -1851,6 +1851,12 @@ class DataflowPlanBuilder:
             required_time_spine_specs=required_time_spine_specs,
         )
 
+        # Mixed predicates run after the join and need the shifted output dates.
+        # The join already projects its anchor.
+        required_time_spine_specs = (
+            *required_time_spine_specs,
+            *(spec for spec in alignment.filter_time_specs if spec != join_on_time_dimension_spec),
+        )
         time_spine_node = self._build_time_spine_node(
             queried_time_spine_specs=required_time_spine_specs,
             custom_offset_window=join_description.custom_offset_window,
