@@ -116,11 +116,12 @@ class MetricQueryHelper:
                 timestamps = tuple(spec for spec in queried_specs if spec.base_granularity)
                 if timestamps:
                     period_start = min(timestamps, key=lambda spec: spec.base_granularity_sort_key)
-                if len(shifts) == 1:
-                    join_grain = cls.offset_join_grain(queried_specs, grains)
-        elif len(shifts) == 1 and hidden:
-            # A month grouped by month must preserve all source days, even if a day filter
-            # selects only part of it. Weekly groups and composed lags use output-day lookup.
+                # A hidden date selects a period without narrowing the source
+                # anchor, even if another compatible shift follows it.
+                join_grain = cls.offset_join_grain(queried_specs, grains)
+        elif hidden and all(shift.standard_offset_window for shift in shifts):
+            # Shift each fact forward at every compatible calendar stage. Looking up
+            # April 29 and 30 backwards through March would count February 29 twice.
             shift_fact_date = (
                 all(spec.base_granularity and spec.base_granularity > TimeGranularity.WEEK for spec in queried_specs)
                 and cls.offset_join_grain(queried_specs, grains) is not None
@@ -162,8 +163,12 @@ class MetricQueryHelper:
         time_specs = self._metric_lookup.get_aggregation_time_dimension_specs(metric_spec.reference).intersection(
             properties.group_by_item_spec_set.time_dimension_specs
         )
-        if not time_specs or any(spec.has_custom_grain for spec in time_specs):
+        if not time_specs:
             return False
+        if any(spec.has_custom_grain for spec in time_specs):
+            # Apply standard windows to the input dates. A custom label need
+            # not be a physical date from which we can subtract an interval.
+            return window is not None
         anchor = self.offset_join_grain(time_specs, (grain,))
         if anchor is None:
             return True

@@ -537,6 +537,11 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         ON bookings_src.listing_id = dim_listings_src.listing_id
         GROUP BY bookings_src.ds
         """
+        # An existence predicate can use raw SQL names from either side. Keep both
+        # projections in scope, e.g. the inner listing and the outer shifted date.
+        if any(join.join_type is SqlJoinType.SEMI for join in node.join_descs):
+            return node
+
         # Check that there aren't any duplicates in source aliases, or else there would be a collision when reduced.
         # This check is conservative as it checks for duplicates in this node and parent nodes, but depending on
         # on which sources get reduced, there may not be a collision.

@@ -477,6 +477,29 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         from_data_set = self.get_output_data_set(node.left_node)
         from_data_set_alias = self._next_unique_table_alias()
 
+        if node.join_targets and node.join_targets[0].join_type is SqlJoinType.SEMI:
+            # Existence is a filter. It preserves every left-hand column and its aggregation state.
+            (target,) = node.join_targets
+            return SqlDataSet(
+                instance_set=from_data_set.instance_set,
+                sql_select_node=SqlSelectStatementNode.create(
+                    description="Require a matching dimension row",
+                    select_columns=from_data_set.instance_set.transform(
+                        CreateSelectColumnsForInstances(from_data_set_alias, self._column_association_resolver)
+                    ).get_columns(),
+                    from_source=from_data_set.checked_sql_select_node,
+                    from_source_alias=from_data_set_alias,
+                    join_descs=(
+                        SqlJoinDescription(
+                            right_source=self.get_output_data_set(target.join_node).checked_sql_select_node,
+                            right_source_alias=self._next_unique_table_alias(),
+                            join_type=target.join_type,
+                            on_condition=self._render_where_constraint_expr(target.existence_filters),
+                        ),
+                    ),
+                ),
+            )
+
         # Change the aggregation state for the simple-metric inputs to be partially aggregated if it was previously aggregated
         # since we removed the entities and added the dimensions. The dimensions could have the same value for
         # multiple rows, so we'll need to re-aggregate.
