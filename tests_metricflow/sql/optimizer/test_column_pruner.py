@@ -14,7 +14,11 @@ from metricflow_semantics.sql.sql_exprs import (
     SqlFunction,
     SqlIntegerExpression,
     SqlIsNullExpression,
+    SqlPercentileExpression,
+    SqlPercentileExpressionArgument,
     SqlStringExpression,
+    SqlWindowFunction,
+    SqlWindowFunctionExpression,
 )
 from metricflow_semantics.sql.sql_join_type import SqlJoinType
 from metricflow_semantics.sql.sql_table import SqlTable
@@ -28,6 +32,7 @@ from metricflow.sql.optimizer.column_pruning.column_pruner import (
 from metricflow.sql.optimizer.column_pruning.cte_mapping_lookup_builder import SqlCteAliasMappingLookupBuilderVisitor
 from metricflow.sql.optimizer.column_pruning.node_to_column_alias_maping import NodeToColumnAliasMapping
 from metricflow.sql.optimizer.column_pruning.required_column_aliases import SqlMapRequiredColumnAliasesVisitor
+from metricflow.sql.render.duckdb_renderer import DuckDbSqlPlanRenderer
 from metricflow.sql.render.sql_plan_renderer import DefaultSqlPlanRenderer, SqlPlanRenderer
 from metricflow.sql.sql_ctas_node import SqlCreateTableAsNode
 from metricflow.sql.sql_plan import (
@@ -891,7 +896,7 @@ def test_prune_distinct_select(
         select_columns=(
             SqlSelectColumn(
                 expr=SqlColumnReferenceExpression.create(
-                    col_ref=SqlColumnReference(table_alias="a", column_name="booking_value")
+                    col_ref=SqlColumnReference(table_alias="b", column_name="booking_value")
                 ),
                 column_alias="booking_value",
             ),
@@ -928,11 +933,11 @@ def test_prune_distinct_select(
         plan_id="before_pruning",
     )
 
-    column_pruner.optimize(select_node)
+    pruned = column_pruner.optimize(select_node)
     assert_default_rendered_sql_equal(
         request=request,
         mf_test_configuration=mf_test_configuration,
-        sql_plan_node=select_node,
+        sql_plan_node=pruned,
         plan_id="after_pruning",
     )
 
@@ -1265,7 +1270,9 @@ def test_prune_scalar_function_does_not_mask_aggregate_or_block_pruning(
     assert [col.column_alias for col in pruned_non_agg_inner.select_columns] == ["keep_col"]
 
 
+@pytest.mark.parametrize("wrapper", ["plain", "group", "distinct"])
 def test_prune_opaque_string_aggregate_preserves_cardinality(
+    wrapper: str,
     column_pruner: SqlColumnPrunerOptimizer,
     sql_plan_renderer: SqlPlanRenderer,
 ) -> None:
@@ -1286,9 +1293,12 @@ def test_prune_opaque_string_aggregate_preserves_cardinality(
         from_source_alias="q",
     )
     # Nested shape: intermediate SELECT references only `q.one`, under an outer constant SELECT.
+    key = SqlSelectColumn.from_column_reference(table_alias="q", column_name="one")
     intermediate = SqlSelectStatementNode.create(
         description="intermediate",
-        select_columns=(SqlSelectColumn.from_column_reference(table_alias="q", column_name="one"),),
+        select_columns=(key,),
+        group_bys=(key,) if wrapper == "group" else (),
+        distinct=wrapper == "distinct",
         from_source=inner,
         from_source_alias="q",
     )
@@ -1299,23 +1309,14 @@ def test_prune_opaque_string_aggregate_preserves_cardinality(
         from_source_alias="r",
     )
 
-    conn = duckdb.connect(":memory:")
-    try:
-        conn.execute("CREATE TABLE t (x INTEGER)")
-        for outer_plan in (direct_outer, nested_outer):
-            pruned = column_pruner.optimize(outer_plan)
-            unpruned_sql = sql_plan_renderer.render_sql_plan(SqlPlan(outer_plan)).sql
-            pruned_sql = sql_plan_renderer.render_sql_plan(SqlPlan(pruned)).sql
-            assert conn.execute(pruned_sql).fetchall() == conn.execute(unpruned_sql).fetchall() == [(42,)]
-
-        conn.execute("INSERT INTO t VALUES (10), (20), (30)")
-        for outer_plan in (direct_outer, nested_outer):
-            pruned = column_pruner.optimize(outer_plan)
-            unpruned_sql = sql_plan_renderer.render_sql_plan(SqlPlan(outer_plan)).sql
-            pruned_sql = sql_plan_renderer.render_sql_plan(SqlPlan(pruned)).sql
-            assert conn.execute(pruned_sql).fetchall() == conn.execute(unpruned_sql).fetchall() == [(42,)]
-    finally:
-        conn.close()
+    with duckdb.connect(":memory:") as conn:
+        for size in (0, 3):
+            conn.execute(f"CREATE OR REPLACE TABLE t AS SELECT range AS x FROM range({size})")
+            for outer_plan, expected in ((direct_outer, 42), (nested_outer, 42), (intermediate, 1)):
+                pruned = column_pruner.optimize(outer_plan)
+                unpruned_sql = sql_plan_renderer.render_sql_plan(SqlPlan(outer_plan)).sql
+                pruned_sql = sql_plan_renderer.render_sql_plan(SqlPlan(pruned)).sql
+                assert conn.execute(pruned_sql).fetchall() == conn.execute(unpruned_sql).fetchall() == [(expected,)]
 
 
 def test_root_select_with_no_required_aliases_still_raises() -> None:
@@ -1387,3 +1388,45 @@ def test_column_pruner_visitor_mismatched_aliases_returns_original() -> None:
 
     pruned = select_node.accept(SqlColumnPrunerVisitor(mapping))
     assert pruned is select_node
+
+
+def test_prune_nested_aggregate_and_window(column_pruner: SqlColumnPrunerOptimizer) -> None:
+    """A window preserves input rows, while a percentile or a SUM inside a scalar produces one."""
+    value = SqlColumnReferenceExpression.from_column_reference(table_alias="t", column_name="x")
+    window = SqlWindowFunctionExpression.create(sql_function=SqlWindowFunction.AVERAGE, sql_function_args=(value,))
+    total = SqlAggregateFunctionExpression.create(sql_function=SqlFunction.SUM, sql_function_args=(value,))
+    nested_sum = SqlAggregateFunctionExpression.create(
+        sql_function=SqlFunction.COALESCE, sql_function_args=(total, SqlIntegerExpression.create(0))
+    )
+    percentile = SqlPercentileExpression.create(
+        order_by_arg=value,
+        percentile_args=SqlPercentileExpressionArgument.create(percentile=0.5, discrete=False, approximate=False),
+    )
+    assert not nested_sum.is_aggregate_function
+    renderer = DuckDbSqlPlanRenderer()
+    with duckdb.connect(":memory:") as connection:
+        for expr, aggregated in ((window, False), (nested_sum, True), (percentile, True)):
+            assert expr.lineage.contains_aggregate_exprs == aggregated
+            inner = SqlSelectStatementNode.create(
+                description="projection",
+                select_columns=(
+                    SqlSelectColumn(expr=SqlIntegerExpression.create(1), column_alias="one"),
+                    SqlSelectColumn(expr=expr, column_alias="value"),
+                ),
+                from_source=SqlTableNode.create(sql_table=SqlTable(schema_name=None, table_name="t")),
+                from_source_alias="t",
+            )
+            outer = SqlSelectStatementNode.create(
+                description="read only the constant",
+                select_columns=(SqlSelectColumn.from_column_reference(table_alias="q", column_name="one"),),
+                from_source=inner,
+                from_source_alias="q",
+            )
+            pruned = column_pruner.optimize(outer)
+            original_sql = renderer.render_sql_plan(SqlPlan(outer)).sql
+            sql = renderer.render_sql_plan(SqlPlan(pruned)).sql
+            assert ("AS value" in sql) == aggregated
+            for size in (0, 3):
+                connection.execute(f"CREATE OR REPLACE TABLE t AS SELECT range AS x FROM range({size})")
+                expected = [(1,)] * (1 if aggregated else size)
+                assert connection.execute(original_sql).fetchall() == connection.execute(sql).fetchall() == expected

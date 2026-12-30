@@ -160,7 +160,7 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
     def _is_simple_source(node: SqlSelectStatementNode) -> bool:
         """Returns true if the node is simple.
 
-        Simple is defined as having no JOINs, WHERE, GROUP BYs, ORDER BYs, LIMIT, AGG functions, and there are no strings in the column
+        Simple is defined as having no JOINs, WHERE, GROUP BYs, ORDER BYs, LIMIT, functions, and there are no strings in the column
         select. Strings are avoided so that the child node doesn't use the string expression in a group by or cause
         aliasing issues when used in the child query. Aggregate functions are avoided due to the nature of applying on grouped rows which
         is essentially the effect as group bys and should be treated in here as such.
@@ -197,7 +197,9 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
                 return False
             if select_column.expr.lineage.contains_column_alias_exprs:
                 return False
-            if select_column.expr.lineage.contains_aggregate_exprs:
+            # Inlining even a scalar function like COALESCE(x, 0) across an outer join can
+            # turn a missing row's NULL into a value. Window functions also depend on row scope.
+            if select_column.expr.lineage.function_exprs:
                 return False
         return (
             len(node.join_descs) == 0

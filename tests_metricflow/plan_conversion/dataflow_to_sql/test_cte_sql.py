@@ -3,9 +3,12 @@ from __future__ import annotations
 import logging
 from typing import FrozenSet, Mapping
 
+import pytest
 from _pytest.fixtures import FixtureRequest
+from metricflow_semantics.query.query_parser import MetricFlowQueryParser
 from metricflow_semantics.specs.simple_metric_input_spec import SimpleMetricInputSpec
 from metricflow_semantics.specs.spec_set import InstanceSpecSet
+from metricflow_semantics.sql.sql_table import SqlTable
 from metricflow_semantics.test_helpers.config_helpers import MetricFlowTestConfiguration
 from metricflow_semantics.test_helpers.snapshot_helpers import (
     assert_str_snapshot_equal,
@@ -13,12 +16,14 @@ from metricflow_semantics.test_helpers.snapshot_helpers import (
 )
 from metricflow_semantics.toolkit.string_helpers import mf_indent
 
+from metricflow.dataflow.builder.dataflow_plan_builder import DataflowPlanBuilder
 from metricflow.dataflow.dataflow_plan import (
     DataflowPlanNode,
 )
 from metricflow.dataflow.dataflow_plan_analyzer import DataflowPlanAnalyzer
 from metricflow.dataflow.nodes.filter_elements import SelectorNode
 from metricflow.plan_conversion.to_sql_plan.dataflow_to_sql import DataflowToSqlPlanConverter
+from metricflow.protocols.sql_client import SqlClient
 from metricflow.sql.optimizer.optimization_levels import SqlGenerationOptionSet, SqlOptimizationLevel
 from metricflow.sql.render.sql_plan_renderer import DefaultSqlPlanRenderer
 from tests_metricflow.fixtures.manifest_fixtures import MetricFlowEngineTestFixture, SemanticManifestSetup
@@ -134,3 +139,51 @@ def test_nested_cte(
         node=dataflow_plan.sink_node,
         nodes_to_convert_to_cte=frozenset(common_nodes),
     )
+
+
+@pytest.mark.duckdb_only
+@pytest.mark.usefixtures("create_source_tables")
+@pytest.mark.parametrize(
+    "metric, groups, shared",
+    [
+        ("bookings", (), False),
+        ("bookings", ("metric_time__day",), False),
+        ("bookings_growth_2_weeks", ("metric_time__day",), True),
+        ("visit_buy_conversion_rate_7days", ("metric_time__day",), True),
+    ],
+)
+def test_create_table_as_select_at_o5(
+    metric: str,
+    groups: tuple[str, ...],
+    shared: bool,
+    query_parser: MetricFlowQueryParser,
+    dataflow_plan_builder: DataflowPlanBuilder,
+    dataflow_to_sql_converter: DataflowToSqlPlanConverter,
+    sql_client: SqlClient,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A table write should preserve SELECT outputs, including shared branches, without retrying."""
+    query = query_parser.parse_and_validate_query(metric_names=(metric,), group_by_names=groups)
+    table = SqlTable(schema_name=None, table_name="ctas_result")
+
+    def render(output: SqlTable | None) -> str:
+        plan = dataflow_plan_builder.build_plan(query.query_spec, output_sql_table=output)
+        result = dataflow_to_sql_converter.convert_to_sql_plan(
+            sql_engine_type=sql_client.sql_engine_type,
+            dataflow_plan_node=plan.sink_node,
+            optimization_level=SqlOptimizationLevel.O5,
+        )
+        return sql_client.sql_plan_renderer.render_sql_plan(result.sql_plan).sql
+
+    with caplog.at_level(logging.ERROR):
+        expected = sql_client.query(f"SELECT * FROM ({render(None)}) q ORDER BY ALL")
+        statement = render(table)
+    assert not any(record.levelno >= logging.ERROR for record in caplog.records)
+    assert ("WITH " in statement) == shared
+    sql_client.execute(statement)
+    try:
+        actual = sql_client.query(f"SELECT * FROM {table.sql} ORDER BY ALL")
+        assert actual.column_names == expected.column_names
+        assert actual.rows == expected.rows
+    finally:
+        sql_client.execute(f"DROP TABLE {table.sql}")

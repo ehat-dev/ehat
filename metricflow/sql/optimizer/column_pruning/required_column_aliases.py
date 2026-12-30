@@ -4,33 +4,7 @@ import logging
 from collections import defaultdict
 from typing import Dict, FrozenSet, List, Set, Tuple
 
-from metricflow_semantics.sql.sql_exprs import (
-    SqlAddTimeExpression,
-    SqlAggregateFunctionExpression,
-    SqlArithmeticExpression,
-    SqlBetweenExpression,
-    SqlCaseExpression,
-    SqlCastToTimestampExpression,
-    SqlColumnAliasReferenceExpression,
-    SqlColumnReferenceExpression,
-    SqlComparisonExpression,
-    SqlDateTruncExpression,
-    SqlExpressionNodeVisitor,
-    SqlExpressionTreeLineage,
-    SqlExtractExpression,
-    SqlFunction,
-    SqlGenerateUuidExpression,
-    SqlIntegerExpression,
-    SqlIsNullExpression,
-    SqlLogicalExpression,
-    SqlNullExpression,
-    SqlPercentileExpression,
-    SqlRatioComputationExpression,
-    SqlStringExpression,
-    SqlStringLiteralExpression,
-    SqlSubtractTimeIntervalExpression,
-    SqlWindowFunctionExpression,
-)
+from metricflow_semantics.sql.sql_exprs import SqlExpressionTreeLineage
 from metricflow_semantics.toolkit.mf_logging.lazy_formattable import LazyFormat
 from typing_extensions import override
 
@@ -48,101 +22,6 @@ from metricflow.sql.sql_select_text_node import SqlSelectTextNode
 from metricflow.sql.sql_table_node import SqlTableNode
 
 logger = logging.getLogger(__name__)
-
-
-class _IsSqlAggregationFunctionVisitor(SqlExpressionNodeVisitor[bool]):
-    """Returns True only for true SQL aggregation functions (excluding scalar COALESCE/CONCAT and window functions)."""
-
-    @override
-    def visit_function_expr(self, node: SqlAggregateFunctionExpression) -> bool:
-        return SqlFunction.is_aggregation(node.sql_function)
-
-    @override
-    def visit_percentile_expr(self, node: SqlPercentileExpression) -> bool:
-        return True
-
-    @override
-    def visit_window_function_expr(self, node: SqlWindowFunctionExpression) -> bool:
-        return False
-
-    @override
-    def visit_string_expr(self, node: SqlStringExpression) -> bool:
-        return False
-
-    @override
-    def visit_column_reference_expr(self, node: SqlColumnReferenceExpression) -> bool:
-        return False
-
-    @override
-    def visit_column_alias_reference_expr(self, node: SqlColumnAliasReferenceExpression) -> bool:
-        return False
-
-    @override
-    def visit_comparison_expr(self, node: SqlComparisonExpression) -> bool:
-        return False
-
-    @override
-    def visit_null_expr(self, node: SqlNullExpression) -> bool:
-        return False
-
-    @override
-    def visit_logical_expr(self, node: SqlLogicalExpression) -> bool:
-        return False
-
-    @override
-    def visit_string_literal_expr(self, node: SqlStringLiteralExpression) -> bool:
-        return False
-
-    @override
-    def visit_is_null_expr(self, node: SqlIsNullExpression) -> bool:
-        return False
-
-    @override
-    def visit_cast_to_timestamp_expr(self, node: SqlCastToTimestampExpression) -> bool:
-        return False
-
-    @override
-    def visit_date_trunc_expr(self, node: SqlDateTruncExpression) -> bool:
-        return False
-
-    @override
-    def visit_extract_expr(self, node: SqlExtractExpression) -> bool:
-        return False
-
-    @override
-    def visit_subtract_time_interval_expr(self, node: SqlSubtractTimeIntervalExpression) -> bool:
-        return False
-
-    @override
-    def visit_add_time_expr(self, node: SqlAddTimeExpression) -> bool:
-        return False
-
-    @override
-    def visit_ratio_computation_expr(self, node: SqlRatioComputationExpression) -> bool:
-        return False
-
-    @override
-    def visit_between_expr(self, node: SqlBetweenExpression) -> bool:
-        return False
-
-    @override
-    def visit_generate_uuid_expr(self, node: SqlGenerateUuidExpression) -> bool:
-        return False
-
-    @override
-    def visit_case_expr(self, node: SqlCaseExpression) -> bool:
-        return False
-
-    @override
-    def visit_arithmetic_expr(self, node: SqlArithmeticExpression) -> bool:
-        return False
-
-    @override
-    def visit_integer_expr(self, node: SqlIntegerExpression) -> bool:
-        return False
-
-
-_IS_SQL_AGGREGATION_VISITOR = _IsSqlAggregationFunctionVisitor()
 
 
 class SqlMapRequiredColumnAliasesVisitor(SqlPlanNodeVisitor[None]):
@@ -212,13 +91,6 @@ class SqlMapRequiredColumnAliasesVisitor(SqlPlanNodeVisitor[None]):
         self._visited_cte_nodes: Set[SqlCteNode] = set()
         self._propagated_cte_aliases: Dict[SqlCteNode, Set[str]] = defaultdict(set)
         self._propagated_fallback_cte_nodes: Set[SqlCteNode] = set()
-
-    @staticmethod
-    def _contains_sql_aggregation(select_column: SqlSelectColumn) -> bool:
-        """Return True iff `select_column` contains a true SQL aggregation (excluding scalar COALESCE/CONCAT)."""
-        return any(
-            func_expr.accept(_IS_SQL_AGGREGATION_VISITOR) for func_expr in select_column.expr.lineage.function_exprs
-        )
 
     def _search_for_expressions(
         self, select_node: SqlSelectStatementNode, pruned_select_columns: Tuple[SqlSelectColumn, ...]
@@ -319,15 +191,18 @@ class SqlMapRequiredColumnAliasesVisitor(SqlPlanNodeVisitor[None]):
 
         initial_required_column_aliases_in_this_node = self._current_required_column_alias_mapping.get_aliases(node)
 
-        # Reject empty or unmatched initial aliases on root SELECTs before adding preservation aliases (DISTINCT,
-        # GROUP BY, ungrouped aggregates) so top-level outputs are never silently truncated.
-        if node in self._root_nodes and not any(
-            select_column.column_alias in initial_required_column_aliases_in_this_node
-            for select_column in node.select_columns
-        ):
+        # Decide whether the consumer needs only rows *before* keeping local GROUP BY or DISTINCT
+        # columns. Those keys can refer to a constant beside an opaque aggregate in a deeper SELECT.
+        has_referenced_column = any(
+            column.column_alias in initial_required_column_aliases_in_this_node for column in node.select_columns
+        )
+        if not node.select_columns or (node in self._root_nodes and not has_referenced_column):
             raise RuntimeError(
                 "No columns are required in this node - this indicates a bug in this visitor or in the inputs."
             )
+        if not has_referenced_column:
+            self._fallback_only_nodes.add(node)
+        is_fallback_only_node = node in self._fallback_only_nodes
 
         # If this SELECT statement uses DISTINCT, all columns are required as removing them would change the meaning of
         # the query.
@@ -342,55 +217,40 @@ class SqlMapRequiredColumnAliasesVisitor(SqlPlanNodeVisitor[None]):
             {group_by_select_column.column_alias for group_by_select_column in node.group_bys}
         )
 
-        # An ungrouped aggregate SELECT (no GROUP BY, at least one true SQL aggregation expression) always returns 1
-        # row. Pruning away all aggregate columns would turn it into a non-aggregate SELECT returning N rows.
-        if len(node.group_bys) == 0:
-            has_any_aggregate = any(
-                self._contains_sql_aggregation(select_column) for select_column in node.select_columns
-            )
-            if has_any_aggregate and not any(
-                self._contains_sql_aggregation(select_column)
-                for select_column in node.select_columns
-                if select_column.column_alias in updated_required_column_aliases_in_this_node
-            ):
-                for select_column in node.select_columns:
-                    if self._contains_sql_aggregation(select_column):
-                        updated_required_column_aliases_in_this_node.add(select_column.column_alias)
-                        break
+        if not node.group_bys:
+            # Keep one aggregate even if the caller only projects a constant. Otherwise an empty
+            # input produces zero rows instead of one. Lineage includes e.g. SUM inside COALESCE.
+            aggregate_aliases = [
+                column.column_alias for column in node.select_columns if column.expr.lineage.contains_aggregate_exprs
+            ]
+            if aggregate_aliases and updated_required_column_aliases_in_this_node.isdisjoint(aggregate_aliases):
+                updated_required_column_aliases_in_this_node.add(aggregate_aliases[0])
+            elif not aggregate_aliases:
+                # Also protect a directly requested constant beside opaque SQL, e.g.
+                # SELECT q.one FROM (SELECT 1 AS one, SUM(x) AS total FROM t) q.
+                requested_lineages = (
+                    column.expr.lineage
+                    for column in node.select_columns
+                    if column.column_alias in updated_required_column_aliases_in_this_node
+                )
+                if is_fallback_only_node or not any(
+                    lineage.column_reference_exprs or lineage.contains_ambiguous_exprs for lineage in requested_lineages
+                ):
+                    updated_required_column_aliases_in_this_node.update(
+                        column.column_alias
+                        for column in node.select_columns
+                        if column.expr.lineage.contains_string_exprs
+                    )
 
         required_select_columns_in_this_node = tuple(
             select_column
             for select_column in node.select_columns
             if select_column.column_alias in updated_required_column_aliases_in_this_node
         )
-
-        is_fallback_only_node = node in self._fallback_only_nodes
-        if len(required_select_columns_in_this_node) == 0:
-            if len(node.select_columns) == 0:
-                raise RuntimeError(
-                    "No columns are required in this node - this indicates a bug in this visitor or in the inputs."
-                )
-            # No columns from this SELECT are referenced by its consumers (e.g. an unreferenced side of a CROSS JOIN,
-            # a subquery under a constant SELECT, or an unused CTE). Mark this node and its parents as fallback-only so
-            # any opaque string aggregate deeper in the branch is preserved, and retain one column for valid SQL.
-            is_fallback_only_node = True
-            self._fallback_only_nodes.add(node)
-            fallback_select_column = node.select_columns[0]
-            updated_required_column_aliases_in_this_node.add(fallback_select_column.column_alias)
-            required_select_columns_in_this_node = (fallback_select_column,)
-
-        # On a fallback-only ungrouped SELECT, any opaque SqlStringExpression may hide an aggregate (e.g. SUM(x)) that
-        # determines row count (1 row vs N/0 rows). Retain all projections so row cardinality is preserved even when
-        # an intermediate fallback SELECT referenced a non-aggregate sibling column.
-        if (
-            is_fallback_only_node
-            and len(node.group_bys) == 0
-            and any(select_column.expr.lineage.contains_string_exprs for select_column in node.select_columns)
-        ):
-            required_select_columns_in_this_node = node.select_columns
-            updated_required_column_aliases_in_this_node.update(
-                select_column.column_alias for select_column in node.select_columns
-            )
+        if not required_select_columns_in_this_node:
+            # Keep a nonempty projection on an unused CTE or the unreferenced side of a CROSS JOIN.
+            required_select_columns_in_this_node = node.select_columns[:1]
+            updated_required_column_aliases_in_this_node.add(node.select_columns[0].column_alias)
 
         if is_fallback_only_node:
             for source_node in (node.from_source,) + tuple(join_desc.right_source for join_desc in node.join_descs):

@@ -7,6 +7,7 @@ from typing import FrozenSet, Optional
 from metricflow_semantics.dag.mf_dag import DagId
 from metricflow_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 from metricflow_semantics.specs.column_assoc import ColumnAssociationResolver
+from metricflow_semantics.sql.sql_table import SqlTable
 from metricflow_semantics.time.time_spine_source import TimeSpineSource
 from metricflow_semantics.toolkit.mf_logging.lazy_formattable import LazyFormat
 from metricflow_semantics.toolkit.string_helpers import mf_indent
@@ -15,7 +16,6 @@ from metricflow.dataflow.dataflow_plan import (
     DataflowPlanNode,
 )
 from metricflow.dataflow.dataflow_plan_analyzer import DataflowPlanAnalyzer
-from metricflow.dataset.sql_dataset import SqlDataSet
 from metricflow.plan_conversion.convert_to_sql_plan import ConvertToSqlPlanResult
 from metricflow.plan_conversion.to_sql_plan.dataflow_to_cte import DataflowNodeToSqlCteVisitor
 from metricflow.plan_conversion.to_sql_plan.dataflow_to_subquery import DataflowNodeToSqlSubqueryVisitor
@@ -26,10 +26,8 @@ from metricflow.sql.optimizer.optimization_levels import (
     SqlOptimizationLevel,
 )
 from metricflow.sql.optimizer.sql_query_plan_optimizer import SqlPlanOptimizer
-from metricflow.sql.sql_plan import (
-    SqlPlan,
-    SqlPlanNode,
-)
+from metricflow.sql.sql_ctas_node import SqlCreateTableAsNode
+from metricflow.sql.sql_plan import SqlPlan
 from metricflow.sql.sql_select_node import SqlSelectStatementNode
 
 logger = logging.getLogger(__name__)
@@ -186,6 +184,7 @@ class DataflowToSqlPlanConverter:
                 output_column_orderer=output_column_orderer,
             )
             data_set = to_sql_subquery_visitor.get_output_data_set(dataflow_plan_node)
+            sql_node = data_set.sql_node
         else:
             to_sql_cte_visitor = DataflowNodeToSqlCteVisitor(
                 column_association_resolver=self.column_association_resolver,
@@ -194,25 +193,30 @@ class DataflowToSqlPlanConverter:
                 output_column_orderer=output_column_orderer,
             )
             data_set = dataflow_plan_node.accept(to_sql_cte_visitor)
-            select_statement = data_set.checked_sql_select_node
-            data_set = SqlDataSet(
-                instance_set=data_set.instance_set,
-                sql_select_node=SqlSelectStatementNode.create(
-                    description=select_statement.description,
-                    select_columns=select_statement.select_columns,
-                    from_source=select_statement.from_source,
-                    from_source_alias=select_statement.from_source_alias,
-                    cte_sources=tuple(to_sql_cte_visitor.generated_cte_nodes()),
-                    join_descs=select_statement.join_descs,
-                    group_bys=select_statement.group_bys,
-                    order_bys=select_statement.order_bys,
-                    where=select_statement.where,
-                    limit=select_statement.limit,
-                    distinct=select_statement.distinct,
-                ),
-            )
+            # WITH belongs to the SELECT, including when it supplies a CREATE TABLE AS.
+            output_table: Optional[SqlTable] = None
+            match data_set.sql_node:
+                case SqlCreateTableAsNode(sql_table=output_table, parent_node=parent):
+                    select_statement = parent.as_select_node
+                    assert select_statement is not None, "Expected a SELECT inside CREATE TABLE AS"
+                case _:
+                    select_statement = data_set.checked_sql_select_node
 
-        sql_node: SqlPlanNode = data_set.sql_node
+            sql_node = SqlSelectStatementNode.create(
+                description=select_statement.description,
+                select_columns=select_statement.select_columns,
+                from_source=select_statement.from_source,
+                from_source_alias=select_statement.from_source_alias,
+                cte_sources=tuple(to_sql_cte_visitor.generated_cte_nodes()) + select_statement.cte_sources,
+                join_descs=select_statement.join_descs,
+                group_bys=select_statement.group_bys,
+                order_bys=select_statement.order_bys,
+                where=select_statement.where,
+                limit=select_statement.limit,
+                distinct=select_statement.distinct,
+            )
+            if output_table is not None:
+                sql_node = SqlCreateTableAsNode.create(sql_table=output_table, parent_node=sql_node)
 
         for optimizer in optimizers:
             logger.debug(LazyFormat(lambda: f"Applying optimizer: {optimizer.__class__.__name__}"))

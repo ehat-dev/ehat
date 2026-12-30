@@ -923,7 +923,7 @@ class SqlAggregateFunctionExpression(SqlFunctionExpression):
 
     @property
     def is_aggregate_function(self) -> bool:  # noqa: D102
-        return True
+        return SqlFunction.is_aggregation(self.sql_function)
 
     @property
     def lineage(self) -> SqlExpressionTreeLineage:  # noqa: D102

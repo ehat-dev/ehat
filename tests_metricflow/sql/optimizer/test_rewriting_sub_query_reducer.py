@@ -1257,3 +1257,30 @@ def test_joined_sub_query_selecting_a_generated_uuid_is_not_reduced(
         sql_plan_node=sub_query_reducer.optimize(select_node),
         plan_id="after_reducing",
     )
+
+
+def test_left_join_preserves_scalar_on_nullable_side(
+    join_select_statement: SqlSelectStatementNode,
+) -> None:
+    """A missing right row must remain NULL, even if the right projection uses COALESCE."""
+    join = join_select_statement.join_descs[0]
+    right = join.right_source.as_select_node
+    assert right is not None and join.join_type == SqlJoinType.LEFT_OUTER
+    country, key = right.select_columns
+    filled_country = SqlAggregateFunctionExpression.create(
+        sql_function=SqlFunction.COALESCE, sql_function_args=(country.expr, SqlStringLiteralExpression.create("other"))
+    )
+    assert not filled_country.lineage.contains_aggregate_exprs
+    projection = right.with_select_columns(
+        (SqlSelectColumn(expr=filled_country, column_alias=country.column_alias), key)
+    )
+    query = SqlSelectStatementNode.create(
+        description="Lookup country",
+        select_columns=(SqlSelectColumn.from_column_reference(join.right_source_alias, country.column_alias),),
+        from_source=join_select_statement.from_source,
+        from_source_alias=join_select_statement.from_source_alias,
+        join_descs=(join.with_right_source(projection),),
+    )
+    reduced = SqlRewritingSubQueryReducer().optimize(query).as_select_node
+    assert reduced is not None
+    assert reduced.join_descs[0].right_source.as_select_node is not None
