@@ -18,6 +18,7 @@ from metricflow.plan_conversion.to_sql_plan.dataflow_to_sql import DataflowToSql
 from metricflow.plan_conversion.to_sql_plan.dataflow_to_subquery import DataflowNodeToSqlSubqueryVisitor
 from metricflow.protocols.sql_client import SqlClient
 from metricflow.sql.render.big_query import BigQuerySqlExpressionRenderer
+from metricflow.sql.render.clickhouse import ClickHouseSqlExpressionRenderer
 from metricflow.sql.render.expr_renderer import SqlExpressionRenderer
 from metricflow.sql.render.snowflake import SnowflakeSqlExpressionRenderer
 from metricflow_semantic_interfaces.references import TimeDimensionReference
@@ -26,6 +27,28 @@ from tests_metricflow.fixtures.manifest_fixtures import MetricFlowEngineTestFixt
 from tests_metricflow.plan_conversion.test_dataflow_to_sql_plan import convert_and_check
 
 logger = logging.getLogger(__name__)
+
+
+@pytest.mark.parametrize(
+    ("source_grain", "start_hour", "bounds"),
+    (
+        (TimeGranularity.DAY, 0, "'2024-02-28' AND '2024-02-29'"),
+        (TimeGranularity.DAY, 6, "'2024-02-29' AND '2024-02-29'"),
+        (TimeGranularity.HOUR, 6, "'2024-02-28 06:00:00' AND '2024-02-29 23:59:59'"),
+    ),
+)
+def test_calendar_range_literals(source_grain: TimeGranularity, start_hour: int, bounds: str) -> None:
+    """ClickHouse Date32 accepts date literals only. Subdaily buckets still need the final hour."""
+    predicate = DataflowNodeToSqlSubqueryVisitor._make_time_range_comparison_expr(
+        table_alias="spine",
+        column_alias="bucket",
+        source_granularity=source_grain,
+        time_range_constraint=TimeRangeConstraint(
+            start_time=datetime.datetime(2024, 2, 28, start_hour),
+            end_time=datetime.datetime(2024, 2, 29, 23, 59, 59),
+        ),
+    )
+    assert ClickHouseSqlExpressionRenderer().render_sql_expr(predicate).sql == f"spine.bucket BETWEEN {bounds}"
 
 
 @pytest.mark.parametrize(

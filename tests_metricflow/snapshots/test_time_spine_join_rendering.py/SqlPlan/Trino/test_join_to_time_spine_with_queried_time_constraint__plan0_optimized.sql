@@ -24,7 +24,7 @@ FROM (
     SELECT
       ds AS metric_time__day
     FROM ***************************.mf_time_spine time_spine_src_28006
-    WHERE ds BETWEEN timestamp '2020-01-03 00:00:00' AND timestamp '2020-01-05 23:59:59'
+    WHERE ds BETWEEN timestamp '2020-01-03' AND timestamp '2020-01-05'
   ) subq_28
   LEFT OUTER JOIN (
     -- Aggregate Inputs for Simple Metrics
@@ -41,12 +41,12 @@ FROM (
         DATE_TRUNC('day', ds) AS metric_time__day
         , 1 AS __bookings_fill_nulls_with_0
       FROM ***************************.fct_bookings bookings_source_src_28000
-      WHERE DATE_TRUNC('day', ds) BETWEEN timestamp '2020-01-03 00:00:00' AND timestamp '2020-01-05 23:59:59'
+      WHERE DATE_TRUNC('day', ds) BETWEEN timestamp '2020-01-03' AND timestamp '2020-01-05'
     ) subq_22
     GROUP BY
       metric_time__day
   ) subq_23
   ON
     subq_28.metric_time__day = subq_23.metric_time__day
-  WHERE subq_28.metric_time__day BETWEEN timestamp '2020-01-03 00:00:00' AND timestamp '2020-01-05 23:59:59'
+  WHERE subq_28.metric_time__day BETWEEN timestamp '2020-01-03' AND timestamp '2020-01-05'
 ) subq_30

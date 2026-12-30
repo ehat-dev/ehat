@@ -16,7 +16,7 @@ WITH ctr_1_cte AS (
     , referrer_id AS visit__referrer_id
     , 1 AS __visits
   FROM ***************************.fct_visits visits_source_src_28000
-  WHERE DATE_TRUNC('day', ds) BETWEEN timestamp '2020-01-01 00:00:00' AND timestamp '2020-01-02 23:59:59'
+  WHERE DATE_TRUNC('day', ds) BETWEEN timestamp '2020-01-01' AND timestamp '2020-01-02'
 )
 
 SELECT

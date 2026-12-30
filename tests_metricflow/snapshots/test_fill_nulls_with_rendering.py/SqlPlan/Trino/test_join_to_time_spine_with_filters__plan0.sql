@@ -76,7 +76,7 @@ FROM (
             ) subq_11
             WHERE metric_time__week > '2020-01-01'
           ) subq_12
-          WHERE subq_12.metric_time__day BETWEEN timestamp '2020-01-03 00:00:00' AND timestamp '2020-01-05 23:59:59'
+          WHERE subq_12.metric_time__day BETWEEN timestamp '2020-01-03' AND timestamp '2020-01-05'
         ) subq_13
       ) subq_14
       LEFT OUTER JOIN (
@@ -424,7 +424,7 @@ FROM (
                     FROM ***************************.fct_bookings bookings_source_src_28000
                   ) subq_2
                 ) subq_3
-                WHERE subq_3.metric_time__day BETWEEN timestamp '2020-01-03 00:00:00' AND timestamp '2020-01-05 23:59:59'
+                WHERE subq_3.metric_time__day BETWEEN timestamp '2020-01-03' AND timestamp '2020-01-05'
               ) subq_4
             ) subq_5
             WHERE metric_time__week > '2020-01-01'
@@ -436,6 +436,6 @@ FROM (
       ON
         subq_14.metric_time__day = subq_8.metric_time__day
     ) subq_15
-    WHERE subq_15.metric_time__day BETWEEN timestamp '2020-01-03 00:00:00' AND timestamp '2020-01-05 23:59:59'
+    WHERE subq_15.metric_time__day BETWEEN timestamp '2020-01-03' AND timestamp '2020-01-05'
   ) subq_16
 ) subq_17

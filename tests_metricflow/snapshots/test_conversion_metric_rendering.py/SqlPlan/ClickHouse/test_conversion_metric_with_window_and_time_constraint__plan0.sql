@@ -160,7 +160,7 @@ FROM (
                   FROM ***************************.fct_visits visits_source_src_28000
                 ) subq_1
               ) subq_2
-              WHERE subq_2.metric_time__day BETWEEN '2020-01-01 00:00:00' AND '2020-01-02 23:59:59'
+              WHERE subq_2.metric_time__day BETWEEN '2020-01-01' AND '2020-01-02'
             ) subq_3
           ) subq_4
           WHERE visit__referrer_id = 'ref_id_01'
@@ -367,7 +367,7 @@ FROM (
                           FROM ***************************.fct_visits visits_source_src_28000
                         ) subq_1
                       ) subq_2
-                      WHERE subq_2.metric_time__day BETWEEN '2020-01-01 00:00:00' AND '2020-01-02 23:59:59'
+                      WHERE subq_2.metric_time__day BETWEEN '2020-01-01' AND '2020-01-02'
                     ) subq_8
                   ) subq_9
                   WHERE visit__referrer_id = 'ref_id_01'

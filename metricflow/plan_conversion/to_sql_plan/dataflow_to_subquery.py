@@ -2018,6 +2018,14 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             }[source_granularity]
             start_literal = start.isoformat(sep=" ")
             end_literal = end.strftime(ISO8601_PYTHON_TS_FORMAT) + "." + "9" * fractional_digits
+        elif source_granularity is not None and TimeGranularity.DAY.is_smaller_than_or_equal(source_granularity):
+            # Calendar buckets start at midnight. A partial first day excludes that midnight.
+            # Keep both literals date-only for date columns such as ClickHouse Date32.
+            first_date = start.date()
+            if start.time() != dt.time.min:
+                first_date += dt.timedelta(days=1)
+            start_literal = first_date.isoformat()
+            end_literal = end.date().isoformat()
         else:
             # Date literals suffice only when both endpoints are midnight.
             time_format = (
