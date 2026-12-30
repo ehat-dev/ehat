@@ -1,0 +1,151 @@
+"""Result checks for filters and shifted calendar buckets in both evaluation planners."""
+
+from __future__ import annotations
+
+import datetime
+import logging
+
+import pytest
+from metricflow_semantics.specs.query_param_implementations import TimeDimensionParameter
+
+from metricflow.dataflow.optimizer.dataflow_optimizer_factory import DataflowPlanOptimization
+from metricflow.engine.metricflow_engine import MetricFlowQueryRequest
+from metricflow_semantic_interfaces.type_enums import DatePart
+from tests_metricflow.integration.conftest import IntegrationTestHelpers
+from tests_metricflow.sql.compare_data_table import assert_data_tables_equal
+
+logger = logging.getLogger(__name__)
+
+pytestmark = [
+    pytest.mark.duckdb_only,
+    pytest.mark.parametrize(
+        "optimizations",
+        [frozenset(), DataflowPlanOptimization.all_optimizations()],
+        ids=["dfs", "passthrough"],
+    ),
+]
+
+
+def test_calendar_shift_by_week(
+    it_helpers: IntegrationTestHelpers, optimizations: frozenset[DataflowPlanOptimization]
+) -> None:
+    """Include partial weeks, even when the prior month has a different number of days."""
+    actual = it_helpers.mf_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=["bookings_1_month_ago"],
+            group_by_names=["metric_time__week"],
+            time_constraint_start=datetime.datetime(2020, 1, 1),
+            time_constraint_end=datetime.datetime(2020, 3, 31),
+            dataflow_plan_optimizations=optimizations,
+        )
+    ).result_df
+    assert actual is not None
+    expected = it_helpers.sql_client.query(
+        f"""
+        SELECT date_trunc('week', spine.ds) AS metric_time__week, count(*) AS bookings_1_month_ago
+        FROM {it_helpers.source_schema}.mf_time_spine AS spine
+        JOIN {it_helpers.source_schema}.fct_bookings AS b ON spine.ds - INTERVAL 1 MONTH = b.ds
+        WHERE spine.ds BETWEEN '2019-12-30' AND '2020-04-05'
+        GROUP BY 1
+        """
+    )
+    assert_data_tables_equal(actual, expected)
+
+
+@pytest.mark.parametrize("time_name", ["booking__ds", "metric_time"])
+def test_bounded_weekly_calendar_shift(
+    it_helpers: IntegrationTestHelpers, optimizations: frozenset[DataflowPlanOptimization], time_name: str
+) -> None:
+    """The week bounds apply to the output days even when only the named date is shifted."""
+    actual = it_helpers.mf_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=["bookings_1_month_ago"],
+            group_by_names=[f"{time_name}__week"],
+            time_constraint_start=datetime.datetime(2019, 12, 30),
+            time_constraint_end=datetime.datetime(2020, 1, 5),
+            dataflow_plan_optimizations=optimizations,
+        )
+    ).result_df
+    assert actual is not None
+    expected = it_helpers.sql_client.query(
+        f"""
+        SELECT date_trunc('week', spine.ds) AS {time_name}__week, count(*) AS bookings_1_month_ago
+        FROM {it_helpers.source_schema}.mf_time_spine AS spine
+        JOIN {it_helpers.source_schema}.fct_bookings AS b ON spine.ds - INTERVAL 1 MONTH = b.ds
+        WHERE spine.ds BETWEEN '2019-12-30' AND '2020-01-05'
+        GROUP BY 1
+        """
+    )
+    assert_data_tables_equal(actual, expected)
+
+
+def test_offset_with_date_part(
+    it_helpers: IntegrationTestHelpers, optimizations: frozenset[DataflowPlanOptimization]
+) -> None:
+    """The shifted day of month subdivides the month and must not multiply the facts."""
+    actual = it_helpers.mf_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=["bookings_1_month_ago"],
+            group_by=(
+                TimeDimensionParameter(name="metric_time", grain="month"),
+                TimeDimensionParameter(name="metric_time", date_part=DatePart.DAY),
+            ),
+            dataflow_plan_optimizations=optimizations,
+        )
+    ).result_df
+    assert actual is not None
+    expected = it_helpers.sql_client.query(
+        f"""
+        SELECT date_trunc('month', spine.ds) AS metric_time__month,
+               day(spine.ds) AS metric_time__extract_day, count(*) AS bookings_1_month_ago
+        FROM {it_helpers.source_schema}.mf_time_spine AS spine
+        JOIN {it_helpers.source_schema}.fct_bookings AS b ON spine.ds - INTERVAL 1 MONTH = b.ds
+        GROUP BY ALL
+        """
+    )
+    assert_data_tables_equal(actual, expected)
+
+
+def test_bounded_calendar_shift(
+    it_helpers: IntegrationTestHelpers, optimizations: frozenset[DataflowPlanOptimization]
+) -> None:
+    """A month-grain February request must include all of January."""
+    actual = it_helpers.mf_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=["bookings_1_month_ago"],
+            group_by_names=["metric_time__month"],
+            time_constraint_start=datetime.datetime(2020, 2, 1),
+            time_constraint_end=datetime.datetime(2020, 2, 29),
+            dataflow_plan_optimizations=optimizations,
+        )
+    ).result_df
+    assert actual is not None
+    expected = it_helpers.sql_client.query(
+        f"""
+        SELECT TIMESTAMP '2020-02-01' AS metric_time__month, count(*) AS bookings_1_month_ago
+        FROM {it_helpers.source_schema}.fct_bookings WHERE ds BETWEEN '2020-01-01' AND '2020-01-31'
+        """
+    )
+    assert_data_tables_equal(actual, expected)
+
+
+def test_filtered_month_end_shift(
+    it_helpers: IntegrationTestHelpers, optimizations: frozenset[DataflowPlanOptimization]
+) -> None:
+    """March 29–31 must count the leap-day bookings once, even though all three dates map back to February 29."""
+    actual = it_helpers.mf_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=["bookings_1_month_ago"],
+            group_by_names=["metric_time__month"],
+            where_constraints=["{{ TimeDimension('metric_time', 'day') }} BETWEEN '2020-03-29' AND '2020-03-31'"],
+            dataflow_plan_optimizations=optimizations,
+        )
+    ).result_df
+    assert actual is not None
+    expected = it_helpers.sql_client.query(
+        f"""
+        SELECT TIMESTAMP '2020-03-01' AS metric_time__month, count(*) AS bookings_1_month_ago
+        FROM {it_helpers.source_schema}.fct_bookings WHERE ds = '2020-02-29'
+        """
+    )
+    assert_data_tables_equal(actual, expected)

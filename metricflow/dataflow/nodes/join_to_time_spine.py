@@ -36,6 +36,8 @@ class JoinToTimeSpineNode(DataflowPlanNode, ABC):
     join_type: SqlJoinType
     standard_offset_window: Optional[TimeWindow]
     offset_to_grain: Optional[TimeGranularity]
+    # Assign each fact once to a filtered calendar group, even across unequal months.
+    shift_fact_date: bool = False
 
     def __post_init__(self) -> None:  # noqa: D105
         super().__post_init__()
@@ -60,6 +62,7 @@ class JoinToTimeSpineNode(DataflowPlanNode, ABC):
         join_type: SqlJoinType,
         standard_offset_window: Optional[TimeWindow] = None,
         offset_to_grain: Optional[TimeGranularity] = None,
+        shift_fact_date: bool = False,
     ) -> JoinToTimeSpineNode:
         return JoinToTimeSpineNode(
             parent_nodes=(metric_source_node, time_spine_node),
@@ -70,6 +73,7 @@ class JoinToTimeSpineNode(DataflowPlanNode, ABC):
             join_type=join_type,
             standard_offset_window=standard_offset_window,
             offset_to_grain=offset_to_grain,
+            shift_fact_date=shift_fact_date,
         )
 
     @classmethod
@@ -94,6 +98,8 @@ class JoinToTimeSpineNode(DataflowPlanNode, ABC):
             props += (DisplayedProperty("standard_offset_window", self.standard_offset_window),)
         if self.offset_to_grain:
             props += (DisplayedProperty("offset_to_grain", self.offset_to_grain),)
+        if self.shift_fact_date:
+            props += (DisplayedProperty("shift_fact_date", self.shift_fact_date),)
         return props
 
     def functionally_identical(self, other_node: DataflowPlanNode) -> bool:  # noqa: D102
@@ -101,6 +107,7 @@ class JoinToTimeSpineNode(DataflowPlanNode, ABC):
             isinstance(other_node, self.__class__)
             and other_node.standard_offset_window == self.standard_offset_window
             and other_node.offset_to_grain == self.offset_to_grain
+            and other_node.shift_fact_date == self.shift_fact_date
             and other_node.requested_agg_time_dimension_specs == self.requested_agg_time_dimension_specs
             and other_node.join_on_time_dimension_spec == self.join_on_time_dimension_spec
             and other_node.join_type == self.join_type
@@ -116,6 +123,7 @@ class JoinToTimeSpineNode(DataflowPlanNode, ABC):
             requested_agg_time_dimension_specs=self.requested_agg_time_dimension_specs,
             standard_offset_window=self.standard_offset_window,
             offset_to_grain=self.offset_to_grain,
+            shift_fact_date=self.shift_fact_date,
             join_type=self.join_type,
             join_on_time_dimension_spec=self.join_on_time_dimension_spec,
         )

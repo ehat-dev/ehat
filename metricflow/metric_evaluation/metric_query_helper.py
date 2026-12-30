@@ -3,18 +3,32 @@ from __future__ import annotations
 import itertools
 import logging
 from collections.abc import Iterable
+from typing import Optional
 
 from metricflow_semantics.model.semantics.metric_lookup import MetricLookup
 from metricflow_semantics.specs.instance_spec import LinkableInstanceSpec
 from metricflow_semantics.specs.linkable_spec_set import LinkableSpecSet
+from metricflow_semantics.specs.simple_metric_input_spec import JoinToTimeSpineDescription
+from metricflow_semantics.specs.time_dimension_spec import TimeDimensionSpec
 from metricflow_semantics.specs.where_filter.where_filter_spec import WhereFilterSpec
 from metricflow_semantics.toolkit.collections.ordered_set import MutableOrderedSet, OrderedSet
 from metricflow_semantics.toolkit.dataclass_helpers import fast_frozen_dataclass
 from metricflow_semantics.toolkit.mf_type_aliases import AnyLengthTuple
 
 from metricflow_semantic_interfaces.references import MetricReference
+from metricflow_semantic_interfaces.type_enums import TimeGranularity
 
 logger = logging.getLogger(__name__)
+
+
+@fast_frozen_dataclass()
+class OffsetInputAlignment:
+    """How to line up unaggregated inputs with their output calendar."""
+
+    # Use the source's base grain if no bucket anchor can represent the shift.
+    join_grain: Optional[TimeGranularity] = None
+    # For a filtered calendar group, map each fact once across unequal month lengths.
+    shift_fact_date: bool = False
 
 
 class MetricQueryHelper:
@@ -25,6 +39,61 @@ class MetricQueryHelper:
 
     def __init__(self, metric_lookup: MetricLookup) -> None:  # noqa: D107
         self._metric_lookup = metric_lookup
+
+    @staticmethod
+    def offset_join_grain(
+        time_specs: Iterable[TimeDimensionSpec],
+        offset_grains: Iterable[TimeGranularity],
+        time_filters: Iterable[WhereFilterSpec] = (),
+    ) -> Optional[TimeGranularity]:
+        """Return a requested anchor only if whole output buckets can be shifted together.
+
+        A month may split a week, and subtracting a month from a Monday need not give a
+        Monday. For incompatible buckets use the fact's base grain before aggregation.
+        """
+        specs = tuple(time_specs)
+        grains = {spec.base_granularity for spec in specs if spec.base_granularity}
+        if not grains:
+            return None
+        anchor = min(grains)
+        grains.update(offset_grains)
+        filtered_specs = tuple(
+            spec for predicate in time_filters for spec in predicate.linkable_spec_set.time_dimension_specs
+        )
+        grains.update(spec.base_granularity for spec in filtered_specs if spec.base_granularity)
+        # A weekday can vary within a month. A week can even span two calendar years.
+        if any(
+            spec.date_part and (anchor is TimeGranularity.WEEK or anchor not in spec.date_part.compatible_granularities)
+            for spec in (*specs, *filtered_specs)
+        ):
+            return None
+        if min(grains) < anchor or (anchor is TimeGranularity.WEEK and anchor < max(grains)):
+            return None
+        return anchor
+
+    @classmethod
+    def offset_input_alignment(
+        cls,
+        queried_specs: tuple[TimeDimensionSpec, ...],
+        required_specs: tuple[TimeDimensionSpec, ...],
+        first_join: JoinToTimeSpineDescription,
+    ) -> OffsetInputAlignment:
+        """Choose an anchor for the unaggregated facts and the direction of the calendar shift."""
+        window = first_join.standard_offset_window
+        if not window or any(spec.has_custom_grain for spec in queried_specs):
+            return OffsetInputAlignment()
+
+        grains = (TimeGranularity(window.granularity),)
+        hidden = tuple(spec for spec in required_specs if spec not in queried_specs and not spec.has_custom_grain)
+        join_grain = cls.offset_join_grain((*queried_specs, *hidden), grains)
+        # A day filter can select part of a month. Shift each fact forward once so
+        # March 29, 30 and 31 cannot all count the same February 29 bookings.
+        shift_fact_date = (
+            bool(hidden)
+            and all(spec.base_granularity and spec.base_granularity > TimeGranularity.WEEK for spec in queried_specs)
+            and cls.offset_join_grain(queried_specs, grains) is not None
+        )
+        return OffsetInputAlignment(join_grain=join_grain, shift_fact_date=shift_fact_date)
 
     def resolve_group_by_specs_for_time_offset_metric_input(
         self,
