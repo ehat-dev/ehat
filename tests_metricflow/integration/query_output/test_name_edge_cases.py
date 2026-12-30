@@ -6,11 +6,14 @@ from typing import Union, cast
 
 import pytest
 from _pytest.fixtures import FixtureRequest
+from metricflow_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 from metricflow_semantics.specs.query_param_implementations import MetricParameter
 from metricflow_semantics.test_helpers.config_helpers import MetricFlowTestConfiguration
 
 from metricflow.engine.metricflow_engine import MetricFlowQueryRequest
 from metricflow.protocols.sql_client import SqlClient
+from metricflow_semantic_interfaces.implementations.semantic_manifest import PydanticSemanticManifest
+from tests_metricflow.fixtures.manifest_fixtures import MetricFlowEngineTestFixture
 from tests_metricflow.integration.conftest import IntegrationTestHelpers
 from tests_metricflow.snapshot_utils import assert_str_snapshot_equal
 from tests_metricflow.sql.compare_data_table import check_data_tables_are_equal
@@ -179,3 +182,35 @@ def test_compute_from_metric_named_after_grouping_key(
     total = cast(Union[float, Decimal], row[result.column_name_index("total")])
     expected = 2 * total if metric_name == "doubled_booking_value" else 1
     assert row[result.column_name_index(metric_name)] == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("metric_name", ["doubled_booking_value", "relative_booking_value"])
+def test_computed_metric_named_after_grouping_key(
+    name_edge_case_manifest: SemanticManifestLookup,
+    name_edge_case_it_helpers: IntegrationTestHelpers,
+    metric_name: str,
+) -> None:
+    """A computed metric must keep its numeric value until the final alias projection."""
+    manifest = cast(PydanticSemanticManifest, name_edge_case_manifest.semantic_manifest).copy(deep=True)
+    entity = next(
+        item
+        for model in manifest.semantic_models
+        for item in model.entities
+        if item.name == "homonymous_metric_and_entity"
+    )
+    entity.name = metric_name
+    engine = MetricFlowEngineTestFixture.from_parameters(
+        name_edge_case_it_helpers.sql_client, manifest
+    ).metricflow_engine
+    metric = MetricParameter(name=metric_name, alias="total")
+    expected = engine.query(MetricFlowQueryRequest.create(metrics=[metric])).result_df
+    result = engine.query(
+        MetricFlowQueryRequest.create(
+            metrics=[metric],
+            group_by_names=[metric_name],
+            where_constraints=[f"{{{{ Entity('{metric_name}') }}}} = 'dummy_entity_value'"],
+        )
+    ).result_df
+    assert expected is not None and result is not None and result.row_count == 1
+    assert result.rows[0][0] == "dummy_entity_value"
+    assert result.rows[0][1] == pytest.approx(expected.rows[0][0])

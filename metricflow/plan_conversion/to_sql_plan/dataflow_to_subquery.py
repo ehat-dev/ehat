@@ -21,6 +21,7 @@ from metricflow_semantics.instances import (
     group_instances_by_type,
 )
 from metricflow_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
+from metricflow_semantics.naming.linkable_spec_name import DUNDER
 from metricflow_semantics.specs.column_assoc import ColumnAssociation, ColumnAssociationResolver
 from metricflow_semantics.specs.entity_spec import EntitySpec
 from metricflow_semantics.specs.group_by_metric_spec import GroupByMetricSpec
@@ -796,12 +797,10 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 )
             else:
                 output_column_association = self._column_association_resolver.resolve_spec(metric_spec)
-                # An entity used as a grouping key survives the filter. Keep the simple input's
-                # distinct name until the requested output aliases are applied (geo, __geo -> geo, total).
-                if metric.type is MetricType.SIMPLE and output_column_association.column_name in group_by_aliases:
-                    output_column_association = simple_metric_input_element_name_to_instance[
-                        metric_spec.element_name
-                    ].associated_column
+                # Keep any colliding metric separate from its grouping key until the final alias
+                # projection, e.g. (geo, __geo) becomes (geo, total) for a derived metric as well.
+                if output_column_association.column_name in group_by_aliases:
+                    output_column_association = ColumnAssociation(DUNDER + output_column_association.column_name)
                 metric_instances.append(
                     MetricInstance(
                         associated_columns=(output_column_association,),
@@ -966,12 +965,12 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         output_instance_set = from_data_set.instance_set.transform(SelectElementsTransform(node.include_specs))
         from_data_set_alias = self._next_unique_table_alias()
 
-        # Also, the output columns should always follow the resolver format.
-        output_instance_set = output_instance_set.transform(ChangeAssociatedColumns(self._column_association_resolver))
+        resolver = self._intermediate_column_resolver(output_instance_set)
+        output_instance_set = output_instance_set.transform(ChangeAssociatedColumns(resolver))
 
         # This creates select expressions for all columns referenced in the instance set.
         select_columns = output_instance_set.transform(
-            CreateSelectColumnsForInstances(from_data_set_alias, self._column_association_resolver)
+            CreateSelectColumnsForInstances(from_data_set_alias, resolver)
         ).get_columns()
 
         # If distinct values requested, group by all select columns.
@@ -991,9 +990,8 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         """Adds a `WHERE` clause to the SQL statement from parent / input node."""
         input_dataset: SqlDataSet = self.get_output_data_set(node.parent_node)
 
-        output_instance_set = input_dataset.instance_set.transform(
-            ChangeAssociatedColumns(self._column_association_resolver)
-        )
+        resolver = self._intermediate_column_resolver(input_dataset.instance_set)
+        output_instance_set = input_dataset.instance_set.transform(ChangeAssociatedColumns(resolver))
         output_alias_by_spec = {
             instance.spec: instance.associated_column.column_name for instance in output_instance_set.as_tuple
         }
@@ -1001,7 +999,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
 
         # Legacy filters can refer to simple metric inputs without the dunder. Keep the prefix when
         # another column owns the bare name, e.g. Entity('geo') must read geo while SUM reads __geo.
-        filter_resolver = self._column_association_resolver.with_options(dunder_prefix_simple_metric_inputs=False)
+        filter_resolver = resolver.with_options(dunder_prefix_simple_metric_inputs=False)
         input_to_filter_alias = {}
         filter_to_output_alias = {}
         for instance in input_dataset.instance_set.as_tuple:
@@ -1217,8 +1215,8 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         )
 
         output_instance_set = from_data_set.instance_set
-        # Output columns should always follow the resolver format.
-        output_instance_set = output_instance_set.transform(ChangeAssociatedColumns(self._column_association_resolver))
+        resolver = self._intermediate_column_resolver(output_instance_set)
+        output_instance_set = output_instance_set.transform(ChangeAssociatedColumns(resolver))
 
         return SqlDataSet(
             instance_set=output_instance_set,
@@ -1226,7 +1224,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 description=node.description,
                 # This creates select expressions for all columns referenced in the instance set.
                 select_columns=output_instance_set.transform(
-                    CreateSelectColumnsForInstances(from_data_set_alias, self._column_association_resolver)
+                    CreateSelectColumnsForInstances(from_data_set_alias, resolver)
                 ).get_columns(),
                 from_source=from_data_set.checked_sql_select_node,
                 from_source_alias=from_data_set_alias,
