@@ -241,7 +241,18 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
             return False
 
         # Don't reduce distinct selects
-        if from_source_node_as_select_node.distinct:
+        if node.distinct or from_source_node_as_select_node.distinct:
+            return False
+
+        # Flattening only substitutes referenced columns. Dropping the last aggregate here
+        # would undo the pruner's cardinality protection, e.g. SELECT 1 FROM (SELECT SUM(x) ...).
+        projected_aliases = {
+            reference.col_ref.column_name
+            for column in node.select_columns
+            for reference in column.expr.lineage.column_reference_exprs
+            if reference.col_ref.table_alias == node.from_source_alias
+        }
+        if from_source_node_as_select_node.missing_aggregate_aliases(projected_aliases):
             return False
 
         # Skip this case for simplicity of reasoning.

@@ -7,6 +7,7 @@ import pytest
 from _pytest.fixtures import FixtureRequest
 from metricflow_semantics.sql.sql_exprs import (
     SqlAggregateFunctionExpression,
+    SqlColumnAliasReferenceExpression,
     SqlColumnReference,
     SqlColumnReferenceExpression,
     SqlComparison,
@@ -32,6 +33,7 @@ from metricflow.sql.optimizer.column_pruning.column_pruner import (
 from metricflow.sql.optimizer.column_pruning.cte_mapping_lookup_builder import SqlCteAliasMappingLookupBuilderVisitor
 from metricflow.sql.optimizer.column_pruning.node_to_column_alias_maping import NodeToColumnAliasMapping
 from metricflow.sql.optimizer.column_pruning.required_column_aliases import SqlMapRequiredColumnAliasesVisitor
+from metricflow.sql.optimizer.optimization_levels import SqlGenerationOptionSet, SqlOptimizationLevel
 from metricflow.sql.render.duckdb_renderer import DuckDbSqlPlanRenderer
 from metricflow.sql.render.sql_plan_renderer import DefaultSqlPlanRenderer, SqlPlanRenderer
 from metricflow.sql.sql_ctas_node import SqlCreateTableAsNode
@@ -40,7 +42,7 @@ from metricflow.sql.sql_plan import (
     SqlPlanNode,
     SqlSelectColumn,
 )
-from metricflow.sql.sql_select_node import SqlJoinDescription, SqlSelectStatementNode
+from metricflow.sql.sql_select_node import SqlJoinDescription, SqlOrderByDescription, SqlSelectStatementNode
 from metricflow.sql.sql_table_node import SqlTableNode
 from tests_metricflow.sql.compare_sql_plan import assert_default_rendered_sql_equal
 
@@ -1167,7 +1169,15 @@ def test_prune_create_table_as_node(
         sql_table=SqlTable(schema_name="demo", table_name="out_with_group_by"),
         parent_node=SqlSelectStatementNode.create(
             description="outer_with_group_by",
-            select_columns=(dim_col, metric_col),
+            select_columns=(
+                dim_col,
+                SqlSelectColumn(
+                    expr=SqlAggregateFunctionExpression.create(
+                        sql_function=SqlFunction.SUM, sql_function_args=(metric_col.expr,)
+                    ),
+                    column_alias=metric_col.column_alias,
+                ),
+            ),
             from_source=inner,
             from_source_alias="src",
             group_bys=(dim_col,),
@@ -1271,16 +1281,22 @@ def test_prune_scalar_function_does_not_mask_aggregate_or_block_pruning(
 
 
 @pytest.mark.parametrize("wrapper", ["plain", "group", "distinct"])
+@pytest.mark.parametrize("string_constant", [False, True])
 def test_prune_opaque_string_aggregate_preserves_cardinality(
     wrapper: str,
-    column_pruner: SqlColumnPrunerOptimizer,
+    string_constant: bool,
     sql_plan_renderer: SqlPlanRenderer,
 ) -> None:
     """Tests that unreferenced ungrouped SELECTs with opaque SqlStringExpressions preserve cardinality directly and nested."""
     inner = SqlSelectStatementNode.create(
         description="inner_opaque_agg",
         select_columns=(
-            SqlSelectColumn(expr=SqlIntegerExpression.create(1), column_alias="one"),
+            SqlSelectColumn(
+                expr=SqlStringExpression.create("1", used_columns=())
+                if string_constant
+                else SqlIntegerExpression.create(1),
+                column_alias="one",
+            ),
             SqlSelectColumn(expr=SqlStringExpression.create(sql_expr="SUM(t.x)"), column_alias="total"),
         ),
         from_source=SqlTableNode.create(sql_table=SqlTable(schema_name=None, table_name="t")),
@@ -1313,10 +1329,15 @@ def test_prune_opaque_string_aggregate_preserves_cardinality(
         for size in (0, 3):
             conn.execute(f"CREATE OR REPLACE TABLE t AS SELECT range AS x FROM range({size})")
             for outer_plan, expected in ((direct_outer, 42), (nested_outer, 42), (intermediate, 1)):
-                pruned = column_pruner.optimize(outer_plan)
-                unpruned_sql = sql_plan_renderer.render_sql_plan(SqlPlan(outer_plan)).sql
-                pruned_sql = sql_plan_renderer.render_sql_plan(SqlPlan(pruned)).sql
-                assert conn.execute(pruned_sql).fetchall() == conn.execute(unpruned_sql).fetchall() == [(expected,)]
+                original_sql = sql_plan_renderer.render_sql_plan(SqlPlan(outer_plan)).sql
+                assert conn.execute(original_sql).fetchall() == [(expected,)]
+                optimized: SqlPlanNode = outer_plan
+                for optimizer in SqlGenerationOptionSet.options_for_level(
+                    SqlOptimizationLevel.O5, use_column_alias_in_group_by=False
+                ).optimizers:
+                    optimized = optimizer.optimize(optimized)
+                    sql = sql_plan_renderer.render_sql_plan(SqlPlan(optimized)).sql
+                    assert conn.execute(sql).fetchall() == [(expected,)]
 
 
 def test_root_select_with_no_required_aliases_still_raises() -> None:
@@ -1426,7 +1447,42 @@ def test_prune_nested_aggregate_and_window(column_pruner: SqlColumnPrunerOptimiz
             original_sql = renderer.render_sql_plan(SqlPlan(outer)).sql
             sql = renderer.render_sql_plan(SqlPlan(pruned)).sql
             assert ("AS value" in sql) == aggregated
+            optimized: SqlPlanNode = outer
+            for optimizer in SqlGenerationOptionSet.options_for_level(
+                SqlOptimizationLevel.O5, use_column_alias_in_group_by=False
+            ).optimizers:
+                optimized = optimizer.optimize(optimized)
+            optimized_sql = renderer.render_sql_plan(SqlPlan(optimized)).sql
             for size in (0, 3):
                 connection.execute(f"CREATE OR REPLACE TABLE t AS SELECT range AS x FROM range({size})")
                 expected = [(1,)] * (1 if aggregated else size)
                 assert connection.execute(original_sql).fetchall() == connection.execute(sql).fetchall() == expected
+                assert connection.execute(optimized_sql).fetchall() == expected
+
+
+def test_prune_preserves_local_order_by_alias(
+    column_pruner: SqlColumnPrunerOptimizer,
+    sql_plan_renderer: SqlPlanRenderer,
+) -> None:
+    """A row-only consumer must keep a renamed ORDER BY key even if it is not the first column."""
+    source = SqlSelectStatementNode.create(
+        description="latest",
+        select_columns=(
+            SqlSelectColumn.from_column_reference("t", "id"),
+            SqlSelectColumn.from_column_reference("t", "created_at").copy_with_new_alias("sort_key"),
+        ),
+        from_source=SqlTableNode.create(sql_table=SqlTable(schema_name=None, table_name="events")),
+        from_source_alias="t",
+        order_bys=(SqlOrderByDescription(expr=SqlColumnAliasReferenceExpression.create("sort_key"), desc=True),),
+        limit=1,
+    )
+    outer = SqlSelectStatementNode.create(
+        description="row only",
+        select_columns=(SqlSelectColumn(expr=SqlIntegerExpression.create(1), column_alias="one"),),
+        from_source=source,
+        from_source_alias="q",
+    )
+    sql = sql_plan_renderer.render_sql_plan(SqlPlan(column_pruner.optimize(outer))).sql
+    with duckdb.connect(":memory:") as connection:
+        connection.execute("CREATE TABLE events AS SELECT range AS id, range AS created_at FROM range(3)")
+        assert connection.execute(sql).fetchall() == [(1,)]

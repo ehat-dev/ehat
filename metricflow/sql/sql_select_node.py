@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import typing
+from collections.abc import Set
 from dataclasses import dataclass
 from typing import Iterable, Optional, Sequence, Tuple
 
@@ -156,6 +157,27 @@ class SqlSelectStatementNode(SqlPlanNode):
             where=self.where,
             limit=self.limit,
             distinct=self.distinct,
+        )
+
+    def missing_aggregate_aliases(self, projected_aliases: Set[str]) -> Tuple[str, ...]:
+        """Return projections needed to keep an ungrouped aggregate's single row, even on empty input."""
+        if self.group_bys:
+            return ()
+
+        aggregate_aliases = tuple(
+            column.column_alias for column in self.select_columns if column.expr.lineage.contains_aggregate_exprs
+        )
+        if aggregate_aliases:
+            return aggregate_aliases[:1] if projected_aliases.isdisjoint(aggregate_aliases) else ()
+
+        # A bare input column rules out an ungrouped aggregate. Otherwise SQL strings may
+        # hide one, e.g. SELECT 1 AS one, SUM(x) AS total. Keep each possible aggregate.
+        if any(column.expr.as_column_reference_expression for column in self.select_columns):
+            return ()
+        return tuple(
+            column.column_alias
+            for column in self.select_columns
+            if column.column_alias not in projected_aliases and column.expr.lineage.contains_string_exprs
         )
 
     def with_select_columns(self, select_columns: Iterable[SqlSelectColumn]) -> SqlSelectStatementNode:

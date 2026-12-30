@@ -1073,7 +1073,7 @@ def test_rewriting_distinct_select_node_is_not_reduced(
         select_columns=(
             SqlSelectColumn(
                 expr=SqlColumnReferenceExpression.create(
-                    col_ref=SqlColumnReference(table_alias="a", column_name="booking_value")
+                    col_ref=SqlColumnReference(table_alias="b", column_name="booking_value")
                 ),
                 column_alias="booking_value",
             ),

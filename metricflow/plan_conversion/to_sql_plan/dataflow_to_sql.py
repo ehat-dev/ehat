@@ -207,7 +207,7 @@ class DataflowToSqlPlanConverter:
                 select_columns=select_statement.select_columns,
                 from_source=select_statement.from_source,
                 from_source_alias=select_statement.from_source_alias,
-                cte_sources=tuple(to_sql_cte_visitor.generated_cte_nodes()) + select_statement.cte_sources,
+                cte_sources=tuple(to_sql_cte_visitor.generated_cte_nodes()),
                 join_descs=select_statement.join_descs,
                 group_bys=select_statement.group_bys,
                 order_bys=select_statement.order_bys,

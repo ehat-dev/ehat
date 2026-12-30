@@ -871,7 +871,7 @@ def test_fallback_consumer_propagates_to_shared_cte_without_column_refs(
     column_pruner: SqlColumnPrunerOptimizer,
     sql_plan_renderer: DefaultSqlPlanRenderer,
 ) -> None:
-    """Tests that a fallback-only SELECT reading a shared CTE with no column refs preserves opaque CTE aggregates."""
+    """Shared CTEs must keep their aggregate when one consumer needs a constant and another needs only rows."""
     shared_cte = SqlCteNode.create(
         cte_alias="c",
         select_statement=SqlSelectStatementNode.create(
