@@ -131,13 +131,13 @@ from metricflow.plan_conversion.node_processor import (
     PreJoinNodeProcessor,
 )
 from metricflow.plan_conversion.to_sql_plan.dataflow_to_subquery import DataflowNodeToSqlSubqueryVisitor
+from metricflow_semantic_interfaces import type_enums
 from metricflow_semantic_interfaces.protocols.metric import (
     ConstantPropertyInput,
     ConversionTypeParams,
     MetricType,
 )
 from metricflow_semantic_interfaces.references import MetricReference, TimeDimensionReference
-from metricflow_semantic_interfaces.type_enums import ConversionCalculationType
 from metricflow_semantic_interfaces.type_enums.time_granularity import TimeGranularity
 from metricflow_semantic_interfaces.validations.unique_valid_name import MetricFlowReservedKeywords
 
@@ -408,7 +408,7 @@ class DataflowPlanBuilder:
         metric_spec: MetricSpec,
         base_simple_metric_recipe: SimpleMetricRecipe,
         conversion_simple_metric_recipe: SimpleMetricRecipe,
-        calculation: ConversionCalculationType,
+        calculation: type_enums.ConversionCalculationType,
         option_set: DataflowPlanOptionSet,
         entity_spec: EntitySpec,
         window: Optional[TimeWindow],
@@ -484,7 +484,7 @@ class DataflowPlanBuilder:
         # Rates need a denominator and grouped counts need groups with no conversions. For a
         # single count the opportunities are only needed for event attribution below.
         aggregated_base_metric_input_node = None
-        if calculation != ConversionCalculationType.CONVERSIONS or queried_linkable_specs:
+        if calculation != type_enums.ConversionCalculationType.CONVERSIONS or queried_linkable_specs:
             aggregated_base_metric_input_node = self.build_aggregated_simple_metric_input(
                 simple_metric_recipe=base_simple_metric_recipe,
                 predicate_pushdown_state=predicate_pushdown_state,
