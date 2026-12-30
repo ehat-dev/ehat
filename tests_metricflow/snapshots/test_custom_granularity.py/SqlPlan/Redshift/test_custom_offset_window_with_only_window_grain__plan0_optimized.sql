@@ -37,7 +37,7 @@ FROM (
       -- Offset Custom Granularity
       SELECT
         ds__alien_day
-        , LEAD(ds__alien_day, 1) OVER (ORDER BY ds__alien_day) AS ds__alien_day__lead
+        , LEAD(ds__alien_day, 1) OVER (ORDER BY MIN(ds__day)) AS ds__alien_day__lead
       FROM cte_6
       GROUP BY
         ds__alien_day

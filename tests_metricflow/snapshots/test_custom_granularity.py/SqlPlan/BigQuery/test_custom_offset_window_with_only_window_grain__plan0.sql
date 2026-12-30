@@ -40,8 +40,7 @@ FROM (
           FROM (
             -- Join to Time Spine Dataset
             SELECT
-              subq_6.metric_time__day AS metric_time__day
-              , subq_6.metric_time__alien_day AS metric_time__alien_day
+              subq_6.metric_time__alien_day AS metric_time__alien_day
               , subq_6.booking__ds__alien_day AS booking__ds__alien_day
               , subq_2.ds__day AS ds__day
               , subq_2.ds__week AS ds__week
@@ -150,17 +149,15 @@ FROM (
               , subq_2.__bookings_join_to_time_spine_with_tiered_filters AS __bookings_join_to_time_spine_with_tiered_filters
               , subq_2.__bookers_fill_nulls_with_0_join_to_timespine AS __bookers_fill_nulls_with_0_join_to_timespine
             FROM (
-              -- Select: ['ds__day', 'metric_time__day', 'metric_time__alien_day', 'booking__ds__alien_day']
+              -- Select: ['ds__day', 'metric_time__alien_day', 'booking__ds__alien_day']
               SELECT
                 subq_5.ds__day
-                , subq_5.metric_time__day
                 , subq_5.metric_time__alien_day
                 , subq_5.booking__ds__alien_day
               FROM (
-                -- Select: ['ds__day', 'metric_time__day', 'metric_time__alien_day', 'booking__ds__alien_day']
+                -- Select: ['ds__day', 'metric_time__alien_day', 'booking__ds__alien_day']
                 SELECT
                   subq_4.ds__day
-                  , subq_4.metric_time__day
                   , subq_4.metric_time__alien_day
                   , subq_4.booking__ds__alien_day
                 FROM (
@@ -185,7 +182,6 @@ FROM (
 
                   SELECT
                     cte_2.ds__day AS ds__day
-                    , subq_3.ds__alien_day__lead AS metric_time__day
                     , subq_3.ds__alien_day__lead AS metric_time__alien_day
                     , subq_3.ds__alien_day__lead AS booking__ds__alien_day
                   FROM cte_2
@@ -193,7 +189,7 @@ FROM (
                     -- Offset Custom Granularity
                     SELECT
                       cte_2.ds__alien_day
-                      , LEAD(cte_2.ds__alien_day, 1) OVER (ORDER BY cte_2.ds__alien_day) AS ds__alien_day__lead
+                      , LEAD(cte_2.ds__alien_day, 1) OVER (ORDER BY MIN(cte_2.ds__day)) AS ds__alien_day__lead
                     FROM cte_2
                     GROUP BY
                       ds__alien_day

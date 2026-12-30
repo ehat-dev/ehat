@@ -9,7 +9,7 @@ from metricflow_semantics.specs.query_param_implementations import TimeDimension
 
 from metricflow.engine.metricflow_engine import MetricFlowEngine, MetricFlowQueryRequest, OutputColumnOrderMode
 from metricflow.sql.optimizer.optimization_levels import SqlOptimizationLevel
-from metricflow_semantic_interfaces.implementations.metric import PydanticMetricTimeWindow
+from metricflow_semantic_interfaces.implementations.metric import PydanticMetric, PydanticMetricTimeWindow
 from metricflow_semantic_interfaces.implementations.semantic_manifest import PydanticSemanticManifest
 from metricflow_semantic_interfaces.implementations.time_spine import PydanticTimeSpineCustomGranularityColumn
 from metricflow_semantic_interfaces.type_enums import TimeGranularity
@@ -237,14 +237,11 @@ def test_filter_finer_than_custom_offset(
         )
 
 
-@pytest.mark.parametrize("apply_year_filter", [False, True])
-def test_filter_by_second_calendar(
-    simple_semantic_manifest: PydanticSemanticManifest,
-    it_helpers: IntegrationTestHelpers,
-    level: SqlOptimizationLevel,
-    apply_year_filter: bool,
-) -> None:
-    """Look up a different calendar on the shifted physical day, even when grouping by the offset grain."""
+@pytest.fixture
+def calendar_engine(
+    simple_semantic_manifest: PydanticSemanticManifest, it_helpers: IntegrationTestHelpers
+) -> MetricFlowEngine:
+    """Shift the fixture bookings through both a date calendar and a string calendar."""
     manifest = simple_semantic_manifest.copy(deep=True)
     daily_spine = next(
         spine
@@ -255,11 +252,35 @@ def test_filter_by_second_calendar(
         *daily_spine.custom_granularities,
         PydanticTimeSpineCustomGranularityColumn(name="fiscal_quarter"),
     )
-    engine = MetricFlowEngineTestFixture.from_parameters(it_helpers.sql_client, manifest).metricflow_engine
+    for name, source, count, grain in (
+        ("filled_period", "bookings_fill_nulls_with_0", 1, "alien_day"),
+        ("filled_quarter", "bookings_fill_nulls_with_0", 1, "fiscal_quarter"),
+        ("nested_period", "bookings_offset_one_alien_day", 2, "day"),
+    ):
+        manifest.metrics.append(
+            PydanticMetric.parse_obj(
+                {
+                    "name": name,
+                    "type": "derived",
+                    "type_params": {
+                        "expr": source,
+                        "metrics": [{"name": source, "offset_window": {"count": count, "granularity": grain}}],
+                    },
+                }
+            )
+        )
+    return MetricFlowEngineTestFixture.from_parameters(it_helpers.sql_client, manifest).metricflow_engine
+
+
+@pytest.mark.parametrize("apply_year_filter", [False, True])
+def test_filter_by_second_calendar(
+    calendar_engine: MetricFlowEngine, level: SqlOptimizationLevel, apply_year_filter: bool
+) -> None:
+    """Look up a different calendar on the shifted physical day, even when grouping by the offset grain."""
     filters = ["{{ TimeDimension('metric_time', 'fiscal_quarter') }} = 'FQ4 2030'"]
     if apply_year_filter:
         filters.append("{{ TimeDimension('metric_time', 'year') }} = '2020-01-01'")
-    result = engine.query(
+    result = calendar_engine.query(
         MetricFlowQueryRequest.create(
             metric_names=("bookings_offset_one_alien_day",),
             group_by_names=("metric_time__alien_day",),
@@ -291,3 +312,158 @@ def test_date_part_finer_than_custom_offset(
                 sql_optimization_level=level,
             )
         )
+
+
+def test_filled_period_bounds(calendar_engine: MetricFlowEngine, level: SqlOptimizationLevel) -> None:
+    """The physical dates for these two labels start in 2030 and 2040, not January 2020."""
+    result = calendar_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=("filled_period",),
+            group_by_names=("booking__ds__alien_day",),
+            order_by_names=("booking__ds__alien_day",),
+            time_constraint_start=dt.datetime(2020, 1, 4),
+            time_constraint_end=dt.datetime(2020, 1, 5),
+            sql_optimization_level=level,
+        )
+    ).result_df
+    assert result is not None
+    assert result.rows == ((dt.datetime(2020, 1, 4), 256), (dt.datetime(2020, 1, 5), 0))
+
+
+def test_filled_day_hidden_year(calendar_engine: MetricFlowEngine, level: SqlOptimizationLevel) -> None:
+    """Only dates in 2020 may be filled, even though the source has bookings in multiple years."""
+    year = "{{ TimeDimension('metric_time', 'year') }} = '2020-01-01'"
+    dimension = "{{ Dimension('booking__is_instant') }} IS NOT NULL"
+    for filters in ((year, dimension), (f"{year} AND {dimension}",)):
+        result = calendar_engine.query(
+            MetricFlowQueryRequest.create(
+                metric_names=("filled_period",),
+                group_by_names=("metric_time__day",),
+                order_by_names=("metric_time__day",),
+                where_constraints=filters,
+                sql_optimization_level=level,
+            )
+        ).result_df
+        assert result is not None
+        # All matching facts shift to 2029 or later.
+        assert result.rows == tuple((dt.datetime(2020, 1, 1) + dt.timedelta(days=i), 0) for i in range(366))
+
+
+def test_partial_day_custom_offset(hourly_custom_offset_engine: MetricFlowEngine, level: SqlOptimizationLevel) -> None:
+    """A daily offset cannot represent a range selecting just four hours of a shifted day."""
+    with pytest.raises(UnableToSatisfyQueryError, match="complete day periods"):
+        hourly_custom_offset_engine.explain(
+            MetricFlowQueryRequest.create(
+                metric_names=("subdaily_offset_window_metric",),
+                group_by=(TimeDimensionParameter("metric_time", date_part=DatePart.DAY),),
+                time_constraint_start=dt.datetime(2030, 1, 1, 2),
+                time_constraint_end=dt.datetime(2030, 1, 1, 5),
+                sql_optimization_level=level,
+            )
+        )
+
+
+@pytest.mark.parametrize(
+    "predicate",
+    (
+        "{{ TimeDimension('metric_time', 'year') }} = '2020-01-01'",
+        "{{ TimeDimension('metric_time', 'day', date_part_name='year') }} = 2020",
+    ),
+)
+def test_string_period_dates(calendar_engine: MetricFlowEngine, level: SqlOptimizationLevel, predicate: str) -> None:
+    """FQ1 2021 follows FQ4 2020 and starts in February 2020. Labels do not sort by date."""
+    result = calendar_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=("filled_quarter",),
+            group_by_names=("metric_time__fiscal_quarter",),
+            order_by_names=("metric_time__fiscal_quarter",),
+            time_constraint_start=dt.datetime(2020, 2, 1),
+            time_constraint_end=dt.datetime(2021, 2, 1),
+            where_constraints=(predicate,),
+            sql_optimization_level=level,
+        )
+    ).result_df
+    assert result is not None
+    assert result.rows == (("FQ1 2021", 46), ("FQ2 2021", 172), ("FQ3 2021", 0), ("FQ4 2021", 0))
+
+
+def test_standard_shift_hidden_month(it_helpers: IntegrationTestHelpers, level: SqlOptimizationLevel) -> None:
+    """A monthly lag grouped by a custom calendar must apply January to the shifted rows."""
+    january = "{{ TimeDimension('metric_time', 'month') }} = '2020-01-01'"
+    instant = "{{ Dimension('booking__is_instant') }}"
+    for filters in ((january, instant), (f"{january} AND {instant}",)):
+        result = it_helpers.mf_engine.query(
+            MetricFlowQueryRequest.create(
+                metric_names=("bookings_1_month_ago",),
+                group_by_names=("metric_time__alien_day",),
+                where_constraints=filters,
+                sql_optimization_level=level,
+            )
+        ).result_df
+        assert result is not None
+        assert result.rows == ((dt.datetime(2020, 1, 3), 12),)
+
+
+def test_nested_custom_filter(
+    it_helpers: IntegrationTestHelpers, calendar_engine: MetricFlowEngine, level: SqlOptimizationLevel
+) -> None:
+    """Resolve the filtered label on the physical date after both shifts."""
+    result = calendar_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=("nested_period",),
+            group_by_names=("metric_time__month",),
+            order_by_names=("metric_time__month",),
+            where_constraints=("{{ TimeDimension('metric_time', 'alien_day') }} = '2020-01-04'",),
+            sql_optimization_level=level,
+        )
+    ).result_df
+    assert result is not None
+    expected = it_helpers.sql_client.query(
+        f"""
+        WITH calendar AS (
+            SELECT ds, alien_day, dense_rank() OVER (ORDER BY alien_day) AS period_number,
+                   row_number() OVER (PARTITION BY alien_day ORDER BY ds) AS day_number
+            FROM {it_helpers.source_schema}.mf_time_spine
+        )
+        SELECT date_trunc('month', output_date.ds), count(*)
+        FROM {it_helpers.source_schema}.fct_bookings b
+        JOIN calendar original ON b.ds = original.ds
+        JOIN calendar shifted ON shifted.period_number = original.period_number + 1
+                             AND shifted.day_number = original.day_number
+        JOIN calendar output_date ON output_date.ds = shifted.ds + INTERVAL 2 DAY
+        WHERE output_date.alien_day = '2020-01-04'
+        GROUP BY 1 ORDER BY 1
+        """
+    )
+    assert result.row_count == 7
+    assert result.rows == expected.rows
+
+
+def test_period_start_hidden_custom_key(it_helpers: IntegrationTestHelpers, level: SqlOptimizationLevel) -> None:
+    """A qualifying date selects the whole week, including a week crossing a custom boundary."""
+    period = "{{ TimeDimension('metric_time', 'alien_day') }} = '2020-01-03'"
+    dimension = "{{ Dimension('booking__is_instant') }} IS NOT NULL"
+    expected = it_helpers.sql_client.query(
+        f"""
+        WITH weeks AS (
+            SELECT DISTINCT date_trunc('week', ds) AS week_start
+            FROM {it_helpers.source_schema}.mf_time_spine WHERE alien_day = '2020-01-03'
+        )
+        SELECT week_start, count(*)
+        FROM weeks JOIN {it_helpers.source_schema}.fct_bookings b ON date_trunc('month', week_start) = b.ds
+        WHERE b.is_instant IS NOT NULL
+        GROUP BY 1 ORDER BY 1
+        """
+    )
+    for filters in ((period, dimension), (f"{period} AND {dimension}",)):
+        result = it_helpers.mf_engine.query(
+            MetricFlowQueryRequest.create(
+                metric_names=("bookings_at_start_of_month",),
+                group_by_names=("metric_time__week",),
+                order_by_names=("metric_time__week",),
+                where_constraints=filters,
+                sql_optimization_level=level,
+            )
+        ).result_df
+        assert result is not None
+        assert result.rows == expected.rows

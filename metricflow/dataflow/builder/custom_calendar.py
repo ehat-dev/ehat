@@ -5,10 +5,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from metricflow_semantics.specs.linkable_spec_set import LinkableSpecSet
-from metricflow_semantics.specs.simple_metric_input_spec import SimpleMetricRecipe
 from metricflow_semantics.specs.spec_set import InstanceSpecSet
 from metricflow_semantics.specs.time_dimension_spec import TimeDimensionSpec
 from metricflow_semantics.specs.time_window import TimeWindow
+from metricflow_semantics.specs.where_filter.where_filter_spec import WhereFilterSpec
 from metricflow_semantics.sql.sql_join_type import SqlJoinType
 from metricflow_semantics.toolkit.collections.ordered_set import FrozenOrderedSet
 
@@ -29,37 +29,36 @@ class CustomOffsetProjection:
 
     # Shifted dates needed for grouping or for mixed predicates evaluated on the joined rows.
     spine_specs: tuple[TimeDimensionSpec, ...]
-    # Other custom mappings to look up after the join, including unrelated fact dates.
-    custom_specs_to_join: tuple[TimeDimensionSpec, ...]
     # A whole-period shift preserves every input date even when adjacent periods differ in length.
     shift_period: bool
 
     @staticmethod
-    def for_recipe(
-        recipe: SimpleMetricRecipe, aggregation_specs: Sequence[TimeDimensionSpec], offset_grain: str
+    def for_stage(
+        queried_specs: Sequence[TimeDimensionSpec],
+        aggregation_specs: Sequence[TimeDimensionSpec],
+        predicates: Sequence[WhereFilterSpec],
+        offset_grain: str,
+        final: bool,
     ) -> CustomOffsetProjection:
-        """Use a period shift for matching groups, or shift physical dates to relate different calendars."""
-        # Time-only filters are consumed on the spine. A mixed predicate needs the shifted
-        # aggregation date and original values of unrelated fact columns at the same time.
-        remaining_specs = recipe.queried_linkable_specs.merge(
-            LinkableSpecSet.merge_iterable(
-                predicate.linkable_spec_set for predicate in recipe.pre_aggregation_filter_specs
-            )
-        ).dedupe()
-        spine_specs = tuple(spec for spec in remaining_specs.time_dimension_specs if spec in aggregation_specs)
-        shift_period = {spec.time_granularity_name for spec in recipe.queried_agg_time_dimension_specs} == {
-            offset_grain
-        }
-        custom_specs = tuple(
+        """Intermediate shifts must keep the physical key for the next shift."""
+        operands = (
             spec
-            for spec in remaining_specs.time_dimension_specs_with_custom_grain
-            if not (shift_period and spec in spine_specs)
+            for predicate in predicates
+            for spec in predicate.linkable_spec_set.time_dimension_specs
+            if spec in aggregation_specs
         )
         return CustomOffsetProjection(
-            spine_specs=spine_specs,
-            custom_specs_to_join=custom_specs,
-            shift_period=shift_period,
+            spine_specs=tuple(FrozenOrderedSet((*queried_specs, *operands))),
+            shift_period=final and {spec.time_granularity_name for spec in queried_specs} == {offset_grain},
         )
+
+
+def custom_mappings(
+    queried_specs: LinkableSpecSet, predicates: Sequence[WhereFilterSpec], projected: Sequence[TimeDimensionSpec] = ()
+) -> tuple[TimeDimensionSpec, ...]:
+    """Resolve only calendars consumed at this stage, after replacing the aggregation date."""
+    required = queried_specs.merge(LinkableSpecSet.merge_iterable(p.linkable_spec_set for p in predicates)).dedupe()
+    return tuple(spec for spec in required.time_dimension_specs_with_custom_grain if spec not in projected)
 
 
 def time_spine_projection(

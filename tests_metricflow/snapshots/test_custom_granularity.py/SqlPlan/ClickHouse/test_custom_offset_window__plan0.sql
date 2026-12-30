@@ -195,11 +195,11 @@ FROM (
                       SELECT
                         subq_7.ds__alien_day
                         , leadInFrame(toNullable(subq_7.ds__alien_day__first_value), 1) OVER (
-                          ORDER BY subq_7.ds__alien_day
+                          ORDER BY subq_7.ds__alien_day__first_value
                           ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                         ) AS ds__alien_day__first_value__lead
                         , leadInFrame(toNullable(subq_7.ds__alien_day__last_value), 1) OVER (
-                          ORDER BY subq_7.ds__alien_day
+                          ORDER BY subq_7.ds__alien_day__first_value
                           ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                         ) AS ds__alien_day__last_value__lead
                       FROM (

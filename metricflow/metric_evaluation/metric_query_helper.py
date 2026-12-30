@@ -89,7 +89,7 @@ class MetricQueryHelper:
     ) -> OffsetInputAlignment:
         """Choose a common anchor and preserve filter operands separately from grouping keys."""
         shifts = tuple(shift for shift in (first_join, *input_offsets) if shift)
-        if not shifts or any(spec.has_custom_grain for spec in queried_specs):
+        if not shifts:
             return OffsetInputAlignment()
 
         grains = []
@@ -102,11 +102,16 @@ class MetricQueryHelper:
             return OffsetInputAlignment()
 
         hidden = tuple(spec for spec in required_specs if spec not in queried_specs and not spec.has_custom_grain)
+        if any(spec.has_custom_grain for spec in queried_specs):
+            # Use the physical anchor, but still replace hidden months and years with output dates.
+            return OffsetInputAlignment(filter_time_specs=hidden)
         join_grain = cls.offset_join_grain((*queried_specs, *hidden), grains)
         period_start = None
         shift_fact_date = False
         if any(shift.offset_to_grain for shift in shifts):
             if hidden or input_offsets:
+                # Period predicates reference the custom key itself, not its implicit base day.
+                hidden = tuple(spec for spec in required_specs if spec not in queried_specs)
                 # A Tuesday filter selects the week, but the period starts on Monday.
                 timestamps = tuple(spec for spec in queried_specs if spec.base_granularity)
                 if timestamps:

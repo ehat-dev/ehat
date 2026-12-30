@@ -70,6 +70,7 @@ from metricflow.dataflow.builder.conversion import conversion_aggregation_recipe
 from metricflow.dataflow.builder.custom_calendar import (
     CustomOffsetProjection,
     build_period_offset,
+    custom_mappings,
     time_spine_projection,
 )
 from metricflow.dataflow.builder.node_evaluator import (
@@ -1791,6 +1792,7 @@ class DataflowPlanBuilder:
         time_range_constraint: Optional[TimeRangeConstraint],
         dimension_source: DataflowPlanNode,
         spine_filter: Optional[OffsetSpineFilter],
+        fill_period: Optional[TimeWindow] = None,
     ) -> DataflowPlanNode:
         """Build a node that joins the time spine to the aggregated input for the given simple metric.
 
@@ -1806,15 +1808,23 @@ class DataflowPlanBuilder:
         Returns: A sub-DAG with the time-spine join and appropriate filters.
         """
         join_spec = self._sort_by_base_granularity(queried_agg_time_dimension_specs)[0]
+        fill_specs = (*queried_agg_time_dimension_specs, *(spine_filter.hidden_dates if spine_filter else ()))
         time_spine_node = self._build_time_spine_node(
-            queried_time_spine_specs=(
-                *queried_agg_time_dimension_specs,
-                *(spine_filter.hidden_dates if spine_filter else ()),
-            ),
+            queried_time_spine_specs=fill_specs,
             time_range_constraint=time_range_constraint,
             where_filter_specs=join_description.time_spine_filter_specs,
             join_on_time_dimension_spec=join_spec,
+            # The aggregate is already shifted. Project every output period with the same
+            # temporal key, including the first period where no prior facts can exist.
+            custom_offset_window=replace(fill_period, count=0) if fill_period else None,
+            use_offset_custom_granularity_node=fill_period is not None,
         )
+        if fill_period:
+            time_spine_node = SelectorNode.create(
+                parent_node=time_spine_node,
+                include_specs=InstanceSpecSet(time_dimension_specs=fill_specs),
+                distinct=True,
+            )
         # A grouped dimension can become NULL on a filled row. Keep the filter dates
         # through the left join to evaluate the original expression against that row.
         filled_specs = None
@@ -2009,9 +2019,9 @@ class DataflowPlanBuilder:
         input_offsets: tuple[MetricSpec, ...],
         spec_properties: SimpleMetricInputSpecProperties,
         alignment: OffsetInputAlignment,
-        custom_projection: Optional[CustomOffsetProjection],
+        aggregation_specs: tuple[TimeDimensionSpec, ...],
         output_constraint: Optional[TimeRangeConstraint],
-    ) -> tuple[DataflowPlanNode, tuple[WhereFilterSpec, ...]]:
+    ) -> tuple[DataflowPlanNode, tuple[WhereFilterSpec, ...], Optional[CustomOffsetProjection]]:
         """Apply each shift to its input date, retaining final predicates for the aggregation."""
         node = source
         filters: tuple[WhereFilterSpec, ...] = ()
@@ -2028,12 +2038,29 @@ class DataflowPlanBuilder:
             for spec in input_offsets
         )
         queried_specs = tuple(recipe.queried_agg_time_dimension_specs)
+        projection = None
         for index, (join, output_filters) in enumerate(stages):
             if filters:
-                node = WhereFilterNode.create(parent_node=node, filter_specs=filters)
+                mappings = custom_mappings(LinkableSpecSet(), filters)
+                if mappings:
+                    original_specs = self._node_data_set_resolver.get_output_data_set(node).instance_set.spec_set
+                    node = self._build_pre_aggregation_plan(
+                        source_node=node,
+                        specs_to_keep_for_aggregation=original_specs,
+                        custom_granularity_specs=mappings,
+                        where_filter_specs=filters,
+                    )
+                else:
+                    node = WhereFilterNode.create(parent_node=node, filter_specs=filters)
             if join:
                 final = index == len(stages) - 1
-                projection = custom_projection if index == 0 else None
+                projection = (
+                    CustomOffsetProjection.for_stage(
+                        queried_specs, aggregation_specs, output_filters, join.custom_offset_window.granularity, final
+                    )
+                    if join.custom_offset_window
+                    else None
+                )
                 period_filter = None
                 if final and alignment.period_start:
                     predicates = tuple(
@@ -2058,7 +2085,7 @@ class DataflowPlanBuilder:
                     else None,
                 )
             filters = output_filters
-        return node, filters
+        return node, filters, projection
 
     def _build_aggregated_simple_metric_input(
         self,
@@ -2278,13 +2305,7 @@ class DataflowPlanBuilder:
             if before_aggregation_time_spine_join_description
             else None
         )
-        custom_projection = (
-            CustomOffsetProjection.for_recipe(
-                simple_metric_recipe, required_agg_time_dimension_specs, custom_window.granularity
-            )
-            if custom_window
-            else None
-        )
+        custom_projection = None
         pre_aggregation_filters = simple_metric_recipe.pre_aggregation_filter_specs
         alignment = OffsetInputAlignment()
         if queried_agg_time_dimension_specs and (before_aggregation_time_spine_join_description or input_offsets):
@@ -2294,19 +2315,27 @@ class DataflowPlanBuilder:
                 before_aggregation_time_spine_join_description,
                 input_offsets,
             )
-            unaggregated_simple_metric_input_node, pre_aggregation_filters = self._apply_input_offsets(
+            (
+                unaggregated_simple_metric_input_node,
+                pre_aggregation_filters,
+                custom_projection,
+            ) = self._apply_input_offsets(
                 source=unaggregated_simple_metric_input_node,
                 recipe=simple_metric_recipe,
                 input_offsets=input_offsets,
                 spec_properties=spec_properties,
                 alignment=alignment,
-                custom_projection=custom_projection,
+                aggregation_specs=required_agg_time_dimension_specs,
                 output_constraint=predicate_pushdown_state.time_range_constraint,
             )
 
         custom_specs = (
-            custom_projection.custom_specs_to_join
-            if custom_projection
+            custom_mappings(
+                queried_linkable_specs,
+                pre_aggregation_filters,
+                custom_projection.spine_specs if custom_projection and custom_projection.shift_period else (),
+            )
+            if before_aggregation_time_spine_join_description or input_offsets
             else required_linkable_specs.time_dimension_specs_with_custom_grain
         )
         custom_granularity_specs_to_join = [
@@ -2378,13 +2407,18 @@ class DataflowPlanBuilder:
                     spine_filter = OffsetSpineFilter.create(
                         mixed,
                         queried_agg_time_dimension_specs,
-                        alignment.filter_time_specs,
+                        tuple(
+                            spec
+                            for spec in required_agg_time_dimension_specs
+                            if spec not in queried_agg_time_dimension_specs
+                        ),
                         source_predicates=hidden_filters,
                     )
             aggregate_node = self._build_time_spine_join_node_for_after_aggregation(
                 join_description=after_aggregation_time_spine_join_description,
                 dimension_source=dimension_source,
                 spine_filter=spine_filter,
+                fill_period=custom_window if custom_projection and custom_projection.shift_period else None,
                 source_node=aggregate_node,
                 queried_agg_time_dimension_specs=queried_agg_time_dimension_specs,
                 time_range_constraint=predicate_pushdown_state.time_range_constraint,
@@ -2567,7 +2601,9 @@ class DataflowPlanBuilder:
     ) -> DataflowPlanNode:
         """Return the time spine node needed to satisfy the specs."""
         required_specs = tuple(queried_time_spine_specs)
-        if join_on_time_dimension_spec not in required_specs:
+        # A whole-period offset already exposes the original base date for the fact join.
+        # Only compute a temporal projection of the label for actual filters and bounds.
+        if not use_offset_custom_granularity_node and join_on_time_dimension_spec not in required_specs:
             required_specs = (join_on_time_dimension_spec,) + required_specs
 
         specs_to_keep_for_aggregation = required_specs  # Filter to specs should not include where filter specs
@@ -2583,6 +2619,14 @@ class DataflowPlanBuilder:
             available_custom_grains: Sequence[str] = ()
             # Bound the shifted spine before joining a potentially finer fact timestamp.
             constraint_grain = self._get_base_grain_for_custom_grain(custom_offset_window.granularity)
+            if time_range_constraint and constraint_grain > TimeGranularity.SECOND:
+                full_periods = self._time_period_adjuster.expand_time_constraint_to_fill_granularity(
+                    time_range_constraint, constraint_grain
+                )
+                if time_range_constraint != full_periods:
+                    raise UnableToSatisfyQueryError(
+                        f"Custom offsets require complete {constraint_grain.value} periods for time constraints."
+                    )
             # A shifted day cannot recover a fact's hour, nor a shifted week its weekday.
             if any(
                 (spec.base_granularity is not None and spec.base_granularity < constraint_grain)

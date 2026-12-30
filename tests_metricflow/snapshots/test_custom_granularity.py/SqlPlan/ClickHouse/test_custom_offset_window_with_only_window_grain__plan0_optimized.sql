@@ -28,7 +28,7 @@ FROM (
       SELECT
         ds__alien_day
         , leadInFrame(toNullable(ds__alien_day), 1) OVER (
-          ORDER BY ds__alien_day
+          ORDER BY MIN(ds__day)
           ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
         ) AS ds__alien_day__lead
       FROM cte_6
