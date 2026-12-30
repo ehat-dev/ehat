@@ -737,38 +737,42 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 conversion_input_metric_instance = simple_metric_input_element_name_to_instance.get(
                     input_conversion_metric.name
                 )
-                if base_input_metric_instance is None or conversion_input_metric_instance is None:
+                if conversion_input_metric_instance is None:
                     raise MetricFlowInternalError(
                         LazyFormat(
-                            "Expected a simple metric instances with an element name matching the"
-                            " input metrics for the conversion metric name to be"
-                            " present in the input",
-                            base_input_metric_instance=base_input_metric_instance,
-                            conversion_input_metric_instance=conversion_input_metric_instance,
+                            "Missing the conversion input for a conversion metric",
+                            input_metric=input_conversion_metric.name,
                             input_instance_spec_set=from_data_set.instance_set.spec_set,
                         )
                     )
 
-                calculation_type = conversion_type_params.calculation
-                conversion_column_reference = SqlColumnReferenceExpression.create(
-                    SqlColumnReference(
-                        table_alias=from_data_set_alias,
-                        column_name=conversion_input_metric_instance.associated_column.column_name,
-                    )
+                # The combine node applies the fill when opportunities are aggregated.
+                # An ungrouped count bypasses that node, including on empty input.
+                conversion_expr = self.__make_col_reference_or_coalesce_expr(
+                    column_name=conversion_input_metric_instance.associated_column.column_name,
+                    null_fill_value=(
+                        conversion_input_metric_instance.spec.fill_nulls_with
+                        if base_input_metric_instance is None
+                        else None
+                    ),
+                    from_data_set_alias=from_data_set_alias,
                 )
-                base_column_reference = SqlColumnReferenceExpression.create(
-                    SqlColumnReference(
-                        table_alias=from_data_set_alias,
-                        column_name=base_input_metric_instance.associated_column.column_name,
-                    )
-                )
-                if calculation_type == ConversionCalculationType.CONVERSION_RATE:
+                if conversion_type_params.calculation == ConversionCalculationType.CONVERSION_RATE:
+                    if base_input_metric_instance is None:
+                        raise MetricFlowInternalError(
+                            LazyFormat(
+                                "Missing the base input for a conversion rate", input_metric=input_base_metric.name
+                            )
+                        )
                     metric_expr = SqlRatioComputationExpression.create(
-                        numerator=conversion_column_reference,
-                        denominator=base_column_reference,
+                        numerator=conversion_expr,
+                        denominator=SqlColumnReferenceExpression.from_column_reference(
+                            table_alias=from_data_set_alias,
+                            column_name=base_input_metric_instance.associated_column.column_name,
+                        ),
                     )
-                elif calculation_type == ConversionCalculationType.CONVERSIONS:
-                    metric_expr = conversion_column_reference
+                elif conversion_type_params.calculation == ConversionCalculationType.CONVERSIONS:
+                    metric_expr = conversion_expr
             else:
                 assert_values_exhausted(metric.type)
 
