@@ -28,7 +28,10 @@ from metricflow_semantic_interfaces.implementations.metric import (
     PydanticMetricInput,
     PydanticMetricTypeParams,
 )
+from metricflow_semantic_interfaces.implementations.node_relation import PydanticNodeRelation
 from metricflow_semantic_interfaces.implementations.semantic_manifest import PydanticSemanticManifest
+from metricflow_semantic_interfaces.implementations.time_spine import PydanticTimeSpine, PydanticTimeSpinePrimaryColumn
+from metricflow_semantic_interfaces.type_enums import TimeGranularity
 from metricflow_semantic_interfaces.type_enums.date_part import DatePart
 from metricflow_semantic_interfaces.type_enums.metric_type import MetricType
 from tests_metricflow.integration.conftest import IntegrationTestHelpers
@@ -511,11 +514,31 @@ def test_filled_calendar_mixed_finer_grain(it_helpers: IntegrationTestHelpers) -
 @pytest.mark.duckdb_only
 @pytest.mark.parametrize("group_by", ["metric_time__month", "booking__ds__month"])
 @pytest.mark.parametrize("combined", [True, False])
-def test_filled_calendar_week_crossing_year(it_helpers: IntegrationTestHelpers, group_by: str, combined: bool) -> None:
-    """The December week label must not exclude matching January dates from the requested range."""
+def test_filled_calendar_week_crossing_year(
+    it_helpers: IntegrationTestHelpers,
+    simple_semantic_manifest: PydanticSemanticManifest,
+    group_by: str,
+    combined: bool,
+) -> None:
+    """A weekly spine cannot distinguish the December and January portions of the same week."""
+    manifest = copy.deepcopy(simple_semantic_manifest)
+    weekly = PydanticNodeRelation(schema_name=it_helpers.source_schema, alias="weekly_spine")
+    it_helpers.sql_client.execute(
+        f"CREATE VIEW IF NOT EXISTS {weekly.relation_name} AS "
+        f"SELECT DISTINCT DATE_TRUNC('week', ds) AS ds FROM {it_helpers.source_schema}.mf_time_spine"
+    )
+    manifest.project_configuration.time_spines.append(
+        PydanticTimeSpine(
+            node_relation=weekly,
+            primary_column=PydanticTimeSpinePrimaryColumn(name="ds", time_granularity=TimeGranularity.WEEK),
+        )
+    )
+    engine = MetricFlowEngine(
+        semantic_manifest_lookup=SemanticManifestLookup(manifest), sql_client=it_helpers.sql_client
+    )
     week = "{{ TimeDimension('metric_time', 'week') }} = '2019-12-30'"
     instant = "{{ Dimension('booking__is_instant') }}"
-    result = it_helpers.mf_engine.query(
+    result = engine.query(
         MetricFlowQueryRequest.create(
             metric_names=("bookings_join_to_time_spine",),
             group_by_names=(group_by, "booking__is_instant"),
@@ -615,6 +638,50 @@ def test_filled_calendar_input_filter(
     )
     if result is None or result.rows != expected:
         pytest.fail(f"Expected {expected}, got {result}")
+
+
+@pytest.mark.duckdb_only
+@pytest.mark.parametrize("combined", [True, False])
+def test_filled_calendar_grouped_input_filter(
+    it_helpers: IntegrationTestHelpers, simple_semantic_manifest: PydanticSemanticManifest, combined: bool
+) -> None:
+    """A filled row must still match an input filter when the query groups by all its operands."""
+    manifest = copy.deepcopy(simple_semantic_manifest)
+    day = "{{ TimeDimension('metric_time', 'day') }} >= '2020-01-01'"
+    instant = "{{ Dimension('booking__is_instant') }}"
+    filters = (f"{day} AND {instant}",) if combined else (day, instant)
+    source = PydanticMetricInput(
+        name="bookings_fill_nulls_with_0",
+        filter=PydanticWhereFilterIntersection(
+            where_filters=[PydanticWhereFilter(where_sql_template=predicate) for predicate in filters]
+        ),
+    )
+    manifest.metrics.append(
+        PydanticMetric(
+            name="filtered_instant_bookings",
+            type=MetricType.DERIVED,
+            type_params=PydanticMetricTypeParams(metrics=[source], expr=source.name),
+        )
+    )
+    engine = MetricFlowEngine(
+        semantic_manifest_lookup=SemanticManifestLookup(manifest), sql_client=it_helpers.sql_client
+    )
+    result = engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=("filtered_instant_bookings",),
+            group_by_names=("metric_time__day", "booking__is_instant"),
+            order_by_names=("metric_time__day",),
+            time_constraint_start=datetime.datetime(2019, 12, 31),
+            time_constraint_end=datetime.datetime(2020, 1, 3),
+        )
+    ).result_df
+    expected = it_helpers.sql_client.query(
+        f"""SELECT ds, is_instant, COUNT(*) FROM {it_helpers.source_schema}.fct_bookings
+        WHERE ds BETWEEN '2020-01-01' AND '2020-01-03' AND is_instant
+        GROUP BY ds, is_instant ORDER BY ds"""
+    )
+    if result is None or result.rows != expected.rows or expected.row_count != 2:
+        pytest.fail(f"Expected {expected.rows}, got {result}")
 
 
 @pytest.mark.duckdb_only

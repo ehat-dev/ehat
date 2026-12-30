@@ -1588,14 +1588,14 @@ class DataflowPlanBuilder:
             for predicate in additional_filter_split.filters_without_agg_time_dimension_references
             if set(predicate.linkable_specs).issubset(queried_linkable_specs)
         )
-        # A metric or input definition constrains facts. Only query-level mixed predicates
-        # should also restrict the filled calendar. Offsets retain their existing rechecks.
+        # Recheck fully grouped predicates regardless of origin. Only unshifted query
+        # predicates may require additional calendar columns after aggregation.
         uses_offset = child_metric_offset_window is not None or child_metric_offset_to_grain is not None
         deferred_filter_specs += tuple(
             predicate
             for predicate in additional_filter_split.filters_with_mixed_references
-            if predicate in query_filter_specs
-            and (not uses_offset or set(predicate.linkable_specs).issubset(queried_linkable_specs))
+            if set(predicate.linkable_specs).issubset(queried_linkable_specs)
+            or (not uses_offset and predicate in query_filter_specs)
         )
 
         return SimpleMetricRecipe(
