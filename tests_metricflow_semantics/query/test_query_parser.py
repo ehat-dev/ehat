@@ -214,10 +214,17 @@ def test_query_parser_with_object_params(  # noqa: D103
     assert_object_snapshot_equal(request=request, snapshot_configuration=mf_test_configuration, obj=result)
 
 
-@pytest.mark.parametrize("alias", ("true", "FaLsE", "NULL", " true ", "true\u200b", "\ufeffNULL", "FalSe\u2060"))
+@pytest.mark.parametrize("alias", ("true", "FaLsE", "NULL"))
 def test_sql_literal_metric_alias(bookings_query_parser: MetricFlowQueryParser, alias: str) -> None:
     """A bare reference to the alias would select a constant instead of the metric."""
     with pytest.raises(InvalidQueryException, match=rf"{re.escape(repr(alias))}.*SQL literal"):
+        bookings_query_parser.parse_and_validate_query(metrics=(MetricParameter("bookings", alias=alias),))
+
+
+@pytest.mark.parametrize("alias", (" true ", "true\u200b", "\ufeffNULL", "FalSe\u2060"))
+def test_padded_sql_literal_alias(bookings_query_parser: MetricFlowQueryParser, alias: str) -> None:
+    """A malformed alias can also fail earlier during unquoted identifier validation."""
+    with pytest.raises(InvalidQueryException, match=rf"{re.escape(repr(alias))}.*(SQL literal|unquoted identifier)"):
         bookings_query_parser.parse_and_validate_query(metrics=(MetricParameter("bookings", alias=alias),))
 
 
@@ -240,7 +247,7 @@ def literal_query_parser() -> MetricFlowQueryParser:
     """Valid manifest with literal column names used at different stages of a query."""
     definitions = """\
     metric:
-      name: "true"
+      name: "null"
       type: simple
       type_params:
         measure: bookings
@@ -249,17 +256,28 @@ def literal_query_parser() -> MetricFlowQueryParser:
       name: booking_ratio
       type: ratio
       type_params:
-        numerator: {name: "true"}
+        numerator: {name: "null"}
         denominator: {name: bookings}
     ---
     metric:
       name: booking_total
       type: derived
       type_params:
-        expr: COALESCE(null, 999)
+        expr: COALESCE(true, 999)
         metrics:
           - name: bookings
-            alias: "null"
+            alias: "true"
+    ---
+    metric:
+      name: listing_conversion
+      type: conversion
+      type_params:
+        conversion_type_params:
+          base_measure: listings_count
+          conversion_measure: views
+          entity: "false"
+          window: 7 days
+          constant_properties: [{base_property: "true", conversion_property: "true"}]
     ---
     semantic_model:
       name: listings
@@ -267,9 +285,15 @@ def literal_query_parser() -> MetricFlowQueryParser:
       defaults: {agg_time_dimension: ds}
       measures:
         - {name: listings_count, expr: "1", agg: sum, create_metric: true}
+        - {name: views, expr: "1", agg: sum}
+        - name: latest_views
+          expr: views
+          agg: sum
+          create_metric: true
+          non_additive_dimension: {name: ds, window_choice: max, window_groupings: ["false"]}
       entities:
         - {name: listing, type: primary, expr: listing_id}
-        - {name: "false", type: foreign, expr: flag_id}
+        - {name: "false", type: foreign}
       dimensions:
         - {name: "true", type: categorical, expr: is_lux}
         - {name: ds, type: time, type_params: {time_granularity: day}}
@@ -285,13 +309,13 @@ def literal_query_parser() -> MetricFlowQueryParser:
 
 def test_sql_literal_metric_name_before_aliasing(literal_query_parser: MetricFlowQueryParser) -> None:
     """The original metric name is still referenced before the output alias is applied."""
-    with pytest.raises(InvalidQueryException, match="'true'.*SQL literal"):
-        literal_query_parser.parse_and_validate_query(metrics=(MetricParameter("true", alias="is_true"),))
+    with pytest.raises(InvalidQueryException, match="'null'.*SQL literal"):
+        literal_query_parser.parse_and_validate_query(metrics=(MetricParameter("null", alias="is_true"),))
 
 
 def test_sql_literal_input_metrics(literal_query_parser: MetricFlowQueryParser) -> None:
     """Report both the ratio input name and the derived metric input alias."""
-    with pytest.raises(InvalidQueryException, match="(?s)'true'.*SQL literal.*'null'.*SQL literal"):
+    with pytest.raises(InvalidQueryException, match="(?s)'null'.*SQL literal.*'true'.*SQL literal"):
         literal_query_parser.parse_and_validate_query(metric_names=("booking_ratio", "booking_total"))
 
 
@@ -302,6 +326,40 @@ def test_sql_literal_join_and_filter(literal_query_parser: MetricFlowQueryParser
             metric_names=("bookings",),
             group_by_names=("listing__true",),
             where_constraint_strs=("{{ Entity('listing__false') }} = 77",),
+        )
+
+
+def test_sql_literal_window_grouping(literal_query_parser: MetricFlowQueryParser) -> None:
+    """The latest value per entity needs a grouping key even without a requested group-by."""
+    with pytest.raises(InvalidQueryException, match="'false'.*SQL literal"):
+        literal_query_parser.parse_and_validate_query(metric_names=("latest_views",))
+
+
+def test_sql_literal_conversion_keys(literal_query_parser: MetricFlowQueryParser) -> None:
+    """The conversion entity and constant properties can both be projected as bare names."""
+    with pytest.raises(InvalidQueryException, match="(?s)'false'.*SQL literal.*'true'.*SQL literal"):
+        literal_query_parser.parse_and_validate_query(metric_names=("listing_conversion",))
+
+
+def test_sql_literal_physical_column(literal_query_parser: MetricFlowQueryParser) -> None:
+    """Without an expression, even a qualified local entity reads its bare physical name."""
+    with pytest.raises(InvalidQueryException, match="'false'.*SQL literal"):
+        literal_query_parser.parse_and_validate_query(
+            metric_names=("listings_count",), group_by_names=("listing__false",)
+        )
+
+
+def test_sql_literal_distinct_values(literal_query_parser: MetricFlowQueryParser) -> None:
+    """A distinct-values query can join two otherwise local dimensions."""
+    with pytest.raises(InvalidQueryException, match="'true'.*SQL literal"):
+        literal_query_parser.parse_and_validate_query(group_by_names=("booking__is_instant", "listing__true"))
+
+
+def test_sql_literal_filter_metric(literal_query_parser: MetricFlowQueryParser) -> None:
+    """Reject a metric used only by a filter before planning its subquery."""
+    with pytest.raises(InvalidQueryException, match="'null'.*SQL literal"):
+        literal_query_parser.parse_and_validate_query(
+            metric_names=("bookings",), where_constraint_strs=("{{ Metric('null', group_by=['listing']) }} > 1",)
         )
 
 
