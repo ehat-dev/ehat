@@ -1302,12 +1302,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         )
 
     def visit_semi_additive_join_node(self, node: SemiAdditiveJoinNode) -> SqlDataSet:
-        """Implements the behaviour of SemiAdditiveJoinNode.
-
-        This node will get the build a data set row filtered by the aggregate function on the
-        specified dimension that is non-additive. Then that dataset would be joined with the input data
-        on that dimension along with grouping by entities that are also passed in.
-        """
+        """Keep rows at the chosen time within each entity and queried time partition."""
         from_data_set: SqlDataSet = self.get_output_data_set(node.parent_node)
 
         from_data_set_alias = self._next_unique_table_alias()
@@ -1347,48 +1342,22 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             )
         )
 
-        # Build optional window grouping SqlSelectColumn
-        entity_select_columns: List[SqlSelectColumn] = []
-        for entity_reference in node.entity_references:
-            entity_spec = EntitySpec.create_from_reference(entity_reference)
-            entity_column_name = self._column_association_resolver.resolve_spec(entity_spec).column_name
-            entity_select_columns.append(
-                SqlSelectColumn(
-                    expr=SqlColumnReferenceExpression.create(
-                        SqlColumnReference(
-                            table_alias=inner_join_data_set_alias,
-                            column_name=entity_column_name,
-                        ),
-                    ),
-                    column_alias=entity_column_name,
-                )
+        # Join back on the same partition used for MIN/MAX, retaining ties within that partition.
+        # Custom grains come from a left join. A missing mapping still forms a GROUP BY partition.
+        entity_specs = tuple(EntitySpec.create_from_reference(ref) for ref in node.entity_references)
+        custom_grain_specs = {spec for spec in node.queried_time_dimension_specs if spec.has_custom_grain}
+        grouping_columns: List[SqlSelectColumn] = []
+        for spec in entity_specs + node.queried_time_dimension_specs:
+            name = self._column_association_resolver.resolve_spec(spec).column_name
+            grouping_columns.append(
+                SqlSelectColumn.from_column_reference(table_alias=inner_join_data_set_alias, column_name=name)
             )
             column_equality_descriptions.append(
                 ColumnEqualityDescription(
-                    left_column_alias=entity_column_name,
-                    right_column_alias=entity_column_name,
+                    left_column_alias=name, right_column_alias=name, treat_nulls_as_equal=spec in custom_grain_specs
                 )
             )
-
-        # Propagate additional group by during query time of the non-additive time dimension
-        queried_time_dimension_select_column: Optional[SqlSelectColumn] = None
-        if node.queried_time_dimension_spec:
-            query_time_dimension_column_name = self._column_association_resolver.resolve_spec(
-                node.queried_time_dimension_spec
-            ).column_name
-            queried_time_dimension_select_column = SqlSelectColumn(
-                expr=SqlColumnReferenceExpression.create(
-                    SqlColumnReference(
-                        table_alias=inner_join_data_set_alias,
-                        column_name=query_time_dimension_column_name,
-                    ),
-                ),
-                column_alias=query_time_dimension_column_name,
-            )
-
-        row_filter_group_bys = tuple(entity_select_columns)
-        if queried_time_dimension_select_column:
-            row_filter_group_bys += (queried_time_dimension_select_column,)
+        row_filter_group_bys = tuple(grouping_columns)
         # Construct SelectNode for Row filtering
         right_source_select_node = SqlSelectStatementNode.create(
             description=f"Filter row on {node.agg_by_function.name}({time_dimension_column_name})",
@@ -1442,22 +1411,24 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
 
         requested_agg_time_dimension_specs = FrozenOrderedSet(node.requested_agg_time_dimension_specs)
         time_dimension_specs_to_pass_from_time_spine = requested_agg_time_dimension_specs.union(
-            (node.join_on_time_dimension_spec,)
+            node.join_on_time_dimension_specs
         )
 
-        # Build join expression.
-        parent_join_column_name = self._column_association_resolver.resolve_spec(
-            node.join_on_time_dimension_spec
-        ).column_name
-        time_spine_join_column_name = time_spine_data_set.instance_from_time_dimension_grain_and_date_part(
-            time_granularity_name=node.join_on_time_dimension_spec.time_granularity_name,
-            date_part=node.join_on_time_dimension_spec.date_part,
-        ).associated_column.column_name
+        join_columns = tuple(
+            ColumnEqualityDescription(
+                left_column_alias=time_spine_data_set.instance_from_time_dimension_grain_and_date_part(
+                    time_granularity_name=spec.time_granularity_name, date_part=spec.date_part
+                ).associated_column.column_name,
+                right_column_alias=self._column_association_resolver.resolve_spec(spec).column_name,
+                # An hour can exist on both sides even when its daily calendar mapping is missing.
+                treat_nulls_as_equal=spec.has_custom_grain and len(node.join_on_time_dimension_specs) > 1,
+            )
+            for spec in node.join_on_time_dimension_specs
+        )
         join_description = SqlPlanJoinBuilder.make_join_to_time_spine_join_description(
             node=node,
             time_spine_alias=time_spine_alias,
-            time_spine_column_name=time_spine_join_column_name,
-            parent_column_name=parent_join_column_name,
+            join_columns=join_columns,
             parent_sql_select_node=parent_data_set.checked_sql_select_node,
             parent_alias=parent_alias,
         )
@@ -1512,14 +1483,14 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         # Does not apply if one of the granularities selected matches the time spine column granularity.
         where_filter: Optional[SqlExpressionNode] = None
         need_where_filter = (
-            node.offset_to_grain and node.join_on_time_dimension_spec not in requested_agg_time_dimension_specs
+            node.offset_to_grain and node.join_on_time_dimension_specs[0] not in requested_agg_time_dimension_specs
         )
 
         # Filter down to one row per granularity period requested in the group by. Any other granularities
         # included here will be filtered out before aggregation and so should not be included in where filter.
         if need_where_filter:
             join_column_expr = SqlColumnReferenceExpression.from_column_reference(
-                table_alias=time_spine_alias, column_name=parent_join_column_name
+                table_alias=time_spine_alias, column_name=join_columns[0].right_column_alias
             )
             for requested_spec in node.requested_agg_time_dimension_specs:
                 column_name = self._column_association_resolver.resolve_spec(requested_spec).column_name
