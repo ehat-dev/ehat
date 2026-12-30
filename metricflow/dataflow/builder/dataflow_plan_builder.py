@@ -2304,8 +2304,8 @@ class DataflowPlanBuilder:
 
         should_dedupe = False
         custom_grain_specs_to_join: Tuple[TimeDimensionSpec, ...] = ()
-        if custom_offset_window and (custom_offset_window.count or use_offset_custom_granularity_node):
-            # Bound the shifted spine before joining a potentially finer fact timestamp.
+        if custom_offset_window:
+            # Even a zero offset joins at the calendar grain and needs its physical date for bounds.
             constraint_grain = self._get_base_grain_for_custom_grain(custom_offset_window.granularity)
             if time_range_constraint and constraint_grain > TimeGranularity.SECOND:
                 full_periods = self._time_period_adjuster.expand_time_constraint_to_fill_granularity(
@@ -2329,6 +2329,8 @@ class DataflowPlanBuilder:
                 required_specs += (
                     DataSet.metric_time_dimension_spec(ExpandedTimeGranularity.from_time_granularity(constraint_grain)),
                 )
+
+        if custom_offset_window and (custom_offset_window.count or use_offset_custom_granularity_node):
             if use_offset_custom_granularity_node:
                 required_specs = tuple(FrozenOrderedSet(required_specs))
             else:

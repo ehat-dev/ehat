@@ -7,6 +7,7 @@ import pytest
 from metricflow_semantics.errors.error_classes import UnableToSatisfyQueryError
 from metricflow_semantics.specs.query_param_implementations import TimeDimensionParameter
 
+from metricflow.dataflow.optimizer.dataflow_optimizer_factory import DataflowPlanOptimization
 from metricflow.engine.metricflow_engine import MetricFlowEngine, MetricFlowQueryRequest
 from metricflow.sql.optimizer.optimization_levels import SqlOptimizationLevel
 from metricflow_semantic_interfaces.implementations.metric import PydanticMetric, PydanticMetricTimeWindow
@@ -68,9 +69,11 @@ def test_bound_named_custom_offset(it_helpers: IntegrationTestHelpers, level: Sq
         pytest.fail(f"Expected {expected}, got {result}")
 
 
-@pytest.fixture
+@pytest.fixture(params=[1])
 def hourly_custom_offset_engine(
-    simple_semantic_manifest: PydanticSemanticManifest, it_helpers: IntegrationTestHelpers
+    request: pytest.FixtureRequest,
+    simple_semantic_manifest: PydanticSemanticManifest,
+    it_helpers: IntegrationTestHelpers,
 ) -> MetricFlowEngine:
     """Use a daily calendar to shift hourly facts."""
     manifest = simple_semantic_manifest.copy(deep=True)
@@ -80,7 +83,7 @@ def hourly_custom_offset_engine(
     inputs = metric.type_params.metrics
     if not inputs:
         pytest.fail("Expected an input to the hourly fixture metric")
-    inputs[0].offset_window = PydanticMetricTimeWindow(count=1, granularity="alien_day")
+    inputs[0].offset_window = PydanticMetricTimeWindow(count=request.param, granularity="alien_day")
     return MetricFlowEngineTestFixture.from_parameters(it_helpers.sql_client, manifest).metricflow_engine
 
 
@@ -119,6 +122,52 @@ def test_filter_finer_than_custom_offset(
                 sql_optimization_level=level,
             )
         )
+
+
+both_planners = pytest.mark.parametrize(
+    "optimizations",
+    [DataflowPlanOptimization.enabled_optimizations(), DataflowPlanOptimization.all_optimizations()],
+    ids=["dfs", "passthrough"],
+)
+
+
+@pytest.mark.parametrize("hourly_custom_offset_engine", [0], indirect=True)
+@both_planners
+def test_zero_period_offset_by_hour(
+    hourly_custom_offset_engine: MetricFlowEngine,
+    level: SqlOptimizationLevel,
+    optimizations: frozenset[DataflowPlanOptimization],
+) -> None:
+    """A zero offset still joins on the calendar day and cannot distinguish the source hours."""
+    with pytest.raises(UnableToSatisfyQueryError, match="finer than the day grain"):
+        hourly_custom_offset_engine.query(
+            MetricFlowQueryRequest.create(
+                metric_names=("subdaily_offset_window_metric",),
+                group_by_names=("metric_time__hour",),
+                dataflow_plan_optimizations=optimizations,
+                sql_optimization_level=level,
+            )
+        )
+
+
+@both_planners
+def test_zero_period_offset_named_bounds(
+    calendar_engine: MetricFlowEngine, level: SqlOptimizationLevel, optimizations: frozenset[DataflowPlanOptimization]
+) -> None:
+    """Bound the physical day without exposing it alongside the requested booking day."""
+    result = calendar_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=("current_period",),
+            group_by_names=("booking__ds__day",),
+            time_constraint_start=dt.datetime(2020, 1, 3),
+            time_constraint_end=dt.datetime(2020, 1, 4),
+            dataflow_plan_optimizations=optimizations,
+            sql_optimization_level=level,
+        )
+    )
+    expected = ((dt.datetime(2020, 1, 3), 1),)
+    if result.result_df is None or result.result_df.rows != expected or "LEAD(" in result.sql.upper():
+        pytest.fail(f"Expected {expected} without a window, got {result.result_df}")
 
 
 @pytest.fixture
