@@ -377,7 +377,42 @@ SEMANTIC_MODELS = [
         ),
         (
             metric_with_guaranteed_meta(
-                name="filter_on_conversion_metric_is_not_supported_warning",
+                name="different_fill_on_same_measure",
+                type=MetricType.CONVERSION,
+                type_params=PydanticMetricTypeParams(
+                    conversion_type_params=PydanticConversionTypeParams(
+                        base_measure=PydanticMetricInputMeasure(name=BASE_MEASURE_NAME),
+                        conversion_measure=PydanticMetricInputMeasure(name=BASE_MEASURE_NAME, fill_nulls_with=0),
+                        entity=ENTITY_NAME,
+                    )
+                ),
+            ),
+            None,
+            None,
+        ),
+        (
+            metric_with_guaranteed_meta(
+                name="reused_conversion_input",
+                type=MetricType.CONVERSION,
+                type_params=PydanticMetricTypeParams(
+                    conversion_type_params=PydanticConversionTypeParams(
+                        base_metric=PydanticMetricInput(name=INPUT_BASE_METRIC_NAME),
+                        conversion_metric=PydanticMetricInput(
+                            name=INPUT_BASE_METRIC_NAME,
+                            filter=PydanticWhereFilterIntersection(
+                                where_filters=[PydanticWhereFilter(where_sql_template="1 = 0")]
+                            ),
+                        ),
+                        entity=ENTITY_NAME,
+                    )
+                ),
+            ),
+            ["requires distinct base and conversion inputs"],
+            None,
+        ),
+        (
+            metric_with_guaranteed_meta(
+                name="filter_on_conversion_metric",
                 type=MetricType.CONVERSION,
                 type_params=PydanticMetricTypeParams(
                     conversion_type_params=PydanticConversionTypeParams(
@@ -386,7 +421,7 @@ SEMANTIC_MODELS = [
                             name=INPUT_CONVERSION_METRIC_NAME,
                             filter=PydanticWhereFilterIntersection(
                                 where_filters=[
-                                    PydanticWhereFilter(where_sql_template="""{{ dimension('some_bool') }}""")
+                                    PydanticWhereFilter(where_sql_template="""{{ Entity('entity') }} IS NOT NULL""")
                                 ]
                             ),
                         ),
@@ -395,15 +430,12 @@ SEMANTIC_MODELS = [
                     )
                 ),
             ),
-            None,  # This only fires a warning, not an error.
-            [
-                f"Metric input '{INPUT_CONVERSION_METRIC_NAME}' has a filter. For conversion metrics, "
-                "filtering on the conversion input is not fully supported yet.",
-            ],
+            None,  # No errors
+            None,  # No warnings
         ),
         (
             metric_with_guaranteed_meta(
-                name="filter_on_conversion_measure_is_not_supported_warning",
+                name="filter_on_conversion_measure",
                 type=MetricType.CONVERSION,
                 type_params=PydanticMetricTypeParams(
                     conversion_type_params=PydanticConversionTypeParams(
@@ -412,7 +444,7 @@ SEMANTIC_MODELS = [
                             name=CONVERSION_MEASURE_NAME,
                             filter=PydanticWhereFilterIntersection(
                                 where_filters=[
-                                    PydanticWhereFilter(where_sql_template="""{{ dimension('some_bool') }}""")
+                                    PydanticWhereFilter(where_sql_template="""{{ Entity('entity') }} IS NOT NULL""")
                                 ]
                             ),
                         ),
@@ -421,37 +453,8 @@ SEMANTIC_MODELS = [
                     )
                 ),
             ),
-            None,  # This only fires a warning, not an error.
-            [
-                f"Measure input '{CONVERSION_MEASURE_NAME}' has a filter. For conversion metrics, "
-                "filtering on the conversion input is not fully supported yet.",
-            ],
-        ),
-        (
-            metric_with_guaranteed_meta(
-                name="metric_has_bogus_filter",
-                type=MetricType.CONVERSION,
-                type_params=PydanticMetricTypeParams(
-                    conversion_type_params=PydanticConversionTypeParams(
-                        base_measure=PydanticMetricInputMeasure(name=BASE_MEASURE_NAME),
-                        conversion_measure=PydanticMetricInputMeasure(
-                            name=CONVERSION_MEASURE_NAME,
-                            filter=PydanticWhereFilterIntersection(
-                                where_filters=[
-                                    PydanticWhereFilter(where_sql_template="""{{ dimension('some_bool') }}""")
-                                ]
-                            ),
-                        ),
-                        window=DEFAULT_WINDOW,
-                        entity=ENTITY_NAME,
-                    )
-                ),
-            ),
-            None,  # This only fires a warning, not an error.
-            [
-                f"Measure input '{CONVERSION_MEASURE_NAME}' has a filter. For conversion metrics, "
-                "filtering on the conversion input is not fully supported yet.",
-            ],
+            None,  # No errors
+            None,  # No warnings
         ),
         (
             metric_with_guaranteed_meta(

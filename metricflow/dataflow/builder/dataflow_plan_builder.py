@@ -67,6 +67,7 @@ from metricflow.dataflow.builder.builder_cache import (
     FindSourceNodeRecipeResult,
     MetricQueryDescriptor,
 )
+from metricflow.dataflow.builder.conversion import conversion_aggregation_recipe, validate_conversion_offset
 from metricflow.dataflow.builder.node_evaluator import (
     LinkableInstanceSatisfiabilityEvaluation,
     NodeEvaluatorForLinkableInstances,
@@ -416,10 +417,8 @@ class DataflowPlanBuilder:
         constant_properties: Optional[Sequence[ConstantPropertyInput]] = None,
     ) -> DataflowPlanNode:
         """Builds a node that contains aggregated values of conversions and opportunities."""
-        # Pushdown parameters vary with conversion metrics due to the way the time joins are applied.
-        # Due to other outstanding issues with conversion metric filters, we disable predicate
-        # pushdown for any filter parameter set that is not part of the original time range constraint
-        # implementation.
+        # Only opportunities inherit the requested date range. A qualifying conversion
+        # can happen after that range but still fall within its opportunity's window.
         disabled_pushdown_state = PredicatePushdownState.with_pushdown_disabled()
         time_range_only_pushdown_state = PredicatePushdownState.create(
             time_range_constraint=predicate_pushdown_state.time_range_constraint,
@@ -454,15 +453,15 @@ class DataflowPlanBuilder:
         conversion_spec = SimpleMetricInputSpec(
             element_name=conversion_simple_metric_recipe.simple_metric_input.name,
         )
+        conversion_filters = conversion_simple_metric_recipe.pre_aggregation_filter_specs
+        conversion_required_specs = self.__get_required_linkable_specs(
+            queried_linkable_specs=LinkableSpecSet(), filter_specs=conversion_filters
+        )
         conversion_source_node_recipe = self._find_source_node_recipe(
             FindSourceNodeRecipeInput(
-                simple_metric_input_specs=(
-                    SimpleMetricInputSpec(
-                        element_name=conversion_simple_metric_recipe.simple_metric_input.name,
-                    ),
-                ),
+                simple_metric_input_specs=(conversion_spec,),
                 predicate_pushdown_state=disabled_pushdown_state,
-                linkable_spec_set=LinkableSpecSet(),
+                linkable_spec_set=conversion_required_specs,
                 optimizations=option_set.optimizations,
             )
         )
@@ -487,12 +486,6 @@ class DataflowPlanBuilder:
             option_set=option_set,
         )
 
-        # Build unaggregated conversions source node
-        # Generate UUID column for conversion source to uniquely identify each row
-        unaggregated_conversion_input_metric_node = AddGeneratedUuidColumnNode.create(
-            parent_node=conversion_source_node_recipe.source_node
-        )
-
         # Get the time dimension used to calculate the conversion window
         # Currently, both the base/conversion input metrics uses metric_time as it's the default agg time dimension.
         # However, eventually, there can be user-specified time dimensions used for this calculation.
@@ -512,6 +505,26 @@ class DataflowPlanBuilder:
             constant_property_specs.append(
                 ConstantPropertySpec(base_spec=base_property_spec, conversion_spec=conversion_property_spec)
             )
+
+        # Filter before UUID assignment and attribution. Only the matching keys and value survive the
+        # join, and metric_time will refer to the base event afterwards.
+        conversion_source = conversion_source_node_recipe.source_node
+        if conversion_filters:
+            conversion_source = self._build_pre_aggregation_plan(
+                source_node=conversion_source,
+                join_targets=conversion_source_node_recipe.join_targets,
+                specs_to_keep_for_aggregation=InstanceSpecSet.create_from_specs(
+                    (
+                        conversion_spec,
+                        entity_spec,
+                        min_metric_time_spec,
+                        *(prop.conversion_spec for prop in constant_property_specs),
+                    )
+                ),
+                custom_granularity_specs=conversion_required_specs.time_dimension_specs_with_custom_grain,
+                where_filter_specs=conversion_filters,
+            )
+        unaggregated_conversion_input_metric_node = AddGeneratedUuidColumnNode.create(parent_node=conversion_source)
 
         # Build the unaggregated base input metric node for computing conversions
         unaggregated_base_input_metric_node = self._build_pre_aggregation_plan(
@@ -547,13 +560,15 @@ class DataflowPlanBuilder:
             join_linkable_instances_recipes=(),
             all_linkable_specs_required_for_source_nodes=queried_linkable_specs,
         )
-        # TODO: Refine conversion metric configuration to fit into the standard dataflow plan building model
-        # In this case we override the simple-metric input recipe, which currently results in us bypassing
-        # predicate pushdown rather than relying on happenstance in the way the code is laid out we also
-        # explicitly disable predicate pushdown until we are ready to fully support it for conversion metrics.
+        # Matched events now carry the opportunity date. Bounds apply to any newly filled
+        # dates on the output spine, never to the purchase dates used for attribution.
         aggregated_conversions_node = self.build_aggregated_simple_metric_input(
-            simple_metric_recipe=conversion_simple_metric_recipe,
-            predicate_pushdown_state=disabled_pushdown_state,
+            simple_metric_recipe=conversion_aggregation_recipe(
+                recipe=conversion_simple_metric_recipe,
+                base_recipe=base_simple_metric_recipe,
+                query_helper=self._query_helper,
+            ),
+            predicate_pushdown_state=time_range_only_pushdown_state,
             option_set=option_set,
             source_node_recipe=recipe_with_join_conversion_source_node,
         )
@@ -570,7 +585,7 @@ class DataflowPlanBuilder:
         filter_spec_factory: WhereFilterSpecFactory,
         predicate_pushdown_state: PredicatePushdownState,
         option_set: DataflowPlanOptionSet,
-    ) -> ComputeMetricsNode:
+    ) -> DataflowPlanNode:
         """Builds a compute metric node for a conversion metric."""
         metric_reference = metric_spec.reference
         metric = self._metric_lookup.get_metric(metric_reference)
@@ -582,13 +597,14 @@ class DataflowPlanBuilder:
             filter_location=WhereFilterLocation.for_metric(metric_spec.reference),
             filter_intersection=metric.filter,
         )
-        conversion_metric_filter_specs = tuple(metric_definition_filter_specs) + metric_spec.where_filter_specs
-
+        # An output predicate must not remove a later opportunity before attribution. Only
+        # definition filters belong on the inputs when the completed result will be shifted.
+        base_filters = () if metric_spec.has_time_offset else metric_spec.where_filter_specs
         base_metric_recipe, conversion_metric_recipe = self._build_input_recipes_for_conversion_metric(
             metric_reference=metric_spec.reference,
             conversion_type_params=conversion_type_params,
             filter_spec_factory=filter_spec_factory,
-            descendant_filter_specs=conversion_metric_filter_specs,
+            descendant_filter_specs=tuple(metric_definition_filter_specs) + base_filters,
             queried_linkable_specs=queried_linkable_specs,
         )
         # TODO: [custom granularity] change this to an assertion once we're sure there aren't exceptions
@@ -618,7 +634,11 @@ class DataflowPlanBuilder:
             conversion_simple_metric_recipe=conversion_metric_recipe,
             option_set=option_set,
             queried_linkable_specs=queried_linkable_specs,
-            predicate_pushdown_state=predicate_pushdown_state,
+            predicate_pushdown_state=(
+                PredicatePushdownState.with_pushdown_disabled()
+                if metric_spec.has_time_offset
+                else predicate_pushdown_state
+            ),
             entity_spec=entity_spec,
             window=TimeWindow.create_from_dsi_time_window(conversion_type_params.window)
             if conversion_type_params.window is not None
@@ -626,12 +646,41 @@ class DataflowPlanBuilder:
             constant_properties=conversion_type_params.constant_properties,
         )
 
-        return self.build_computed_metrics_node(
+        computed_node = self.build_computed_metrics_node(
             metric_spec=metric_spec,
             aggregated_node=aggregated_conversion_node,
             option_set=option_set,
             aggregated_to_elements=set(queried_linkable_specs.as_tuple),
         )
+        if not metric_spec.has_time_offset:
+            return computed_node
+
+        filters = self._query_helper.split_filters_by_aggregation_time_dimension_references(
+            metric_reference=metric_reference, filter_specs=metric_spec.where_filter_specs
+        )
+        output_filters = filters.filters_without_agg_time_dimension_references + filters.filters_with_mixed_references
+        time_specs = tuple(base_metric_recipe.queried_agg_time_dimension_specs)
+        validate_conversion_offset(
+            metric_spec=metric_spec,
+            time_specs=time_specs,
+            time_range_constraint=predicate_pushdown_state.time_range_constraint,
+            output_filters=output_filters,
+            queried_linkable_specs=queried_linkable_specs,
+        )
+        shifted_node = self._build_time_spine_join_node_for_after_aggregation(
+            join_description=JoinToTimeSpineDescription(
+                join_type=SqlJoinType.INNER,
+                offset_window=metric_spec.offset_window,
+                offset_to_grain=metric_spec.offset_to_grain,
+                time_spine_filter_specs=filters.filters_with_only_agg_time_dimension_references,
+            ),
+            source_node=computed_node,
+            queried_agg_time_dimension_specs=time_specs,
+            time_range_constraint=predicate_pushdown_state.time_range_constraint,
+        )
+        if output_filters:
+            return WhereFilterNode.create(parent_node=shifted_node, filter_specs=output_filters, always_apply=True)
+        return shifted_node
 
     def _build_cumulative_metric_output_node(
         self,
@@ -1349,16 +1398,11 @@ class DataflowPlanBuilder:
             conversion_type_params.conversion_metric is not None
         ), "A conversion metric must have a conversion metric."
 
-        # The filter attached to the base metric at the point where it's referenced as a conversion input (e.g.
-        # `base_metric: {name: ..., filter: ...}`) is distinct from that metric's own definition-level filter, and
-        # is otherwise never converted into WhereFilterSpecs, so it has to be resolved here.
-        base_metric_input_filter_specs = filter_spec_factory.create_from_where_filter_intersection(
-            filter_location=WhereFilterLocation.for_input_metric(
-                input_metric_reference=conversion_type_params.base_metric.as_reference
-            ),
-            filter_intersection=conversion_type_params.base_metric.filter,
-        )
+        if conversion_type_params.base_metric.name == conversion_type_params.conversion_metric.name:
+            raise InvalidManifestException("A conversion metric requires distinct base and conversion inputs.")
 
+        # Query and parent metric filters describe opportunities. Each input also has its own
+        # reference filter, in addition to the definition filter handled by _build_simple_metric_recipe.
         base_simple_metric_recipe, conversion_simple_metric_recipe = [
             self._build_simple_metric_recipe(
                 filter_spec_factory=filter_spec_factory,
@@ -1367,16 +1411,18 @@ class DataflowPlanBuilder:
                 queried_linkable_specs=queried_linkable_specs,
                 child_metric_offset_window=None,
                 child_metric_offset_to_grain=None,
-                additional_filter_specs=additional_filter_specs,
-            )
-            # Filters should only be applied to base metrics.
-            for input_metric, additional_filter_specs in [
-                (
-                    conversion_type_params.base_metric,
-                    tuple(descendant_filter_specs) + tuple(base_metric_input_filter_specs),
+                additional_filter_specs=tuple(inherited_filters)
+                + tuple(
+                    filter_spec_factory.create_from_where_filter_intersection(
+                        filter_location=WhereFilterLocation.for_input_metric(input_metric.as_reference),
+                        filter_intersection=input_metric.filter,
+                    )
                 ),
+            )
+            for input_metric, inherited_filters in (
+                (conversion_type_params.base_metric, descendant_filter_specs),
                 (conversion_type_params.conversion_metric, ()),
-            ]
+            )
         ]
 
         return base_simple_metric_recipe, conversion_simple_metric_recipe
