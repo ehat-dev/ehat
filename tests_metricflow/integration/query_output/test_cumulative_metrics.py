@@ -35,6 +35,40 @@ def test_all_time_balance_with_overlapping_ranges(
         pytest.fail(f"Unexpected all-time balances from {start}: {result}")
 
 
+def test_all_time_offset_mid_month(it_helpers: IntegrationTestHelpers) -> None:
+    """Each requested day needs the month-opening balance, even when the first is outside the output range."""
+    result = it_helpers.mf_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=["bookings_all_time_at_start_of_month"],
+            group_by_names=["metric_time__day"],
+            time_constraint_start=as_datetime("2020-01-15"),
+            time_constraint_end=as_datetime("2020-01-20"),
+        )
+    ).result_df
+    if result is None or tuple(row[1] for row in result.rows) != (36,) * 6:
+        pytest.fail(f"Expected six days of opening balances, got {result}")
+
+
+@pytest.mark.parametrize(
+    "filters, expected", [((), 4000), (("{{ TimeDimension('revenue_instance__ds', 'day') }} = '2020-04-02'",), 12000)]
+)
+def test_all_time_total_with_date_constraint(
+    it_helpers: IntegrationTestHelpers, filters: tuple[str, ...], expected: int
+) -> None:
+    """A named date filter selects a running balance. Without a calendar join, limit the transactions instead."""
+    day = as_datetime("2020-04-02")
+    result = it_helpers.mf_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=["revenue_all_time"],
+            where_constraints=filters,
+            time_constraint_start=day,
+            time_constraint_end=day,
+        )
+    ).result_df
+    if result is None or result.rows != ((expected,),):
+        pytest.fail(f"Expected {expected}, got {result}")
+
+
 @pytest.mark.sql_engine_snapshot
 def test_simple_cumulative_metric(
     request: FixtureRequest,

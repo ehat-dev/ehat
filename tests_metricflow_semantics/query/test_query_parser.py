@@ -298,6 +298,19 @@ def test_week_at_default_start(bookings_query_parser: MetricFlowQueryParser, sta
         pytest.fail(f"Expected a start of {expected}, got {bounds}")
 
 
+def test_named_aggregation_day_with_metric_week(bookings_query_parser: MetricFlowQueryParser) -> None:
+    """A finer aggregation date must prevent the weekly group from adding days to the requested range."""
+    result = bookings_query_parser.parse_and_validate_query(
+        metric_names=["bookings"],
+        group_by_names=["metric_time__week", "booking__ds__day"],
+        time_constraint_start=as_datetime("2000-01-01"),
+        time_constraint_end=as_datetime("2000-01-02"),
+    )
+    bounds = result.query_spec.time_range_constraint
+    if bounds is None or bounds.start_time != as_datetime("2000-01-01"):
+        pytest.fail(f"Expected only the requested days, got {bounds}")
+
+
 def test_reversed_time_range(bookings_query_parser: MetricFlowQueryParser) -> None:
     """Reject reversed dates before rounding could turn them into a valid month."""
     with pytest.raises(UnableToSatisfyQueryError, match="1999-12-01.*precedes.*1999-12-31"):

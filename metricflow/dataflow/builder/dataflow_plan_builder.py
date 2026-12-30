@@ -2055,13 +2055,13 @@ class DataflowPlanBuilder:
             if (not use_offset_custom_granularity_node)
             and (spec not in source_node_recipe.all_linkable_specs_required_for_source_nodes.as_tuple)
         ]
-        # For grouped all-time totals, the time spine already limits output dates. Filtering metric_time
-        # again can discard earlier facts when the group uses a named aggregation date.
+        # A cumulative calendar join limits the output dates, either directly or through a later offset.
+        # Only an all-time total without that join needs the range applied to the facts.
         time_range_constraint_to_apply = None
         if (
             cumulative_metric_adjusted_time_constraint is not None
             or before_aggregation_time_spine_join_description
-            or (cumulative and (uses_offset or not queried_agg_time_dimension_specs))
+            or (cumulative and not base_required_agg_time_dimension_specs)
         ):
             time_range_constraint_to_apply = predicate_pushdown_state.time_range_constraint
         specs_to_keep_for_aggregation = InstanceSpecSet(simple_metric_input_specs=(simple_metric_input_spec,)).merge(
