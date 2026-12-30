@@ -9,14 +9,14 @@ sql_engine: DuckDB
 WITH ctr_1_cte AS (
   -- Read Elements From Semantic Model 'visits_source'
   -- Metric Time Dimension 'ds'
-  -- Constrain Time Range to [2020-01-01T00:00:00, 2020-01-02T00:00:00]
+  -- Constrain Time Range to [2020-01-01T00:00:00, 2020-01-02T23:59:59]
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , user_id AS user
     , referrer_id AS visit__referrer_id
     , 1 AS __visits
   FROM ***************************.fct_visits visits_source_src_28000
-  WHERE DATE_TRUNC('day', ds) BETWEEN '2020-01-01' AND '2020-01-02'
+  WHERE DATE_TRUNC('day', ds) BETWEEN '2020-01-01 00:00:00' AND '2020-01-02 23:59:59'
 )
 
 SELECT

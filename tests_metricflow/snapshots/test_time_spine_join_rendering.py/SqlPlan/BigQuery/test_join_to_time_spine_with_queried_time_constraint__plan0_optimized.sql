@@ -11,7 +11,7 @@ SELECT
   , COALESCE(__bookings_fill_nulls_with_0, 0) AS bookings_fill_nulls_with_0
 FROM (
   -- Join to Time Spine Dataset
-  -- Constrain Time Range to [2020-01-03T00:00:00, 2020-01-05T00:00:00]
+  -- Constrain Time Range to [2020-01-03T00:00:00, 2020-01-05T23:59:59]
   SELECT
     subq_28.metric_time__day AS metric_time__day
     , subq_23.__bookings_fill_nulls_with_0 AS __bookings_fill_nulls_with_0
@@ -19,12 +19,12 @@ FROM (
     -- Read From Time Spine 'mf_time_spine'
     -- Change Column Aliases
     -- Select: ['metric_time__day']
-    -- Constrain Time Range to [2020-01-03T00:00:00, 2020-01-05T00:00:00]
+    -- Constrain Time Range to [2020-01-03T00:00:00, 2020-01-05T23:59:59]
     -- Select: ['metric_time__day']
     SELECT
       ds AS metric_time__day
     FROM ***************************.mf_time_spine time_spine_src_28006
-    WHERE ds BETWEEN '2020-01-03' AND '2020-01-05'
+    WHERE ds BETWEEN '2020-01-03 00:00:00' AND '2020-01-05 23:59:59'
   ) subq_28
   LEFT OUTER JOIN (
     -- Aggregate Inputs for Simple Metrics
@@ -34,19 +34,19 @@ FROM (
     FROM (
       -- Read Elements From Semantic Model 'bookings_source'
       -- Metric Time Dimension 'ds'
-      -- Constrain Time Range to [2020-01-03T00:00:00, 2020-01-05T00:00:00]
+      -- Constrain Time Range to [2020-01-03T00:00:00, 2020-01-05T23:59:59]
       -- Select: ['__bookings_fill_nulls_with_0', 'metric_time__day']
       -- Select: ['__bookings_fill_nulls_with_0', 'metric_time__day']
       SELECT
         TIMESTAMP_TRUNC(ds, day) AS metric_time__day
         , 1 AS __bookings_fill_nulls_with_0
       FROM ***************************.fct_bookings bookings_source_src_28000
-      WHERE TIMESTAMP_TRUNC(ds, day) BETWEEN '2020-01-03' AND '2020-01-05'
+      WHERE TIMESTAMP_TRUNC(ds, day) BETWEEN '2020-01-03 00:00:00' AND '2020-01-05 23:59:59'
     ) subq_22
     GROUP BY
       metric_time__day
   ) subq_23
   ON
     subq_28.metric_time__day = subq_23.metric_time__day
-  WHERE subq_28.metric_time__day BETWEEN '2020-01-03' AND '2020-01-05'
+  WHERE subq_28.metric_time__day BETWEEN '2020-01-03 00:00:00' AND '2020-01-05 23:59:59'
 ) subq_30

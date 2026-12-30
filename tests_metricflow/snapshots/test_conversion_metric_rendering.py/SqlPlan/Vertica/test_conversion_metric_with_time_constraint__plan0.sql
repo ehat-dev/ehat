@@ -40,7 +40,7 @@ FROM (
               subq_3.visit__referrer_id
               , subq_3.__visits AS visits
             FROM (
-              -- Constrain Time Range to [2020-01-01T00:00:00, 2020-01-02T00:00:00]
+              -- Constrain Time Range to [2020-01-01T00:00:00, 2020-01-02T23:59:59]
               SELECT
                 subq_2.ds__day
                 , subq_2.ds__week
@@ -163,7 +163,7 @@ FROM (
                   FROM ***************************.fct_visits visits_source_src_28000
                 ) subq_1
               ) subq_2
-              WHERE subq_2.metric_time__day BETWEEN '2020-01-01' AND '2020-01-02'
+              WHERE subq_2.metric_time__day BETWEEN '2020-01-01 00:00:00' AND '2020-01-02 23:59:59'
             ) subq_3
           ) subq_4
           WHERE visit__referrer_id = 'ref_id_01'
@@ -254,7 +254,7 @@ FROM (
                       , subq_8.visit__referrer_id
                       , subq_8.__visits AS visits
                     FROM (
-                      -- Constrain Time Range to [2020-01-01T00:00:00, 2020-01-02T00:00:00]
+                      -- Constrain Time Range to [2020-01-01T00:00:00, 2020-01-02T23:59:59]
                       SELECT
                         subq_2.ds__day
                         , subq_2.ds__week
@@ -377,7 +377,7 @@ FROM (
                           FROM ***************************.fct_visits visits_source_src_28000
                         ) subq_1
                       ) subq_2
-                      WHERE subq_2.metric_time__day BETWEEN '2020-01-01' AND '2020-01-02'
+                      WHERE subq_2.metric_time__day BETWEEN '2020-01-01 00:00:00' AND '2020-01-02 23:59:59'
                     ) subq_8
                   ) subq_9
                   WHERE visit__referrer_id = 'ref_id_01'

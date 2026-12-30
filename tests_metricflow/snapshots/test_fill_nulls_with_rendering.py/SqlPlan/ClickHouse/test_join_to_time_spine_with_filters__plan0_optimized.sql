@@ -23,7 +23,7 @@ FROM (
       ) subq_29
       WHERE metric_time__week > '2020-01-01'
     ) subq_30
-    WHERE metric_time__day BETWEEN '2020-01-03' AND '2020-01-05'
+    WHERE metric_time__day BETWEEN '2020-01-03 00:00:00' AND '2020-01-05 23:59:59'
   ) subq_32
   LEFT OUTER JOIN (
     SELECT
@@ -39,7 +39,7 @@ FROM (
           , toStartOfWeek(ds, 1) AS metric_time__week
           , 1 AS bookings_fill_nulls_with_0
         FROM ***************************.fct_bookings bookings_source_src_28000
-        WHERE toStartOfDay(ds) BETWEEN '2020-01-03' AND '2020-01-05'
+        WHERE toStartOfDay(ds) BETWEEN '2020-01-03 00:00:00' AND '2020-01-05 23:59:59'
       ) subq_23
       WHERE metric_time__week > '2020-01-01'
     ) subq_24
@@ -48,6 +48,6 @@ FROM (
   ) subq_26
   ON
     subq_32.metric_time__day = subq_26.metric_time__day
-  WHERE subq_32.metric_time__day BETWEEN '2020-01-03' AND '2020-01-05'
+  WHERE subq_32.metric_time__day BETWEEN '2020-01-03 00:00:00' AND '2020-01-05 23:59:59'
 ) subq_34
 SETTINGS join_use_nulls = 1
