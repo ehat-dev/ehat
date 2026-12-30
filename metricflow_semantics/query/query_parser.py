@@ -554,6 +554,12 @@ class MetricFlowQueryParser:
             apply_group_by=resolver_input_for_apply_group_by,
         )
 
+        # We emit aliases unquoted, so SQL treats 'bookings ' and 'bookings' as the
+        # same name. Reject invalid aliases before checking uniqueness or binding ORDER BY.
+        for output in resolver_input_for_query.metric_inputs + resolver_input_for_query.group_by_item_inputs:
+            if output.alias is not None and not output.alias.isidentifier():
+                raise InvalidQueryException(f"Output alias {output.alias!r} must be an unquoted identifier.")
+
         logger.debug(
             LazyFormat(lambda: "Resolver input for query is:\n" + mf_indent(mf_pformat(resolver_input_for_query)))
         )

@@ -557,6 +557,27 @@ def test_invalid_group_by_metric(bookings_query_parser: MetricFlowQueryParser) -
         )
 
 
+@pytest.mark.parametrize(
+    "day_alias, metric_alias",
+    [
+        ("BOOKINGS ", None),
+        ("bookings\n", None),
+        ('"bookings"', None),
+        ("bookings\u200b", None),
+        (None, '"metric_time__day"'),
+    ],
+)
+def test_output_alias_must_be_an_unquoted_identifier(
+    bookings_query_parser: MetricFlowQueryParser, day_alias: str | None, metric_alias: str | None
+) -> None:
+    """Reject aliases that SQL can interpret as a different output's name."""
+    with pytest.raises(InvalidQueryException, match="unquoted identifier"):
+        bookings_query_parser.parse_and_validate_query(
+            metrics=(MetricParameter(name="bookings", alias=metric_alias),),
+            group_by=(TimeDimensionParameter(name="metric_time__day", alias=day_alias),),
+        )
+
+
 def test_output_alias_collides_with_metric_ignoring_case(bookings_query_parser: MetricFlowQueryParser) -> None:
     """Reject a day alias that would make the metric's output name ambiguous in SQL."""
     with pytest.raises(InvalidQueryException, match="duplicate output column names.*BoOkInGs.*unique ignoring case"):
