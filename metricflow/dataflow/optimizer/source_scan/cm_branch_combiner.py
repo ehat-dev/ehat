@@ -467,6 +467,10 @@ class ComputeMetricsBranchCombiner(DataflowPlanNodeVisitor[ComputeMetricsBranchC
         combined_parent_node = results_of_visiting_parent_nodes[0]
         assert combined_parent_node is not None
 
+        # A single projection cannot preserve both row multiplicities.
+        if self._current_left_node.distinct != current_right_node.distinct:
+            return ComputeMetricsBranchCombinerResult()
+
         # For the SelectorNode to be combined, the linkable specs have to be the same for the left and right.
         if not MatchingLinkableSpecsTransform(self._current_left_node.include_specs).transform(
             current_right_node.include_specs
@@ -483,6 +487,7 @@ class ComputeMetricsBranchCombiner(DataflowPlanNodeVisitor[ComputeMetricsBranchC
         combined_node = SelectorNode.create(
             parent_node=combined_parent_node,
             include_specs=self._current_left_node.include_specs.merge(current_right_node.include_specs).dedupe(),
+            distinct=current_right_node.distinct,
         )
         self._log_combine_success(
             left_node=self._current_left_node,

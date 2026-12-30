@@ -1574,24 +1574,16 @@ class DataflowPlanBuilder:
                 time_spine_filter_specs=tuple(filters_with_only_agg_time_dimension_references),
             )
 
-        # Since new rows might have been added due to time spine join, re-apply constraints here. Only re-apply filters
-        # for specs that are also in the queried specs, since those are the only ones that could change after the time
-        # spine join. Exclude filters that contain only metric_time or an agg time dimension, since were already applied
-        # to the time spine table.
-        # Filters in `metric_where_filter_specs` don't need to be applied since those should have been applied in
-        # `source_node`
-
-        # An example where new rows can be added is if the time spine contains dates that are not present in the source.
-        # In that case, the result can contain rows where a group-by item (referenced by the filter) has NULL values.
-        # The new rows with the NULL values have to be reevaluated by the filter.
-        deferred_filter_specs = tuple(
-            filter_spec
-            for filter_spec in itertools.chain(
-                additional_filter_split.filters_without_agg_time_dimension_references,
-                additional_filter_split.filters_with_mixed_references,
+        # The left join creates rows with NULL group-by values. Recheck whole mixed predicates on
+        # those rows, including calendar columns that weren't requested in the output. Offset joins
+        # have their own filter placement above.
+        if child_metric_offset_window is None and child_metric_offset_to_grain is None:
+            deferred_filter_specs = tuple(
+                filter_spec
+                for filter_spec in additional_filter_split.filters_without_agg_time_dimension_references
+                if set(filter_spec.linkable_specs).issubset(queried_linkable_specs)
             )
-            if set(filter_spec.linkable_specs).issubset(queried_linkable_specs)
-        )
+            deferred_filter_specs += additional_filter_split.filters_with_mixed_references
 
         return SimpleMetricRecipe(
             simple_metric_input=simple_metric_input,
@@ -1711,6 +1703,7 @@ class DataflowPlanBuilder:
         source_node: DataflowPlanNode,
         queried_agg_time_dimension_specs: Sequence[TimeDimensionSpec],
         time_range_constraint: Optional[TimeRangeConstraint],
+        filter_time_specs: Sequence[TimeDimensionSpec],
     ) -> DataflowPlanNode:
         """Build a node that joins the time spine to the aggregated input for the given simple metric.
 
@@ -1719,15 +1712,16 @@ class DataflowPlanBuilder:
             source_node: The node that has the aggregated input for the metric.
             queried_agg_time_dimension_specs: The group-by-item specs in the query that are aggregation time dimensions
             for the metric.
-            filters that are specified in the query, or when building a derived metric, the filters specified in the
-            derived metric.
+            filter_time_specs: Additional time spine columns needed until the post-join filter.
             time_range_constraint: The time range that should be filtered.
 
         Returns: A sub-DAG with the time-spine join and appropriate filters.
         """
         join_spec = self._sort_by_base_granularity(queried_agg_time_dimension_specs)[0]
+        # Hidden time columns must not change the grain used to join the aggregated facts.
+        time_spine_specs = (*queried_agg_time_dimension_specs, *filter_time_specs)
         time_spine_node = self._build_time_spine_node(
-            queried_time_spine_specs=queried_agg_time_dimension_specs,
+            queried_time_spine_specs=time_spine_specs,
             time_range_constraint=time_range_constraint,
             where_filter_specs=join_description.time_spine_filter_specs,
             join_on_time_dimension_spec=join_spec,
@@ -1735,7 +1729,7 @@ class DataflowPlanBuilder:
         output_node: DataflowPlanNode = JoinToTimeSpineNode.create(
             metric_source_node=source_node,
             time_spine_node=time_spine_node,
-            requested_agg_time_dimension_specs=queried_agg_time_dimension_specs,
+            requested_agg_time_dimension_specs=time_spine_specs,
             join_on_time_dimension_spec=join_spec,
             join_type=join_description.join_type,
             standard_offset_window=join_description.standard_offset_window,
@@ -2074,27 +2068,54 @@ class DataflowPlanBuilder:
             queried_linkable_specs_for_semi_additive_join=queried_linkable_specs,
         )
 
-        aggregate_node: DataflowPlanNode = AggregateSimpleMetricInputsNode.create(
+        aggregate_node = AggregateSimpleMetricInputsNode.create(
             parent_node=unaggregated_simple_metric_input_node,
             null_fill_value_mapping=NullFillValueMapping.create_from_simple_metric_recipe(simple_metric_recipe),
         )
 
+        hidden_filter_inputs = {
+            spec
+            for filter_spec in simple_metric_recipe.deferred_filter_specs
+            for spec in filter_spec.linkable_specs
+            if spec not in queried_linkable_specs
+        }
+        if not hidden_filter_inputs.issubset(required_agg_time_dimension_specs):
+            # An ungrouped fact dimension has no value on a filled date. Substituting NULL would
+            # incorrectly suppress empty dates for a fact-only condition in a conjunction.
+            raise UnableToSatisfyQueryError(
+                "A filter mixing aggregation time and an ungrouped dimension cannot be applied to filled dates. "
+                "Group by the dimension or, for AND conditions, use separate filters for time and the dimension."
+            )
+
+        output_node: DataflowPlanNode = aggregate_node
         if after_aggregation_time_spine_join_description and queried_agg_time_dimension_specs:
-            aggregate_node = self._build_time_spine_join_node_for_after_aggregation(
+            output_node = self._build_time_spine_join_node_for_after_aggregation(
                 join_description=after_aggregation_time_spine_join_description,
                 source_node=aggregate_node,
+                filter_time_specs=tuple(
+                    spec for spec in required_agg_time_dimension_specs if spec in hidden_filter_inputs
+                ),
                 queried_agg_time_dimension_specs=queried_agg_time_dimension_specs,
                 time_range_constraint=predicate_pushdown_state.time_range_constraint,
             )
 
         if simple_metric_recipe.deferred_filter_specs:
-            aggregate_node = WhereFilterNode.create(
-                parent_node=aggregate_node,
+            output_node = WhereFilterNode.create(
+                parent_node=output_node,
                 filter_specs=simple_metric_recipe.deferred_filter_specs,
                 always_apply=True,
             )
 
-        return aggregate_node
+        if hidden_filter_inputs:
+            # Several calendar rows can match one output bucket (e.g. a day filter on a month).
+            # Project distinct aggregates without summing their values again.
+            output_node = SelectorNode.create(
+                parent_node=output_node,
+                include_specs=self._node_data_set_resolver.get_output_data_set(aggregate_node).instance_set.spec_set,
+                distinct=True,
+            )
+
+        return output_node
 
     def _build_pre_aggregation_plan(
         self,
