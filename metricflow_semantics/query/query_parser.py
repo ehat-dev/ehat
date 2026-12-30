@@ -557,8 +557,10 @@ class MetricFlowQueryParser:
         # We emit aliases unquoted, so SQL treats 'bookings ' and 'bookings' as the
         # same name. Reject invalid aliases before checking uniqueness or binding ORDER BY.
         for output in resolver_input_for_query.metric_inputs + resolver_input_for_query.group_by_item_inputs:
-            if output.alias is not None and not output.alias.isidentifier():
-                raise InvalidQueryException(f"Output alias {output.alias!r} must be an unquoted identifier.")
+            alias = output.alias
+            # Allow dollar signs after the first character (e.g. bookings$total).
+            if alias is not None and (alias.startswith("$") or not alias.replace("$", "_").isidentifier()):
+                raise InvalidQueryException(f"Output alias {alias!r} must be an unquoted identifier.")
 
         logger.debug(
             LazyFormat(lambda: "Resolver input for query is:\n" + mf_indent(mf_pformat(resolver_input_for_query)))
