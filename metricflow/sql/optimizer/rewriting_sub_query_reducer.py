@@ -160,7 +160,7 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
     def _is_simple_source(node: SqlSelectStatementNode) -> bool:
         """Returns true if the node is simple.
 
-        Simple is defined as having no JOINs, WHERE, GROUP BYs, ORDER BYs, LIMIT, functions, and there are no strings in the column
+        Simple is defined as having no DISTINCT, JOINs, WHERE, GROUP BYs, ORDER BYs, LIMIT, functions or strings in the column
         select. Strings are avoided so that the child node doesn't use the string expression in a group by or cause
         aliasing issues when used in the child query. Aggregate functions are avoided due to the nature of applying on grouped rows which
         is essentially the effect as group bys and should be treated in here as such.
@@ -202,7 +202,8 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
             if select_column.expr.lineage.function_exprs:
                 return False
         return (
-            len(node.join_descs) == 0
+            not node.distinct
+            and len(node.join_descs) == 0
             and len(node.group_bys) == 0
             and len(node.order_bys) == 0
             and node.limit is None

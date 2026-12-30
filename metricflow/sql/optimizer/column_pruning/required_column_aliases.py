@@ -185,11 +185,20 @@ class SqlMapRequiredColumnAliasesVisitor(SqlPlanNodeVisitor[None]):
         )
 
         # ORDER BY can name a projection in this SELECT, e.g. created_at AS sort_key.
-        updated_required_column_aliases_in_this_node.update(
-            reference.column_alias
-            for order_by in node.order_bys
-            for reference in order_by.expr.lineage.column_alias_reference_exprs
-        )
+        # Opaque ordering without dependency metadata can reference any output alias.
+        for order_by in node.order_bys:
+            lineage = order_by.expr.lineage
+            updated_required_column_aliases_in_this_node.update(
+                reference.column_alias for reference in lineage.column_alias_reference_exprs
+            )
+            for string_expr in lineage.string_exprs:
+                if string_expr.used_columns is None:
+                    updated_required_column_aliases_in_this_node.update(
+                        column.column_alias for column in node.select_columns
+                    )
+                else:
+                    updated_required_column_aliases_in_this_node.update(string_expr.used_columns)
+
         updated_required_column_aliases_in_this_node.update(
             node.missing_aggregate_aliases(updated_required_column_aliases_in_this_node)
         )

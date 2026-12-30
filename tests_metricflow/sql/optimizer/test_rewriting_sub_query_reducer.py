@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import cast
 
+import duckdb
 import pytest
 from _pytest.fixtures import FixtureRequest
 from metricflow_semantics.sql.sql_exprs import (
@@ -23,7 +24,9 @@ from metricflow_semantics.test_helpers.config_helpers import MetricFlowTestConfi
 
 from metricflow.protocols.sql_client import SqlClient, SqlEngine
 from metricflow.sql.optimizer.rewriting_sub_query_reducer import SqlRewritingSubQueryReducer
+from metricflow.sql.render.duckdb_renderer import DuckDbSqlPlanRenderer
 from metricflow.sql.sql_plan import (
+    SqlPlan,
     SqlSelectColumn,
 )
 from metricflow.sql.sql_select_node import SqlJoinDescription, SqlOrderByDescription, SqlSelectStatementNode
@@ -1284,3 +1287,42 @@ def test_left_join_preserves_scalar_on_nullable_side(
     reduced = SqlRewritingSubQueryReducer().optimize(query).as_select_node
     assert reduced is not None
     assert reduced.join_descs[0].right_source.as_select_node is not None
+
+
+def test_distinct_join_sources_preserve_cardinality() -> None:
+    """Flattening either input would multiply matching rows or duplicate an unmatched row."""
+
+    def unique_ids(name: str) -> SqlSelectStatementNode:
+        return SqlSelectStatementNode.create(
+            description="Unique keys",
+            select_columns=(SqlSelectColumn.from_column_reference(name, "id"),),
+            from_source=SqlTableNode.create(sql_table=SqlTable(schema_name=None, table_name=name)),
+            from_source_alias=name,
+            distinct=True,
+        )
+
+    query = SqlSelectStatementNode.create(
+        description="Join distinct sources",
+        select_columns=(SqlSelectColumn.from_column_reference("l", "id"),),
+        from_source=unique_ids("visitors"),
+        from_source_alias="l",
+        join_descs=(
+            SqlJoinDescription(
+                right_source=unique_ids("buyers"),
+                right_source_alias="r",
+                join_type=SqlJoinType.LEFT_OUTER,
+                on_condition=SqlComparisonExpression.create(
+                    SqlColumnReferenceExpression.from_column_reference("l", "id"),
+                    SqlComparison.EQUALS,
+                    SqlColumnReferenceExpression.from_column_reference("r", "id"),
+                ),
+            ),
+        ),
+    )
+    renderer = DuckDbSqlPlanRenderer()
+    with duckdb.connect(":memory:") as connection:
+        connection.execute("CREATE TABLE visitors AS SELECT * FROM (VALUES (1), (1), (2), (2)) v(id)")
+        connection.execute("CREATE TABLE buyers AS SELECT * FROM (VALUES (1), (1)) b(id)")
+        for plan in (query, SqlRewritingSubQueryReducer().optimize(query)):
+            sql = renderer.render_sql_plan(SqlPlan(plan)).sql
+            assert connection.execute(sql + " ORDER BY ALL").fetchall() == [(1,), (2,)]

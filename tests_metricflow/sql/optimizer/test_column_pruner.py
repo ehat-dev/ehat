@@ -12,6 +12,7 @@ from metricflow_semantics.sql.sql_exprs import (
     SqlColumnReferenceExpression,
     SqlComparison,
     SqlComparisonExpression,
+    SqlExpressionNode,
     SqlFunction,
     SqlIntegerExpression,
     SqlIsNullExpression,
@@ -1460,7 +1461,16 @@ def test_prune_nested_aggregate_and_window(column_pruner: SqlColumnPrunerOptimiz
                 assert connection.execute(optimized_sql).fetchall() == expected
 
 
+@pytest.mark.parametrize(
+    "sort_expression",
+    [
+        SqlColumnAliasReferenceExpression.create("sort_key"),
+        SqlStringExpression.create("sort_key", used_columns=("sort_key",)),
+        SqlStringExpression.create("sort_key"),
+    ],
+)
 def test_prune_preserves_local_order_by_alias(
+    sort_expression: SqlExpressionNode,
     column_pruner: SqlColumnPrunerOptimizer,
     sql_plan_renderer: SqlPlanRenderer,
 ) -> None:
@@ -1473,7 +1483,7 @@ def test_prune_preserves_local_order_by_alias(
         ),
         from_source=SqlTableNode.create(sql_table=SqlTable(schema_name=None, table_name="events")),
         from_source_alias="t",
-        order_bys=(SqlOrderByDescription(expr=SqlColumnAliasReferenceExpression.create("sort_key"), desc=True),),
+        order_bys=(SqlOrderByDescription(expr=sort_expression, desc=True),),
         limit=1,
     )
     outer = SqlSelectStatementNode.create(
