@@ -146,6 +146,7 @@ from metricflow_semantic_interfaces.type_enums import (
     ConversionCalculationType,
     MetricType,
     PeriodAggregation,
+    TimeGranularity,
 )
 from metricflow_semantic_interfaces.validations.unique_valid_name import MetricFlowReservedKeywords
 
@@ -435,6 +436,29 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         """Generates the query that realizes the behavior of the JoinOnEntitiesNode."""
         from_data_set = self.get_output_data_set(node.left_node)
         from_data_set_alias = self._next_unique_table_alias()
+
+        if node.join_targets and node.join_targets[0].join_type is SqlJoinType.SEMI:
+            # Existence is a filter. It preserves every left-hand column and its aggregation state.
+            (target,) = node.join_targets
+            return SqlDataSet(
+                instance_set=from_data_set.instance_set,
+                sql_select_node=SqlSelectStatementNode.create(
+                    description="Require a matching dimension row",
+                    select_columns=from_data_set.instance_set.transform(
+                        CreateSelectColumnsForInstances(from_data_set_alias, self._column_association_resolver)
+                    ).get_columns(),
+                    from_source=from_data_set.checked_sql_select_node,
+                    from_source_alias=from_data_set_alias,
+                    join_descs=(
+                        SqlJoinDescription(
+                            right_source=self.get_output_data_set(target.join_node).checked_sql_select_node,
+                            right_source_alias=self._next_unique_table_alias(),
+                            join_type=target.join_type,
+                            on_condition=self._render_where_constraint_expr(target.existence_filters),
+                        ),
+                    ),
+                ),
+            )
 
         # Change the aggregation state for the simple-metric inputs to be partially aggregated if it was previously aggregated
         # since we removed the entities and added the dimensions. The dimensions could have the same value for
@@ -1442,22 +1466,46 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
 
         requested_agg_time_dimension_specs = FrozenOrderedSet(node.requested_agg_time_dimension_specs)
         time_dimension_specs_to_pass_from_time_spine = requested_agg_time_dimension_specs.union(
-            (node.join_on_time_dimension_spec,)
+            (node.join_on_time_dimension_spec, *node.filter_time_dimension_specs)
         )
 
         # Build join expression.
         parent_join_column_name = self._column_association_resolver.resolve_spec(
             node.join_on_time_dimension_spec
         ).column_name
-        time_spine_join_column_name = time_spine_data_set.instance_from_time_dimension_grain_and_date_part(
-            time_granularity_name=node.join_on_time_dimension_spec.time_granularity_name,
-            date_part=node.join_on_time_dimension_spec.date_part,
+        time_spine_join_column_name = (
+            time_spine_data_set.instance_for_time_dimension(node.period_start_spec)
+            if node.period_start_spec
+            else time_spine_data_set.instance_from_time_dimension_grain_and_date_part(
+                time_granularity_name=node.join_on_time_dimension_spec.time_granularity_name,
+                date_part=node.join_on_time_dimension_spec.date_part,
+            )
         ).associated_column.column_name
+        value_keys = []
+        for value_spec in node.period_value_specs:
+            alias = self._column_association_resolver.resolve_spec(value_spec).column_name
+            value_keys.append(
+                ColumnEqualityDescription(left_column_alias=alias, right_column_alias=alias, treat_nulls_as_equal=True)
+            )
+        # For a week split across calendar periods, use the start of the intersection.
+        # Jan 2 belongs to the week of Dec 30, but the January portion starts on Jan 1.
+        calendar_boundary = None
+        if node.period_start_spec and node.period_start_spec.base_granularity is TimeGranularity.WEEK:
+            calendar_specs = tuple(
+                spec
+                for spec in requested_agg_time_dimension_specs
+                if spec.base_granularity and spec.base_granularity > TimeGranularity.WEEK
+            )
+            if calendar_specs:
+                boundary = min(calendar_specs, key=lambda spec: spec.base_granularity_sort_key)
+                calendar_boundary = self._column_association_resolver.resolve_spec(boundary).column_name
         join_description = SqlPlanJoinBuilder.make_join_to_time_spine_join_description(
             node=node,
             time_spine_alias=time_spine_alias,
             time_spine_column_name=time_spine_join_column_name,
             parent_column_name=parent_join_column_name,
+            calendar_boundary=calendar_boundary,
+            value_keys=value_keys,
             parent_sql_select_node=parent_data_set.checked_sql_select_node,
             parent_alias=parent_alias,
         )
@@ -1512,7 +1560,9 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         # Does not apply if one of the granularities selected matches the time spine column granularity.
         where_filter: Optional[SqlExpressionNode] = None
         need_where_filter = (
-            node.offset_to_grain and node.join_on_time_dimension_spec not in requested_agg_time_dimension_specs
+            node.offset_to_grain
+            and not node.period_start_spec
+            and node.join_on_time_dimension_spec not in requested_agg_time_dimension_specs
         )
 
         # Filter down to one row per granularity period requested in the group by. Any other granularities

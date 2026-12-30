@@ -6,11 +6,14 @@ from typing import List, Optional, Sequence, Tuple
 from metricflow_semantics.errors.custom_grain_not_supported import error_if_not_standard_grain
 from metricflow_semantics.specs.time_window import TimeWindow
 from metricflow_semantics.sql.sql_exprs import (
+    SqlAddTimeExpression,
+    SqlCaseExpression,
     SqlColumnReference,
     SqlColumnReferenceExpression,
     SqlComparison,
     SqlComparisonExpression,
     SqlDateTruncExpression,
+    SqlIntegerExpression,
     SqlIsNullExpression,
     SqlLogicalExpression,
     SqlLogicalOperator,
@@ -532,29 +535,63 @@ class SqlPlanJoinBuilder:
         parent_column_name: str,
         parent_sql_select_node: SqlSelectStatementNode,
         parent_alias: str,
+        calendar_boundary: Optional[str] = None,
+        value_keys: Sequence[ColumnEqualityDescription] = (),
     ) -> SqlJoinDescription:
         """Build join expression used to join a metric to a time spine dataset."""
         left_expr: SqlExpressionNode = SqlColumnReferenceExpression.create(
             col_ref=SqlColumnReference(table_alias=time_spine_alias, column_name=time_spine_column_name)
         )
-        if node.standard_offset_window:
-            left_expr = SqlSubtractTimeIntervalExpression.create(
-                arg=left_expr,
-                count=node.standard_offset_window.count,
-                granularity=error_if_not_standard_grain(input_granularity=node.standard_offset_window.granularity),
+        if calendar_boundary:
+            boundary = SqlColumnReferenceExpression.from_column_reference(
+                table_alias=time_spine_alias, column_name=calendar_boundary
             )
-        elif node.offset_to_grain:
-            left_expr = SqlDateTruncExpression.create(time_granularity=node.offset_to_grain, arg=left_expr)
-
+            later = SqlComparisonExpression.create(
+                left_expr=boundary, comparison=SqlComparison.GREATER_THAN, right_expr=left_expr
+            )
+            left_expr = SqlCaseExpression.create(when_to_then_exprs={later: boundary}, else_expr=left_expr)
+        on_time = SqlPlanJoinBuilder._time_spine_join_condition(
+            left_expr=left_expr,
+            node=node,
+            right_expr=SqlColumnReferenceExpression.create(
+                col_ref=SqlColumnReference(table_alias=parent_alias, column_name=parent_column_name)
+            ),
+        )
+        if value_keys:
+            return SqlPlanJoinBuilder.make_column_equality_sql_join_description(
+                right_source_node=parent_sql_select_node,
+                left_source_alias=time_spine_alias,
+                right_source_alias=parent_alias,
+                column_equality_descriptions=value_keys,
+                join_type=node.join_type,
+                additional_on_conditions=(on_time,),
+            )
         return SqlJoinDescription(
             right_source=parent_sql_select_node,
             right_source_alias=parent_alias,
-            on_condition=SqlComparisonExpression.create(
-                left_expr=left_expr,
-                comparison=SqlComparison.EQUALS,
-                right_expr=SqlColumnReferenceExpression.create(
-                    col_ref=SqlColumnReference(table_alias=parent_alias, column_name=parent_column_name)
-                ),
-            ),
+            on_condition=on_time,
             join_type=node.join_type,
+        )
+
+    @staticmethod
+    def _time_spine_join_condition(
+        node: JoinToTimeSpineNode, left_expr: SqlExpressionNode, right_expr: SqlExpressionNode
+    ) -> SqlComparisonExpression:
+        """Match an output date to its source date, shifting only one side of the join."""
+        if node.standard_offset_window:
+            grain = error_if_not_standard_grain(input_granularity=node.standard_offset_window.granularity)
+            count = node.standard_offset_window.count
+            if node.shift_fact_date:
+                # Map each fact to one calendar date. Subtracting a month from March
+                # 29, 30 and 31 could otherwise count the same February facts three times.
+                right_expr = SqlAddTimeExpression.create(
+                    arg=right_expr, count_expr=SqlIntegerExpression.create(count), granularity=grain
+                )
+            else:
+                left_expr = SqlSubtractTimeIntervalExpression.create(arg=left_expr, count=count, granularity=grain)
+        elif node.offset_to_grain:
+            left_expr = SqlDateTruncExpression.create(time_granularity=node.offset_to_grain, arg=left_expr)
+
+        return SqlComparisonExpression.create(
+            left_expr=left_expr, comparison=SqlComparison.EQUALS, right_expr=right_expr
         )

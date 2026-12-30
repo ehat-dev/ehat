@@ -3,6 +3,7 @@ from __future__ import annotations
 import itertools
 import logging
 import time
+from dataclasses import replace
 from typing import Dict, FrozenSet, Iterable, List, Optional, Sequence, Set, Tuple, Union
 
 from metricflow_semantics.dag.id_prefix import StaticIdPrefix
@@ -70,6 +71,7 @@ from metricflow.dataflow.builder.node_evaluator import (
     LinkableInstanceSatisfiabilityEvaluation,
     NodeEvaluatorForLinkableInstances,
 )
+from metricflow.dataflow.builder.offset_spine_filter import OffsetSpineFilter
 from metricflow.dataflow.builder.simple_metric_input_spec_properties import SimpleMetricInputSpecProperties
 from metricflow.dataflow.builder.source_node import SourceNodeBuilder, SourceNodeSet
 from metricflow.dataflow.builder.source_node_recipe import SourceNodeRecipe
@@ -107,7 +109,7 @@ from metricflow.dataflow.optimizer.dataflow_optimizer_factory import (
 from metricflow.dataset.dataset_classes import DataSet
 from metricflow.metric_evaluation.dfs_me_planner import DepthFirstSearchMetricEvaluationPlanner
 from metricflow.metric_evaluation.me_plan_table_formatter import MetricEvaluationPlanTableFormatter
-from metricflow.metric_evaluation.metric_query_helper import MetricQueryHelper
+from metricflow.metric_evaluation.metric_query_helper import MetricQueryHelper, OffsetInputAlignment
 from metricflow.metric_evaluation.metric_query_planner import MetricEvaluationPlanner
 from metricflow.metric_evaluation.passthrough.passthrough_me_planner import PassThroughMetricEvaluationPlanner
 from metricflow.metric_evaluation.plan.me_edges import MetricQueryDependencyEdge
@@ -1461,8 +1463,7 @@ class DataflowPlanBuilder:
                 itertools.chain(
                     metric_filter_split.filters_without_agg_time_dimension_references,
                     additional_filter_split.filters_without_agg_time_dimension_references,
-                    # It is incorrect to apply filters referencing both aggregation time dimensions and non-aggregation
-                    # time dimensions. However, this reproduces existing behavior until a fix can be made.
+                    # A mixed predicate must see both the shifted time and the unaggregated dimensions.
                     metric_filter_split.filters_with_mixed_references,
                     additional_filter_split.filters_with_mixed_references,
                 )
@@ -1496,8 +1497,16 @@ class DataflowPlanBuilder:
                 0
             ].time_granularity
 
-            # If the smallest queried grain is less than or equal to the offset grain, join after aggregation.
-            # Otherwise, the grain needed for offset will not be available anymore, so join before aggregation.
+            # A separate date filter can select part of a bucket, just as it can in a mixed predicate.
+            # For example, the first seven days of March should select only seven source days.
+            filter_splits_group = (
+                child_metric_offset_window is not None
+                and bool(time_spine_filters)
+                and self._query_helper.offset_join_grain(
+                    queried_agg_time_dimension_specs, (offset_grain.base_granularity,), time_spine_filters
+                )
+                is None
+            )
             join_to_time_spine_description = JoinToTimeSpineDescription(
                 join_type=SqlJoinType.INNER,
                 offset_window=child_metric_offset_window,
@@ -1505,7 +1514,9 @@ class DataflowPlanBuilder:
                 time_spine_filter_specs=time_spine_filters,
             )
             if (
-                offset_grain
+                not filter_splits_group
+                and not metric_filter_split.filters_with_mixed_references
+                and not additional_filter_split.filters_with_mixed_references
                 and smallest_queried_agg_time_grain
                 # We can't know if the custom grain, once aggregated, will be larger or smaller than the offset grain.
                 and not smallest_queried_agg_time_grain.is_custom_granularity
@@ -1523,19 +1534,6 @@ class DataflowPlanBuilder:
                 after_aggregation_time_spine_join_description = join_to_time_spine_description
             else:
                 before_aggregation_time_spine_join_description = join_to_time_spine_description
-
-            # The below update to `deferred_filter_specs` reproduces a bug where filters are re-applied for time-offset
-            # joins. Since time-offset joins use an inner join, new rows cannot be produced by the join and filters
-            # do not need to be reapplied. The below will be removed in the bug fix PR.
-
-            deferred_filter_specs = tuple(
-                filter_spec
-                for filter_spec in itertools.chain(
-                    additional_filter_split.filters_without_agg_time_dimension_references,
-                    additional_filter_split.filters_with_mixed_references,
-                )
-                if set(filter_spec.linkable_specs).issubset(queried_linkable_specs)
-            )
 
         # Handle case without `join_to_timespine` set.
         if not (simple_metric_input.join_to_timespine and (len(queried_agg_time_dimension_specs) > 0)):
@@ -1711,27 +1709,28 @@ class DataflowPlanBuilder:
         source_node: DataflowPlanNode,
         queried_agg_time_dimension_specs: Sequence[TimeDimensionSpec],
         time_range_constraint: Optional[TimeRangeConstraint],
+        dimension_source: DataflowPlanNode,
+        spine_filter: Optional[OffsetSpineFilter],
     ) -> DataflowPlanNode:
-        """Build a node that joins the time spine to the aggregated input for the given simple metric.
-
-        Args:
-            join_description: Describes how to join the time spine.
-            source_node: The node that has the aggregated input for the metric.
-            queried_agg_time_dimension_specs: The group-by-item specs in the query that are aggregation time dimensions
-            for the metric.
-            filters that are specified in the query, or when building a derived metric, the filters specified in the
-            derived metric.
-            time_range_constraint: The time range that should be filtered.
-
-        Returns: A sub-DAG with the time-spine join and appropriate filters.
-        """
+        """Project the requested periods and evaluate predicates on the actual filled groups."""
         join_spec = self._sort_by_base_granularity(queried_agg_time_dimension_specs)[0]
+        fill_specs = (*queried_agg_time_dimension_specs, *(spine_filter.hidden_dates if spine_filter else ()))
         time_spine_node = self._build_time_spine_node(
-            queried_time_spine_specs=queried_agg_time_dimension_specs,
+            queried_time_spine_specs=fill_specs,
             time_range_constraint=time_range_constraint,
             where_filter_specs=join_description.time_spine_filter_specs,
             join_on_time_dimension_spec=join_spec,
         )
+        # A grouped dimension can become NULL on a filled row. Keep the filter dates
+        # through the left join to evaluate the original expression against that row.
+        filled_specs = None
+        if spine_filter:
+            # Read the aggregated spec set so fill metadata is retained through projection.
+            aggregated_specs = self._node_data_set_resolver.get_output_data_set(source_node).instance_set.spec_set
+            if set(spine_filter.value_specs).intersection(aggregated_specs.linkable_specs):
+                filled_specs = aggregated_specs
+        if spine_filter and filled_specs is None:
+            time_spine_node = spine_filter.apply(time_spine_node, dimension_source, queried_agg_time_dimension_specs)
         output_node: DataflowPlanNode = JoinToTimeSpineNode.create(
             metric_source_node=source_node,
             time_spine_node=time_spine_node,
@@ -1740,6 +1739,7 @@ class DataflowPlanBuilder:
             join_type=join_description.join_type,
             standard_offset_window=join_description.standard_offset_window,
             offset_to_grain=join_description.offset_to_grain,
+            filter_time_dimension_specs=spine_filter.hidden_dates if spine_filter and filled_specs is not None else (),
         )
 
         # TODO: this will break if you query by agg_time_dimension but apply a time constraint on metric_time.
@@ -1747,6 +1747,10 @@ class DataflowPlanBuilder:
         if queried_agg_time_dimension_specs and time_range_constraint is not None:
             output_node = ConstrainTimeRangeNode.create(
                 parent_node=output_node, time_range_constraint=time_range_constraint
+            )
+        if spine_filter and filled_specs is not None:
+            output_node = spine_filter.apply(
+                output_node, dimension_source, queried_agg_time_dimension_specs, filled_specs=filled_specs
             )
         return output_node
 
@@ -1825,6 +1829,8 @@ class DataflowPlanBuilder:
         queried_agg_time_dimension_specs: Sequence[TimeDimensionSpec],
         metric_source_node: DataflowPlanNode,
         use_offset_custom_granularity_node: bool,
+        alignment: OffsetInputAlignment,
+        period_filter: Optional[OffsetSpineFilter],
     ) -> DataflowPlanNode:
         assert join_description.join_type is SqlJoinType.INNER, (
             f"Expected {SqlJoinType.INNER} for joining to time spine before aggregation. Remove this if there's a "
@@ -1839,28 +1845,52 @@ class DataflowPlanBuilder:
         join_spec_grain = (
             self._get_base_grain_for_custom_grain(join_description.custom_offset_window.granularity)
             if join_description.custom_offset_window
-            else spec_properties.agg_time_dimension_grain
+            else alignment.join_grain or spec_properties.agg_time_dimension_grain
         )
         join_on_time_dimension_spec = self._determine_time_spine_join_spec(
             join_spec_grain=join_spec_grain,
             required_time_spine_specs=required_time_spine_specs,
         )
 
+        period_start = alignment.period_start
+        filter_time_specs = alignment.filter_time_specs
+        if period_start:
+            filter_time_specs = period_filter.hidden_dates if period_filter else ()
+        # The join anchor is projected by the join itself.
+        filter_time_specs = tuple(
+            spec for spec in filter_time_specs if spec != (period_start or join_on_time_dimension_spec)
+        )
         time_spine_node = self._build_time_spine_node(
-            queried_time_spine_specs=required_time_spine_specs,
+            queried_time_spine_specs=(*required_time_spine_specs, *filter_time_specs),
             custom_offset_window=join_description.custom_offset_window,
             where_filter_specs=join_description.time_spine_filter_specs,
-            join_on_time_dimension_spec=join_on_time_dimension_spec,
+            join_on_time_dimension_spec=period_start or join_on_time_dimension_spec,
             use_offset_custom_granularity_node=use_offset_custom_granularity_node,
         )
-        return JoinToTimeSpineNode.create(
+        join = JoinToTimeSpineNode.create(
             metric_source_node=metric_source_node,
             time_spine_node=time_spine_node,
             requested_agg_time_dimension_specs=required_time_spine_specs,
             join_on_time_dimension_spec=join_on_time_dimension_spec,
             standard_offset_window=join_description.standard_offset_window,
             offset_to_grain=join_description.offset_to_grain,
+            shift_fact_date=alignment.shift_fact_date,
             join_type=join_description.join_type,
+            filter_time_dimension_specs=filter_time_specs,
+            period_start_spec=period_start,
+        )
+
+        if not period_filter:
+            return join
+        eligible_periods = period_filter.apply(
+            time_spine_node, metric_source_node, required_time_spine_specs, period_join=join
+        )
+        return replace(
+            join,
+            time_spine_node=eligible_periods,
+            parent_nodes=(metric_source_node, eligible_periods),
+            filter_time_dimension_specs=(),
+            period_value_specs=period_filter.value_specs,
         )
 
     def _get_base_grain_for_custom_grain(self, custom_grain: str) -> TimeGranularity:
@@ -2017,9 +2047,37 @@ class DataflowPlanBuilder:
             TimeDimensionSpec.with_base_grains(required_agg_time_dimension_specs)
         )
 
-        # If a cumulative metric is queried with metric_time / agg_time_dimension, join over time range.
-        # Otherwise, the simple-metric input will be aggregated over all time.
         unaggregated_simple_metric_input_node: DataflowPlanNode = source_node_recipe.source_node
+        # Resolve unrelated calendars (e.g. payment date) before looking up period
+        # anchors or eligible fill values. Only aggregation dates move with a shift.
+        source_calendars = tuple(
+            spec
+            for spec in required_linkable_specs.time_dimension_specs_with_custom_grain
+            if uses_offset
+            and spec not in required_agg_time_dimension_specs
+            and spec not in source_node_recipe.all_linkable_specs_required_for_source_nodes.as_tuple
+        )
+        # Historical dimensions are valid on the fact date. Resolve them before
+        # replacing it with a cumulative window date or an offset date.
+        join_targets: Sequence[JoinDescription] = source_node_recipe.join_targets
+        if join_targets and (
+            source_calendars
+            or (
+                before_aggregation_time_spine_join_description
+                and not before_aggregation_time_spine_join_description.custom_offset_window
+            )
+        ):
+            unaggregated_simple_metric_input_node = JoinOnEntitiesNode.create(
+                left_node=unaggregated_simple_metric_input_node, join_targets=join_targets
+            )
+            join_targets = ()
+
+        for spec in source_calendars:
+            unaggregated_simple_metric_input_node = JoinToCustomGranularityNode.create(
+                parent_node=unaggregated_simple_metric_input_node, time_dimension_spec=spec
+            )
+
+        dimension_source = unaggregated_simple_metric_input_node
         if cumulative and base_required_agg_time_dimension_specs:
             unaggregated_simple_metric_input_node = JoinOverTimeRangeNode.create(
                 parent_node=unaggregated_simple_metric_input_node,
@@ -2038,9 +2096,26 @@ class DataflowPlanBuilder:
             and {spec.time_granularity_name for spec in queried_agg_time_dimension_specs}
             == {before_aggregation_time_spine_join_description.custom_offset_window.granularity}
         )
+        pre_aggregation_filters = simple_metric_recipe.pre_aggregation_filter_specs
         if before_aggregation_time_spine_join_description and queried_agg_time_dimension_specs:
+            alignment = self._query_helper.offset_input_alignment(
+                queried_agg_time_dimension_specs,
+                required_agg_time_dimension_specs,
+                first_join=before_aggregation_time_spine_join_description,
+            )
+            period_filter = None
+            if alignment.period_start:
+                period_filter = OffsetSpineFilter.for_period(
+                    pre_aggregation_filters, queried_agg_time_dimension_specs, alignment.filter_time_specs
+                )
+                if period_filter:
+                    pre_aggregation_filters = tuple(
+                        predicate for predicate in pre_aggregation_filters if predicate not in period_filter.predicates
+                    )
             unaggregated_simple_metric_input_node = self._build_time_spine_join_node_for_before_aggregation(
                 join_description=before_aggregation_time_spine_join_description,
+                alignment=alignment,
+                period_filter=period_filter,
                 spec_properties=spec_properties,
                 queried_agg_time_dimension_specs=queried_agg_time_dimension_specs,
                 metric_source_node=unaggregated_simple_metric_input_node,
@@ -2051,7 +2126,8 @@ class DataflowPlanBuilder:
             spec
             for spec in required_linkable_specs.time_dimension_specs_with_custom_grain
             # In some circumstances, the custom grain has already been joined.
-            if (not use_offset_custom_granularity_node)
+            if spec not in source_calendars
+            and not use_offset_custom_granularity_node
             and (spec not in source_node_recipe.all_linkable_specs_required_for_source_nodes.as_tuple)
         ]
         # Apply original time constraint if it wasn't applied to the source node recipe. For cumulative metrics, the constraint
@@ -2065,9 +2141,9 @@ class DataflowPlanBuilder:
         )
         unaggregated_simple_metric_input_node = self._build_pre_aggregation_plan(
             source_node=unaggregated_simple_metric_input_node,
-            join_targets=source_node_recipe.join_targets,
+            join_targets=join_targets,
             custom_granularity_specs=custom_granularity_specs_to_join,
-            where_filter_specs=simple_metric_recipe.pre_aggregation_filter_specs,
+            where_filter_specs=pre_aggregation_filters,
             time_range_constraint=time_range_constraint_to_apply,
             specs_to_keep_for_aggregation=specs_to_keep_for_aggregation,
             spec_properties=spec_properties,
@@ -2080,7 +2156,28 @@ class DataflowPlanBuilder:
         )
 
         if after_aggregation_time_spine_join_description and queried_agg_time_dimension_specs:
+            spine_filter = None
+            if uses_offset and after_aggregation_time_spine_join_description.join_type is SqlJoinType.LEFT_OUTER:
+                split = self._query_helper.split_filters_by_aggregation_time_dimension_references(
+                    simple_metric_input.metric_reference, simple_metric_recipe.pre_aggregation_filter_specs
+                )
+                spine_filter = OffsetSpineFilter.for_fill(
+                    split=split,
+                    requested_dates=queried_agg_time_dimension_specs,
+                    # Include custom keys even if no standard grain was needed for alignment.
+                    hidden_dates=tuple(
+                        spec
+                        for spec in required_agg_time_dimension_specs
+                        if spec not in queried_agg_time_dimension_specs
+                    ),
+                    grouped_specs=queried_linkable_specs.as_tuple,
+                    has_date_filter=bool(after_aggregation_time_spine_join_description.time_spine_filter_specs),
+                )
+                if spine_filter and join_targets:
+                    dimension_source = JoinOnEntitiesNode.create(left_node=dimension_source, join_targets=join_targets)
             aggregate_node = self._build_time_spine_join_node_for_after_aggregation(
+                dimension_source=dimension_source,
+                spine_filter=spine_filter,
                 join_description=after_aggregation_time_spine_join_description,
                 source_node=aggregate_node,
                 queried_agg_time_dimension_specs=queried_agg_time_dimension_specs,
