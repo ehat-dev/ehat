@@ -84,14 +84,17 @@ class MetricQueryHelper:
             return OffsetInputAlignment()
 
         grains = (TimeGranularity(window.granularity),)
+        # A hidden month can restrict a yearly total, but it must not replace the
+        # daily lookups used when the visible groups cannot anchor the shift.
+        if cls.offset_join_grain(queried_specs, grains) is None:
+            return OffsetInputAlignment()
+
         hidden = tuple(spec for spec in required_specs if spec not in queried_specs and not spec.has_custom_grain)
         join_grain = cls.offset_join_grain((*queried_specs, *hidden), grains)
         # A day filter can select part of a month. Shift each fact forward once so
         # March 29, 30 and 31 cannot all count the same February 29 bookings.
-        shift_fact_date = (
-            bool(hidden)
-            and all(spec.base_granularity and spec.base_granularity > TimeGranularity.WEEK for spec in queried_specs)
-            and cls.offset_join_grain(queried_specs, grains) is not None
+        shift_fact_date = bool(hidden) and all(
+            spec.base_granularity and spec.base_granularity > TimeGranularity.WEEK for spec in queried_specs
         )
         return OffsetInputAlignment(join_grain=join_grain, shift_fact_date=shift_fact_date)
 

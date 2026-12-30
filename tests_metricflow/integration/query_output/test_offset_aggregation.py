@@ -149,3 +149,32 @@ def test_filtered_month_end_shift(
         """
     )
     assert_data_tables_equal(actual, expected)
+
+
+@pytest.mark.parametrize("march_only", [False, True])
+def test_hidden_month_preserves_yearly_offset(
+    it_helpers: IntegrationTestHelpers, optimizations: frozenset[DataflowPlanOptimization], march_only: bool
+) -> None:
+    """Filtering output months must preserve the daily lookups used for a yearly total."""
+    month = "{{ TimeDimension('metric_time', 'month') }}"
+    predicate = f"{month} = '2020-03-01'" if march_only else f"({month} IS NULL OR {month} IS NOT NULL)"
+    actual = it_helpers.mf_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=["bookings_1_month_ago"],
+            group_by_names=["metric_time__year"],
+            where_constraints=[predicate],
+            dataflow_plan_optimizations=optimizations,
+        )
+    ).result_df
+    if actual is None:
+        pytest.fail("Expected yearly bookings for the selected output months.")
+    expected = it_helpers.sql_client.query(
+        f"""
+        SELECT date_trunc('year', spine.ds) AS metric_time__year, count(*) AS bookings_1_month_ago
+        FROM {it_helpers.source_schema}.mf_time_spine AS spine
+        JOIN {it_helpers.source_schema}.fct_bookings AS b ON spine.ds - INTERVAL 1 MONTH = b.ds
+        {"WHERE spine.ds BETWEEN '2020-03-01' AND '2020-03-31'" if march_only else ""}
+        GROUP BY 1
+        """
+    )
+    assert_data_tables_equal(actual, expected)
