@@ -66,7 +66,7 @@ from metricflow.dataflow.builder.builder_cache import (
     FindSourceNodeRecipeResult,
     MetricQueryDescriptor,
 )
-from metricflow.dataflow.builder.conversion import conversion_aggregation_recipe
+from metricflow.dataflow.builder.conversion import conversion_aggregation_recipes
 from metricflow.dataflow.builder.node_evaluator import (
     LinkableInstanceSatisfiabilityEvaluation,
     NodeEvaluatorForLinkableInstances,
@@ -425,10 +425,18 @@ class DataflowPlanBuilder:
             pushdown_enabled_types=frozenset([PredicateInputType.TIME_RANGE_CONSTRAINT]),
         )
 
-        # Build simple-metric recipes
+        # Keep the event predicates separate from filters used to fill dates after aggregation.
+        base_filters = base_simple_metric_recipe.combined_filter_specs
+        conversion_filters = conversion_simple_metric_recipe.pre_aggregation_filter_specs
+        base_simple_metric_recipe, matched_aggregation_recipe = conversion_aggregation_recipes(
+            recipe=conversion_simple_metric_recipe,
+            base_recipe=base_simple_metric_recipe,
+            query_helper=self._query_helper,
+        )
+
         base_required_linkable_specs = self.__get_required_linkable_specs(
             queried_linkable_specs=queried_linkable_specs,
-            filter_specs=base_simple_metric_recipe.combined_filter_specs,
+            filter_specs=base_filters,
         )
         base_spec = SimpleMetricInputSpec(
             element_name=base_simple_metric_recipe.simple_metric_input.name,
@@ -452,7 +460,6 @@ class DataflowPlanBuilder:
         conversion_spec = SimpleMetricInputSpec(
             element_name=conversion_simple_metric_recipe.simple_metric_input.name,
         )
-        conversion_filters = conversion_simple_metric_recipe.pre_aggregation_filter_specs
         conversion_required_specs = self.__get_required_linkable_specs(
             queried_linkable_specs=LinkableSpecSet(), filter_specs=conversion_filters
         )
@@ -533,7 +540,7 @@ class DataflowPlanBuilder:
             .merge(base_required_linkable_specs.as_instance_spec_set)
             .dedupe(),
             custom_granularity_specs=base_required_linkable_specs.time_dimension_specs_with_custom_grain,
-            where_filter_specs=base_simple_metric_recipe.combined_filter_specs,
+            where_filter_specs=base_filters,
         )
 
         # Gets the successful conversions using JoinConversionEventsNode
@@ -562,11 +569,7 @@ class DataflowPlanBuilder:
         # Matched events now carry the opportunity date. Bounds apply to any newly filled
         # dates on the output spine, never to the purchase dates used for attribution.
         aggregated_conversions_node = self.build_aggregated_simple_metric_input(
-            simple_metric_recipe=conversion_aggregation_recipe(
-                recipe=conversion_simple_metric_recipe,
-                base_recipe=base_simple_metric_recipe,
-                query_helper=self._query_helper,
-            ),
+            simple_metric_recipe=matched_aggregation_recipe,
             predicate_pushdown_state=time_range_only_pushdown_state,
             option_set=option_set,
             source_node_recipe=recipe_with_join_conversion_source_node,
