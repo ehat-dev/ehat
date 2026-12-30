@@ -13,6 +13,7 @@ from metricflow_semantics.sql.sql_exprs import (
     SqlComparisonExpression,
     SqlFunction,
     SqlGenerateUuidExpression,
+    SqlIntegerExpression,
     SqlLogicalExpression,
     SqlLogicalOperator,
     SqlStringExpression,
@@ -34,9 +35,8 @@ from metricflow.sql.sql_table_node import SqlTableNode
 from tests_metricflow.sql.compare_sql_plan import assert_default_rendered_sql_equal, assert_rendered_sql_equal
 
 
-@pytest.fixture
-def base_select_statement() -> SqlSelectStatementNode:
-    """SELECT statement used to build test cases.
+def _base_select_statement(*, apply_limits: bool) -> SqlSelectStatementNode:
+    """Build nested filters with optional limits between stages.
 
     -- src3
     SELECT
@@ -122,7 +122,7 @@ def base_select_statement() -> SqlSelectStatementNode:
                 ),
                 from_source=SqlTableNode.create(sql_table=SqlTable(schema_name="demo", table_name="fct_bookings")),
                 from_source_alias="src0",
-                limit=2,
+                limit=2 if apply_limits else None,
             ),
             from_source_alias="src1",
             where=SqlComparisonExpression.create(
@@ -135,7 +135,7 @@ def base_select_statement() -> SqlSelectStatementNode:
                 comparison=SqlComparison.GREATER_THAN_OR_EQUALS,
                 right_expr=SqlStringLiteralExpression.create("2020-01-01"),
             ),
-            limit=1,
+            limit=1 if apply_limits else None,
         ),
         from_source_alias="src2",
         group_bys=(
@@ -177,10 +177,10 @@ def base_select_statement() -> SqlSelectStatementNode:
 def test_reduce_sub_query(
     request: FixtureRequest,
     mf_test_configuration: MetricFlowTestConfiguration,
-    base_select_statement: SqlSelectStatementNode,
     sql_client: SqlClient,
 ) -> None:
-    """Tests a case where an outer query should be reduced into its inner query with merged LIMIT expressions."""
+    """Limits before a filter and an aggregation must stay at their original stages."""
+    base_select_statement = _base_select_statement(apply_limits=True)
     assert_rendered_sql_equal(
         request=request,
         mf_test_configuration=mf_test_configuration,
@@ -202,10 +202,9 @@ def test_reduce_sub_query(
     )
 
 
-def test_reduced_where_rewrites_outer_and_nested_predicates(
-    base_select_statement: SqlSelectStatementNode,
-) -> None:
+def test_reduced_where_rewrites_outer_and_nested_predicates() -> None:
     """Nested outer conditions and the inner filter survive source alias rewriting."""
+    base_select_statement = _base_select_statement(apply_limits=False)
     outer_where = SqlLogicalExpression.create(
         operator=SqlLogicalOperator.OR,
         args=(
@@ -249,6 +248,36 @@ def test_reduced_where_rewrites_outer_and_nested_predicates(
         ">= Expression",
         "String Literal: 2020-01-01",
     }.issubset(expression_descriptions)
+
+
+@pytest.mark.parametrize("limit", (0, 1))
+def test_limit_before_aggregation(limit: int) -> None:
+    """The aggregate consumes the limited input and emits a row even for an empty input."""
+    limited = SqlSelectStatementNode.create(
+        description="Limited observations",
+        select_columns=(SqlSelectColumn.from_column_reference("t", "id"),),
+        from_source=SqlTableNode.create(sql_table=SqlTable(schema_name=None, table_name="observations")),
+        from_source_alias="t",
+        limit=limit,
+    )
+    query = SqlSelectStatementNode.create(
+        description="Count the limited rows",
+        select_columns=(
+            SqlSelectColumn(
+                expr=SqlAggregateFunctionExpression.create(
+                    sql_function=SqlFunction.SUM, sql_function_args=(SqlIntegerExpression.create(1),)
+                ),
+                column_alias="n",
+            ),
+        ),
+        from_source=limited,
+        from_source_alias="q",
+    )
+    with duckdb.connect() as connection:
+        connection.execute("CREATE TABLE observations AS SELECT * FROM range(3) AS data(id)")
+        for plan in (query, SqlRewritingSubQueryReducer().optimize(query)):
+            sql = DuckDbSqlPlanRenderer().render_sql_plan(SqlPlan(plan)).sql
+            assert connection.execute(sql).fetchall() == [(limit if limit else None,)]
 
 
 def test_zero_limit_on_join_source_is_not_reduced(
@@ -1262,10 +1291,12 @@ def test_joined_sub_query_selecting_a_generated_uuid_is_not_reduced(
     )
 
 
+@pytest.mark.parametrize("use_constant", (True, False))
 def test_left_join_preserves_scalar_on_nullable_side(
     join_select_statement: SqlSelectStatementNode,
+    use_constant: bool,
 ) -> None:
-    """A missing right row must remain NULL, even if the right projection uses COALESCE."""
+    """A missing right row must remain NULL for both constants and COALESCE."""
     join = join_select_statement.join_descs[0]
     right = join.right_source.as_select_node
     assert right is not None and join.join_type == SqlJoinType.LEFT_OUTER
@@ -1274,9 +1305,8 @@ def test_left_join_preserves_scalar_on_nullable_side(
         sql_function=SqlFunction.COALESCE, sql_function_args=(country.expr, SqlStringLiteralExpression.create("other"))
     )
     assert not filled_country.lineage.contains_aggregate_exprs
-    projection = right.with_select_columns(
-        (SqlSelectColumn(expr=filled_country, column_alias=country.column_alias), key)
-    )
+    country_expr = SqlStringLiteralExpression.create("other") if use_constant else filled_country
+    projection = right.with_select_columns((SqlSelectColumn(expr=country_expr, column_alias=country.column_alias), key))
     query = SqlSelectStatementNode.create(
         description="Lookup country",
         select_columns=(SqlSelectColumn.from_column_reference(join.right_source_alias, country.column_alias),),

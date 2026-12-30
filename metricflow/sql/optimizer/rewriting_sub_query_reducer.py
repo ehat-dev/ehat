@@ -13,6 +13,7 @@ from metricflow_semantics.sql.sql_exprs import (
     SqlLogicalExpression,
     SqlLogicalOperator,
 )
+from metricflow_semantics.sql.sql_join_type import SqlJoinType
 from metricflow_semantics.toolkit.mf_logging.lazy_formattable import LazyFormat
 from metricflow_semantics.toolkit.string_helpers import mf_indent
 from typing_extensions import override
@@ -157,7 +158,7 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         raise RuntimeError(f"Column alias {repr(column_alias)} not in SELECT columns: {select_columns}")
 
     @staticmethod
-    def _is_simple_source(node: SqlSelectStatementNode) -> bool:
+    def _is_simple_source(node: SqlSelectStatementNode, *, nullable: bool) -> bool:
         """Returns true if the node is simple.
 
         Simple is defined as having no DISTINCT, JOINs, WHERE, GROUP BYs, ORDER BYs, LIMIT, functions or strings in the column
@@ -193,6 +194,10 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         will throw an ambiguous column error on "col".
         """
         for select_column in node.select_columns:
+            # A constant on the nullable side of an outer join must still become NULL
+            # for an unmatched row. Inlining it would give that row the constant.
+            if nullable and not select_column.expr.lineage.column_reference_exprs:
+                return False
             if select_column.expr.lineage.contains_string_exprs:
                 return False
             if select_column.expr.lineage.contains_column_alias_exprs:
@@ -243,6 +248,16 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
 
         # Don't reduce distinct selects
         if node.distinct or from_source_node_as_select_node.distinct:
+            return False
+
+        # Moving LIMIT past a filter, aggregation or sort can change the rows.
+        # A plain projection may still merge consecutive limits, including zero.
+        if from_source_node_as_select_node.limit is not None and (
+            node.where is not None
+            or node.group_bys
+            or node.order_bys
+            or not self._select_columns_are_column_references(node.select_columns)
+        ):
             return False
 
         # Flattening only substitutes referenced columns. Dropping the last aggregate here
@@ -565,13 +580,16 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         additional_where_clauses = []
         column_replacements_from_all_joins = []
 
+        has_full_join = any(join.join_type is SqlJoinType.FULL_OUTER for join in node.join_descs)
         for join_desc in node.join_descs:
             join_select_node = join_desc.right_source.as_select_node
 
             # Verifying that it's simple makes it easier to reason about the logic.
             if (
                 not join_select_node
-                or not SqlRewritingSubQueryReducerVisitor._is_simple_source(join_select_node)
+                or not self._is_simple_source(
+                    join_select_node, nullable=has_full_join or join_desc.join_type is SqlJoinType.LEFT_OUTER
+                )
                 or any(col.expr.is_verbose for col in join_select_node.select_columns)
                 # Same reasoning as in _current_node_can_be_reduced: substituting a
                 # non-deterministic expression past its alias changes query semantics.
@@ -617,10 +635,7 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
                 for x in new_join_descs
             ]
 
-        from_source_is_simple = (
-            SqlRewritingSubQueryReducerVisitor._is_simple_source(from_source_select) if from_source_select else False
-        )
-        if from_source_select and from_source_is_simple:
+        if from_source_select and self._is_simple_source(from_source_select, nullable=has_full_join):
             column_replacements = SqlRewritingSubQueryReducerVisitor._get_column_replacements(
                 parent_node=from_source_select,
                 parent_node_alias=node.from_source_alias,

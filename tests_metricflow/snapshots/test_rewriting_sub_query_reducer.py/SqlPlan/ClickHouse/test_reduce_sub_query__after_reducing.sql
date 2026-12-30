@@ -1,16 +1,28 @@
 test_name: test_reduce_sub_query
 test_filename: test_rewriting_sub_query_reducer.py
 docstring:
-  Tests a case where an outer query should be reduced into its inner query with merged LIMIT expressions.
+  Limits before a filter and an aggregation must stay at their original stages.
 sql_engine: ClickHouse
 ---
 SELECT
-  SUM(src0.bookings) AS bookings
-  , src0.ds
-FROM demo.fct_bookings src0
-WHERE (src0.ds <= '2020-01-05') AND (src0.ds >= '2020-01-01')
+  SUM(src2.bookings) AS bookings
+  , src2.ds
+FROM (
+  SELECT
+    src1.bookings
+    , src1.ds
+  FROM (
+    SELECT
+      src0.bookings
+      , src0.ds
+    FROM demo.fct_bookings src0
+    LIMIT 2
+  ) src1
+  WHERE src1.ds >= '2020-01-01'
+  LIMIT 1
+) src2
+WHERE src2.ds <= '2020-01-05'
 GROUP BY
-  src0.ds
-ORDER BY ds
-LIMIT 1
+  src2.ds
+ORDER BY src2.ds
 SETTINGS join_use_nulls = 1
