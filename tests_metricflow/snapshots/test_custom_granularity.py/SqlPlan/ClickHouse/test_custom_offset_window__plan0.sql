@@ -194,8 +194,14 @@ FROM (
                     INNER JOIN (
                       SELECT
                         subq_7.ds__alien_day
-                        , LEAD(subq_7.ds__alien_day__first_value, 1) OVER (ORDER BY subq_7.ds__alien_day) AS ds__alien_day__first_value__lead
-                        , LEAD(subq_7.ds__alien_day__last_value, 1) OVER (ORDER BY subq_7.ds__alien_day) AS ds__alien_day__last_value__lead
+                        , leadInFrame(toNullable(subq_7.ds__alien_day__first_value), 1) OVER (
+                          ORDER BY subq_7.ds__alien_day
+                          ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+                        ) AS ds__alien_day__first_value__lead
+                        , leadInFrame(toNullable(subq_7.ds__alien_day__last_value), 1) OVER (
+                          ORDER BY subq_7.ds__alien_day
+                          ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+                        ) AS ds__alien_day__last_value__lead
                       FROM (
                         SELECT
                           cte_2.ds__alien_day

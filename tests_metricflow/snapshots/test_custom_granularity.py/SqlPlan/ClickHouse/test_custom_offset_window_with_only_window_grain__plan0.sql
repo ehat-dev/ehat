@@ -181,7 +181,10 @@ FROM (
                   INNER JOIN (
                     SELECT
                       cte_2.ds__alien_day
-                      , LEAD(cte_2.ds__alien_day, 1) OVER (ORDER BY cte_2.ds__alien_day) AS ds__alien_day__lead
+                      , leadInFrame(toNullable(cte_2.ds__alien_day), 1) OVER (
+                        ORDER BY cte_2.ds__alien_day
+                        ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+                      ) AS ds__alien_day__lead
                     FROM cte_2
                     GROUP BY
                       cte_2.ds__alien_day
