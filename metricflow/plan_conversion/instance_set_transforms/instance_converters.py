@@ -580,10 +580,16 @@ class CreateSelectColumnForCombineOutputNode(InstanceSetTransform[SelectColumnSe
             metric_type = metric.type
             if metric_type is MetricType.SIMPLE:
                 fill_nulls_with = metric.type_params.fill_nulls_with
+            elif metric_type is MetricType.CUMULATIVE:
+                # The outer join can add groups after the simple input's fill has already been applied.
+                fill_nulls_with = metric.type_params.fill_nulls_with
+                if fill_nulls_with is None:
+                    (metric_input,) = self._metric_lookup.metric_inputs(metric, include_conversion_metric_input=False)
+                    input_metric = self._metric_lookup.get_metric(metric_input.as_reference)
+                    fill_nulls_with = input_metric.type_params.fill_nulls_with
             elif (
                 metric_type is MetricType.RATIO
                 or metric_type is MetricType.DERIVED
-                or metric_type is MetricType.CUMULATIVE
                 or metric_type is MetricType.CONVERSION
             ):
                 fill_nulls_with = None

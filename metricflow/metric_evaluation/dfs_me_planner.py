@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from typing import Optional
 
 from metricflow_semantics.semantic_graph.model_id import SemanticModelId
@@ -86,7 +86,6 @@ class DepthFirstSearchMetricEvaluationPlanner(MetricEvaluationPlanner):
 
             current_metric_spec = current_query_element.metric_spec
             current_query_properties = current_query_element.query_properties
-            current_predicate_pushdown_state = current_query_element.predicate_pushdown_state
 
             metric_name = current_metric_spec.element_name
             metric = self._manifest_object_lookup.get_metric(metric_name)
@@ -105,12 +104,7 @@ class DepthFirstSearchMetricEvaluationPlanner(MetricEvaluationPlanner):
                 continue
 
             # Handle derived metrics.
-            input_query_elements = self._get_input_metric_query_elements_for_derived_metric(
-                metric_spec=current_metric_spec,
-                group_by_item_specs=current_query_element.group_by_item_specs,
-                predicate_pushdown_state=current_predicate_pushdown_state,
-                filter_spec_factory=filter_spec_factory,
-            )
+            input_query_elements = self._input_query_elements(current_query_element, filter_spec_factory)
             assert len(input_query_elements) > 0, LazyFormat(
                 "Expected a ratio or derived metric to have input query elements",
                 current_metric_spec=current_metric_spec,
@@ -205,46 +199,3 @@ class DepthFirstSearchMetricEvaluationPlanner(MetricEvaluationPlanner):
             return None
         else:
             assert_values_exhausted(metric_type)
-
-    def _get_input_metric_query_elements_for_derived_metric(
-        self,
-        metric_spec: MetricSpec,
-        group_by_item_specs: Iterable[LinkableInstanceSpec],
-        predicate_pushdown_state: PredicatePushdownState,
-        filter_spec_factory: WhereFilterSpecFactory,
-    ) -> Sequence[MetricQueryElement]:
-        """Return input query elements for a ratio / derived metric.
-
-        Input query elements generally inherit group-by and predicate settings from the metric being expanded.
-        Time-offset metrics are handled differently - see appropriate section in the `DataflowPlanBuilder`.
-        """
-        additional_filter_specs = metric_spec.where_filter_specs
-        group_by_item_specs_for_inputs = group_by_item_specs
-        predicate_pushdown_state_for_inputs = predicate_pushdown_state
-
-        if metric_spec.has_time_offset:
-            group_by_item_specs_for_inputs = self._query_helper.resolve_group_by_specs_for_time_offset_metric_input(
-                queried_group_by_specs=group_by_item_specs,
-                filter_specs=metric_spec.where_filter_specs,
-            )
-            predicate_pushdown_state_for_inputs = PredicatePushdownState.with_pushdown_disabled()
-            # If metric is offset, we'll apply where constraint after offset to avoid removing values
-            # unexpectedly. Time constraint will be applied by INNER JOINing to time spine.
-            # We may consider encapsulating this in pushdown state later, but as of this moment pushdown
-            # is about post-join to pre-join for dimension access, and relies on the builder to collect
-            # predicates from query and metric specs and make them available at simple-metric-input level.
-            additional_filter_specs = ()
-
-        input_metric_specs = self._build_input_metric_specs_for_derived_metric(
-            metric_name=metric_spec.element_name,
-            filter_spec_factory=filter_spec_factory,
-            additional_filter_specs=additional_filter_specs,
-        )
-        return tuple(
-            MetricQueryElement.create(
-                metric_spec=input_metric_spec,
-                group_by_item_specs=group_by_item_specs_for_inputs,
-                predicate_pushdown_state=predicate_pushdown_state_for_inputs,
-            )
-            for input_metric_spec in input_metric_specs
-        )

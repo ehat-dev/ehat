@@ -155,7 +155,7 @@ METRIC_EVALUATION_TEST_CASES = (
     ),
     MetricEvaluationTestCase(
         case_id_suffix="time_nested_offset_metric_with_non_queried_element_in_filter",
-        description="Query for a nested time offset metric with a `metric_time` filter",
+        description="Query for a nested time offset metric filtered by listing, grouped only by metric time.",
         request=MetricFlowQueryRequest.create(
             request_id=_get_next_request_id(),
             metric_names=["bookings_offset_twice"],
@@ -164,7 +164,6 @@ METRIC_EVALUATION_TEST_CASES = (
         ),
         expectation_description=mf_wrap(
             "The query for `bookings` should contain the filter and only have `metric_time` in the group-by items."
-            " The current snapshot does not reflect the correct result."
         ),
     ),
 )

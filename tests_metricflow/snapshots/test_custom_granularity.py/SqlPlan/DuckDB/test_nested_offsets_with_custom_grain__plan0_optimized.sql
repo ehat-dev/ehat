@@ -12,7 +12,6 @@ WITH rss_28018_cte AS (
   -- Read From Time Spine 'mf_time_spine'
   SELECT
     ds AS ds__day
-    , alien_day AS ds__alien_day
   FROM ***************************.mf_time_spine time_spine_src_28006
 )
 
@@ -20,64 +19,53 @@ SELECT
   metric_time__alien_day AS metric_time__alien_day
   , 2 * bookings_offset_once AS bookings_offset_twice
 FROM (
-  -- Join to Time Spine Dataset
-  -- Select: ['metric_time__alien_day', 'bookings_offset_once']
+  -- Compute Metrics via Expressions
   SELECT
-    subq_36.metric_time__alien_day AS metric_time__alien_day
-    , subq_32.bookings_offset_once AS bookings_offset_once
+    metric_time__alien_day
+    , 2 * bookings AS bookings_offset_once
   FROM (
-    -- Read From CTE For node_id=rss_28018
-    -- Change Column Aliases
-    -- Select: ['metric_time__alien_day']
-    -- Select: ['metric_time__alien_day']
-    SELECT
-      ds__alien_day AS metric_time__alien_day
-    FROM rss_28018_cte
-    GROUP BY
-      ds__alien_day
-  ) subq_36
-  INNER JOIN (
+    -- Join to Time Spine Dataset
+    -- Join to Custom Granularity Dataset
+    -- Select: ['__bookings', 'metric_time__alien_day']
+    -- Select: ['__bookings', 'metric_time__alien_day']
+    -- Aggregate Inputs for Simple Metrics
     -- Compute Metrics via Expressions
     SELECT
-      metric_time__alien_day
-      , 2 * bookings AS bookings_offset_once
+      subq_30.alien_day AS metric_time__alien_day
+      , SUM(subq_25.__bookings) AS bookings
     FROM (
+      -- Read From CTE For node_id=rss_28018
+      -- Change Column Aliases
+      -- Select: ['metric_time__day']
+      -- Select: ['metric_time__day']
+      SELECT
+        ds__day AS metric_time__day
+      FROM rss_28018_cte
+    ) subq_29
+    INNER JOIN (
       -- Join to Time Spine Dataset
-      -- Compute Metrics via Expressions
       SELECT
         rss_28018_cte.ds__day AS metric_time__day
-        , rss_28018_cte.ds__alien_day AS metric_time__alien_day
-        , subq_25.__bookings AS bookings
+        , subq_20.__bookings AS __bookings
       FROM rss_28018_cte
       INNER JOIN (
+        -- Read Elements From Semantic Model 'bookings_source'
         -- Metric Time Dimension 'ds'
-        -- Join to Custom Granularity Dataset
-        -- Select: ['__bookings', 'metric_time__alien_day', 'metric_time__day']
-        -- Select: ['__bookings', 'metric_time__alien_day', 'metric_time__day']
-        -- Aggregate Inputs for Simple Metrics
         SELECT
-          subq_21.alien_day AS metric_time__alien_day
-          , subq_20.ds__day AS metric_time__day
-          , SUM(subq_20.__bookings) AS __bookings
-        FROM (
-          -- Read Elements From Semantic Model 'bookings_source'
-          SELECT
-            1 AS __bookings
-            , DATE_TRUNC('day', ds) AS ds__day
-          FROM ***************************.fct_bookings bookings_source_src_28000
-        ) subq_20
-        LEFT OUTER JOIN
-          ***************************.mf_time_spine subq_21
-        ON
-          subq_20.ds__day = subq_21.ds
-        GROUP BY
-          subq_21.alien_day
-          , subq_20.ds__day
-      ) subq_25
+          DATE_TRUNC('day', ds) AS metric_time__day
+          , 1 AS __bookings
+        FROM ***************************.fct_bookings bookings_source_src_28000
+      ) subq_20
       ON
-        rss_28018_cte.ds__day - INTERVAL 5 day = subq_25.metric_time__day
-    ) subq_31
-  ) subq_32
-  ON
-    subq_36.metric_time__alien_day - INTERVAL 2 day = subq_32.metric_time__alien_day
-) subq_38
+        rss_28018_cte.ds__day - INTERVAL 5 day = subq_20.metric_time__day
+    ) subq_25
+    ON
+      subq_29.metric_time__day - INTERVAL 2 day = subq_25.metric_time__day
+    LEFT OUTER JOIN
+      ***************************.mf_time_spine subq_30
+    ON
+      subq_29.metric_time__day = subq_30.ds
+    GROUP BY
+      subq_30.alien_day
+  ) subq_35
+) subq_36

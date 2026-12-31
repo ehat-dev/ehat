@@ -29,6 +29,7 @@ from metricflow_semantic_interfaces.validations.metrics import (
     ConversionMetricRule,
     CumulativeMetricRule,
     DerivedMetricRule,
+    RatioMetricRule,
     SimpleMetricExprRule,
 )
 from metricflow_semantic_interfaces.validations.non_empty import NonEmptyRule
@@ -75,6 +76,7 @@ class SemanticManifestValidator(Generic[SemanticManifestT]):
     DEFAULT_RULES: Sequence[SemanticManifestValidationRule[SemanticManifestT]] = (
         PercentileAggregationRule[SemanticManifestT](),
         DerivedMetricRule[SemanticManifestT](),
+        RatioMetricRule[SemanticManifestT](),
         CountAggregationExprRule[SemanticManifestT](),
         SemanticModelMeasuresUniqueRule[SemanticManifestT](),
         SemanticModelValidityWindowRule[SemanticManifestT](),

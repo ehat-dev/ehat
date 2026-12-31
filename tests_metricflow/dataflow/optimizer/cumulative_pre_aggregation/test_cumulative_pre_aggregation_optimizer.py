@@ -799,7 +799,7 @@ def test_unsupported_join_types_and_chain_nodes_fall_back_untouched(
         metric_source_node=base_nodes.join_over_time_nodes[0],
         time_spine_node=base_nodes.join_over_time_nodes[0],
         requested_agg_time_dimension_specs=(mt_spec,),
-        join_on_time_dimension_spec=mt_spec,
+        join_on_time_dimension_specs=(mt_spec,),
         join_type=SqlJoinType.INNER,
     )
     sink_ts = agg_node.with_new_parents((SelectorNode.create(time_spine_node, outer_selector.include_specs),))

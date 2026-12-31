@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 from typing import Mapping
 
+import pytest
 from _pytest.fixtures import FixtureRequest
 from _pytest.logging import LogCaptureFixture
 from metricflow_semantics.dag.id_prefix import StaticIdPrefix
@@ -102,6 +103,18 @@ def test_filter_combination(
         mf_test_configuration=mf_test_configuration,
         dag_graph=dataflow_plan,
     )
+
+
+def test_selectors_with_different_distinct_settings(
+    mf_engine_test_fixture_mapping: Mapping[SemanticManifestSetup, MetricFlowEngineTestFixture],
+) -> None:
+    """Combining ordinary and distinct projections could discard or duplicate rows."""
+    source = mf_engine_test_fixture_mapping[SemanticManifestSetup.SIMPLE_MANIFEST].read_node_mapping["bookings_source"]
+    specs = InstanceSpecSet(simple_metric_input_specs=(SimpleMetricInputSpec(element_name="bookings"),))
+    left = SelectorNode.create(parent_node=source, include_specs=specs, distinct=True)
+    right = SelectorNode.create(parent_node=source, include_specs=specs)
+    if right.accept(ComputeMetricsBranchCombiner(left, branch_combiner_cache=ResultCache())).combined:
+        pytest.fail("Selectors with different distinct settings were combined.")
 
 
 def test_same_null_fill_value_mapping(

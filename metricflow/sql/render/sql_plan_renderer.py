@@ -9,6 +9,7 @@ from typing import List, Optional, Sequence
 
 from metricflow_semantics.sql.sql_bind_parameters import SqlBindParameterSet
 from metricflow_semantics.sql.sql_exprs import SqlExpressionNode
+from metricflow_semantics.sql.sql_join_type import SqlJoinType
 from metricflow_semantics.toolkit.string_helpers import mf_indent
 from typing_extensions import override
 
@@ -336,14 +337,38 @@ class DefaultSqlPlanRenderer(SqlPlanRenderer):
             return None
         return SqlPlanRenderResult(sql=f"LIMIT {limit_value}", bind_parameter_set=SqlBindParameterSet())
 
+    def _render_exists(self, join: SqlJoinDescription, where: Optional[SqlExpressionNode]) -> SqlPlanRenderResult:
+        """Render a semi-join as a correlated EXISTS on engines without native semi-join syntax."""
+        source = self._render_from_section(join.right_source, join.right_source_alias)
+        predicate = self._render_where(join.on_condition)
+        assert predicate
+        inner = mf_indent(f"SELECT 1\n{source.sql}\n{predicate.sql}", indent_prefix=SqlRenderingConstants.INDENT)
+        params = source.bind_parameter_set.merge(predicate.bind_parameter_set)
+        sql = f"WHERE EXISTS (\n{inner}\n)"
+        if where:
+            condition = self.EXPR_RENDERER.render_sql_expr(where)
+            sql += f" AND ({condition.sql})"
+            params = params.merge(condition.bind_parameter_set)
+        return SqlPlanRenderResult(sql, params)
+
     def visit_select_statement_node(self, node: SqlSelectStatementNode) -> SqlPlanRenderResult:  # noqa: D102
+        joins = node.join_descs
+        where = self._render_where(node.where)
+        if joins and joins[0].join_type is SqlJoinType.SEMI:
+            # SqlClient imports the plan renderer.
+            from metricflow.protocols.sql_client import SqlEngine
+
+            if self.EXPR_RENDERER.sql_engine not in (SqlEngine.DUCKDB, SqlEngine.DATABRICKS):
+                (join,) = joins
+                where = self._render_exists(join, node.where)
+                joins = ()
         render_results = [
             self._render_description_section(node.description),
             self._render_cte_sections(node.cte_sources),
             self._render_select_columns_section(node.select_columns, len(node.parent_nodes), node.distinct),
             self._render_from_section(node.from_source, node.from_source_alias),
-            self._render_joins_section(node.join_descs),
-            self._render_where(node.where),
+            self._render_joins_section(joins),
+            where,
             self._render_group_by_section(node.group_bys),
             self._render_order_by_section(node.order_bys),
             self._render_limit_section(node.limit),

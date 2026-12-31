@@ -10,24 +10,16 @@ sql_engine: Redshift
 -- Compute Metrics via Expressions
 -- Write to DataTable
 SELECT
-  SUM(subq_11.__total_account_balance_first_day_of_month) AS total_account_balance_first_day_of_month
+  SUM(__total_account_balance_first_day_of_month) AS total_account_balance_first_day_of_month
 FROM (
   -- Read Elements From Semantic Model 'accounts_source'
   -- Metric Time Dimension 'ds_month'
   -- Select: ['__total_account_balance_first_day_of_month', 'ds_month__month']
+  -- Find MIN(ds_month__month) in each partition
   SELECT
     DATE_TRUNC('month', ds_month) AS ds_month__month
     , account_balance AS __total_account_balance_first_day_of_month
+    , MIN(DATE_TRUNC('month', ds_month)) OVER () AS ds_month__month__complete
   FROM ***************************.fct_accounts accounts_source_src_28000
 ) subq_11
-INNER JOIN (
-  -- Read Elements From Semantic Model 'accounts_source'
-  -- Metric Time Dimension 'ds_month'
-  -- Select: ['__total_account_balance_first_day_of_month', 'ds_month__month']
-  -- Filter row on MIN(ds_month__month)
-  SELECT
-    MIN(DATE_TRUNC('month', ds_month)) AS ds_month__month__complete
-  FROM ***************************.fct_accounts accounts_source_src_28000
-) subq_13
-ON
-  subq_11.ds_month__month = subq_13.ds_month__month__complete
+WHERE ds_month__month = ds_month__month__complete

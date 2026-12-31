@@ -276,14 +276,15 @@ def query(
     if df is not None:
         if df.row_count == 0:
             _click_echo("🕳 Query returned an empty result set", quiet=quiet)
-        elif csv is not None:
+        # Write the header even without rows so that a file from an earlier query isn't mistaken for this result.
+        if csv is not None:
             with open(csv, "w") as csv_fp:
                 csv_writer = csv_module.writer(csv_fp)
                 csv_writer.writerow(df.column_names)
                 for row in df.rows:
                     csv_writer.writerow(row)
             _click_echo(f"🖨 Wrote query output to {csv}", quiet=quiet)
-        else:
+        elif df.row_count > 0:
             click.echo(df.text_format(decimals))
         if display_plans:
             temp_path = tempfile.mkdtemp()
@@ -421,6 +422,8 @@ def health_checks(cfg: CLIConfiguration) -> None:
             click.echo(f"• ❌ {click.style(test, bold=True, fg=('red'))}:  Failed with - {test_res['error_message']}.")
         else:
             click.echo(f"• ✅ {click.style(test, bold=True, fg=('green'))}: Success!")
+    if any(test_res["status"] != "SUCCESS" for test_res in res.values()):
+        exit(1)
 
 
 @list_command_group.command()
