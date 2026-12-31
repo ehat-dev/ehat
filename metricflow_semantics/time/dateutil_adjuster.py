@@ -1,16 +1,20 @@
 from __future__ import annotations
 
 import datetime
+import logging
 from typing import Optional
 
 import dateutil.relativedelta
 from dateutil.relativedelta import relativedelta
+from metricflow_semantics.errors.error_classes import UnableToSatisfyQueryError
 from metricflow_semantics.filters.time_constraint import TimeRangeConstraint
 from metricflow_semantics.time.time_period import TimePeriodAdjuster
 from typing_extensions import override
 
 from metricflow_semantic_interfaces.enum_extension import assert_values_exhausted
 from metricflow_semantic_interfaces.type_enums import TimeGranularity
+
+logger = logging.getLogger(__name__)
 
 
 class DateutilTimePeriodAdjuster(TimePeriodAdjuster):
@@ -54,8 +58,6 @@ class DateutilTimePeriodAdjuster(TimePeriodAdjuster):
         adjusted_start = self.adjust_to_start_of_period(granularity, time_constraint.start_time)
         adjusted_end = self.adjust_to_end_of_period(granularity, time_constraint.end_time)
 
-        if adjusted_start < TimeRangeConstraint.ALL_TIME_BEGIN():
-            adjusted_start = TimeRangeConstraint.ALL_TIME_BEGIN()
         if adjusted_end > TimeRangeConstraint.ALL_TIME_END():
             adjusted_end = TimeRangeConstraint.ALL_TIME_END()
 
@@ -124,10 +126,10 @@ class DateutilTimePeriodAdjuster(TimePeriodAdjuster):
             time_granularity: The granularity of the time dimension that will be constrained.
             date_to_adjust: The time constraint end date.
         """
-        # Strip time data that is irrelevant to avoid rendering an unnecessarily complex time constraint.
+        # Inclusive bounds must cover the final day's sub-daily buckets, even when grouped by month.
         date_to_adjust = date_to_adjust.replace(microsecond=0)
         if time_granularity.to_int() >= TimeGranularity.DAY.to_int():
-            date_to_adjust = date_to_adjust.replace(hour=0, minute=0, second=0)
+            date_to_adjust = date_to_adjust.replace(hour=23, minute=59, second=59)
 
         if (
             time_granularity is TimeGranularity.NANOSECOND
@@ -164,15 +166,16 @@ class DateutilTimePeriodAdjuster(TimePeriodAdjuster):
     @override
     def expand_time_constraint_for_cumulative_metric(
         self, time_constraint: TimeRangeConstraint, granularity: Optional[TimeGranularity], count: int
-    ) -> TimeRangeConstraint:
-        if granularity is not None:
-            return TimeRangeConstraint(
-                start_time=time_constraint.start_time - self._relative_delta_for_window(granularity, count),
-                end_time=time_constraint.end_time,
-            )
+    ) -> Optional[TimeRangeConstraint]:
+        if granularity is None:
+            return None
 
-        # if no window is specified we want to accumulate from the beginning of time
-        return TimeRangeConstraint(
-            start_time=TimeRangeConstraint.ALL_TIME_BEGIN(),
-            end_time=time_constraint.end_time,
-        )
+        lookback = self._relative_delta_for_window(granularity, count)
+        try:
+            start_time = time_constraint.start_time - lookback
+        except (OverflowError, ValueError) as error:
+            raise UnableToSatisfyQueryError(
+                f"The cumulative lookback from {time_constraint.start_time} exceeds the supported date range. "
+                "Specify a later start time."
+            ) from error
+        return TimeRangeConstraint(start_time=start_time, end_time=time_constraint.end_time)

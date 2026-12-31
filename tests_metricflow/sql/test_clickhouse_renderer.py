@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+
 import pytest
 from metricflow_semantics.errors.error_classes import UnsupportedEngineFeatureError
 from metricflow_semantics.sql.sql_exprs import (
@@ -11,22 +13,33 @@ from metricflow_semantics.sql.sql_exprs import (
     SqlExtractExpression,
     SqlGenerateUuidExpression,
     SqlIntegerExpression,
+    SqlIsNullExpression,
     SqlPercentileExpression,
     SqlPercentileExpressionArgument,
     SqlPercentileFunctionType,
+    SqlStringExpression,
     SqlStringLiteralExpression,
     SqlSubtractTimeIntervalExpression,
+    SqlWindowFunction,
+    SqlWindowFunctionExpression,
+    SqlWindowOrderByArgument,
 )
+from metricflow_semantics.sql.sql_table import SqlTable
 
+from metricflow.sql.optimizer.optimization_levels import SqlGenerationOptionSet, SqlOptimizationLevel
 from metricflow.sql.render.clickhouse import (
     ClickHouseSqlExpressionRenderer,
     ClickHouseSqlPlanRenderer,
     clickhouse_explain_statement,
 )
-from metricflow.sql.sql_plan import SqlPlan
+from metricflow.sql.sql_plan import SqlPlan, SqlSelectColumn
+from metricflow.sql.sql_select_node import SqlOrderByDescription, SqlSelectStatementNode
 from metricflow.sql.sql_select_text_node import SqlSelectTextNode
+from metricflow.sql.sql_table_node import SqlTableNode
 from metricflow_semantic_interfaces.type_enums.date_part import DatePart
 from metricflow_semantic_interfaces.type_enums.time_granularity import TimeGranularity
+
+logger = logging.getLogger(__name__)
 
 
 @pytest.fixture
@@ -51,6 +64,25 @@ def test_supported_percentile_function_types(clickhouse_renderer: ClickHouseSqlE
     assert SqlPercentileFunctionType.APPROXIMATE_CONTINUOUS in clickhouse_renderer.supported_percentile_function_types
     assert SqlPercentileFunctionType.DISCRETE not in clickhouse_renderer.supported_percentile_function_types
     assert SqlPercentileFunctionType.APPROXIMATE_DISCRETE not in clickhouse_renderer.supported_percentile_function_types
+
+
+def test_lead_reads_later_rows_and_preserves_missing_dates(
+    clickhouse_renderer: ClickHouseSqlExpressionRenderer,
+) -> None:
+    """Custom calendar offsets must see following rows and yield NULL beyond the last period."""
+    date = SqlColumnReferenceExpression.create(SqlColumnReference("spine", "calendar_date"))
+    expr = SqlWindowFunctionExpression.create(
+        sql_function=SqlWindowFunction.LEAD,
+        sql_function_args=(date, SqlIntegerExpression.create(2)),
+        partition_by_args=(SqlColumnReferenceExpression.create(SqlColumnReference("spine", "calendar")),),
+        order_by_args=(SqlWindowOrderByArgument(expr=date),),
+    )
+    actual = " ".join(clickhouse_renderer.render_sql_expr(expr).sql.split())
+    if actual != (
+        "leadInFrame(toNullable(spine.calendar_date), 2) OVER ( PARTITION BY spine.calendar "
+        "ORDER BY spine.calendar_date ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING )"
+    ):
+        pytest.fail(f"Expected a nullable lead over the full partition, got {actual}")
 
 
 def test_date_trunc_day(clickhouse_renderer: ClickHouseSqlExpressionRenderer) -> None:
@@ -297,3 +329,63 @@ def test_clickhouse_explain_statement_select_uses_query_tree() -> None:
 def test_clickhouse_explain_statement_ddl_uses_syntax() -> None:
     """DDL such as CREATE TABLE AS is not a query tree."""
     assert clickhouse_explain_statement("CREATE TABLE t AS SELECT 1") == ("EXPLAIN SYNTAX CREATE TABLE t AS SELECT 1")
+
+
+def _render_optimized_clickhouse(statement: SqlSelectStatementNode, level: SqlOptimizationLevel) -> str:
+    options = SqlGenerationOptionSet.options_for_level(
+        level=level, use_column_alias_in_group_by=False, has_ambiguous_alias_resolution=True
+    )
+    plan = SqlPlan(render_node=statement)
+    for optimizer in options.optimizers:
+        plan = SqlPlan(render_node=optimizer.optimize(plan.render_node))
+
+    return ClickHouseSqlPlanRenderer().render_sql_plan(plan).sql
+
+
+@pytest.mark.parametrize("level", SqlOptimizationLevel)
+def test_clickhouse_shadowed_date_column(level: SqlOptimizationLevel) -> None:
+    """A second output named after the date input must not replace the source date in any clause."""
+    date = SqlColumnReferenceExpression.create(SqlColumnReference("src", "event_date"))
+    month = SqlSelectColumn(
+        expr=SqlDateTruncExpression.create(time_granularity=TimeGranularity.MONTH, arg=date),
+        column_alias="event_month",
+    )
+    statement = SqlSelectStatementNode.create(
+        description="",
+        select_columns=(month, SqlSelectColumn(expr=SqlIntegerExpression.create(1), column_alias="event_date")),
+        from_source=SqlTableNode.create(sql_table=SqlTable(schema_name="demo", table_name="events")),
+        from_source_alias="src",
+        where=SqlIsNullExpression.create(arg=date),
+        group_bys=(month,),
+        order_bys=(SqlOrderByDescription(expr=month.expr, desc=False),),
+    )
+    sql = _render_optimized_clickhouse(statement, level)
+    assert "toStartOfMonth(src.event_date) AS event_month" in sql
+    assert "WHERE src.event_date IS NULL" in sql
+    assert "GROUP BY\n  toStartOfMonth(src.event_date)" in sql
+    assert "ORDER BY toStartOfMonth(src.event_date)" in sql
+
+
+@pytest.mark.parametrize("level", [SqlOptimizationLevel.O3, SqlOptimizationLevel.O5])
+def test_clickhouse_raw_metric_input_scope(level: SqlOptimizationLevel) -> None:
+    """An outer alias must not capture the denominator of a derived metric written in raw SQL."""
+    source = SqlSelectStatementNode.create(
+        description="",
+        select_columns=(
+            SqlSelectColumn.from_column_reference("src", "day"),
+            SqlSelectColumn(expr=SqlStringExpression.create("revenue / orders"), column_alias="average"),
+        ),
+        from_source=SqlTableNode.create(sql_table=SqlTable(schema_name="demo", table_name="daily_totals")),
+        from_source_alias="src",
+    )
+    statement = SqlSelectStatementNode.create(
+        description="",
+        select_columns=(
+            SqlSelectColumn.from_column_reference("daily", "day").copy_with_new_alias("orders"),
+            SqlSelectColumn.from_column_reference("daily", "average"),
+        ),
+        from_source=source,
+        from_source_alias="daily",
+    )
+    sql = _render_optimized_clickhouse(statement, level)
+    assert sql.index("day AS orders") < sql.index("FROM (") < sql.index("revenue / orders AS average")

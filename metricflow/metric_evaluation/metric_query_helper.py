@@ -20,7 +20,7 @@ from metricflow_semantics.toolkit.mf_type_aliases import AnyLengthTuple
 from metricflow.metric_evaluation.plan.query_element import MetricQueryElement, MetricQueryPropertySet
 from metricflow.plan_conversion.node_processor import PredicatePushdownState
 from metricflow_semantic_interfaces.references import MetricReference
-from metricflow_semantic_interfaces.type_enums import TimeGranularity
+from metricflow_semantic_interfaces.type_enums import MetricType, TimeGranularity
 
 logger = logging.getLogger(__name__)
 
@@ -115,9 +115,21 @@ class MetricQueryHelper:
         if any(spec.has_custom_grain for spec in queried_specs):
             # Use the physical anchor, but still replace hidden months and years with output dates.
             return OffsetInputAlignment(filter_time_specs=hidden)
-        join_grain = cls.offset_join_grain((*queried_specs, *hidden), grains)
+        # Hidden dates can narrow a compatible period, but cannot make a
+        # month shift line up with a visible week or year.
+        join_grain = cls.offset_join_grain(queried_specs, grains)
+        if join_grain is TimeGranularity.WEEK and any(shift.offset_to_grain for shift in shifts):
+            # The start of a week is one day. Whole weeks of facts would count the other six days too.
+            join_grain = None
         period_start = None
-        shift_fact_date = False
+        # Months have unequal lengths. In a total for a week or longer, shift each fact forward once. Looking
+        # back from March 28-31 would count February 28 four times. Daily output still shows one lookup per day.
+        shift_fact_date = any(grain > TimeGranularity.WEEK for grain in grains) and all(
+            TimeGranularity.MONTH in spec.date_part.compatible_granularities
+            if spec.date_part
+            else spec.base_granularity is not None and spec.base_granularity > TimeGranularity.DAY
+            for spec in queried_specs
+        )
         if any(shift.offset_to_grain for shift in shifts):
             if hidden or input_offsets:
                 # Period predicates reference the custom key itself, not its implicit base day.
@@ -126,16 +138,8 @@ class MetricQueryHelper:
                 timestamps = tuple(spec for spec in queried_specs if spec.base_granularity)
                 if timestamps:
                     period_start = min(timestamps, key=lambda spec: spec.base_granularity_sort_key)
-                # A hidden date selects a period without narrowing the source
-                # anchor, even if another compatible shift follows it.
-                join_grain = cls.offset_join_grain(queried_specs, grains)
-        elif hidden:
-            # Shift each fact forward at every compatible calendar stage. Looking up
-            # April 29 and 30 backwards through March would count February 29 twice.
-            shift_fact_date = (
-                all(spec.base_granularity and spec.base_granularity > TimeGranularity.WEEK for spec in queried_specs)
-                and cls.offset_join_grain(queried_specs, grains) is not None
-            )
+        elif hidden and join_grain is not None:
+            join_grain = cls.offset_join_grain((*queried_specs, *hidden), grains)
         return OffsetInputAlignment(
             join_grain=join_grain,
             filter_time_specs=hidden,
@@ -143,9 +147,30 @@ class MetricQueryHelper:
             shift_fact_date=shift_fact_date,
         )
 
+    def _has_conversion_input(self, reference: MetricReference) -> bool:
+        """Check for attribution below a derived expression, visiting shared inputs once."""
+        pending = [reference]
+        visited: set[MetricReference] = set()
+        while pending:
+            current = pending.pop()
+            if current in visited:
+                continue
+            visited.add(current)
+            metric = self._metric_lookup.get_metric(current)
+            if metric.type is MetricType.CONVERSION:
+                return True
+            pending.extend(item.as_reference for item in metric.input_metrics)
+        return False
+
     def offset_requires_input_rows(self, metric_spec: MetricSpec, properties: MetricQueryPropertySet) -> bool:
         """Decide once for both input expansion and the derived output's shift."""
-        if properties.input_offsets:
+        # Keep outer shifts and their predicates through custom calendars. Conversions also
+        # own their shifts so predicate pushdown cannot reassign a purchase to an earlier visit.
+        if (
+            properties.input_offsets
+            or metric_spec.custom_offset_window
+            or self._has_conversion_input(metric_spec.reference)
+        ):
             return True
         window = metric_spec.standard_offset_window
         grain = TimeGranularity(window.granularity) if window else metric_spec.offset_to_grain

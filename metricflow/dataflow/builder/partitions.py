@@ -121,8 +121,8 @@ class PartitionJoinResolver:
             OrderedDict.fromkeys(x.element_name for x in start_node_partitions.time_dimension_specs)
         )
         for element_name in time_dimension_element_names:
-            start_node_spec = PartitionJoinResolver._get_simplest_time_dimension_spec(
-                tuple(x for x in start_node_partitions.time_dimension_specs if x.element_name == element_name)
+            start_node_specs = tuple(
+                x for x in start_node_partitions.time_dimension_specs if x.element_name == element_name
             )
             join_node_time_dimension_element_names = tuple(
                 OrderedDict.fromkeys(x.element_name for x in join_node_partitions.time_dimension_specs)
@@ -131,9 +131,16 @@ class PartitionJoinResolver:
                 join_node_spec = PartitionJoinResolver._get_simplest_time_dimension_spec(
                     tuple(x for x in join_node_partitions.time_dimension_specs if x.element_name == element_name)
                 )
+                # The partitions can have different grains. e.g. to join daily events to monthly snapshots, use the month of
+                # the event. If the start node doesn't have the grain of the other partition, use its finest one.
+                start_node_specs_with_same_grain = tuple(
+                    x for x in start_node_specs if x.time_granularity == join_node_spec.time_granularity
+                )
                 partition_join_descriptions.append(
                     PartitionTimeDimensionJoinDescription(
-                        start_node_time_dimension_spec=start_node_spec,
+                        start_node_time_dimension_spec=PartitionJoinResolver._get_simplest_time_dimension_spec(
+                            start_node_specs_with_same_grain or start_node_specs
+                        ),
                         node_to_join_time_dimension_spec=join_node_spec,
                     )
                 )

@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+import dataclasses
 import typing
+from collections.abc import Set
 from dataclasses import dataclass
 from typing import Iterable, Optional, Sequence, Tuple
 
 from metricflow_semantics.dag.id_prefix import IdPrefix, StaticIdPrefix
 from metricflow_semantics.dag.mf_dag import DisplayedProperty
-from metricflow_semantics.sql.sql_exprs import SqlExpressionNode
+from metricflow_semantics.sql.sql_exprs import SqlColumnAliasReferenceExpression, SqlExpressionNode
 from metricflow_semantics.sql.sql_join_type import SqlJoinType
 from metricflow_semantics.toolkit.visitor import VisitorOutputT
 from typing_extensions import override
@@ -158,6 +160,28 @@ class SqlSelectStatementNode(SqlPlanNode):
             distinct=self.distinct,
         )
 
+    def missing_aggregate_aliases(self, projected_aliases: Set[str]) -> Tuple[str, ...]:
+        """Return projections needed to keep an ungrouped aggregate's single row, even on empty input."""
+        if self.group_bys:
+            return ()
+
+        aggregate_aliases = tuple(
+            column.column_alias for column in self.select_columns if column.expr.lineage.contains_aggregate_exprs
+        )
+        if aggregate_aliases:
+            return aggregate_aliases[:1] if projected_aliases.isdisjoint(aggregate_aliases) else ()
+
+        # A bare input column rules out an ungrouped aggregate. Otherwise SQL strings may
+        # hide one, e.g. SELECT 1 AS one, SUM(x) AS total. Keep each possible aggregate.
+        if any(column.expr.as_column_reference_expression for column in self.select_columns):
+            return ()
+        return tuple(
+            column.column_alias
+            for column in self.select_columns
+            if column.column_alias not in projected_aliases
+            and any(not expr.is_row_level for expr in column.expr.lineage.string_exprs)
+        )
+
     def with_select_columns(self, select_columns: Iterable[SqlSelectColumn]) -> SqlSelectStatementNode:
         """Return a copy with the select columns replaced."""
         return SqlSelectStatementNode.create(
@@ -172,6 +196,51 @@ class SqlSelectStatementNode(SqlPlanNode):
             where=self.where,
             limit=self.limit,
             distinct=self.distinct,
+        )
+
+    def project_output_columns(
+        self, description: str, select_columns: Sequence[SqlSelectColumn], source_alias: str
+    ) -> SqlSelectStatementNode:
+        """Rename or reorder output columns without hiding an explicit sort inside a subquery."""
+        if not self.order_bys:
+            return SqlSelectStatementNode.create(
+                description=description, select_columns=select_columns, from_source=self, from_source_alias=source_alias
+            )
+
+        # Trino can discard ORDER BY inside FROM. Keep the final projection in the
+        # ordered SELECT, where both the ordering and any LIMIT apply to the result.
+        expressions = {column.column_alias: column.expr for column in self.select_columns}
+        projected = []
+        renamed = {}
+        shadowing_aliases = set()
+        for column in select_columns:
+            reference = column.expr.as_column_reference_expression
+            if reference is None or reference.col_ref.table_alias != source_alias:
+                raise ValueError(f"Expected an output column reference to {source_alias!r}, got {column.expr!r}")
+            expr = expressions[reference.col_ref.column_name]
+            projected.append(SqlSelectColumn(expr=expr, column_alias=column.column_alias))
+
+            source = expr.as_column_reference_expression
+            if source and source.col_ref.column_name.casefold() != column.column_alias.casefold():
+                renamed[source.col_ref] = column.column_alias
+                shadowing_aliases.add(column.column_alias.casefold())
+
+        # After table qualifiers are removed, ORDER BY bookings sorts the day in
+        # SELECT day AS bookings, bookings AS total. Bind that sort key to total.
+        order_bys = []
+        for order in self.order_bys:
+            key = order.expr.as_column_reference_expression
+            if key and key.col_ref in renamed and key.col_ref.column_name.casefold() in shadowing_aliases:
+                order = SqlOrderByDescription(
+                    expr=SqlColumnAliasReferenceExpression.create(renamed[key.col_ref]), desc=order.desc
+                )
+            order_bys.append(order)
+
+        return dataclasses.replace(
+            self,
+            _description=f"{self.description}\n{description}",
+            select_columns=tuple(projected),
+            order_bys=tuple(order_bys),
         )
 
     def with_where_clause(self, where: Optional[SqlExpressionNode]) -> SqlSelectStatementNode:

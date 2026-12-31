@@ -52,6 +52,11 @@ class DunderNameTrie(ABC):
         """
         raise NotImplementedError
 
+    @abstractmethod
+    def ambiguous_name_items(self) -> Sequence[tuple[IndexedDunderName, DunderNameDescriptor]]:
+        """Similar to `name_items`, but for the names that were removed because they have multiple join paths."""
+        raise NotImplementedError
+
     def dunder_names(self) -> Sequence[str]:
         """Return the dunder names that are represented by this trie (e.g. ["listing__country", ...]).
 
@@ -98,6 +103,12 @@ class DunderNameTrie(ABC):
 
     @property
     @abstractmethod
+    def ambiguous_name_element_to_descriptor(self) -> Mapping[str, DunderNameDescriptor]:
+        """Similar to `name_element_to_descriptor`, but for the names that were removed as ambiguous."""
+        raise NotImplementedError
+
+    @property
+    @abstractmethod
     def next_name_element_to_trie(self) -> Mapping[str, MutableDunderNameTrie]:
         """Return a mapping from the next name element to the associated trie.
 
@@ -117,6 +128,7 @@ class DunderNameTrie(ABC):
                 name_element: next_trie.mutable_copy()
                 for name_element, next_trie in self.next_name_element_to_trie.items()
             },
+            ambiguous_name_element_to_descriptor_dict=dict(self.ambiguous_name_element_to_descriptor),
         )
 
 
@@ -128,6 +140,7 @@ class MutableDunderNameTrie(DunderNameTrie):
     name_element_to_next_trie_dict: dict[str, MutableDunderNameTrie] = dataclasses.field(
         default_factory=lambda: defaultdict(MutableDunderNameTrie)
     )
+    ambiguous_name_element_to_descriptor_dict: dict[str, DunderNameDescriptor] = dataclasses.field(default_factory=dict)
 
     @classmethod
     @override
@@ -189,9 +202,17 @@ class MutableDunderNameTrie(DunderNameTrie):
         for name_element, next_tries in next_name_element_to_tries_for_union.items():
             new_name_element_to_next_trie[name_element] = MutableDunderNameTrie.union_exclude_common(next_tries)
 
+        new_ambiguous_name_element_to_descriptor: dict[str, DunderNameDescriptor] = {
+            name_element: trie_sequence[0].name_element_to_descriptor[name_element]
+            for name_element in common_name_elements_for_descriptors
+        }
+        for trie in trie_sequence:
+            new_ambiguous_name_element_to_descriptor.update(trie.ambiguous_name_element_to_descriptor)
+
         return MutableDunderNameTrie(
             name_element_to_descriptor_dict=new_name_element_to_descriptors,
             name_element_to_next_trie_dict=new_name_element_to_next_trie,
+            ambiguous_name_element_to_descriptor_dict=new_ambiguous_name_element_to_descriptor,
         )
 
     @classmethod
@@ -248,6 +269,11 @@ class MutableDunderNameTrie(DunderNameTrie):
 
     @cached_property
     @override
+    def ambiguous_name_element_to_descriptor(self) -> Mapping[str, DunderNameDescriptor]:
+        return self.ambiguous_name_element_to_descriptor_dict
+
+    @cached_property
+    @override
     def next_name_element_to_trie(self) -> Mapping[str, MutableDunderNameTrie]:
         return self.name_element_to_next_trie_dict
 
@@ -264,20 +290,6 @@ class MutableDunderNameTrie(DunderNameTrie):
 
     def add_name_items(self, items: Iterable[tuple[IndexedDunderName, DunderNameDescriptor]]) -> None:
         """Build out this trie by adding individual names."""
-        # Mapping from the path to the leaf trie to the common name elements.
-        # e.g. for items
-        #
-        #       `listing__country`,
-        #       `listing__country`,
-        #       `listing__country__region`
-        #
-        # This should contain:
-        # {
-        #     (`listing`,): {
-        #         "country",
-        #     },
-        # }
-        trie_path_to_common_names: dict[IndexedDunderName, set[str]] = defaultdict(set)
         for indexed_dunder_name, descriptor in items:
             name_element_count = len(indexed_dunder_name)
             if name_element_count == 0:
@@ -287,7 +299,6 @@ class MutableDunderNameTrie(DunderNameTrie):
                         name_element_list=indexed_dunder_name,
                     )
                 )
-            leaf_trie_path = indexed_dunder_name[:-1]
 
             # Traverse the trie tree to find the leaf trie.
             current_trie = self
@@ -301,7 +312,7 @@ class MutableDunderNameTrie(DunderNameTrie):
 
                     # If there are multiple names given, they are considered ambiguous.
                     # Ambiguous names should be removed.
-                    if current_name_element in trie_path_to_common_names[leaf_trie_path]:
+                    if current_name_element in current_trie.ambiguous_name_element_to_descriptor_dict:
                         continue
 
                     if current_descriptor is None:
@@ -309,7 +320,7 @@ class MutableDunderNameTrie(DunderNameTrie):
                         continue
 
                     del name_element_to_descriptor[current_name_element]
-                    trie_path_to_common_names[leaf_trie_path].add(current_name_element)
+                    current_trie.ambiguous_name_element_to_descriptor_dict[current_name_element] = descriptor
                     continue
 
                 next_trie = current_trie.name_element_to_next_trie_dict[current_name_element]
@@ -324,6 +335,19 @@ class MutableDunderNameTrie(DunderNameTrie):
             name_element_prefix=(), item_collector=item_collector, current_element_index=0, max_element_count=max_length
         )
         return item_collector
+
+    @override
+    def ambiguous_name_items(self) -> Sequence[tuple[IndexedDunderName, DunderNameDescriptor]]:
+        items: list[tuple[IndexedDunderName, DunderNameDescriptor]] = [
+            ((name_element,), descriptor)
+            for name_element, descriptor in self.ambiguous_name_element_to_descriptor_dict.items()
+        ]
+        for name_element, next_trie in self.name_element_to_next_trie_dict.items():
+            items.extend(
+                ((name_element,) + indexed_dunder_name, descriptor)
+                for indexed_dunder_name, descriptor in next_trie.ambiguous_name_items()
+            )
+        return items
 
     def _collect_name_items(
         self,

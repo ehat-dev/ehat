@@ -9,13 +9,13 @@ SELECT
   , COALESCE(__bookings_fill_nulls_with_0, 0) AS bookings_fill_nulls_with_0
 FROM (
   -- Join to Time Spine Dataset
-  -- Constrain Time Range to [2020-01-03T00:00:00, 2020-01-05T00:00:00]
+  -- Constrain Time Range to [2020-01-03T00:00:00, 2020-01-05T23:59:59]
   SELECT
     subq_32.metric_time__day AS metric_time__day
     , subq_26.__bookings_fill_nulls_with_0 AS __bookings_fill_nulls_with_0
   FROM (
     -- Constrain Output with WHERE
-    -- Constrain Time Range to [2020-01-03T00:00:00, 2020-01-05T00:00:00]
+    -- Constrain Time Range to [2020-01-03T00:00:00, 2020-01-05T23:59:59]
     -- Select: ['metric_time__day']
     SELECT
       metric_time__day
@@ -44,7 +44,7 @@ FROM (
     FROM (
       -- Read Elements From Semantic Model 'bookings_source'
       -- Metric Time Dimension 'ds'
-      -- Constrain Time Range to [2020-01-03T00:00:00, 2020-01-05T00:00:00]
+      -- Constrain Time Range to [2020-01-03T00:00:00, 2020-01-05T23:59:59]
       -- Select: ['__bookings_fill_nulls_with_0', 'metric_time__day', 'metric_time__week']
       SELECT
         DATE_TRUNC('day', ds) AS metric_time__day

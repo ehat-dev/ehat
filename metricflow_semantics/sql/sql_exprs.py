@@ -294,12 +294,15 @@ class SqlStringExpression(SqlExpressionNode):
         used_columns: If set, indicates that the expression represented by the string only uses those columns. e.g.
         sql_expr="a + b", used_columns=["a", "b"]. This may be used by optimizers, and if specified, it must be
         complete. e.g. sql_expr="a + b + c", used_columns=["a", "b"] will cause problems.
+        is_row_level: The producer guarantees this expression is evaluated per input row. An unknown
+            expression may contain an aggregate even if it uses no columns, e.g. COUNT(*).
     """
 
     sql_expr: str
     bind_parameter_set: SqlBindParameterSet = SqlBindParameterSet()
     requires_parenthesis: bool = True
     used_columns: Optional[Tuple[str, ...]] = None
+    is_row_level: bool = False
 
     @staticmethod
     def create(  # noqa: D102
@@ -307,6 +310,7 @@ class SqlStringExpression(SqlExpressionNode):
         bind_parameter_set: SqlBindParameterSet = SqlBindParameterSet(),
         requires_parenthesis: bool = True,
         used_columns: Optional[Tuple[str, ...]] = None,
+        is_row_level: bool = False,
     ) -> SqlStringExpression:
         return SqlStringExpression(
             parent_nodes=(),
@@ -314,6 +318,7 @@ class SqlStringExpression(SqlExpressionNode):
             bind_parameter_set=bind_parameter_set,
             requires_parenthesis=requires_parenthesis,
             used_columns=used_columns,
+            is_row_level=is_row_level,
         )
 
     @classmethod
@@ -354,6 +359,7 @@ class SqlStringExpression(SqlExpressionNode):
         return (
             self.sql_expr == other.sql_expr
             and self.used_columns == other.used_columns
+            and self.is_row_level == other.is_row_level
             and self.bind_parameter_set == other.bind_parameter_set
         )
 
@@ -743,6 +749,8 @@ class SqlFunction(Enum):
     # Field management functions
     COALESCE = "COALESCE"
     CONCAT = "CONCAT"
+    # Resolve a typed date label or the physical start of a named custom period.
+    CUSTOM_PERIOD_DATE = "CUSTOM_PERIOD_DATE"
 
     @staticmethod
     def distinct_aggregation_functions() -> Sequence[SqlFunction]:
@@ -923,7 +931,7 @@ class SqlAggregateFunctionExpression(SqlFunctionExpression):
 
     @property
     def is_aggregate_function(self) -> bool:  # noqa: D102
-        return True
+        return SqlFunction.is_aggregation(self.sql_function)
 
     @property
     def lineage(self) -> SqlExpressionTreeLineage:  # noqa: D102
@@ -1059,6 +1067,8 @@ class SqlWindowFunction(Enum):
     FIRST_VALUE = "FIRST_VALUE"
     LAST_VALUE = "LAST_VALUE"
     AVERAGE = "AVG"
+    MIN = "MIN"
+    MAX = "MAX"
     ROW_NUMBER = "ROW_NUMBER"
     LEAD = "LEAD"
 
@@ -1072,7 +1082,7 @@ class SqlWindowFunction(Enum):
             or self is SqlWindowFunction.LEAD
         ):
             return True
-        elif self is SqlWindowFunction.AVERAGE:
+        elif self is SqlWindowFunction.AVERAGE or self is SqlWindowFunction.MIN or self is SqlWindowFunction.MAX:
             return False
         else:
             assert_values_exhausted(self)
@@ -1084,12 +1094,23 @@ class SqlWindowFunction(Enum):
             self is SqlWindowFunction.FIRST_VALUE
             or self is SqlWindowFunction.LAST_VALUE
             or self is SqlWindowFunction.AVERAGE
+            or self is SqlWindowFunction.MIN
+            or self is SqlWindowFunction.MAX
         ):
             return True
         if self is SqlWindowFunction.ROW_NUMBER or self is SqlWindowFunction.LEAD:
             return False
         else:
             assert_values_exhausted(self)
+
+    @classmethod
+    def get_window_function_for_window_choice(cls, window_choice: AggregationType) -> SqlWindowFunction:
+        """Get the function that finds the date a non-additive metric reads its values from."""
+        if window_choice is AggregationType.MIN:
+            return cls.MIN
+        elif window_choice is AggregationType.MAX:
+            return cls.MAX
+        raise ValueError(f"A non-additive metric reads its first or last date. Got: {window_choice}")
 
     @classmethod
     def get_window_function_for_period_agg(cls, period_agg: PeriodAggregation) -> SqlWindowFunction:

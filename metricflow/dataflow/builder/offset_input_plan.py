@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterator
+from dataclasses import dataclass
 from typing import Optional
 
 from metricflow_semantics.filters.time_constraint import TimeRangeConstraint
@@ -13,10 +14,24 @@ from metricflow_semantics.specs.where_filter.where_filter_spec import WhereFilte
 from metricflow_semantics.sql.sql_join_type import SqlJoinType
 from metricflow_semantics.time.time_period import TimePeriodAdjuster
 
+from metricflow.dataflow.builder.custom_calendar import CustomOffsetProjection
+from metricflow.dataflow.dataflow_plan import DataflowPlanNode
 from metricflow.metric_evaluation.metric_query_helper import MetricQueryHelper
 from metricflow_semantic_interfaces.type_enums import TimeGranularity
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class ShiftedInput:
+    """Inputs to aggregation and gap filling after a sequence of date shifts."""
+
+    node: DataflowPlanNode
+    # Evaluate the last shift's predicates on its output dates before aggregation.
+    filters: tuple[WhereFilterSpec, ...]
+    custom_projection: Optional[CustomOffsetProjection]
+    # Filled groups can only use values that survived every preceding shift and filter.
+    dimension_source: DataflowPlanNode
 
 
 def input_offset_stages(

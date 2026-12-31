@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional, Sequence
+from typing import Sequence, Tuple
 
 from metricflow_semantics.dag.id_prefix import IdPrefix, StaticIdPrefix
 from metricflow_semantics.dag.mf_dag import DisplayedProperty
@@ -59,7 +59,7 @@ class SemiAdditiveJoinNode(DataflowPlanNode):
     | 2020-01-03 |            2000 |    u1| ->    - date                  -> | 2020-01-07 |            3000 |
     | 2020-01-09 |            3000 |    u2|     agg_by_function:             | 2020-01-14 |            3250 |
     | 2020-01-12 |            1500 |    u2|       - MIN
-    | 2020-01-14 |            1250 |    u3|     queried_time_dimension_spec:
+    | 2020-01-14 |            1250 |    u3|     queried_time_dimension_specs:
     | 2020-01-14 |            2000 |    u2|       - date__week
     | 2020-01-15 |            4000 |    u1|
 
@@ -67,13 +67,13 @@ class SemiAdditiveJoinNode(DataflowPlanNode):
         entity_references: The entities to group the join by.
         time_dimension_spec: The time dimension used for row filtering via an aggregation.
         agg_by_function: The aggregation function used on the time dimension.
-        queried_time_dimension_spec: The group by provided in the query used to build the windows we want to filter on.
+        queried_time_dimension_specs: Time keys that partition the snapshot window along with the entities.
     """
 
     entity_references: Sequence[EntityReference]
     time_dimension_spec: TimeDimensionSpec
     agg_by_function: NonAdditiveWindowChoiceType
-    queried_time_dimension_spec: Optional[TimeDimensionSpec]
+    queried_time_dimension_specs: Tuple[TimeDimensionSpec, ...]
 
     def __post_init__(self) -> None:  # noqa: D105
         super().__post_init__()
@@ -85,14 +85,17 @@ class SemiAdditiveJoinNode(DataflowPlanNode):
         entity_references: Sequence[EntityReference],
         time_dimension_spec: TimeDimensionSpec,
         agg_by_function: NonAdditiveWindowChoiceType,
-        queried_time_dimension_spec: Optional[TimeDimensionSpec] = None,
+        queried_time_dimension_specs: Sequence[TimeDimensionSpec] = (),
     ) -> SemiAdditiveJoinNode:
         return SemiAdditiveJoinNode(
             parent_nodes=(parent_node,),
             entity_references=tuple(entity_references),
             time_dimension_spec=time_dimension_spec,
             agg_by_function=agg_by_function,
-            queried_time_dimension_spec=queried_time_dimension_spec,
+            # Partition order does not matter. Keep equivalent plans identical during source scan optimization.
+            queried_time_dimension_specs=tuple(
+                sorted(set(queried_time_dimension_specs), key=lambda spec: spec.dunder_name)
+            ),
         )
 
     @classmethod
@@ -104,7 +107,12 @@ class SemiAdditiveJoinNode(DataflowPlanNode):
 
     @property
     def description(self) -> str:  # noqa: D102
-        return f"""Join on {self.agg_by_function.name}({self.time_dimension_spec.element_name}) and {[i.element_name for i in self.entity_references]} grouping by {self.queried_time_dimension_spec.element_name if self.queried_time_dimension_spec else None}"""
+        entity_names = [entity.element_name for entity in self.entity_references]
+        time_keys = ", ".join(spec.dunder_name for spec in self.queried_time_dimension_specs)
+        return (
+            f"Join on {self.agg_by_function.name}({self.time_dimension_spec.element_name}) "
+            f"and {entity_names} grouping by {time_keys or None}"
+        )
 
     @property
     def parent_node(self) -> DataflowPlanNode:  # noqa: D102
@@ -122,7 +130,7 @@ class SemiAdditiveJoinNode(DataflowPlanNode):
             other_node.entity_references == self.entity_references
             and other_node.time_dimension_spec == self.time_dimension_spec
             and other_node.agg_by_function == self.agg_by_function
-            and other_node.queried_time_dimension_spec == self.queried_time_dimension_spec
+            and other_node.queried_time_dimension_specs == self.queried_time_dimension_specs
         )
 
     def with_new_parents(self, new_parent_nodes: Sequence[DataflowPlanNode]) -> SemiAdditiveJoinNode:  # noqa: D102
@@ -133,5 +141,5 @@ class SemiAdditiveJoinNode(DataflowPlanNode):
             entity_references=self.entity_references,
             time_dimension_spec=self.time_dimension_spec,
             agg_by_function=self.agg_by_function,
-            queried_time_dimension_spec=self.queried_time_dimension_spec,
+            queried_time_dimension_specs=self.queried_time_dimension_specs,
         )

@@ -189,7 +189,7 @@ def test_nested_calendar_and_daily_offset(
     simple_semantic_manifest: PydanticSemanticManifest,
     optimizations: frozenset[DataflowPlanOptimization],
 ) -> None:
-    """Subtract two days first, then a calendar month, before rolling up to the output month."""
+    """Move each booking forward by a calendar month, then two days, before rolling up to the output month."""
     engine = _lagged_engine(it_helpers, simple_semantic_manifest, "bookings_1_month_ago")
     actual = engine.query(
         MetricFlowQueryRequest.create(
@@ -207,7 +207,7 @@ def test_nested_calendar_and_daily_offset(
         SELECT date_trunc('month', spine.ds) AS metric_time__month, count(*) AS lagged_metric
         FROM {it_helpers.source_schema}.mf_time_spine AS spine
         JOIN {it_helpers.source_schema}.fct_bookings AS b
-          ON spine.ds - INTERVAL 2 DAY - INTERVAL 1 MONTH = b.ds
+          ON spine.ds = b.ds + INTERVAL 1 MONTH + INTERVAL 2 DAY
         WHERE date_trunc('month', spine.ds) = '2020-03-01' OR b.is_instant
         GROUP BY 1
         """
@@ -475,3 +475,18 @@ def test_nested_fill_keeps_input_dimension_filter(
         """
     )
     assert_data_tables_equal(actual, expected)
+
+    # Non-instant bookings exist in history but cannot qualify a gap for this metric.
+    day = "{{ TimeDimension('metric_time', 'day') }} = '2019-12-10'"
+    regular = "NOT {{ Dimension('booking__is_instant') }}"
+    for filters in ([day, regular], [f"{day} AND {regular}"]):
+        result = engine.query(
+            MetricFlowQueryRequest.create(
+                metric_names=["lagged_metric"],
+                group_by_names=["metric_time__month"],
+                where_constraints=filters,
+                dataflow_plan_optimizations=optimizations,
+            )
+        ).result_df
+        assert result is not None
+        assert result.row_count == 0

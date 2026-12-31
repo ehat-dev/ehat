@@ -1,0 +1,6 @@
+kind: Fixes
+body: Prevent ClickHouse output aliases from overriding source columns in calculations, filters, grouping and ordering.
+time: 2026-12-30T09:29:38.755762-08:00
+custom:
+    Author: nhandel
+    Issue: None

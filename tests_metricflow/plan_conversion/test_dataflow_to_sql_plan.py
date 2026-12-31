@@ -872,7 +872,7 @@ def test_semi_additive_join_node_with_queried_group_by(
         entity_references=tuple(),
         time_dimension_spec=time_dimension_spec,
         agg_by_function=non_additive_dimension_spec.window_choice,
-        queried_time_dimension_spec=queried_time_dimension_spec,
+        queried_time_dimension_specs=(queried_time_dimension_spec,),
     )
     convert_and_check(
         request=request,
@@ -881,6 +881,33 @@ def test_semi_additive_join_node_with_queried_group_by(
         sql_client=sql_client,
         node=semi_additive_join_node,
     )
+
+
+def test_semi_additive_partition_identity(
+    mf_engine_test_fixture_mapping: Mapping[SemanticManifestSetup, MetricFlowEngineTestFixture],
+) -> None:
+    """Reordering the same partition keys must not prevent combining equivalent branches."""
+    source = mf_engine_test_fixture_mapping[SemanticManifestSetup.SIMPLE_MANIFEST].read_node_mapping["accounts_source"]
+    day = TimeDimensionSpec(
+        element_name="ds",
+        entity_links=(),
+        time_granularity=ExpandedTimeGranularity.from_time_granularity(TimeGranularity.DAY),
+    )
+    week = day.with_grain(ExpandedTimeGranularity.from_time_granularity(TimeGranularity.WEEK))
+    month = day.with_grain(ExpandedTimeGranularity.from_time_granularity(TimeGranularity.MONTH))
+
+    def build_node(*keys: TimeDimensionSpec) -> SemiAdditiveJoinNode:
+        return SemiAdditiveJoinNode.create(
+            parent_node=source,
+            entity_references=(),
+            time_dimension_spec=day,
+            agg_by_function=AggregationType.MAX,
+            queried_time_dimension_specs=keys,
+        )
+
+    rebuilt = build_node(week, month).with_new_parents((source,))
+    assert rebuilt.functionally_identical(build_node(month, week))
+    assert not rebuilt.functionally_identical(build_node(week))
 
 
 @pytest.mark.duckdb_only

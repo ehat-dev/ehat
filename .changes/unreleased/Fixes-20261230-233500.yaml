@@ -1,0 +1,6 @@
+kind: Fixes
+body: Read an element that is reached through multiple entities from the table that its name refers to when joined tables have the same element or entity names
+time: 2026-12-30T23:35:00.000000-08:00
+custom:
+    Author: nhandel
+    Issue: None
