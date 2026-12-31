@@ -12,6 +12,7 @@ from ehat_semantics.toolkit.dataclass_helpers import fast_frozen_dataclass
 from ehat_semantics.toolkit.ehat_logging.lazy_formattable import LazyFormat
 from typing_extensions import override
 
+from ehat_semantic_interfaces.implementations.ehat_settings import joined_entity_reference
 from ehat_semantic_interfaces.type_enums import EntityType
 
 logger = logging.getLogger(__name__)
@@ -29,7 +30,10 @@ class EntityJoinType:
 class JoinModelOnRightDescriptor:
     """How to join one semantic model onto another, using a specific entity and join type."""
 
+    # The name of the entity in the left model, which is also the name used in queries.
     entity_name: str
+    # The name of the entity in the right model.
+    right_entity_name: str
     join_type: EntityJoinType
 
 
@@ -102,11 +106,11 @@ class SemanticModelJoinLookup:
         for entity in left_model_lookup.semantic_model.entities:
             left_entity_name = entity.name
             left_entity_type = entity.type
-            other_model_lookups_with_same_entity_name = self._entity_name_to_model_ids[left_entity_name]
-            for right_model_id in other_model_lookups_with_same_entity_name:
+            right_entity_name = joined_entity_reference(entity, left_model).element_name
+            for right_model_id in self._entity_name_to_model_ids.get(right_entity_name, ()):
                 right_model_lookup = self._model_id_to_lookup[right_model_id]
                 right_model = right_model_lookup.semantic_model
-                right_entity_type = right_model_lookup.entity_lookup.entity_name_to_type[left_entity_name]
+                right_entity_type = right_model_lookup.entity_lookup.entity_name_to_type[right_entity_name]
                 right_model_has_validity_dimension = self._model_id_to_has_validity_dimensions[right_model_id]
 
                 join_type = EntityJoinType(
@@ -144,6 +148,7 @@ class SemanticModelJoinLookup:
                 right_model_id_to_join_descriptors[right_model_id].add(
                     JoinModelOnRightDescriptor(
                         entity_name=left_entity_name,
+                        right_entity_name=right_entity_name,
                         join_type=join_type,
                     )
                 )

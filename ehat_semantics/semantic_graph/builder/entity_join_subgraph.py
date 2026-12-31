@@ -92,6 +92,18 @@ class EntityJoinSubgraphGenerator(SemanticSubgraphGenerator):
                         right_model_id=right_model_id,
                     )
                 )
+                # The loop below adds the edge to the right model for the entities that are defined in that model. If the
+                # entity has another name there, that doesn't include this node. e.g.
+                #
+                #   JoinedModel(orders) -> ConfiguredEntity(users.buyer) -> JoinedModel(users)
+                #
+                if join_descriptor.right_entity_name != join_descriptor.entity_name:
+                    edge_list.append(
+                        EntityRelationshipEdge.create(
+                            tail_node=right_entity_node,
+                            head_node=JoinedModelNode.get_instance(right_model_id),
+                        )
+                    )
 
         # * The above loop created outgoing edges from the model node to the configured entity nodes.
         # * When this method is run with other models, it will do the same.

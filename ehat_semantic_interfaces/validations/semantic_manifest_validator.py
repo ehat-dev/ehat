@@ -11,7 +11,10 @@ from ehat_semantic_interfaces.validations.agg_time_dimension import (
 )
 from ehat_semantic_interfaces.validations.dimension_const import DimensionConsistencyRule
 from ehat_semantic_interfaces.validations.element_const import ElementConsistencyRule
-from ehat_semantic_interfaces.validations.entities import NaturalEntityConfigurationRule
+from ehat_semantic_interfaces.validations.entities import (
+    EntityEhatSettingsRule,
+    NaturalEntityConfigurationRule,
+)
 from ehat_semantic_interfaces.validations.labels import (
     EntityLabelsRule,
     MetricLabelsRule,
@@ -83,6 +86,7 @@ class SemanticManifestValidator(Generic[SemanticManifestT]):
         DimensionConsistencyRule[SemanticManifestT](),
         ElementConsistencyRule[SemanticManifestT](),
         NaturalEntityConfigurationRule[SemanticManifestT](),
+        EntityEhatSettingsRule[SemanticManifestT](),
         MeasureConstraintAliasesRule[SemanticManifestT](),
         MetricMeasuresRule[SemanticManifestT](),
         CumulativeMetricRule[SemanticManifestT](),
