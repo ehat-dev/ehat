@@ -447,7 +447,13 @@ FROM (
               , subq_6.metric_time__week
           ) subq_7
           ON
-            subq_11.metric_time__day = subq_7.metric_time__day
+            (
+              subq_11.metric_time__week = subq_7.metric_time__week
+            ) AND (
+              subq_11.booking__ds__month = subq_7.booking__ds__month
+            ) AND (
+              subq_11.metric_time__day = subq_7.metric_time__day
+            )
         ) subq_12
       ) subq_13
     ) subq_14
