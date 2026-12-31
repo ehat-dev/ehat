@@ -114,7 +114,8 @@ FROM (
             subq_12.__buys_month
           FROM (
             SELECT
-              subq_11.metric_time__month
+              subq_11.metric_time__day
+              , subq_11.metric_time__month
               , subq_11.user
               , subq_11.__buys_month
               , subq_11.__visits
@@ -125,15 +126,23 @@ FROM (
                     subq_10.user
                     , subq_10.metric_time__month
                     , subq_10.mf_internal_uuid
-                  ORDER BY subq_7.metric_time__month DESC
+                  ORDER BY subq_7.metric_time__day DESC
                   ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                 ) AS __visits
+                , FIRST_VALUE(subq_7.metric_time__day) OVER (
+                  PARTITION BY
+                    subq_10.user
+                    , subq_10.metric_time__month
+                    , subq_10.mf_internal_uuid
+                  ORDER BY subq_7.metric_time__day DESC
+                  ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+                ) AS metric_time__day
                 , FIRST_VALUE(subq_7.metric_time__month) OVER (
                   PARTITION BY
                     subq_10.user
                     , subq_10.metric_time__month
                     , subq_10.mf_internal_uuid
-                  ORDER BY subq_7.metric_time__month DESC
+                  ORDER BY subq_7.metric_time__day DESC
                   ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                 ) AS metric_time__month
                 , FIRST_VALUE(subq_7.user) OVER (
@@ -141,19 +150,21 @@ FROM (
                     subq_10.user
                     , subq_10.metric_time__month
                     , subq_10.mf_internal_uuid
-                  ORDER BY subq_7.metric_time__month DESC
+                  ORDER BY subq_7.metric_time__day DESC
                   ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                 ) AS user
                 , subq_10.mf_internal_uuid AS mf_internal_uuid
                 , subq_10.__buys_month AS __buys_month
               FROM (
                 SELECT
-                  subq_6.metric_time__month
+                  subq_6.metric_time__day
+                  , subq_6.metric_time__month
                   , subq_6.user
                   , subq_6.__visits
                 FROM (
                   SELECT
-                    subq_5.metric_time__month
+                    subq_5.metric_time__day
+                    , subq_5.metric_time__month
                     , subq_5.user
                     , subq_5.__visits
                   FROM (

@@ -53,7 +53,7 @@ FROM (
       , visit__referrer_id
   ) subq_33
   FULL OUTER JOIN (
-    -- Find conversions for user within the range of 7 day
+    -- Constrain Output with WHERE
     -- Constrain Time Range to [2020-01-01T00:00:00, 2020-01-02T23:59:59]
     -- Select: ['__buys', 'visit__referrer_id', 'metric_time__day']
     -- Select: ['__buys', 'visit__referrer_id', 'metric_time__day']
@@ -61,89 +61,99 @@ FROM (
     SELECT
       metric_time__day
       , visit__referrer_id
-      , SUM(__buys) AS __buys
+      , SUM(buys) AS __buys
     FROM (
-      -- Dedupe the fanout with mf_internal_uuid in the conversion data set
-      SELECT DISTINCT
-        FIRST_VALUE(subq_38.__visits) OVER (
-          PARTITION BY
-            subq_41.user
-            , subq_41.metric_time__day
-            , subq_41.mf_internal_uuid
-          ORDER BY subq_38.metric_time__day DESC
-          ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-        ) AS __visits
-        , FIRST_VALUE(subq_38.visit__referrer_id) OVER (
-          PARTITION BY
-            subq_41.user
-            , subq_41.metric_time__day
-            , subq_41.mf_internal_uuid
-          ORDER BY subq_38.metric_time__day DESC
-          ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-        ) AS visit__referrer_id
-        , FIRST_VALUE(subq_38.metric_time__day) OVER (
-          PARTITION BY
-            subq_41.user
-            , subq_41.metric_time__day
-            , subq_41.mf_internal_uuid
-          ORDER BY subq_38.metric_time__day DESC
-          ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-        ) AS metric_time__day
-        , FIRST_VALUE(subq_38.user) OVER (
-          PARTITION BY
-            subq_41.user
-            , subq_41.metric_time__day
-            , subq_41.mf_internal_uuid
-          ORDER BY subq_38.metric_time__day DESC
-          ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-        ) AS user
-        , subq_41.mf_internal_uuid AS mf_internal_uuid
-        , subq_41.__buys AS __buys
+      -- Find conversions for user within the range of 7 day
+      SELECT
+        metric_time__day
+        , visit__referrer_id
+        , __buys AS buys
       FROM (
-        -- Constrain Output with WHERE
-        -- Select: ['__visits', 'visit__referrer_id', 'metric_time__day', 'user']
-        SELECT
-          metric_time__day
-          , subq_36.user
-          , visit__referrer_id
-          , visits AS __visits
+        -- Dedupe the fanout with mf_internal_uuid in the conversion data set
+        SELECT DISTINCT
+          FIRST_VALUE(subq_37.__visits) OVER (
+            PARTITION BY
+              subq_40.user
+              , subq_40.metric_time__day
+              , subq_40.mf_internal_uuid
+            ORDER BY
+              subq_37.metric_time__day DESC
+              , subq_37.visit__referrer_id
+            ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+          ) AS __visits
+          , FIRST_VALUE(subq_37.visit__referrer_id) OVER (
+            PARTITION BY
+              subq_40.user
+              , subq_40.metric_time__day
+              , subq_40.mf_internal_uuid
+            ORDER BY
+              subq_37.metric_time__day DESC
+              , subq_37.visit__referrer_id
+            ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+          ) AS visit__referrer_id
+          , FIRST_VALUE(subq_37.metric_time__day) OVER (
+            PARTITION BY
+              subq_40.user
+              , subq_40.metric_time__day
+              , subq_40.mf_internal_uuid
+            ORDER BY
+              subq_37.metric_time__day DESC
+              , subq_37.visit__referrer_id
+            ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+          ) AS metric_time__day
+          , FIRST_VALUE(subq_37.user) OVER (
+            PARTITION BY
+              subq_40.user
+              , subq_40.metric_time__day
+              , subq_40.mf_internal_uuid
+            ORDER BY
+              subq_37.metric_time__day DESC
+              , subq_37.visit__referrer_id
+            ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+          ) AS user
+          , subq_40.mf_internal_uuid AS mf_internal_uuid
+          , subq_40.__buys AS __buys
         FROM (
           -- Read From CTE For node_id=sma_28019
           -- Constrain Time Range to [2020-01-01T00:00:00, 2040-12-31T00:00:00]
+          -- Select: ['__visits', 'visit__referrer_id', 'metric_time__day', 'user']
           -- Select: ['__visits', 'visit__referrer_id', 'metric_time__day', 'user']
           SELECT
             metric_time__day
             , sma_28019_cte.user
             , visit__referrer_id
-            , __visits AS visits
+            , __visits
           FROM sma_28019_cte
           WHERE metric_time__day BETWEEN '2020-01-01' AND '2040-12-31'
-        ) subq_36
-        WHERE visit__referrer_id = 'ref_id_01'
-      ) subq_38
-      INNER JOIN (
-        -- Read Elements From Semantic Model 'buys_source'
-        -- Metric Time Dimension 'ds'
-        -- Add column with generated UUID
-        SELECT
-          DATE_TRUNC('day', ds) AS metric_time__day
-          , user_id AS user
-          , 1 AS __buys
-          , UUID_STRING() AS mf_internal_uuid
-        FROM ***************************.fct_buys buys_source_src_28000
-      ) subq_41
-      ON
-        (
-          subq_38.user = subq_41.user
-        ) AND (
+        ) subq_37
+        INNER JOIN (
+          -- Read Elements From Semantic Model 'buys_source'
+          -- Metric Time Dimension 'ds'
+          -- Add column with generated UUID
+          SELECT
+            DATE_TRUNC('day', ds) AS metric_time__day
+            , user_id AS user
+            , 1 AS __buys
+            , UUID_STRING() AS mf_internal_uuid
+          FROM ***************************.fct_buys buys_source_src_28000
+        ) subq_40
+        ON
           (
-            subq_38.metric_time__day <= subq_41.metric_time__day
+            subq_37.user = subq_40.user
           ) AND (
-            subq_38.metric_time__day > DATEADD(day, -7, subq_41.metric_time__day)
+            (
+              subq_37.metric_time__day <= subq_40.metric_time__day
+            ) AND (
+              subq_37.metric_time__day > DATEADD(day, -7, subq_40.metric_time__day)
+            )
           )
-        )
+      ) subq_41
     ) subq_42
-    WHERE metric_time__day BETWEEN '2020-01-01' AND '2020-01-02'
+    WHERE (
+      metric_time__day BETWEEN '2020-01-01' AND '2020-01-02'
+    ) AND (
+      visit__referrer_id = 'ref_id_01'
+    )
     GROUP BY
       metric_time__day
       , visit__referrer_id

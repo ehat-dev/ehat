@@ -207,71 +207,80 @@ FROM (
               , subq_18.__buys
               , subq_18.__visits
             FROM (
-              -- Find conversions for user within the range of 7 day
+              -- Constrain Output with WHERE
               SELECT
-                subq_17.metric_time__day
-                , subq_17.user
+                subq_17.buys AS __buys
+                , subq_17.visits AS __visits
                 , subq_17.visit__referrer_id
-                , subq_17.__buys
-                , subq_17.__visits
+                , subq_17.metric_time__day
+                , subq_17.user
               FROM (
-                -- Dedupe the fanout with mf_internal_uuid in the conversion data set
-                SELECT DISTINCT
-                  FIRST_VALUE(subq_13.__visits) OVER (
-                    PARTITION BY
-                      subq_16.user
-                      , subq_16.metric_time__day
-                      , subq_16.mf_internal_uuid
-                    ORDER BY subq_13.metric_time__day DESC
-                    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                  ) AS __visits
-                  , FIRST_VALUE(subq_13.visit__referrer_id) OVER (
-                    PARTITION BY
-                      subq_16.user
-                      , subq_16.metric_time__day
-                      , subq_16.mf_internal_uuid
-                    ORDER BY subq_13.metric_time__day DESC
-                    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                  ) AS visit__referrer_id
-                  , FIRST_VALUE(subq_13.metric_time__day) OVER (
-                    PARTITION BY
-                      subq_16.user
-                      , subq_16.metric_time__day
-                      , subq_16.mf_internal_uuid
-                    ORDER BY subq_13.metric_time__day DESC
-                    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                  ) AS metric_time__day
-                  , FIRST_VALUE(subq_13.user) OVER (
-                    PARTITION BY
-                      subq_16.user
-                      , subq_16.metric_time__day
-                      , subq_16.mf_internal_uuid
-                    ORDER BY subq_13.metric_time__day DESC
-                    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                  ) AS user
-                  , subq_16.mf_internal_uuid AS mf_internal_uuid
-                  , subq_16.__buys AS __buys
+                -- Find conversions for user within the range of 7 day
+                SELECT
+                  subq_16.metric_time__day
+                  , subq_16.user
+                  , subq_16.visit__referrer_id
+                  , subq_16.__buys AS buys
+                  , subq_16.__visits AS visits
                 FROM (
-                  -- Select: ['__visits', 'visit__referrer_id', 'metric_time__day', 'user']
-                  SELECT
-                    subq_12.metric_time__day
-                    , subq_12.user
-                    , subq_12.visit__referrer_id
-                    , subq_12.__visits
+                  -- Dedupe the fanout with mf_internal_uuid in the conversion data set
+                  SELECT DISTINCT
+                    FIRST_VALUE(subq_12.__visits) OVER (
+                      PARTITION BY
+                        subq_15.user
+                        , subq_15.metric_time__day
+                        , subq_15.mf_internal_uuid
+                      ORDER BY
+                        subq_12.metric_time__day DESC
+                        , subq_12.visit__referrer_id
+                      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+                    ) AS __visits
+                    , FIRST_VALUE(subq_12.visit__referrer_id) OVER (
+                      PARTITION BY
+                        subq_15.user
+                        , subq_15.metric_time__day
+                        , subq_15.mf_internal_uuid
+                      ORDER BY
+                        subq_12.metric_time__day DESC
+                        , subq_12.visit__referrer_id
+                      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+                    ) AS visit__referrer_id
+                    , FIRST_VALUE(subq_12.metric_time__day) OVER (
+                      PARTITION BY
+                        subq_15.user
+                        , subq_15.metric_time__day
+                        , subq_15.mf_internal_uuid
+                      ORDER BY
+                        subq_12.metric_time__day DESC
+                        , subq_12.visit__referrer_id
+                      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+                    ) AS metric_time__day
+                    , FIRST_VALUE(subq_12.user) OVER (
+                      PARTITION BY
+                        subq_15.user
+                        , subq_15.metric_time__day
+                        , subq_15.mf_internal_uuid
+                      ORDER BY
+                        subq_12.metric_time__day DESC
+                        , subq_12.visit__referrer_id
+                      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+                    ) AS user
+                    , subq_15.mf_internal_uuid AS mf_internal_uuid
+                    , subq_15.__buys AS __buys
                   FROM (
-                    -- Constrain Output with WHERE
+                    -- Select: ['__visits', 'visit__referrer_id', 'metric_time__day', 'user']
                     SELECT
-                      subq_11.visits AS __visits
-                      , subq_11.visit__referrer_id
-                      , subq_11.metric_time__day
+                      subq_11.metric_time__day
                       , subq_11.user
+                      , subq_11.visit__referrer_id
+                      , subq_11.__visits
                     FROM (
                       -- Select: ['__visits', 'visit__referrer_id', 'metric_time__day', 'user']
                       SELECT
                         subq_10.metric_time__day
                         , subq_10.user
                         , subq_10.visit__referrer_id
-                        , subq_10.__visits AS visits
+                        , subq_10.__visits
                       FROM (
                         -- Constrain Time Range to [2020-01-01T00:00:00, 2040-12-31T00:00:00]
                         SELECT
@@ -399,67 +408,9 @@ FROM (
                         WHERE subq_9.metric_time__day BETWEEN '2020-01-01' AND '2040-12-31'
                       ) subq_10
                     ) subq_11
-                    WHERE visit__referrer_id = 'ref_id_01'
                   ) subq_12
-                ) subq_13
-                INNER JOIN (
-                  -- Add column with generated UUID
-                  SELECT
-                    subq_15.ds__day
-                    , subq_15.ds__week
-                    , subq_15.ds__month
-                    , subq_15.ds__quarter
-                    , subq_15.ds__year
-                    , subq_15.ds__extract_year
-                    , subq_15.ds__extract_quarter
-                    , subq_15.ds__extract_month
-                    , subq_15.ds__extract_day
-                    , subq_15.ds__extract_dow
-                    , subq_15.ds__extract_doy
-                    , subq_15.ds_month__month
-                    , subq_15.ds_month__quarter
-                    , subq_15.ds_month__year
-                    , subq_15.ds_month__extract_year
-                    , subq_15.ds_month__extract_quarter
-                    , subq_15.ds_month__extract_month
-                    , subq_15.buy__ds__day
-                    , subq_15.buy__ds__week
-                    , subq_15.buy__ds__month
-                    , subq_15.buy__ds__quarter
-                    , subq_15.buy__ds__year
-                    , subq_15.buy__ds__extract_year
-                    , subq_15.buy__ds__extract_quarter
-                    , subq_15.buy__ds__extract_month
-                    , subq_15.buy__ds__extract_day
-                    , subq_15.buy__ds__extract_dow
-                    , subq_15.buy__ds__extract_doy
-                    , subq_15.buy__ds_month__month
-                    , subq_15.buy__ds_month__quarter
-                    , subq_15.buy__ds_month__year
-                    , subq_15.buy__ds_month__extract_year
-                    , subq_15.buy__ds_month__extract_quarter
-                    , subq_15.buy__ds_month__extract_month
-                    , subq_15.metric_time__day
-                    , subq_15.metric_time__week
-                    , subq_15.metric_time__month
-                    , subq_15.metric_time__quarter
-                    , subq_15.metric_time__year
-                    , subq_15.metric_time__extract_year
-                    , subq_15.metric_time__extract_quarter
-                    , subq_15.metric_time__extract_month
-                    , subq_15.metric_time__extract_day
-                    , subq_15.metric_time__extract_dow
-                    , subq_15.metric_time__extract_doy
-                    , subq_15.user
-                    , subq_15.session_id
-                    , subq_15.buy__user
-                    , subq_15.buy__session_id
-                    , subq_15.__buys_null_filled
-                    , subq_15.__buys
-                    , subq_15.__buys_fill_nulls_with_0
-                    , GENERATE_UUID() AS mf_internal_uuid
-                  FROM (
-                    -- Metric Time Dimension 'ds'
+                  INNER JOIN (
+                    -- Add column with generated UUID
                     SELECT
                       subq_14.ds__day
                       , subq_14.ds__week
@@ -495,17 +446,17 @@ FROM (
                       , subq_14.buy__ds_month__extract_year
                       , subq_14.buy__ds_month__extract_quarter
                       , subq_14.buy__ds_month__extract_month
-                      , subq_14.ds__day AS metric_time__day
-                      , subq_14.ds__week AS metric_time__week
-                      , subq_14.ds__month AS metric_time__month
-                      , subq_14.ds__quarter AS metric_time__quarter
-                      , subq_14.ds__year AS metric_time__year
-                      , subq_14.ds__extract_year AS metric_time__extract_year
-                      , subq_14.ds__extract_quarter AS metric_time__extract_quarter
-                      , subq_14.ds__extract_month AS metric_time__extract_month
-                      , subq_14.ds__extract_day AS metric_time__extract_day
-                      , subq_14.ds__extract_dow AS metric_time__extract_dow
-                      , subq_14.ds__extract_doy AS metric_time__extract_doy
+                      , subq_14.metric_time__day
+                      , subq_14.metric_time__week
+                      , subq_14.metric_time__month
+                      , subq_14.metric_time__quarter
+                      , subq_14.metric_time__year
+                      , subq_14.metric_time__extract_year
+                      , subq_14.metric_time__extract_quarter
+                      , subq_14.metric_time__extract_month
+                      , subq_14.metric_time__extract_day
+                      , subq_14.metric_time__extract_dow
+                      , subq_14.metric_time__extract_doy
                       , subq_14.user
                       , subq_14.session_id
                       , subq_14.buy__user
@@ -513,66 +464,124 @@ FROM (
                       , subq_14.__buys_null_filled
                       , subq_14.__buys
                       , subq_14.__buys_fill_nulls_with_0
+                      , GENERATE_UUID() AS mf_internal_uuid
                     FROM (
-                      -- Read Elements From Semantic Model 'buys_source'
+                      -- Metric Time Dimension 'ds'
                       SELECT
-                        1 AS __buys_null_filled
-                        , 1 AS __buys
-                        , 1 AS __buys_fill_nulls_with_0
-                        , 1 AS __buys_month
-                        , TIMESTAMP_TRUNC(buys_source_src_28000.ds, day) AS ds__day
-                        , TIMESTAMP_TRUNC(buys_source_src_28000.ds, isoweek) AS ds__week
-                        , TIMESTAMP_TRUNC(buys_source_src_28000.ds, month) AS ds__month
-                        , TIMESTAMP_TRUNC(buys_source_src_28000.ds, quarter) AS ds__quarter
-                        , TIMESTAMP_TRUNC(buys_source_src_28000.ds, year) AS ds__year
-                        , EXTRACT(year FROM buys_source_src_28000.ds) AS ds__extract_year
-                        , EXTRACT(quarter FROM buys_source_src_28000.ds) AS ds__extract_quarter
-                        , EXTRACT(month FROM buys_source_src_28000.ds) AS ds__extract_month
-                        , EXTRACT(day FROM buys_source_src_28000.ds) AS ds__extract_day
-                        , IF(EXTRACT(dayofweek FROM buys_source_src_28000.ds) = 1, 7, EXTRACT(dayofweek FROM buys_source_src_28000.ds) - 1) AS ds__extract_dow
-                        , EXTRACT(dayofyear FROM buys_source_src_28000.ds) AS ds__extract_doy
-                        , TIMESTAMP_TRUNC(buys_source_src_28000.ds_month, month) AS ds_month__month
-                        , TIMESTAMP_TRUNC(buys_source_src_28000.ds_month, quarter) AS ds_month__quarter
-                        , TIMESTAMP_TRUNC(buys_source_src_28000.ds_month, year) AS ds_month__year
-                        , EXTRACT(year FROM buys_source_src_28000.ds_month) AS ds_month__extract_year
-                        , EXTRACT(quarter FROM buys_source_src_28000.ds_month) AS ds_month__extract_quarter
-                        , EXTRACT(month FROM buys_source_src_28000.ds_month) AS ds_month__extract_month
-                        , TIMESTAMP_TRUNC(buys_source_src_28000.ds, day) AS buy__ds__day
-                        , TIMESTAMP_TRUNC(buys_source_src_28000.ds, isoweek) AS buy__ds__week
-                        , TIMESTAMP_TRUNC(buys_source_src_28000.ds, month) AS buy__ds__month
-                        , TIMESTAMP_TRUNC(buys_source_src_28000.ds, quarter) AS buy__ds__quarter
-                        , TIMESTAMP_TRUNC(buys_source_src_28000.ds, year) AS buy__ds__year
-                        , EXTRACT(year FROM buys_source_src_28000.ds) AS buy__ds__extract_year
-                        , EXTRACT(quarter FROM buys_source_src_28000.ds) AS buy__ds__extract_quarter
-                        , EXTRACT(month FROM buys_source_src_28000.ds) AS buy__ds__extract_month
-                        , EXTRACT(day FROM buys_source_src_28000.ds) AS buy__ds__extract_day
-                        , IF(EXTRACT(dayofweek FROM buys_source_src_28000.ds) = 1, 7, EXTRACT(dayofweek FROM buys_source_src_28000.ds) - 1) AS buy__ds__extract_dow
-                        , EXTRACT(dayofyear FROM buys_source_src_28000.ds) AS buy__ds__extract_doy
-                        , TIMESTAMP_TRUNC(buys_source_src_28000.ds_month, month) AS buy__ds_month__month
-                        , TIMESTAMP_TRUNC(buys_source_src_28000.ds_month, quarter) AS buy__ds_month__quarter
-                        , TIMESTAMP_TRUNC(buys_source_src_28000.ds_month, year) AS buy__ds_month__year
-                        , EXTRACT(year FROM buys_source_src_28000.ds_month) AS buy__ds_month__extract_year
-                        , EXTRACT(quarter FROM buys_source_src_28000.ds_month) AS buy__ds_month__extract_quarter
-                        , EXTRACT(month FROM buys_source_src_28000.ds_month) AS buy__ds_month__extract_month
-                        , buys_source_src_28000.user_id AS user
-                        , buys_source_src_28000.session_id
-                        , buys_source_src_28000.user_id AS buy__user
-                        , buys_source_src_28000.session_id AS buy__session_id
-                      FROM ***************************.fct_buys buys_source_src_28000
+                        subq_13.ds__day
+                        , subq_13.ds__week
+                        , subq_13.ds__month
+                        , subq_13.ds__quarter
+                        , subq_13.ds__year
+                        , subq_13.ds__extract_year
+                        , subq_13.ds__extract_quarter
+                        , subq_13.ds__extract_month
+                        , subq_13.ds__extract_day
+                        , subq_13.ds__extract_dow
+                        , subq_13.ds__extract_doy
+                        , subq_13.ds_month__month
+                        , subq_13.ds_month__quarter
+                        , subq_13.ds_month__year
+                        , subq_13.ds_month__extract_year
+                        , subq_13.ds_month__extract_quarter
+                        , subq_13.ds_month__extract_month
+                        , subq_13.buy__ds__day
+                        , subq_13.buy__ds__week
+                        , subq_13.buy__ds__month
+                        , subq_13.buy__ds__quarter
+                        , subq_13.buy__ds__year
+                        , subq_13.buy__ds__extract_year
+                        , subq_13.buy__ds__extract_quarter
+                        , subq_13.buy__ds__extract_month
+                        , subq_13.buy__ds__extract_day
+                        , subq_13.buy__ds__extract_dow
+                        , subq_13.buy__ds__extract_doy
+                        , subq_13.buy__ds_month__month
+                        , subq_13.buy__ds_month__quarter
+                        , subq_13.buy__ds_month__year
+                        , subq_13.buy__ds_month__extract_year
+                        , subq_13.buy__ds_month__extract_quarter
+                        , subq_13.buy__ds_month__extract_month
+                        , subq_13.ds__day AS metric_time__day
+                        , subq_13.ds__week AS metric_time__week
+                        , subq_13.ds__month AS metric_time__month
+                        , subq_13.ds__quarter AS metric_time__quarter
+                        , subq_13.ds__year AS metric_time__year
+                        , subq_13.ds__extract_year AS metric_time__extract_year
+                        , subq_13.ds__extract_quarter AS metric_time__extract_quarter
+                        , subq_13.ds__extract_month AS metric_time__extract_month
+                        , subq_13.ds__extract_day AS metric_time__extract_day
+                        , subq_13.ds__extract_dow AS metric_time__extract_dow
+                        , subq_13.ds__extract_doy AS metric_time__extract_doy
+                        , subq_13.user
+                        , subq_13.session_id
+                        , subq_13.buy__user
+                        , subq_13.buy__session_id
+                        , subq_13.__buys_null_filled
+                        , subq_13.__buys
+                        , subq_13.__buys_fill_nulls_with_0
+                      FROM (
+                        -- Read Elements From Semantic Model 'buys_source'
+                        SELECT
+                          1 AS __buys_null_filled
+                          , 1 AS __buys
+                          , 1 AS __buys_fill_nulls_with_0
+                          , 1 AS __buys_month
+                          , TIMESTAMP_TRUNC(buys_source_src_28000.ds, day) AS ds__day
+                          , TIMESTAMP_TRUNC(buys_source_src_28000.ds, isoweek) AS ds__week
+                          , TIMESTAMP_TRUNC(buys_source_src_28000.ds, month) AS ds__month
+                          , TIMESTAMP_TRUNC(buys_source_src_28000.ds, quarter) AS ds__quarter
+                          , TIMESTAMP_TRUNC(buys_source_src_28000.ds, year) AS ds__year
+                          , EXTRACT(year FROM buys_source_src_28000.ds) AS ds__extract_year
+                          , EXTRACT(quarter FROM buys_source_src_28000.ds) AS ds__extract_quarter
+                          , EXTRACT(month FROM buys_source_src_28000.ds) AS ds__extract_month
+                          , EXTRACT(day FROM buys_source_src_28000.ds) AS ds__extract_day
+                          , IF(EXTRACT(dayofweek FROM buys_source_src_28000.ds) = 1, 7, EXTRACT(dayofweek FROM buys_source_src_28000.ds) - 1) AS ds__extract_dow
+                          , EXTRACT(dayofyear FROM buys_source_src_28000.ds) AS ds__extract_doy
+                          , TIMESTAMP_TRUNC(buys_source_src_28000.ds_month, month) AS ds_month__month
+                          , TIMESTAMP_TRUNC(buys_source_src_28000.ds_month, quarter) AS ds_month__quarter
+                          , TIMESTAMP_TRUNC(buys_source_src_28000.ds_month, year) AS ds_month__year
+                          , EXTRACT(year FROM buys_source_src_28000.ds_month) AS ds_month__extract_year
+                          , EXTRACT(quarter FROM buys_source_src_28000.ds_month) AS ds_month__extract_quarter
+                          , EXTRACT(month FROM buys_source_src_28000.ds_month) AS ds_month__extract_month
+                          , TIMESTAMP_TRUNC(buys_source_src_28000.ds, day) AS buy__ds__day
+                          , TIMESTAMP_TRUNC(buys_source_src_28000.ds, isoweek) AS buy__ds__week
+                          , TIMESTAMP_TRUNC(buys_source_src_28000.ds, month) AS buy__ds__month
+                          , TIMESTAMP_TRUNC(buys_source_src_28000.ds, quarter) AS buy__ds__quarter
+                          , TIMESTAMP_TRUNC(buys_source_src_28000.ds, year) AS buy__ds__year
+                          , EXTRACT(year FROM buys_source_src_28000.ds) AS buy__ds__extract_year
+                          , EXTRACT(quarter FROM buys_source_src_28000.ds) AS buy__ds__extract_quarter
+                          , EXTRACT(month FROM buys_source_src_28000.ds) AS buy__ds__extract_month
+                          , EXTRACT(day FROM buys_source_src_28000.ds) AS buy__ds__extract_day
+                          , IF(EXTRACT(dayofweek FROM buys_source_src_28000.ds) = 1, 7, EXTRACT(dayofweek FROM buys_source_src_28000.ds) - 1) AS buy__ds__extract_dow
+                          , EXTRACT(dayofyear FROM buys_source_src_28000.ds) AS buy__ds__extract_doy
+                          , TIMESTAMP_TRUNC(buys_source_src_28000.ds_month, month) AS buy__ds_month__month
+                          , TIMESTAMP_TRUNC(buys_source_src_28000.ds_month, quarter) AS buy__ds_month__quarter
+                          , TIMESTAMP_TRUNC(buys_source_src_28000.ds_month, year) AS buy__ds_month__year
+                          , EXTRACT(year FROM buys_source_src_28000.ds_month) AS buy__ds_month__extract_year
+                          , EXTRACT(quarter FROM buys_source_src_28000.ds_month) AS buy__ds_month__extract_quarter
+                          , EXTRACT(month FROM buys_source_src_28000.ds_month) AS buy__ds_month__extract_month
+                          , buys_source_src_28000.user_id AS user
+                          , buys_source_src_28000.session_id
+                          , buys_source_src_28000.user_id AS buy__user
+                          , buys_source_src_28000.session_id AS buy__session_id
+                        FROM ***************************.fct_buys buys_source_src_28000
+                      ) subq_13
                     ) subq_14
                   ) subq_15
-                ) subq_16
-                ON
-                  (
-                    subq_13.user = subq_16.user
-                  ) AND (
+                  ON
                     (
-                      subq_13.metric_time__day <= subq_16.metric_time__day
+                      subq_12.user = subq_15.user
                     ) AND (
-                      subq_13.metric_time__day > DATE_SUB(CAST(subq_16.metric_time__day AS DATETIME), INTERVAL 7 day)
+                      (
+                        subq_12.metric_time__day <= subq_15.metric_time__day
+                      ) AND (
+                        subq_12.metric_time__day > DATE_SUB(CAST(subq_15.metric_time__day AS DATETIME), INTERVAL 7 day)
+                      )
                     )
-                  )
+                ) subq_16
               ) subq_17
+              WHERE visit__referrer_id = 'ref_id_01'
             ) subq_18
             WHERE subq_18.metric_time__day BETWEEN '2020-01-01' AND '2020-01-02'
           ) subq_19

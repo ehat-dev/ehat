@@ -8,7 +8,7 @@ docstring:
         <!-- description = 'Write to DataTable' -->
         <!-- node_id = NodeId(id_str='ss_141') -->
         <!-- col0 =                                                                                                     -->
-        <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_183), column_alias='visit_buy_conversions') -->
+        <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_181), column_alias='visit_buy_conversions') -->
         <!-- from_source = SqlSelectStatementNode(node_id=ss_140) -->
         <!-- where = None -->
         <!-- distinct = False -->
@@ -39,7 +39,7 @@ docstring:
                     <!-- node_id = NodeId(id_str='ss_138') -->
                     <!-- col0 =                                                 -->
                     <!--   SqlSelectColumn(                                     -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_180), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_178), -->
                     <!--     column_alias='__buys_fill_nulls_with_0',           -->
                     <!--   )                                                    -->
                     <!-- from_source = SqlSelectStatementNode(node_id=ss_137) -->
@@ -50,7 +50,7 @@ docstring:
                         <!-- node_id = NodeId(id_str='ss_137') -->
                         <!-- col0 =                                                 -->
                         <!--   SqlSelectColumn(                                     -->
-                        <!--     expr=SqlColumnReferenceExpression(node_id=cr_179), -->
+                        <!--     expr=SqlColumnReferenceExpression(node_id=cr_177), -->
                         <!--     column_alias='__buys_fill_nulls_with_0',           -->
                         <!--   )                                                    -->
                         <!-- from_source = SqlSelectStatementNode(node_id=ss_136) -->
@@ -61,19 +61,19 @@ docstring:
                             <!-- node_id = NodeId(id_str='ss_136') -->
                             <!-- col0 =                                                 -->
                             <!--   SqlSelectColumn(                                     -->
-                            <!--     expr=SqlColumnReferenceExpression(node_id=cr_177), -->
+                            <!--     expr=SqlColumnReferenceExpression(node_id=cr_175), -->
                             <!--     column_alias='metric_time__day',                   -->
                             <!--   )                                                    -->
                             <!-- col1 =                                                                                    -->
-                            <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_178), column_alias='user') -->
+                            <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_176), column_alias='user') -->
                             <!-- col2 =                                                 -->
                             <!--   SqlSelectColumn(                                     -->
-                            <!--     expr=SqlColumnReferenceExpression(node_id=cr_175), -->
+                            <!--     expr=SqlColumnReferenceExpression(node_id=cr_173), -->
                             <!--     column_alias='__buys_fill_nulls_with_0',           -->
                             <!--   )                                                    -->
                             <!-- col3 =                                                 -->
                             <!--   SqlSelectColumn(                                     -->
-                            <!--     expr=SqlColumnReferenceExpression(node_id=cr_176), -->
+                            <!--     expr=SqlColumnReferenceExpression(node_id=cr_174), -->
                             <!--     column_alias='__visits',                           -->
                             <!--   )                                                    -->
                             <!-- from_source = SqlSelectStatementNode(node_id=ss_135) -->
@@ -99,12 +99,12 @@ docstring:
                                 <!--   )                                                                             -->
                                 <!-- col3 =                                                 -->
                                 <!--   SqlSelectColumn(                                     -->
-                                <!--     expr=SqlColumnReferenceExpression(node_id=cr_173), -->
+                                <!--     expr=SqlColumnReferenceExpression(node_id=cr_171), -->
                                 <!--     column_alias='mf_internal_uuid',                   -->
                                 <!--   )                                                    -->
                                 <!-- col4 =                                                 -->
                                 <!--   SqlSelectColumn(                                     -->
-                                <!--     expr=SqlColumnReferenceExpression(node_id=cr_174), -->
+                                <!--     expr=SqlColumnReferenceExpression(node_id=cr_172), -->
                                 <!--     column_alias='__buys_fill_nulls_with_0',           -->
                                 <!--   )                                                    -->
                                 <!-- from_source = SqlSelectStatementNode(node_id=ss_131) -->
