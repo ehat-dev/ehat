@@ -13,6 +13,7 @@ if typing.TYPE_CHECKING:
     from metricflow.dataflow.nodes.aggregate_simple_metric_inputs import AggregateSimpleMetricInputsNode
     from metricflow.dataflow.nodes.alias_specs import AliasSpecsNode
     from metricflow.dataflow.nodes.combine_aggregated_outputs import CombineAggregatedOutputsNode
+    from metricflow.dataflow.nodes.compute_conditional_simple_metrics import ComputeConditionalSimpleMetricsNode
     from metricflow.dataflow.nodes.compute_metrics import ComputeMetricsNode
     from metricflow.dataflow.nodes.constrain_time import ConstrainTimeRangeNode
     from metricflow.dataflow.nodes.filter_elements import SelectorNode
@@ -58,6 +59,12 @@ class DataflowPlanNodeVisitor(Generic[VisitorOutputT], ABC):
 
     @abstractmethod
     def visit_compute_metrics_node(self, node: ComputeMetricsNode) -> VisitorOutputT:  # noqa: D102
+        raise NotImplementedError
+
+    @abstractmethod
+    def visit_compute_conditional_simple_metrics_node(  # noqa: D102
+        self, node: ComputeConditionalSimpleMetricsNode
+    ) -> VisitorOutputT:
         raise NotImplementedError
 
     @abstractmethod
@@ -167,6 +174,12 @@ class DataflowPlanNodeVisitorWithDefaultHandler(DataflowPlanNodeVisitor[VisitorO
 
     @override
     def visit_compute_metrics_node(self, node: ComputeMetricsNode) -> VisitorOutputT:  # noqa: D102
+        return self._default_handler(node)
+
+    @override
+    def visit_compute_conditional_simple_metrics_node(  # noqa: D102
+        self, node: ComputeConditionalSimpleMetricsNode
+    ) -> VisitorOutputT:
         return self._default_handler(node)
 
     @override

@@ -260,7 +260,7 @@ class DefaultSqlExpressionRenderer(SqlExpressionRenderer):
         can_be_rendered_in_one_line = sum(len(x.expr.sql) for x in args_rendered) < 60
 
         for arg_rendered in args_rendered:
-            combined_parameters.merge(arg_rendered.expr.bind_parameter_set)
+            combined_parameters = combined_parameters.merge(arg_rendered.expr.bind_parameter_set)
             arg_sql = self._render_logical_arg(
                 arg_rendered.expr, arg_rendered.requires_parenthesis, render_in_one_line=can_be_rendered_in_one_line
             )
@@ -512,21 +512,26 @@ class DefaultSqlExpressionRenderer(SqlExpressionRenderer):
         )
 
     def visit_case_expr(self, node: SqlCaseExpression) -> SqlExpressionRenderResult:  # noqa: D102
+        combined_parameters = SqlBindParameterSet()
         sql = "CASE\n"
         for when, then in node.when_to_then_exprs.items():
-            sql += mf_indent(
-                f"WHEN {self.render_sql_expr(when).sql}\n", indent_prefix=SqlRenderingConstants.INDENT
-            ) + mf_indent(
-                f"THEN {self.render_sql_expr(then).sql}\n",
+            when_rendered = self.render_sql_expr(when)
+            then_rendered = self.render_sql_expr(then)
+            combined_parameters = combined_parameters.merge(when_rendered.bind_parameter_set)
+            combined_parameters = combined_parameters.merge(then_rendered.bind_parameter_set)
+            sql += mf_indent(f"WHEN {when_rendered.sql}\n", indent_prefix=SqlRenderingConstants.INDENT) + mf_indent(
+                f"THEN {then_rendered.sql}\n",
                 indent_prefix=SqlRenderingConstants.INDENT * 2,
             )
         if node.else_expr:
+            else_rendered = self.render_sql_expr(node.else_expr)
+            combined_parameters = combined_parameters.merge(else_rendered.bind_parameter_set)
             sql += mf_indent(
-                f"ELSE {self.render_sql_expr(node.else_expr).sql}\n",
+                f"ELSE {else_rendered.sql}\n",
                 indent_prefix=SqlRenderingConstants.INDENT,
             )
         sql += "END"
-        return SqlExpressionRenderResult(sql=sql, bind_parameter_set=SqlBindParameterSet())
+        return SqlExpressionRenderResult(sql=sql, bind_parameter_set=combined_parameters)
 
     def visit_arithmetic_expr(self, node: SqlArithmeticExpression) -> SqlExpressionRenderResult:  # noqa: D102
         sql = f"{self.render_sql_expr(node.left_expr).sql} {node.operator.value} {self.render_sql_expr(node.right_expr).sql}"
