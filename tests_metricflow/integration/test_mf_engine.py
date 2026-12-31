@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
+
+import pytest
 from _pytest.fixtures import FixtureRequest
 from metricflow_semantics.naming.linkable_spec_name import StructuredLinkableSpecName
 from metricflow_semantics.test_helpers.config_helpers import MetricFlowTestConfiguration
 
-from metricflow.engine.metricflow_engine import GroupByOrderByAttribute
+from metricflow.engine.metricflow_engine import GroupByOrderByAttribute, MetricFlowQueryRequest
 from tests_metricflow.integration.conftest import IntegrationTestHelpers
 from tests_metricflow.snapshot_utils import assert_object_snapshot_equal
 
@@ -185,3 +188,33 @@ def test_group_by_exists(  # noqa: D103
     assert not it_helpers.mf_engine.group_by_exists(
         StructuredLinkableSpecName(element_name="ds", entity_link_names=("not_real_entity",))
     )
+
+
+@pytest.mark.parametrize(
+    "where_constraints, same_as",
+    [
+        ([""], None),
+        (["  \n"], None),
+        (["{# all bookings #}"], None),
+        (["", "{{ Dimension('booking__is_instant') }}"], ["{{ Dimension('booking__is_instant') }}"]),
+    ],
+)
+def test_blank_filter(
+    it_helpers: IntegrationTestHelpers, where_constraints: Sequence[str], same_as: Sequence[str] | None
+) -> None:
+    """A blank filter should not change the result, and should not hide the other filters."""
+    blank_result, expected_result = (
+        it_helpers.mf_engine.query(
+            MetricFlowQueryRequest.create(
+                metric_names=["bookings"],
+                group_by_names=["metric_time__day"],
+                order_by_names=["metric_time__day"],
+                where_constraints=filters,
+            )
+        ).result_df
+        for filters in (where_constraints, same_as)
+    )
+    if blank_result is None or expected_result is None or not expected_result.rows:
+        pytest.fail("Expected both queries to return rows")
+    if blank_result.rows != expected_result.rows:
+        pytest.fail(f"Expected {expected_result.rows}, but got {blank_result.rows}")
