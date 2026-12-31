@@ -59,7 +59,10 @@ class ConvertCountMetricToSumRule(ProtocolHint[SemanticManifestTransformRule[Pyd
         if expr == ONE:
             # Just leave it as SUM(1) if we want to count all
             return expr
-        return f"CASE WHEN {expr} IS NOT NULL THEN 1 ELSE 0 END"
+        # `NOT`, `AND`, and `OR` bind less tightly than `IS NOT NULL`, so anything but a column name needs parentheses.
+        # e.g. "a OR b" -> "CASE WHEN (a OR b) IS NOT NULL THEN 1 ELSE 0 END"
+        operand = expr if expr.isidentifier() else f"({expr})"
+        return f"CASE WHEN {operand} IS NOT NULL THEN 1 ELSE 0 END"
 
     @staticmethod
     def _throw_missing_expr_error(  # noqa: D102
