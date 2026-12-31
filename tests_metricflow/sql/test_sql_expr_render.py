@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import datetime
 import logging
 import textwrap
 from typing import List
@@ -7,7 +8,10 @@ from typing import List
 import pytest
 from _pytest.fixtures import FixtureRequest
 from metricflow_semantics.sql.sql_exprs import (
+    SqlAddTimeExpression,
     SqlAggregateFunctionExpression,
+    SqlArithmeticExpression,
+    SqlArithmeticOperator,
     SqlBetweenExpression,
     SqlCastToTimestampExpression,
     SqlColumnReference,
@@ -18,6 +22,7 @@ from metricflow_semantics.sql.sql_exprs import (
     SqlDateTruncExpression,
     SqlExtractExpression,
     SqlFunction,
+    SqlIntegerExpression,
     SqlIsNullExpression,
     SqlLogicalExpression,
     SqlLogicalOperator,
@@ -31,7 +36,10 @@ from metricflow_semantics.sql.sql_exprs import (
 )
 from metricflow_semantics.test_helpers.config_helpers import MetricFlowTestConfiguration
 
+from metricflow.sql.render.duckdb_renderer import DuckDbSqlExpressionRenderer
 from metricflow.sql.render.expr_renderer import DefaultSqlExpressionRenderer
+from metricflow.sql.render.postgres import PostgresSqlExpressionRenderer
+from metricflow.sql.render.trino import TrinoSqlExpressionRenderer
 from metricflow_semantic_interfaces.type_enums.date_part import DatePart
 from metricflow_semantic_interfaces.type_enums.time_granularity import TimeGranularity
 from tests_metricflow.snapshot_utils import assert_str_snapshot_equal
@@ -329,3 +337,22 @@ def test_window_function_expr(  # noqa: D103
         snapshot_id="rendered_sql",
         snapshot_str="\n".join(rendered_sql_lines),
     )
+
+
+def test_add_quarter_with_relative_position() -> None:
+    """A zero-based position in a quarterly spine is (row number - 1) * 3 months."""
+    import duckdb
+
+    count = SqlArithmeticExpression.create(
+        SqlIntegerExpression.create(2), SqlArithmeticOperator.SUBTRACT, SqlIntegerExpression.create(1)
+    )
+    expr = SqlAddTimeExpression.create(SqlStringExpression.create("DATE '2025-01-01'"), count, TimeGranularity.QUARTER)
+    with duckdb.connect() as db:
+        assert db.execute(f"SELECT {expr.accept(DuckDbSqlExpressionRenderer()).sql}").fetchall() == [
+            (datetime.datetime(2025, 4, 1),)
+        ]
+    assert expr.accept(DefaultSqlExpressionRenderer()).sql == "DATEADD(month, ((2 - 1) * 3), DATE '2025-01-01')"
+    assert expr.accept(PostgresSqlExpressionRenderer()).sql == (
+        "DATE '2025-01-01' + MAKE_INTERVAL(months => CAST (((2 - 1) * 3) AS INTEGER))"
+    )
+    assert expr.accept(TrinoSqlExpressionRenderer()).sql == "DATE_ADD('month', ((2 - 1) * 3), DATE '2025-01-01')"

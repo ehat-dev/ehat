@@ -40,7 +40,7 @@ FROM (
               subq_4.visit__referrer_id
               , subq_4.__visits AS visits
             FROM (
-              -- Constrain Time Range to [2020-01-01T00:00:00, 2020-01-02T00:00:00]
+              -- Constrain Time Range to [2020-01-01T00:00:00, 2020-01-02T23:59:59]
               SELECT
                 subq_3.ds__day
                 , subq_3.ds__week
@@ -188,7 +188,7 @@ FROM (
             subq_19.visit__referrer_id
             , subq_19.__buys
           FROM (
-            -- Constrain Time Range to [2020-01-01T00:00:00, 2020-01-02T00:00:00]
+            -- Constrain Time Range to [2020-01-01T00:00:00, 2020-01-02T23:59:59]
             SELECT
               subq_18.metric_time__day
               , subq_18.user

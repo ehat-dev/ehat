@@ -1,0 +1,6 @@
+kind: Fixes
+body: Ignore a blank filter instead of generating SQL with an empty WHERE clause
+time: 2026-12-30T22:30:00.000000-08:00
+custom:
+    Author: nhandel
+    Issue: None

@@ -379,3 +379,16 @@ def test_date_range_with_one_visit_per_conversion(it_helpers: IntegrationTestHel
         it_helpers, "visit_buy_conversion_rate", ("metric_time__day",), time_range=("2020-01-10", "2020-01-10")
     )
     assert rows == ((as_datetime("2020-01-10"), 1.0),)
+
+
+@pytest.mark.duckdb_only
+def test_filled_metric_stays_within_date_range(it_helpers: IntegrationTestHelpers) -> None:
+    """Events after the range are only read to match conversions, so they don't add days to the output."""
+    rows = _query_rows(
+        it_helpers,
+        "visit_buy_conversion_rate_7days_fill_nulls_with_0",
+        ("metric_time__day",),
+        time_range=("2020-01-03", "2020-01-06"),
+    )
+    assert frozenset(row[0] for row in rows).issubset(_days("2020-01-03", "2020-01-06"))
+    assert rows[-1] == (as_datetime("2020-01-06"), 0)

@@ -35,7 +35,7 @@ FROM (
       , SUM(visits) AS __visits
     FROM (
       -- Read From CTE For node_id=sma_28019
-      -- Constrain Time Range to [2020-01-01T00:00:00, 2020-01-02T00:00:00]
+      -- Constrain Time Range to [2020-01-01T00:00:00, 2020-01-02T23:59:59]
       -- Select: ['__visits', 'visit__referrer_id']
       SELECT
         visit__referrer_id
@@ -49,7 +49,7 @@ FROM (
   ) subq_33
   FULL OUTER JOIN (
     -- Find conversions for user within the range of INF
-    -- Constrain Time Range to [2020-01-01T00:00:00, 2020-01-02T00:00:00]
+    -- Constrain Time Range to [2020-01-01T00:00:00, 2020-01-02T23:59:59]
     -- Select: ['__buys', 'visit__referrer_id']
     -- Select: ['__buys', 'visit__referrer_id']
     -- Aggregate Inputs for Simple Metrics

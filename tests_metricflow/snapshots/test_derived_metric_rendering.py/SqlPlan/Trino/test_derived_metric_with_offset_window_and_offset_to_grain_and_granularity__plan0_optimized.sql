@@ -61,7 +61,7 @@ FROM (
     INNER JOIN
       sma_28009_cte
     ON
-      DATE_ADD('month', -1, rss_28018_cte.ds__day) = sma_28009_cte.metric_time__day
+      rss_28018_cte.ds__day = DATE_ADD('month', 1, sma_28009_cte.metric_time__day)
     GROUP BY
       rss_28018_cte.ds__year
   ) subq_43

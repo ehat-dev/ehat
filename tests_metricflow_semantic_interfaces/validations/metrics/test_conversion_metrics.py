@@ -31,6 +31,9 @@ from metricflow_semantic_interfaces.test_utils import (
     metric_with_guaranteed_meta,
     semantic_model_with_guaranteed_meta,
 )
+from metricflow_semantic_interfaces.transformations.semantic_manifest_transformer import (
+    PydanticSemanticManifestTransformer,
+)
 from metricflow_semantic_interfaces.type_enums import (
     AggregationType,
     DimensionType,
@@ -153,6 +156,103 @@ SEMANTIC_MODELS = [
         ],
     ),
 ]
+
+
+@pytest.mark.parametrize(
+    "agg, expr, is_valid",
+    [
+        (AggregationType.COUNT, "1", True),
+        (AggregationType.COUNT, "order_id", True),
+        (AggregationType.COUNT, "raw_data:order_id::INT", True),
+        (AggregationType.SUM, "order_total", False),
+    ],
+)
+def test_count_input_after_transformation(agg: AggregationType, expr: str, is_valid: bool) -> None:
+    """Counts are rewritten as sums before validation, and should still be accepted as counts."""
+    base_metric, conversion_metric = (
+        metric_with_guaranteed_meta(
+            name=name,
+            type=MetricType.SIMPLE,
+            type_params=PydanticMetricTypeParams(
+                metric_aggregation_params=PydanticMetricAggregationParams(agg=agg, semantic_model=semantic_model),
+                expr=expr,
+            ),
+        )
+        for name, semantic_model in (("visits", "base"), ("orders", "conversion"))
+    )
+    metric = metric_with_guaranteed_meta(
+        name="visit_to_order_conversions",
+        type=MetricType.CONVERSION,
+        type_params=PydanticMetricTypeParams(
+            conversion_type_params=PydanticConversionTypeParams(
+                base_metric=PydanticMetricInput(name=base_metric.name),
+                conversion_metric=PydanticMetricInput(name=conversion_metric.name),
+                window=DEFAULT_WINDOW,
+                entity=ENTITY_NAME,
+            )
+        ),
+    )
+    manifest = PydanticSemanticManifestTransformer.transform(
+        PydanticSemanticManifest(
+            semantic_models=SEMANTIC_MODELS,
+            metrics=[metric, base_metric, conversion_metric],
+            project_configuration=EXAMPLE_PROJECT_CONFIGURATION,
+        )
+    )
+    errors = VALIDATOR.validate_semantic_manifest(manifest).errors
+
+    expected_error_count = 0 if is_valid else 2
+    if len(errors) != expected_error_count:
+        pytest.fail(f"Expected {expected_error_count} errors, but got {errors}")
+
+
+@pytest.mark.parametrize(
+    "conversion_measure, entity, window, constant_property, error_substring",
+    [
+        (CONVERSION_MEASURE_NAME, ENTITY_NAME, "7 days", "ds", None),
+        ("order_total", ENTITY_NAME, "7 days", "ds", "Metric 'order_total' is agg type: AggregationType.SUM"),
+        (CONVERSION_MEASURE_NAME, INVALID_ENTITY_NAME, "7 days", "ds", "Entity: bad_entity not found"),
+        (CONVERSION_MEASURE_NAME, ENTITY_NAME, "7 moons", "ds", "Invalid time granularity 'moons'"),
+        (CONVERSION_MEASURE_NAME, ENTITY_NAME, "7 days", "color", "The provided constant property: color"),
+    ],
+)
+def test_measure_inputs_after_transformation(
+    conversion_measure: str, entity: str, window: str, constant_property: str, error_substring: Optional[str]
+) -> None:
+    """Transformations add a metric for each input measure. That should not turn off the other checks."""
+    base_model, conversion_model = SEMANTIC_MODELS[:2]
+    metric = metric_with_guaranteed_meta(
+        name="visit_to_order_rate",
+        type=MetricType.CONVERSION,
+        type_params=PydanticMetricTypeParams(
+            conversion_type_params=PydanticConversionTypeParams(
+                base_measure=PydanticMetricInputMeasure(name=BASE_MEASURE_NAME),
+                conversion_measure=PydanticMetricInputMeasure(name=conversion_measure),
+                window=PydanticMetricTimeWindow.parse(window),
+                entity=entity,
+                constant_properties=[
+                    PydanticConstantPropertyInput(base_property=constant_property, conversion_property="ds")
+                ],
+            )
+        ),
+    )
+    order_total = PydanticMeasure(name="order_total", agg=AggregationType.SUM, agg_time_dimension="ds")
+    manifest = PydanticSemanticManifestTransformer.transform(
+        PydanticSemanticManifest(
+            semantic_models=[
+                base_model,
+                conversion_model.copy(update={"measures": [*conversion_model.measures, order_total]}),
+            ],
+            metrics=[metric],
+            project_configuration=EXAMPLE_PROJECT_CONFIGURATION,
+        )
+    )
+    errors = VALIDATOR.validate_semantic_manifest(manifest).errors
+
+    if error_substring is not None:
+        check_error_in_issues(error_substrings=[error_substring], issues=errors)
+    elif errors:
+        pytest.fail(f"Expected no errors, but got {errors}")
 
 
 @pytest.mark.parametrize(
@@ -377,7 +477,57 @@ SEMANTIC_MODELS = [
         ),
         (
             metric_with_guaranteed_meta(
-                name="filter_on_conversion_metric_is_not_supported_warning",
+                name="reused_conversion_measure",
+                type=MetricType.CONVERSION,
+                type_params=PydanticMetricTypeParams(
+                    conversion_type_params=PydanticConversionTypeParams(
+                        base_measure=PydanticMetricInputMeasure(name=BASE_MEASURE_NAME),
+                        conversion_measure=PydanticMetricInputMeasure(name=BASE_MEASURE_NAME),
+                        entity=ENTITY_NAME,
+                    )
+                ),
+            ),
+            ["requires distinct base and conversion inputs"],
+            None,
+        ),
+        (
+            metric_with_guaranteed_meta(
+                name="different_fill_on_same_measure",
+                type=MetricType.CONVERSION,
+                type_params=PydanticMetricTypeParams(
+                    conversion_type_params=PydanticConversionTypeParams(
+                        base_measure=PydanticMetricInputMeasure(name=BASE_MEASURE_NAME),
+                        conversion_measure=PydanticMetricInputMeasure(name=BASE_MEASURE_NAME, fill_nulls_with=0),
+                        entity=ENTITY_NAME,
+                    )
+                ),
+            ),
+            None,
+            None,
+        ),
+        (
+            metric_with_guaranteed_meta(
+                name="reused_conversion_input",
+                type=MetricType.CONVERSION,
+                type_params=PydanticMetricTypeParams(
+                    conversion_type_params=PydanticConversionTypeParams(
+                        base_metric=PydanticMetricInput(name=INPUT_BASE_METRIC_NAME),
+                        conversion_metric=PydanticMetricInput(
+                            name=INPUT_BASE_METRIC_NAME,
+                            filter=PydanticWhereFilterIntersection(
+                                where_filters=[PydanticWhereFilter(where_sql_template="1 = 0")]
+                            ),
+                        ),
+                        entity=ENTITY_NAME,
+                    )
+                ),
+            ),
+            ["requires distinct base and conversion inputs"],
+            None,
+        ),
+        (
+            metric_with_guaranteed_meta(
+                name="filter_on_conversion_metric",
                 type=MetricType.CONVERSION,
                 type_params=PydanticMetricTypeParams(
                     conversion_type_params=PydanticConversionTypeParams(
@@ -386,7 +536,7 @@ SEMANTIC_MODELS = [
                             name=INPUT_CONVERSION_METRIC_NAME,
                             filter=PydanticWhereFilterIntersection(
                                 where_filters=[
-                                    PydanticWhereFilter(where_sql_template="""{{ dimension('some_bool') }}""")
+                                    PydanticWhereFilter(where_sql_template="""{{ Entity('entity') }} IS NOT NULL""")
                                 ]
                             ),
                         ),
@@ -395,15 +545,12 @@ SEMANTIC_MODELS = [
                     )
                 ),
             ),
-            None,  # This only fires a warning, not an error.
-            [
-                f"Metric input '{INPUT_CONVERSION_METRIC_NAME}' has a filter. For conversion metrics, "
-                "filtering on the conversion input is not fully supported yet.",
-            ],
+            None,  # No errors
+            None,  # No warnings
         ),
         (
             metric_with_guaranteed_meta(
-                name="filter_on_conversion_measure_is_not_supported_warning",
+                name="filter_on_conversion_measure",
                 type=MetricType.CONVERSION,
                 type_params=PydanticMetricTypeParams(
                     conversion_type_params=PydanticConversionTypeParams(
@@ -412,7 +559,7 @@ SEMANTIC_MODELS = [
                             name=CONVERSION_MEASURE_NAME,
                             filter=PydanticWhereFilterIntersection(
                                 where_filters=[
-                                    PydanticWhereFilter(where_sql_template="""{{ dimension('some_bool') }}""")
+                                    PydanticWhereFilter(where_sql_template="""{{ Entity('entity') }} IS NOT NULL""")
                                 ]
                             ),
                         ),
@@ -421,37 +568,8 @@ SEMANTIC_MODELS = [
                     )
                 ),
             ),
-            None,  # This only fires a warning, not an error.
-            [
-                f"Measure input '{CONVERSION_MEASURE_NAME}' has a filter. For conversion metrics, "
-                "filtering on the conversion input is not fully supported yet.",
-            ],
-        ),
-        (
-            metric_with_guaranteed_meta(
-                name="metric_has_bogus_filter",
-                type=MetricType.CONVERSION,
-                type_params=PydanticMetricTypeParams(
-                    conversion_type_params=PydanticConversionTypeParams(
-                        base_measure=PydanticMetricInputMeasure(name=BASE_MEASURE_NAME),
-                        conversion_measure=PydanticMetricInputMeasure(
-                            name=CONVERSION_MEASURE_NAME,
-                            filter=PydanticWhereFilterIntersection(
-                                where_filters=[
-                                    PydanticWhereFilter(where_sql_template="""{{ dimension('some_bool') }}""")
-                                ]
-                            ),
-                        ),
-                        window=DEFAULT_WINDOW,
-                        entity=ENTITY_NAME,
-                    )
-                ),
-            ),
-            None,  # This only fires a warning, not an error.
-            [
-                f"Measure input '{CONVERSION_MEASURE_NAME}' has a filter. For conversion metrics, "
-                "filtering on the conversion input is not fully supported yet.",
-            ],
+            None,  # No errors
+            None,  # No warnings
         ),
         (
             metric_with_guaranteed_meta(
@@ -624,3 +742,37 @@ def test_conversion_metrics(  # noqa: D103
         check_error_in_issues(error_substrings=warning_substrings_if_warnings, issues=validation_results.warnings)
     if not error_substrings_if_errors and not warning_substrings_if_warnings:
         assert len(validation_results.all_issues) == 0, "expected this metric to pass validation, but it did not"
+
+
+@pytest.mark.parametrize("legacy_base", [False, True])
+def test_mixed_conversion_input_identity(legacy_base: bool) -> None:
+    """Check identity after migration resolves a legacy measure to the explicitly named simple metric."""
+    simple = metric_with_guaranteed_meta(
+        name=INPUT_BASE_METRIC_NAME,
+        type=MetricType.SIMPLE,
+        type_params=PydanticMetricTypeParams(measure=PydanticMetricInputMeasure(name=BASE_MEASURE_NAME)),
+    )
+    measure = PydanticMetricInputMeasure(name=BASE_MEASURE_NAME)
+    metric_input = PydanticMetricInput(name=simple.name)
+    conversion = metric_with_guaranteed_meta(
+        name="mixed_conversion",
+        type=MetricType.CONVERSION,
+        type_params=PydanticMetricTypeParams(
+            conversion_type_params=PydanticConversionTypeParams(
+                base_measure=measure if legacy_base else None,
+                base_metric=None if legacy_base else metric_input,
+                conversion_measure=None if legacy_base else measure,
+                conversion_metric=metric_input if legacy_base else None,
+                entity=ENTITY_NAME,
+            )
+        ),
+    )
+    manifest = PydanticSemanticManifestTransformer.transform(
+        PydanticSemanticManifest(
+            semantic_models=SEMANTIC_MODELS,
+            metrics=[simple, conversion],
+            project_configuration=EXAMPLE_PROJECT_CONFIGURATION,
+        )
+    )
+    results = VALIDATOR.validate_semantic_manifest(manifest)
+    check_error_in_issues(error_substrings=["requires distinct base and conversion inputs"], issues=results.errors)

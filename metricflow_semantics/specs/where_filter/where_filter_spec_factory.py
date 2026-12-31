@@ -115,6 +115,10 @@ class WhereFilterSpecFactory:
                     f"Error while rendering Jinja template:\n{where_filter.where_sql_template}"
                 ) from e
 
+            # A blank filter, e.g. `mf query --where ""`, has no condition to put after `WHERE`.
+            if not where_sql.strip():
+                continue
+
             filter_specs.append(
                 WhereFilterSpec(
                     where_sql=where_sql,

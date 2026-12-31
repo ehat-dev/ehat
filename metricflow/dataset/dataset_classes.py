@@ -35,14 +35,19 @@ class DataSet(ABC):
             if time_dimension_instance.spec.element_name == DataSet.metric_time_dimension_name()
         )
 
+    @staticmethod
+    def is_time_constraint_spec(spec: TimeDimensionSpec) -> bool:
+        """Only a standard metric time represents a comparable timestamp in an arbitrary dataset."""
+        return spec.is_metric_time and not spec.has_custom_grain and spec.date_part is None
+
     @property
     def metric_time_instance_for_time_constraint(self) -> TimeDimensionInstance:
         """Returns the metric time instance that should be used for a time constraint if one was requested."""
         metric_time_instances = sorted(
             (
                 instance
-                for instance in self.metric_time_dimension_instances
-                if not instance.spec.has_custom_grain and not instance.spec.date_part
+                for instance in self.instance_set.time_dimension_instances
+                if self.is_time_constraint_spec(instance.spec)
             ),
             key=lambda x: x.spec.base_granularity_sort_key,
         )

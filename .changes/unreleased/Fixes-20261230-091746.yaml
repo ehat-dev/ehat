@@ -1,0 +1,6 @@
+kind: Fixes
+body: Avoid retries and an unnecessary cross join when counting ungrouped conversions, and preserve rows when pruning unused SQL columns.
+time: 2026-12-30T09:17:46.566427-08:00
+custom:
+    Author: nhandel
+    Issue: None

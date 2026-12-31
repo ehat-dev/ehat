@@ -34,6 +34,7 @@ from metricflow_semantic_interfaces.protocols.metric import Metric, MetricType
 from metricflow_semantic_interfaces.protocols.semantic_manifest import SemanticManifest
 from metricflow_semantic_interfaces.references import MetricReference, SemanticModelReference
 from metricflow_semantic_interfaces.type_enums.time_granularity import TimeGranularity
+from metricflow_semantic_interfaces.validations.metrics import RatioMetricRule
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +62,9 @@ class MetricLookup:
         self._manifest_object_lookup = manifest_object_lookup
 
         for metric in semantic_manifest.metrics:
+            alias_error = RatioMetricRule.input_alias_error(metric)
+            if alias_error is not None:
+                raise InvalidManifestException(alias_error.message)
             metric_reference = MetricReference(element_name=metric.name)
             if metric_reference in self._metrics:
                 raise DuplicateMetricError(
@@ -151,7 +155,12 @@ class MetricLookup:
                 annotated_spec
                 for annotated_spec in result_superset.annotated_specs
                 if annotated_spec.element_name in set_filter.element_name_allowlist
-            )
+            ),
+            ambiguous_specs=tuple(
+                annotated_spec
+                for annotated_spec in result_superset.ambiguous_specs
+                if annotated_spec.element_name in set_filter.element_name_allowlist
+            ),
         )
 
     def get_metrics(self, metric_references: Iterable[MetricReference]) -> Sequence[Metric]:  # noqa: D102

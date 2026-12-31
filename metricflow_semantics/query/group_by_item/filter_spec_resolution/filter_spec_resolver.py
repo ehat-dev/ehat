@@ -23,7 +23,6 @@ from metricflow_semantics.query.group_by_item.filter_spec_resolution.filter_spec
 )
 from metricflow_semantics.query.group_by_item.group_by_item_resolver import GroupByItemResolver
 from metricflow_semantics.query.group_by_item.resolution_dag.dag import GroupByItemResolutionDag
-from metricflow_semantics.query.group_by_item.resolution_dag.input_metric_location import InputMetricDefinitionLocation
 from metricflow_semantics.query.group_by_item.resolution_dag.resolution_nodes.base_node import (
     GroupByItemResolutionNode,
     GroupByItemResolutionNodeVisitor,
@@ -51,7 +50,7 @@ from typing_extensions import override
 
 from metricflow_semantic_interfaces.call_parameter_sets import JinjaCallParameterSets, MetricCallParameterSet
 from metricflow_semantic_interfaces.implementations.filters.where_filter import PydanticWhereFilterIntersection
-from metricflow_semantic_interfaces.protocols import WhereFilter
+from metricflow_semantic_interfaces.protocols import Metric, MetricInput, WhereFilter
 from metricflow_semantic_interfaces.references import EntityReference
 
 logger = logging.getLogger(__name__)
@@ -216,17 +215,29 @@ class _ResolveWhereFilterSpecVisitor(GroupByItemResolutionNodeVisitor[FilterSpec
         return patterns_in_filter
 
     def _handle_metric_node(
-        self, node: Union[SimpleMetricGroupByItemSourceNode, ComplexMetricGroupByItemResolutionNode]
+        self,
+        node: Union[SimpleMetricGroupByItemSourceNode, ComplexMetricGroupByItemResolutionNode],
+        metric_input: Optional[MetricInput] = None,
     ) -> FilterSpecResolutionLookUp:
         with self._path_from_start_node_tracker.track_node_visit(node) as resolution_path:
             results_to_merge: List[FilterSpecResolutionLookUp] = []
             for parent_node in node.parent_nodes:
                 results_to_merge.append(parent_node.accept(self))
 
-            where_filters_and_locations = self._get_where_filters_at_metric_node(
-                metric_node=node,
-                metric_input_location=node.metric_input_location,
-            )
+            # The grouping DAG only includes the base input of a conversion. Visit the other input
+            # separately so its filters resolve against conversion events without limiting base dimensions.
+            metric = self._manifest_lookup.metric_lookup.get_metric(node.metric_reference)
+            conversion = metric.type_params.conversion_type_params
+            if node.parent_nodes and conversion and conversion.conversion_metric:
+                conversion_input = conversion.conversion_metric
+                conversion_source = SimpleMetricGroupByItemSourceNode.create(
+                    simple_metric_reference=conversion_input.as_reference, metric_input_location=None
+                )
+                results_to_merge.append(self._handle_metric_node(conversion_source, conversion_input))
+
+            if node.metric_input_location is not None:
+                metric_input = node.metric_input_location.get_metric_input(self._manifest_lookup.metric_lookup)
+            where_filters_and_locations = self._get_where_filters_at_metric_node(node, metric, metric_input)
 
             logger.debug(
                 LazyFormat(
@@ -290,10 +301,11 @@ class _ResolveWhereFilterSpecVisitor(GroupByItemResolutionNodeVisitor[FilterSpec
             logger.debug(LazyFormat("Generated output", node=node.ui_description, output=output))
             return output
 
+    @staticmethod
     def _get_where_filters_at_metric_node(
-        self,
         metric_node: Union[SimpleMetricGroupByItemSourceNode, ComplexMetricGroupByItemResolutionNode],
-        metric_input_location: Optional[InputMetricDefinitionLocation],
+        metric: Metric,
+        metric_input: Optional[MetricInput],
     ) -> Dict[WhereFilterLocation, Set[WhereFilter]]:
         """Return the filters used with a metric in the manifest.
 
@@ -301,23 +313,17 @@ class _ResolveWhereFilterSpecVisitor(GroupByItemResolutionNodeVisitor[FilterSpec
         dataflow plan is built.
         """
         where_filters_and_locations: Dict[WhereFilterLocation, Set[WhereFilter]] = defaultdict(set)
-        metric = self._manifest_lookup.metric_lookup.get_metric(metric_node.metric_reference)
 
         metric_filter_location = WhereFilterLocation.for_metric(metric_reference=metric_node.metric_reference)
         if metric.filter is not None:
             for metric_where_filter in metric.filter.where_filters:
                 where_filters_and_locations[metric_filter_location].add(metric_where_filter)
 
-        # This is a metric that is an input metric for a derived metric. The derived metric is the child node of this
-        # metric node.
-        if metric_input_location is not None:
-            child_metric_input = metric_input_location.get_metric_input(self._manifest_lookup.metric_lookup)
-            if child_metric_input.filter is not None:
-                input_metric_filter_location = WhereFilterLocation.for_input_metric(
-                    input_metric_reference=metric_node.metric_reference
-                )
-                for input_metric_where_filter in child_metric_input.filter.where_filters:
-                    where_filters_and_locations[input_metric_filter_location].add(input_metric_where_filter)
+        if metric_input is not None and metric_input.filter is not None:
+            input_metric_filter_location = WhereFilterLocation.for_input_metric(
+                input_metric_reference=metric_node.metric_reference
+            )
+            where_filters_and_locations[input_metric_filter_location].update(metric_input.filter.where_filters)
 
         return where_filters_and_locations
 

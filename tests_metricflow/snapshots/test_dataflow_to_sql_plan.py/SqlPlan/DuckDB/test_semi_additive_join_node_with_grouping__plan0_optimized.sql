@@ -6,56 +6,53 @@ sql_engine: DuckDB
 ---
 -- Join on MAX(ds) and ['user'] grouping by None
 SELECT
-  subq_3.ds__day AS ds__day
-  , subq_3.ds__week AS ds__week
-  , subq_3.ds__month AS ds__month
-  , subq_3.ds__quarter AS ds__quarter
-  , subq_3.ds__year AS ds__year
-  , subq_3.ds__extract_year AS ds__extract_year
-  , subq_3.ds__extract_quarter AS ds__extract_quarter
-  , subq_3.ds__extract_month AS ds__extract_month
-  , subq_3.ds__extract_day AS ds__extract_day
-  , subq_3.ds__extract_dow AS ds__extract_dow
-  , subq_3.ds__extract_doy AS ds__extract_doy
-  , subq_3.ds_month__month AS ds_month__month
-  , subq_3.ds_month__quarter AS ds_month__quarter
-  , subq_3.ds_month__year AS ds_month__year
-  , subq_3.ds_month__extract_year AS ds_month__extract_year
-  , subq_3.ds_month__extract_quarter AS ds_month__extract_quarter
-  , subq_3.ds_month__extract_month AS ds_month__extract_month
-  , subq_3.account__ds__day AS account__ds__day
-  , subq_3.account__ds__week AS account__ds__week
-  , subq_3.account__ds__month AS account__ds__month
-  , subq_3.account__ds__quarter AS account__ds__quarter
-  , subq_3.account__ds__year AS account__ds__year
-  , subq_3.account__ds__extract_year AS account__ds__extract_year
-  , subq_3.account__ds__extract_quarter AS account__ds__extract_quarter
-  , subq_3.account__ds__extract_month AS account__ds__extract_month
-  , subq_3.account__ds__extract_day AS account__ds__extract_day
-  , subq_3.account__ds__extract_dow AS account__ds__extract_dow
-  , subq_3.account__ds__extract_doy AS account__ds__extract_doy
-  , subq_3.account__ds_month__month AS account__ds_month__month
-  , subq_3.account__ds_month__quarter AS account__ds_month__quarter
-  , subq_3.account__ds_month__year AS account__ds_month__year
-  , subq_3.account__ds_month__extract_year AS account__ds_month__extract_year
-  , subq_3.account__ds_month__extract_quarter AS account__ds_month__extract_quarter
-  , subq_3.account__ds_month__extract_month AS account__ds_month__extract_month
-  , subq_3.user AS user
-  , subq_3.account__user AS account__user
-  , subq_3.account_type AS account_type
-  , subq_3.account__account_type AS account__account_type
-  , subq_3.__account_balance AS __account_balance
-  , subq_3.__total_account_balance_first_day AS __total_account_balance_first_day
-  , subq_3.__current_account_balance_by_user AS __current_account_balance_by_user
-  , subq_3.__total_account_balance_first_day_of_month AS __total_account_balance_first_day_of_month
+  ds__day
+  , ds__week
+  , ds__month
+  , ds__quarter
+  , ds__year
+  , ds__extract_year
+  , ds__extract_quarter
+  , ds__extract_month
+  , ds__extract_day
+  , ds__extract_dow
+  , ds__extract_doy
+  , ds_month__month
+  , ds_month__quarter
+  , ds_month__year
+  , ds_month__extract_year
+  , ds_month__extract_quarter
+  , ds_month__extract_month
+  , account__ds__day
+  , account__ds__week
+  , account__ds__month
+  , account__ds__quarter
+  , account__ds__year
+  , account__ds__extract_year
+  , account__ds__extract_quarter
+  , account__ds__extract_month
+  , account__ds__extract_day
+  , account__ds__extract_dow
+  , account__ds__extract_doy
+  , account__ds_month__month
+  , account__ds_month__quarter
+  , account__ds_month__year
+  , account__ds_month__extract_year
+  , account__ds_month__extract_quarter
+  , account__ds_month__extract_month
+  , subq_3.user
+  , account__user
+  , account_type
+  , account__account_type
+  , __account_balance
+  , __total_account_balance_first_day
+  , __current_account_balance_by_user
+  , __total_account_balance_first_day_of_month
 FROM (
   -- Read Elements From Semantic Model 'accounts_source'
+  -- Find MAX(ds__day) in each partition
   SELECT
-    account_balance AS __account_balance
-    , account_balance AS __total_account_balance_first_day
-    , account_balance AS __current_account_balance_by_user
-    , account_balance AS __total_account_balance_first_day_of_month
-    , DATE_TRUNC('day', ds) AS ds__day
+    DATE_TRUNC('day', ds) AS ds__day
     , DATE_TRUNC('week', ds) AS ds__week
     , DATE_TRUNC('month', ds) AS ds__month
     , DATE_TRUNC('quarter', ds) AS ds__quarter
@@ -72,7 +69,6 @@ FROM (
     , EXTRACT(year FROM ds_month) AS ds_month__extract_year
     , EXTRACT(quarter FROM ds_month) AS ds_month__extract_quarter
     , EXTRACT(month FROM ds_month) AS ds_month__extract_month
-    , account_type
     , DATE_TRUNC('day', ds) AS account__ds__day
     , DATE_TRUNC('week', ds) AS account__ds__week
     , DATE_TRUNC('month', ds) AS account__ds__month
@@ -90,24 +86,15 @@ FROM (
     , EXTRACT(year FROM ds_month) AS account__ds_month__extract_year
     , EXTRACT(quarter FROM ds_month) AS account__ds_month__extract_quarter
     , EXTRACT(month FROM ds_month) AS account__ds_month__extract_month
-    , account_type AS account__account_type
     , user_id AS user
     , user_id AS account__user
+    , account_type
+    , account_type AS account__account_type
+    , account_balance AS __account_balance
+    , account_balance AS __total_account_balance_first_day
+    , account_balance AS __current_account_balance_by_user
+    , account_balance AS __total_account_balance_first_day_of_month
+    , MAX(DATE_TRUNC('day', ds)) OVER (PARTITION BY user_id) AS ds__day__complete
   FROM ***************************.fct_accounts accounts_source_src_28000
 ) subq_3
-INNER JOIN (
-  -- Read Elements From Semantic Model 'accounts_source'
-  -- Filter row on MAX(ds__day)
-  SELECT
-    user_id AS user
-    , MAX(DATE_TRUNC('day', ds)) AS ds__day__complete
-  FROM ***************************.fct_accounts accounts_source_src_28000
-  GROUP BY
-    user_id
-) subq_5
-ON
-  (
-    subq_3.ds__day = subq_5.ds__day__complete
-  ) AND (
-    subq_3.user = subq_5.user
-  )
+WHERE ds__day = ds__day__complete
