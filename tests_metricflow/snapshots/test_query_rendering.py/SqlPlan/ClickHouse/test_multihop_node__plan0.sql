@@ -49,7 +49,6 @@ FROM (
             , subq_4.ds__extract_day AS ds__extract_day
             , subq_4.ds__extract_dow AS ds__extract_dow
             , subq_4.ds__extract_doy AS ds__extract_doy
-            , subq_4.account_id__ds_partitioned__day AS account_id__ds_partitioned__day
             , subq_4.account_id__ds_partitioned__week AS account_id__ds_partitioned__week
             , subq_4.account_id__ds_partitioned__month AS account_id__ds_partitioned__month
             , subq_4.account_id__ds_partitioned__quarter AS account_id__ds_partitioned__quarter

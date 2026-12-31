@@ -503,17 +503,29 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 right_instance_set_after_join = right_data_set.instance_set
                 instances_to_build_simple_select_columns_for[right_data_set_alias] = right_instance_set_after_join
 
-            output_instance_set = InstanceSet.merge([output_instance_set, right_instance_set_after_join])
+            # If both have the same name, describe the element from the joined table. See the columns below.
+            spec_to_instance = {
+                instance.spec: instance
+                for instance in output_instance_set.as_tuple + right_instance_set_after_join.as_tuple
+            }
+            output_instance_set = group_instances_by_type(tuple(spec_to_instance.values()))
 
         select_columns += create_simple_select_columns_for_instance_sets(
             column_resolver=self._column_association_resolver,
             table_alias_to_instance_set=instances_to_build_simple_select_columns_for,
         )
+        # Multiple tables can provide the same name. Use the first one, as columns from joined tables come before those from
+        # the left table. e.g. when joining `accounts` to `riders`, `account__country` is the country in `accounts`, even if
+        # `riders` has the `account` entity and a `country` dimension as well.
+        name_to_select_column: Dict[str, SqlSelectColumn] = {}
+        for select_column in select_columns:
+            name_to_select_column.setdefault(select_column.column_alias, select_column)
+
         return SqlDataSet(
             instance_set=output_instance_set,
             sql_select_node=SqlSelectStatementNode.create(
                 description=node.description,
-                select_columns=select_columns,
+                select_columns=tuple(name_to_select_column.values()),
                 from_source=from_data_set.checked_sql_select_node,
                 from_source_alias=from_data_set_alias,
                 join_descs=tuple(sql_join_descs),
