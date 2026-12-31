@@ -155,7 +155,12 @@ class MetricLookup:
                 annotated_spec
                 for annotated_spec in result_superset.annotated_specs
                 if annotated_spec.element_name in set_filter.element_name_allowlist
-            )
+            ),
+            ambiguous_specs=tuple(
+                annotated_spec
+                for annotated_spec in result_superset.ambiguous_specs
+                if annotated_spec.element_name in set_filter.element_name_allowlist
+            ),
         )
 
     def get_metrics(self, metric_references: Iterable[MetricReference]) -> Sequence[Metric]:  # noqa: D102
