@@ -164,6 +164,7 @@ class DataflowPlanBuilder:
         source_node_builder: SourceNodeBuilder,
         dataflow_plan_builder_cache: Optional[DataflowPlanBuilderCache] = None,
     ) -> None:
+        self._semantic_manifest_lookup = semantic_manifest_lookup
         self._semantic_model_lookup = semantic_manifest_lookup.semantic_model_lookup
         self._metric_lookup = semantic_manifest_lookup.metric_lookup
         self._manifest_object_lookup = semantic_manifest_lookup.manifest_object_lookup
@@ -389,7 +390,11 @@ class DataflowPlanBuilder:
         return output_node
 
     def _optimize_plan(self, plan: DataflowPlan, option_set: DataflowPlanOptionSet) -> DataflowPlan:
-        optimizer_factory = DataflowPlanOptimizerFactory(self._node_data_set_resolver)
+        optimizer_factory = DataflowPlanOptimizerFactory(
+            node_data_set_resolver=self._node_data_set_resolver,
+            semantic_manifest_lookup=self._semantic_manifest_lookup,
+            column_association_resolver=self._column_association_resolver,
+        )
         for optimizer in optimizer_factory.get_optimizers(option_set.optimizations):
             logger.debug(LazyFormat(lambda: f"Applying optimizer: {optimizer.__class__.__name__}"))
             try:
