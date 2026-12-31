@@ -24,20 +24,15 @@ FROM (
       metric_time__month
   ) subq_19
   LEFT OUTER JOIN (
+    -- Read Elements From Semantic Model 'bookings_source'
+    -- Metric Time Dimension 'ds'
+    -- Select: ['__bookings_fill_nulls_with_0', 'metric_time__month']
+    -- Select: ['__bookings_fill_nulls_with_0', 'metric_time__month']
     -- Aggregate Inputs for Simple Metrics
     SELECT
-      metric_time__month
-      , SUM(__bookings_fill_nulls_with_0) AS __bookings_fill_nulls_with_0
-    FROM (
-      -- Read Elements From Semantic Model 'bookings_source'
-      -- Metric Time Dimension 'ds'
-      -- Select: ['__bookings_fill_nulls_with_0', 'metric_time__month']
-      -- Select: ['__bookings_fill_nulls_with_0', 'metric_time__month']
-      SELECT
-        TIMESTAMP_TRUNC(ds, month) AS metric_time__month
-        , 1 AS __bookings_fill_nulls_with_0
-      FROM ***************************.fct_bookings bookings_source_src_28000
-    ) subq_14
+      TIMESTAMP_TRUNC(ds, month) AS metric_time__month
+      , SUM(1) AS __bookings_fill_nulls_with_0
+    FROM ***************************.fct_bookings bookings_source_src_28000
     GROUP BY
       metric_time__month
   ) subq_15

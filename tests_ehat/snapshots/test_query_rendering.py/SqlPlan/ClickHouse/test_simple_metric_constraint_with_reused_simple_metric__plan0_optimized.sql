@@ -7,20 +7,14 @@ SELECT
   , CAST(booking_value_with_is_instant_constraint AS Nullable(Float64)) / CAST(NULLIF(booking_value, 0) AS Nullable(Float64)) AS instant_booking_value_ratio
 FROM (
   SELECT
-    metric_time__day
+    toStartOfDay(ds) AS metric_time__day
     , SUM(CASE
-      WHEN booking__is_instant
-        THEN __booking_value
+      WHEN bookings_source_src_28000.is_instant
+        THEN bookings_source_src_28000.booking_value
     END) AS booking_value_with_is_instant_constraint
-    , SUM(__booking_value) AS booking_value
-  FROM (
-    SELECT
-      toStartOfDay(ds) AS metric_time__day
-      , is_instant AS booking__is_instant
-      , booking_value AS __booking_value
-    FROM ***************************.fct_bookings bookings_source_src_28000
-  ) subq_17
+    , SUM(booking_value) AS booking_value
+  FROM ***************************.fct_bookings bookings_source_src_28000
   GROUP BY
-    metric_time__day
+    toStartOfDay(ds)
 ) subq_18
 SETTINGS join_use_nulls = 1

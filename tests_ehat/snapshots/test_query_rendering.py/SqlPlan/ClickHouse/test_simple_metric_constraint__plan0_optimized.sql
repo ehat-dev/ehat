@@ -23,30 +23,17 @@ FROM (
     , MAX(subq_45.booking_value) AS booking_value
   FROM (
     SELECT
-      metric_time__day
-      , AVG(__average_booking_value) AS average_booking_value
-      , SUM(__bookings) AS bookings
-    FROM (
-      SELECT
-        bookings AS __bookings
-        , average_booking_value AS __average_booking_value
-        , metric_time__day
-      FROM (
-        SELECT
-          sma_28009_cte.metric_time__day AS metric_time__day
-          , listings_latest_src_28000.is_lux AS listing__is_lux_latest
-          , sma_28009_cte.__bookings AS bookings
-          , sma_28009_cte.__average_booking_value AS average_booking_value
-        FROM sma_28009_cte
-        LEFT OUTER JOIN
-          ***************************.dim_listings_latest listings_latest_src_28000
-        ON
-          sma_28009_cte.listing = listings_latest_src_28000.listing_id
-      ) subq_36
-      WHERE listing__is_lux_latest
-    ) subq_37
+      sma_28009_cte.metric_time__day AS metric_time__day
+      , AVG(sma_28009_cte.__average_booking_value) AS average_booking_value
+      , SUM(sma_28009_cte.__bookings) AS bookings
+    FROM sma_28009_cte
+    LEFT OUTER JOIN
+      ***************************.dim_listings_latest listings_latest_src_28000
+    ON
+      sma_28009_cte.listing = listings_latest_src_28000.listing_id
+    WHERE listings_latest_src_28000.is_lux
     GROUP BY
-      metric_time__day
+      sma_28009_cte.metric_time__day
   ) subq_40
   FULL OUTER JOIN (
     SELECT

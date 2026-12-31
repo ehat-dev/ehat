@@ -21,24 +21,19 @@ FROM (
   WHERE ts BETWEEN '2020-01-01 02:00:00' AND '2020-01-01 05:00:00'
 ) subq_28
 LEFT OUTER JOIN (
+  -- Read Elements From Semantic Model 'users_ds_source'
+  -- Metric Time Dimension 'archived_at'
+  -- Constrain Time Range to [2020-01-01T02:00:00, 2020-01-01T05:00:00]
+  -- Select: ['__subdaily_join_to_time_spine_metric', 'metric_time__hour']
+  -- Select: ['__subdaily_join_to_time_spine_metric', 'metric_time__hour']
   -- Aggregate Inputs for Simple Metrics
   SELECT
-    metric_time__hour
-    , SUM(__subdaily_join_to_time_spine_metric) AS __subdaily_join_to_time_spine_metric
-  FROM (
-    -- Read Elements From Semantic Model 'users_ds_source'
-    -- Metric Time Dimension 'archived_at'
-    -- Constrain Time Range to [2020-01-01T02:00:00, 2020-01-01T05:00:00]
-    -- Select: ['__subdaily_join_to_time_spine_metric', 'metric_time__hour']
-    -- Select: ['__subdaily_join_to_time_spine_metric', 'metric_time__hour']
-    SELECT
-      DATE_TRUNC('hour', archived_at) AS metric_time__hour
-      , 1 AS __subdaily_join_to_time_spine_metric
-    FROM ***************************.dim_users users_ds_source_src_28000
-    WHERE DATE_TRUNC('hour', archived_at) BETWEEN '2020-01-01 02:00:00' AND '2020-01-01 05:00:00'
-  ) subq_22
+    DATE_TRUNC('hour', archived_at) AS metric_time__hour
+    , SUM(1) AS __subdaily_join_to_time_spine_metric
+  FROM ***************************.dim_users users_ds_source_src_28000
+  WHERE DATE_TRUNC('hour', archived_at) BETWEEN '2020-01-01 02:00:00' AND '2020-01-01 05:00:00'
   GROUP BY
-    metric_time__hour
+    DATE_TRUNC('hour', archived_at)
 ) subq_23
 ON
   subq_28.metric_time__hour = subq_23.metric_time__hour

@@ -14,45 +14,34 @@ SELECT
   , subq_18.booking__is_instant AS booking__is_instant
   , subq_18.__instant_bookings_with_measure_filter AS instant_bookings_with_measure_filter
 FROM (
+  -- Read From Time Spine 'mf_time_spine'
+  -- Change Column Aliases
+  -- Select: ['metric_time__day']
   -- Constrain Output with WHERE
   -- Select: ['metric_time__day']
   SELECT
-    metric_time__day
-  FROM (
-    -- Read From Time Spine 'mf_time_spine'
-    -- Change Column Aliases
-    -- Select: ['metric_time__day']
-    SELECT
-      ds AS metric_time__day
-    FROM ***************************.mf_time_spine time_spine_src_28006
-  ) subq_21
-  WHERE metric_time__day > '2020-01-01'
+    ds AS metric_time__day
+  FROM ***************************.mf_time_spine time_spine_src_28006
+  WHERE ds > '2020-01-01'
 ) subq_23
 LEFT OUTER JOIN (
+  -- Read Elements From Semantic Model 'bookings_source'
+  -- Metric Time Dimension 'ds'
+  -- Select: ['__instant_bookings_with_measure_filter', 'booking__is_instant', 'metric_time__day', 'listing']
   -- Constrain Output with WHERE
   -- Select: ['__instant_bookings_with_measure_filter', 'booking__is_instant', 'metric_time__day']
   -- Aggregate Inputs for Simple Metrics
   SELECT
-    metric_time__day
-    , booking__is_instant
-    , SUM(instant_bookings_with_measure_filter) AS __instant_bookings_with_measure_filter
-  FROM (
-    -- Read Elements From Semantic Model 'bookings_source'
-    -- Metric Time Dimension 'ds'
-    -- Select: ['__instant_bookings_with_measure_filter', 'booking__is_instant', 'metric_time__day', 'listing']
-    SELECT
-      TIMESTAMP_TRUNC(ds, day) AS metric_time__day
-      , listing_id AS listing
-      , is_instant AS booking__is_instant
-      , 1 AS instant_bookings_with_measure_filter
-    FROM ***************************.fct_bookings bookings_source_src_28000
-  ) subq_15
+    TIMESTAMP_TRUNC(ds, day) AS metric_time__day
+    , is_instant AS booking__is_instant
+    , SUM(1) AS __instant_bookings_with_measure_filter
+  FROM ***************************.fct_bookings bookings_source_src_28000
   WHERE (
-    booking__is_instant
+    is_instant
   ) AND (
-    listing IS NOT NULL
+    listing_id IS NOT NULL
   ) AND (
-    metric_time__day > '2020-01-01'
+    TIMESTAMP_TRUNC(ds, day) > '2020-01-01'
   )
   GROUP BY
     metric_time__day

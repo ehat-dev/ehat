@@ -9,19 +9,13 @@ SELECT
 FROM ***************************.mf_time_spine_hour subq_16
 INNER JOIN (
   SELECT
-    metric_time__hour
-    , metric_time__day
-    , SUM(__simple_subdaily_metric_default_day) AS __simple_subdaily_metric_default_day
-  FROM (
-    SELECT
-      toStartOfHour(archived_at) AS metric_time__hour
-      , toStartOfDay(archived_at) AS metric_time__day
-      , 1 AS __simple_subdaily_metric_default_day
-    FROM ***************************.dim_users users_ds_source_src_28000
-  ) subq_13
+    toStartOfHour(archived_at) AS metric_time__hour
+    , toStartOfDay(archived_at) AS metric_time__day
+    , SUM(1) AS __simple_subdaily_metric_default_day
+  FROM ***************************.dim_users users_ds_source_src_28000
   GROUP BY
-    metric_time__hour
-    , metric_time__day
+    toStartOfHour(archived_at)
+    , toStartOfDay(archived_at)
 ) subq_14
 ON
   (

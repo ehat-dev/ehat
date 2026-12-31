@@ -12,16 +12,11 @@ FROM (
   FROM ***************************.mf_time_spine_hour time_spine_src_28005
   INNER JOIN (
     SELECT
-      metric_time__hour
-      , SUM(__archived_users) AS __archived_users
-    FROM (
-      SELECT
-        toStartOfHour(archived_at) AS metric_time__hour
-        , 1 AS __archived_users
-      FROM ***************************.dim_users users_ds_source_src_28000
-    ) subq_15
+      toStartOfHour(archived_at) AS metric_time__hour
+      , SUM(1) AS __archived_users
+    FROM ***************************.dim_users users_ds_source_src_28000
     GROUP BY
-      metric_time__hour
+      toStartOfHour(archived_at)
   ) subq_16
   ON
     toStartOfHour(time_spine_src_28005.ts) = subq_16.metric_time__hour

@@ -5,22 +5,17 @@ sql_engine: Snowflake
 -- Compute Metrics via Expressions
 -- Write to DataTable
 WITH am_2_cte AS (
+  -- Read Elements From Semantic Model 'bookings_source'
+  -- Metric Time Dimension 'ds'
+  -- Select: ['__bookings', 'booking__ds__day']
+  -- Select: ['__bookings', 'booking__ds__day']
   -- Aggregate Inputs for Simple Metrics
   SELECT
-    booking__ds__day
-    , SUM(__bookings) AS __bookings
-  FROM (
-    -- Read Elements From Semantic Model 'bookings_source'
-    -- Metric Time Dimension 'ds'
-    -- Select: ['__bookings', 'booking__ds__day']
-    -- Select: ['__bookings', 'booking__ds__day']
-    SELECT
-      DATE_TRUNC('day', ds) AS booking__ds__day
-      , 1 AS __bookings
-    FROM ***************************.fct_bookings bookings_source_src_28000
-  ) subq_21
+    DATE_TRUNC('day', ds) AS booking__ds__day
+    , SUM(1) AS __bookings
+  FROM ***************************.fct_bookings bookings_source_src_28000
   GROUP BY
-    booking__ds__day
+    DATE_TRUNC('day', ds)
 )
 
 SELECT

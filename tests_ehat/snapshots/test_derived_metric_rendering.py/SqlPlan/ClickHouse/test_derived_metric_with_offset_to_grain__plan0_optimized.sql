@@ -4,16 +4,11 @@ sql_engine: ClickHouse
 ---
 WITH am_2_cte AS (
   SELECT
-    metric_time__day
-    , SUM(__bookings) AS __bookings
-  FROM (
-    SELECT
-      toStartOfDay(ds) AS metric_time__day
-      , 1 AS __bookings
-    FROM ***************************.fct_bookings bookings_source_src_28000
-  ) subq_21
+    toStartOfDay(ds) AS metric_time__day
+    , SUM(1) AS __bookings
+  FROM ***************************.fct_bookings bookings_source_src_28000
   GROUP BY
-    metric_time__day
+    toStartOfDay(ds)
 )
 
 SELECT

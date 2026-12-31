@@ -27,23 +27,12 @@ FROM (
       FROM pfe_9_cte
       INNER JOIN (
         SELECT
-          metric_time__day
-          , SUM(__bookings) AS __bookings
-        FROM (
-          SELECT
-            bookings AS __bookings
-            , metric_time__day
-          FROM (
-            SELECT
-              toStartOfDay(ds) AS metric_time__day
-              , is_instant AS booking__is_instant
-              , 1 AS bookings
-            FROM ***************************.fct_bookings bookings_source_src_28000
-          ) subq_21
-          WHERE booking__is_instant
-        ) subq_22
+          toStartOfDay(ds) AS metric_time__day
+          , SUM(1) AS __bookings
+        FROM ***************************.fct_bookings bookings_source_src_28000
+        WHERE is_instant
         GROUP BY
-          metric_time__day
+          toStartOfDay(ds)
       ) subq_24
       ON
         addDays(pfe_9_cte.metric_time__day, -5) = subq_24.metric_time__day

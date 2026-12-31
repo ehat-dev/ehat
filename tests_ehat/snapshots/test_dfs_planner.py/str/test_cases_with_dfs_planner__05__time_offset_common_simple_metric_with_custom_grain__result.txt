@@ -71,16 +71,11 @@ Query for a simple metric and a derived metric that time-offsets the same simple
   SQL:
     WITH am_0_cte AS (
       SELECT
-        metric_time__day
-        , SUM(__bookings) AS __bookings
-      FROM (
-        SELECT
-          DATE_TRUNC('day', ds) AS metric_time__day
-          , 1 AS __bookings
-        FROM ***************************.fct_bookings bookings_source_src_28000
-      ) subq_3
+        DATE_TRUNC('day', ds) AS metric_time__day
+        , SUM(1) AS __bookings
+      FROM ***************************.fct_bookings bookings_source_src_28000
       GROUP BY
-        metric_time__day
+        DATE_TRUNC('day', ds)
     )
 
     , pfe_5_cte AS (

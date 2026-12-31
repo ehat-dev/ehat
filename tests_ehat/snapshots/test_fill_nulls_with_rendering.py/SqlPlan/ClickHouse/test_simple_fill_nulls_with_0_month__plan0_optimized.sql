@@ -18,16 +18,11 @@ FROM (
   ) subq_19
   LEFT OUTER JOIN (
     SELECT
-      metric_time__month
-      , SUM(__bookings_fill_nulls_with_0) AS __bookings_fill_nulls_with_0
-    FROM (
-      SELECT
-        toStartOfMonth(ds) AS metric_time__month
-        , 1 AS __bookings_fill_nulls_with_0
-      FROM ***************************.fct_bookings bookings_source_src_28000
-    ) subq_14
+      toStartOfMonth(ds) AS metric_time__month
+      , SUM(1) AS __bookings_fill_nulls_with_0
+    FROM ***************************.fct_bookings bookings_source_src_28000
     GROUP BY
-      metric_time__month
+      toStartOfMonth(ds)
   ) subq_15
   ON
     subq_19.metric_time__month = subq_15.metric_time__month

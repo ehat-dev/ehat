@@ -8,38 +8,25 @@ sql_engine: ClickHouse
 ---
 WITH am_2_cte AS (
   SELECT
-    metric_time__day
-    , listing__country_latest
-    , SUM(__bookings) AS __bookings
+    subq_31.metric_time__day AS metric_time__day
+    , listings_latest_src_28000.country AS listing__country_latest
+    , SUM(subq_31.__bookings) AS __bookings
   FROM (
     SELECT
-      bookings AS __bookings
-      , listing__country_latest
-      , metric_time__day
-    FROM (
-      SELECT
-        subq_31.metric_time__day AS metric_time__day
-        , subq_31.booking__is_instant AS booking__is_instant
-        , listings_latest_src_28000.country AS listing__country_latest
-        , subq_31.__bookings AS bookings
-      FROM (
-        SELECT
-          toStartOfDay(ds) AS metric_time__day
-          , listing_id AS listing
-          , is_instant AS booking__is_instant
-          , 1 AS __bookings
-        FROM ***************************.fct_bookings bookings_source_src_28000
-      ) subq_31
-      LEFT OUTER JOIN
-        ***************************.dim_listings_latest listings_latest_src_28000
-      ON
-        subq_31.listing = listings_latest_src_28000.listing_id
-    ) subq_36
-    WHERE booking__is_instant
-  ) subq_37
+      toStartOfDay(ds) AS metric_time__day
+      , listing_id AS listing
+      , is_instant AS booking__is_instant
+      , 1 AS __bookings
+    FROM ***************************.fct_bookings bookings_source_src_28000
+  ) subq_31
+  LEFT OUTER JOIN
+    ***************************.dim_listings_latest listings_latest_src_28000
+  ON
+    subq_31.listing = listings_latest_src_28000.listing_id
+  WHERE subq_31.booking__is_instant
   GROUP BY
-    metric_time__day
-    , listing__country_latest
+    subq_31.metric_time__day
+    , listings_latest_src_28000.country
 )
 
 SELECT

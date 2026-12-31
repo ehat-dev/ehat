@@ -16,25 +16,19 @@ FROM (
     , subq_17.__bookings_fill_nulls_with_0 AS __bookings_fill_nulls_with_0
   FROM ***************************.mf_time_spine time_spine_src_28006
   LEFT OUTER JOIN (
+    -- Read Elements From Semantic Model 'bookings_source'
+    -- Metric Time Dimension 'ds'
+    -- Select: ['__bookings_fill_nulls_with_0', 'booking__is_instant', 'metric_time__day']
     -- Constrain Output with WHERE
     -- Select: ['__bookings_fill_nulls_with_0', 'metric_time__day']
     -- Aggregate Inputs for Simple Metrics
     SELECT
-      metric_time__day
-      , SUM(bookings_fill_nulls_with_0) AS __bookings_fill_nulls_with_0
-    FROM (
-      -- Read Elements From Semantic Model 'bookings_source'
-      -- Metric Time Dimension 'ds'
-      -- Select: ['__bookings_fill_nulls_with_0', 'booking__is_instant', 'metric_time__day']
-      SELECT
-        DATE_TRUNC('day', ds) AS metric_time__day
-        , is_instant AS booking__is_instant
-        , 1 AS bookings_fill_nulls_with_0
-      FROM ***************************.fct_bookings bookings_source_src_28000
-    ) subq_14
-    WHERE booking__is_instant
+      DATE_TRUNC('day', ds) AS metric_time__day
+      , SUM(1) AS __bookings_fill_nulls_with_0
+    FROM ***************************.fct_bookings bookings_source_src_28000
+    WHERE is_instant
     GROUP BY
-      metric_time__day
+      DATE_TRUNC('day', ds)
   ) subq_17
   ON
     time_spine_src_28006.ds = subq_17.metric_time__day

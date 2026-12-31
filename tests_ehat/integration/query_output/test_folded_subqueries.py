@@ -1,0 +1,191 @@
+"""Folding a subquery into the query that reads it must not change the rows."""
+
+from __future__ import annotations
+
+import logging
+from typing import Optional, Tuple
+
+import pytest
+from ehat_semantics.sql.sql_exprs import (
+    SqlAggregateFunctionExpression,
+    SqlColumnReference,
+    SqlColumnReferenceExpression,
+    SqlComparison,
+    SqlComparisonExpression,
+    SqlExpressionNode,
+    SqlFunction,
+    SqlIntegerExpression,
+    SqlStringExpression,
+)
+from ehat_semantics.sql.sql_join_type import SqlJoinType
+from ehat_semantics.sql.sql_table import SqlTable
+
+from ehat.engine.ehat_engine import EhatQueryRequest
+from ehat.sql.optimizer.optimization_levels import SqlOptimizationLevel
+from ehat.sql.optimizer.rewriting_sub_query_reducer import SqlRewritingSubQueryReducer
+from ehat.sql.sql_plan import SqlPlan, SqlSelectColumn
+from ehat.sql.sql_select_node import SqlJoinDescription, SqlSelectStatementNode
+from ehat.sql.sql_table_node import SqlTableNode
+from tests_ehat.integration.conftest import IntegrationTestHelpers
+
+logger = logging.getLogger(__name__)
+
+_COUNTRY = "{{ Dimension('listing__country_latest') }}"
+_IS_INSTANT = "{{ Dimension('booking__is_instant') }}"
+
+
+def _query_and_check_rows(
+    it_helpers: IntegrationTestHelpers, group_by_names: Tuple[str, ...], where: Optional[str]
+) -> Tuple[str, int]:
+    """Check that optimized SQL gives the rows of unoptimized SQL. Returns the optimized SQL and the number of rows."""
+    results = []
+    for level in (SqlOptimizationLevel.O0, SqlOptimizationLevel.O5):
+        request = EhatQueryRequest.create(
+            metric_names=("referred_bookings",),
+            group_by_names=group_by_names,
+            where_constraints=(where,) if where else None,
+            sql_optimization_level=level,
+        )
+        table = it_helpers.ehat_engine.query(request).result_df
+        if table is None:
+            pytest.fail("No result")
+        results.append(sorted(table.rows, key=str))
+    sql = it_helpers.ehat_engine.explain(request).sql_statement.sql
+    if results[0] != results[1]:
+        pytest.fail(f"Expected {results[0]}, got {results[1]} from:\n{sql}")
+    return sql, len(results[0])
+
+
+def test_count_is_folded_only_with_group_by(it_helpers: IntegrationTestHelpers) -> None:
+    """`COUNT(x)` replaces the sum of a CASE, except when an empty input has to give NULL instead of 0."""
+    sql, row_count = _query_and_check_rows(it_helpers, ("listing",), None)
+    if "COUNT(referrer_id)" not in sql or sql.count("SELECT") != 1 or row_count == 0:
+        pytest.fail(f"Expected a single SELECT with a COUNT and some rows, got {row_count} rows from:\n{sql}")
+
+    _query_and_check_rows(it_helpers, (), f"{_COUNTRY} = 'nowhere'")
+
+
+@pytest.mark.parametrize(
+    "where, select_count",
+    (
+        (f"{_COUNTRY} = 'us' OR {_COUNTRY} = 'O''Brien'", 1),
+        # The outer query doesn't have the name that was typed by hand, so the subquery has to stay.
+        (f"{_COUNTRY} = 'us' AND listing__country_latest <> 'a'", 2),
+        # This is a comparison with the text 'It''s listing__country_latest', not with the value of the column.
+        (f"{_COUNTRY} = 'us' AND LENGTH('It''s {_COUNTRY}') = 28", 2),
+        # The same, but the quotes in the comments make it look like the name is outside quotes.
+        (f"{_COUNTRY} = 'us' AND /* ` */ LENGTH('`{_COUNTRY}`') = 25 /* ` */", 2),
+    ),
+)
+def test_filter_on_joined_column(it_helpers: IntegrationTestHelpers, where: str, select_count: int) -> None:
+    """A filter is folded only if the places of its column names are certain."""
+    sql, row_count = _query_and_check_rows(it_helpers, ("listing",), where)
+    if sql.count("SELECT") != select_count or row_count == 0:
+        pytest.fail(f"Expected {select_count} SELECTs and some rows, got {row_count} rows from:\n{sql}")
+
+
+def test_filter_with_double_quoted_apostrophe(it_helpers: IntegrationTestHelpers) -> None:
+    """Some engines use double quotes for text. The apostrophe in it doesn't start another text."""
+    request = EhatQueryRequest.create(
+        metric_names=("bookings",),
+        group_by_names=("listing",),
+        where_constraints=(f"{_COUNTRY} = \"O'Brien\" AND {_IS_INSTANT} AND LENGTH('{_COUNTRY}') = 23",),
+    )
+    sql = it_helpers.ehat_engine.explain(request).sql_statement.sql
+    if "LENGTH('listing__country_latest') = 23" not in sql:
+        pytest.fail(f"The text in quotes changed:\n{sql}")
+
+
+def _column(table_alias: str, column_name: str) -> SqlColumnReferenceExpression:
+    return SqlColumnReferenceExpression.create(SqlColumnReference(table_alias, column_name))
+
+
+def _check_reduced_rows(it_helpers: IntegrationTestHelpers, node: SqlSelectStatementNode) -> str:
+    """Check that the reducer keeps the rows of `node`, and return the reduced SQL."""
+    render = it_helpers.sql_client.sql_plan_renderer.render_sql_plan
+    sql = render(SqlPlan(SqlRewritingSubQueryReducer().optimize(node))).sql
+    expected = it_helpers.sql_client.query(render(SqlPlan(node)).sql).rows
+    actual = it_helpers.sql_client.query(sql).rows
+    if not expected or sorted(actual, key=str) != sorted(expected, key=str):
+        pytest.fail(f"Expected {expected}, got {actual} from:\n{sql}")
+    return sql
+
+
+def _source(
+    it_helpers: IntegrationTestHelpers, table_name: str, **columns: SqlExpressionNode
+) -> SqlSelectStatementNode:
+    return SqlSelectStatementNode.create(
+        description="Source",
+        select_columns=tuple(SqlSelectColumn(expr=expr, column_alias=alias) for alias, expr in columns.items()),
+        from_source=SqlTableNode.create(SqlTable(schema_name=it_helpers.source_schema, table_name=table_name)),
+        from_source_alias="t",
+    )
+
+
+def test_count_input_of_unmatched_row_stays_null(it_helpers: IntegrationTestHelpers) -> None:
+    """`CASE WHEN x IS NOT NULL THEN 1 ELSE 0 END` is 0 for an unmatched row if it's moved out of the joined query."""
+    count_input = SqlStringExpression.create(
+        sql_expr="CASE WHEN referrer_id IS NOT NULL THEN 1 ELSE 0 END",
+        text_around_columns=("CASE WHEN ", " IS NOT NULL THEN 1 ELSE 0 END"),
+        columns=(SqlColumnReferenceExpression.create(SqlColumnReference("t", "referrer_id"), False),),
+        is_row_level=True,
+    )
+    bookings = _source(it_helpers, "fct_bookings", listing=_column("t", "listing_id"), referred=count_input)
+    listings = SqlSelectStatementNode.create(
+        description="Listings",
+        select_columns=(
+            SqlSelectColumn(_column("listings", "listing_id"), "listing_id"),
+            SqlSelectColumn(_column("bookings", "referred"), "referred"),
+        ),
+        from_source=SqlTableNode.create(SqlTable(it_helpers.source_schema, "dim_listings_latest")),
+        from_source_alias="listings",
+        join_descs=(
+            SqlJoinDescription(
+                right_source=bookings,
+                right_source_alias="bookings",
+                on_condition=SqlComparisonExpression.create(
+                    _column("listings", "listing_id"), SqlComparison.EQUALS, _column("bookings", "listing")
+                ),
+                join_type=SqlJoinType.LEFT_OUTER,
+            ),
+        ),
+    )
+    _check_reduced_rows(it_helpers, listings)
+
+
+def test_filter_on_aggregate_stays_outside(it_helpers: IntegrationTestHelpers) -> None:
+    """`WHERE` can't have an aggregate."""
+    total = SqlAggregateFunctionExpression.create(SqlFunction.SUM, (_column("t", "booking_value"),))
+    node = SqlSelectStatementNode.create(
+        description="Filter",
+        select_columns=(SqlSelectColumn(_column("src", "total"), "total"),),
+        from_source=_source(it_helpers, "fct_bookings", total=total),
+        from_source_alias="src",
+        where=SqlComparisonExpression.create(
+            _column("src", "total"), SqlComparison.GREATER_THAN, SqlIntegerExpression.create(1)
+        ),
+    )
+    _check_reduced_rows(it_helpers, node)
+
+
+def test_text_used_twice_is_evaluated_once(it_helpers: IntegrationTestHelpers) -> None:
+    """Text from a model can be random, so both columns have to come from the same evaluation."""
+    random = SqlStringExpression.create("RANDOM()", used_columns=(), is_row_level=True)
+    node = SqlSelectStatementNode.create(
+        description="Use twice",
+        select_columns=(
+            SqlSelectColumn(_column("src", "r"), "a"),
+            SqlSelectColumn(_column("src", "r"), "b"),
+        ),
+        from_source=_source(it_helpers, "fct_bookings", listing=_column("t", "listing_id"), r=random),
+        from_source_alias="src",
+        where=SqlComparisonExpression.create(
+            _column("src", "listing"), SqlComparison.EQUALS, _column("src", "listing")
+        ),
+    )
+    sql = it_helpers.sql_client.sql_plan_renderer.render_sql_plan(
+        SqlPlan(SqlRewritingSubQueryReducer().optimize(node))
+    ).sql
+    rows = it_helpers.sql_client.query(sql).rows
+    if not rows or any(row[0] != row[1] for row in rows):
+        pytest.fail(f"Got different values {rows} from:\n{sql}")

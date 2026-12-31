@@ -19,17 +19,12 @@ FROM (
   ) subq_28
   LEFT OUTER JOIN (
     SELECT
-      metric_time__day
-      , SUM(__bookings_fill_nulls_with_0) AS __bookings_fill_nulls_with_0
-    FROM (
-      SELECT
-        toStartOfDay(ds) AS metric_time__day
-        , 1 AS __bookings_fill_nulls_with_0
-      FROM ***************************.fct_bookings bookings_source_src_28000
-      WHERE toStartOfDay(ds) BETWEEN '2020-01-03' AND '2020-01-05'
-    ) subq_22
+      toStartOfDay(ds) AS metric_time__day
+      , SUM(1) AS __bookings_fill_nulls_with_0
+    FROM ***************************.fct_bookings bookings_source_src_28000
+    WHERE toStartOfDay(ds) BETWEEN '2020-01-03' AND '2020-01-05'
     GROUP BY
-      metric_time__day
+      toStartOfDay(ds)
   ) subq_23
   ON
     subq_28.metric_time__day = subq_23.metric_time__day

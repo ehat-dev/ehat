@@ -36,21 +36,16 @@ FROM (
       subq_32.metric_time__month AS metric_time__month
       , SUM(sma_28009_cte.__booking_value) AS booking_value
     FROM (
+      -- Read From Time Spine 'mf_time_spine'
+      -- Change Column Aliases
+      -- Select: ['metric_time__day', 'metric_time__month']
       -- Constrain Output with WHERE
       -- Select: ['metric_time__day', 'metric_time__month']
       SELECT
-        metric_time__day
-        , metric_time__month
-      FROM (
-        -- Read From Time Spine 'mf_time_spine'
-        -- Change Column Aliases
-        -- Select: ['metric_time__day', 'metric_time__month']
-        SELECT
-          ds AS metric_time__day
-          , DATE_TRUNC('month', ds) AS metric_time__month
-        FROM ***************************.mf_time_spine time_spine_src_28006
-      ) subq_30
-      WHERE metric_time__day = '2020-01-01'
+        ds AS metric_time__day
+        , DATE_TRUNC('month', ds) AS metric_time__month
+      FROM ***************************.mf_time_spine time_spine_src_28006
+      WHERE ds = '2020-01-01'
     ) subq_32
     INNER JOIN
       sma_28009_cte
@@ -60,22 +55,16 @@ FROM (
       subq_32.metric_time__month
   ) subq_37
   FULL OUTER JOIN (
+    -- Read From CTE For node_id=sma_28009
+    -- Select: ['__bookers', 'metric_time__month', 'metric_time__day']
     -- Constrain Output with WHERE
     -- Select: ['__bookers', 'metric_time__month']
     -- Aggregate Inputs for Simple Metrics
     -- Compute Metrics via Expressions
     SELECT
       metric_time__month
-      , COUNT(DISTINCT bookers) AS bookers
-    FROM (
-      -- Read From CTE For node_id=sma_28009
-      -- Select: ['__bookers', 'metric_time__month', 'metric_time__day']
-      SELECT
-        metric_time__day
-        , metric_time__month
-        , __bookers AS bookers
-      FROM sma_28009_cte
-    ) subq_39
+      , COUNT(DISTINCT __bookers) AS bookers
+    FROM sma_28009_cte
     WHERE metric_time__day = '2020-01-01'
     GROUP BY
       metric_time__month

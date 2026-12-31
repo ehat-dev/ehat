@@ -12,16 +12,11 @@ FROM (
   FROM ***************************.mf_time_spine time_spine_src_28006
   INNER JOIN (
     SELECT
-      metric_time__day
-      , SUM(__bookings) AS __bookings
-    FROM (
-      SELECT
-        toStartOfDay(ds) AS metric_time__day
-        , 1 AS __bookings
-      FROM ***************************.fct_bookings bookings_source_src_28000
-    ) subq_15
+      toStartOfDay(ds) AS metric_time__day
+      , SUM(1) AS __bookings
+    FROM ***************************.fct_bookings bookings_source_src_28000
     GROUP BY
-      metric_time__day
+      toStartOfDay(ds)
   ) subq_16
   ON
     addDays(time_spine_src_28006.ds, -5) = subq_16.metric_time__day

@@ -14,20 +14,15 @@ FROM (
     subq_24.metric_time__day AS metric_time__day
     , subq_19.__bookings AS bookings_5_days_ago
   FROM (
+    -- Read From Time Spine 'mf_time_spine'
+    -- Change Column Aliases
+    -- Select: ['metric_time__day', 'metric_time__alien_day']
     -- Constrain Output with WHERE
     -- Select: ['metric_time__day']
     SELECT
-      metric_time__day
-    FROM (
-      -- Read From Time Spine 'mf_time_spine'
-      -- Change Column Aliases
-      -- Select: ['metric_time__day', 'metric_time__alien_day']
-      SELECT
-        ds AS metric_time__day
-        , alien_day AS metric_time__alien_day
-      FROM ***************************.mf_time_spine time_spine_src_28006
-    ) subq_22
-    WHERE metric_time__alien_day = '2020-01-01'
+      ds AS metric_time__day
+    FROM ***************************.mf_time_spine time_spine_src_28006
+    WHERE alien_day = '2020-01-01'
   ) subq_24
   INNER JOIN (
     -- Metric Time Dimension 'ds'

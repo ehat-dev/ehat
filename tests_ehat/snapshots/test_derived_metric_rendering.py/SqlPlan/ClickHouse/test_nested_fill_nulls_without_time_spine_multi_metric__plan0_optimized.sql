@@ -20,32 +20,22 @@ FROM (
         , COALESCE(__bookings_fill_nulls_with_0_without_time_spine, 0) AS bookings_fill_nulls_with_0_without_time_spine
       FROM (
         SELECT
-          metric_time__day
-          , SUM(__bookings_fill_nulls_with_0_without_time_spine) AS __bookings_fill_nulls_with_0_without_time_spine
-        FROM (
-          SELECT
-            toStartOfDay(ds) AS metric_time__day
-            , 1 AS __bookings_fill_nulls_with_0_without_time_spine
-          FROM ***************************.fct_bookings bookings_source_src_28000
-        ) subq_18
+          toStartOfDay(ds) AS metric_time__day
+          , SUM(1) AS __bookings_fill_nulls_with_0_without_time_spine
+        FROM ***************************.fct_bookings bookings_source_src_28000
         GROUP BY
-          metric_time__day
+          toStartOfDay(ds)
       ) subq_19
     ) subq_20
   ) subq_21
 ) subq_22
 FULL OUTER JOIN (
   SELECT
-    metric_time__day
-    , SUM(__listings) AS listings
-  FROM (
-    SELECT
-      toStartOfDay(created_at) AS metric_time__day
-      , 1 AS __listings
-    FROM ***************************.dim_listings_latest listings_latest_src_28000
-  ) subq_26
+    toStartOfDay(created_at) AS metric_time__day
+    , SUM(1) AS listings
+  FROM ***************************.dim_listings_latest listings_latest_src_28000
   GROUP BY
-    metric_time__day
+    toStartOfDay(created_at)
 ) subq_28
 ON
   subq_22.metric_time__day = subq_28.metric_time__day

@@ -12,26 +12,22 @@ WITH sma_28009_cte AS (
 )
 
 SELECT
-  COUNT(DISTINCT __bookers) AS bookers
+  COUNT(DISTINCT subq_23.__bookers) AS bookers
 FROM (
   SELECT
-    bookers AS __bookers
-  FROM (
-    SELECT
-      subq_29.listing__bookers AS listing__bookers
-      , sma_28009_cte.__bookers AS bookers
-    FROM sma_28009_cte
-    LEFT OUTER JOIN (
-      SELECT
-        listing
-        , COUNT(DISTINCT __bookers) AS listing__bookers
-      FROM sma_28009_cte
-      GROUP BY
-        listing
-    ) subq_29
-    ON
-      sma_28009_cte.listing = subq_29.listing
-  ) subq_31
-  WHERE listing__bookers > 1.00
-) subq_32
+    listing
+    , __bookers
+  FROM sma_28009_cte
+) subq_23
+LEFT OUTER JOIN (
+  SELECT
+    listing
+    , COUNT(DISTINCT __bookers) AS listing__bookers
+  FROM sma_28009_cte
+  GROUP BY
+    listing
+) subq_29
+ON
+  subq_23.listing = subq_29.listing
+WHERE subq_29.listing__bookers > 1.00
 SETTINGS join_use_nulls = 1

@@ -13,33 +13,19 @@ FROM (
     , subq_17.__bookings AS bookings_start_of_month
   FROM (
     SELECT
-      metric_time__month
-    FROM (
-      SELECT
-        metric_time__month
-      FROM (
-        SELECT
-          ds AS metric_time__day
-          , toStartOfMonth(ds) AS metric_time__month
-        FROM ***************************.mf_time_spine time_spine_src_28006
-      ) subq_20
-      WHERE metric_time__day = '2020-01-01'
-    ) subq_21
+      toStartOfMonth(ds) AS metric_time__month
+    FROM ***************************.mf_time_spine time_spine_src_28006
+    WHERE ds = '2020-01-01'
     GROUP BY
-      metric_time__month
+      toStartOfMonth(ds)
   ) subq_22
   INNER JOIN (
     SELECT
-      metric_time__month
-      , SUM(__bookings) AS __bookings
-    FROM (
-      SELECT
-        toStartOfMonth(ds) AS metric_time__month
-        , 1 AS __bookings
-      FROM ***************************.fct_bookings bookings_source_src_28000
-    ) subq_16
+      toStartOfMonth(ds) AS metric_time__month
+      , SUM(1) AS __bookings
+    FROM ***************************.fct_bookings bookings_source_src_28000
     GROUP BY
-      metric_time__month
+      toStartOfMonth(ds)
   ) subq_17
   ON
     toStartOfMonth(subq_22.metric_time__month) = subq_17.metric_time__month

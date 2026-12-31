@@ -21,24 +21,17 @@ FROM (
     , subq_16.__bookings AS bookings_start_of_month
   FROM ***************************.mf_time_spine time_spine_src_28006
   INNER JOIN (
+    -- Read Elements From Semantic Model 'bookings_source'
+    -- Metric Time Dimension 'ds'
+    -- Select: ['__bookings', 'metric_time__day', 'metric_time__month', 'metric_time__year']
+    -- Select: ['__bookings', 'metric_time__day', 'metric_time__month', 'metric_time__year']
     -- Aggregate Inputs for Simple Metrics
     SELECT
-      metric_time__day
-      , metric_time__month
-      , metric_time__year
-      , SUM(__bookings) AS __bookings
-    FROM (
-      -- Read Elements From Semantic Model 'bookings_source'
-      -- Metric Time Dimension 'ds'
-      -- Select: ['__bookings', 'metric_time__day', 'metric_time__month', 'metric_time__year']
-      -- Select: ['__bookings', 'metric_time__day', 'metric_time__month', 'metric_time__year']
-      SELECT
-        TIMESTAMP_TRUNC(ds, day) AS metric_time__day
-        , TIMESTAMP_TRUNC(ds, month) AS metric_time__month
-        , TIMESTAMP_TRUNC(ds, year) AS metric_time__year
-        , 1 AS __bookings
-      FROM ***************************.fct_bookings bookings_source_src_28000
-    ) subq_15
+      TIMESTAMP_TRUNC(ds, day) AS metric_time__day
+      , TIMESTAMP_TRUNC(ds, month) AS metric_time__month
+      , TIMESTAMP_TRUNC(ds, year) AS metric_time__year
+      , SUM(1) AS __bookings
+    FROM ***************************.fct_bookings bookings_source_src_28000
     GROUP BY
       metric_time__day
       , metric_time__month

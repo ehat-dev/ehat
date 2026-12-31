@@ -36,25 +36,19 @@ FROM (
         , subq_24.__bookings AS bookings
       FROM pfe_9_cte
       INNER JOIN (
+        -- Read Elements From Semantic Model 'bookings_source'
+        -- Metric Time Dimension 'ds'
+        -- Select: ['__bookings', 'booking__is_instant', 'metric_time__day']
         -- Constrain Output with WHERE
         -- Select: ['__bookings', 'metric_time__day']
         -- Aggregate Inputs for Simple Metrics
         SELECT
-          metric_time__day
-          , SUM(bookings) AS __bookings
-        FROM (
-          -- Read Elements From Semantic Model 'bookings_source'
-          -- Metric Time Dimension 'ds'
-          -- Select: ['__bookings', 'booking__is_instant', 'metric_time__day']
-          SELECT
-            DATE_TRUNC('day', ds) AS metric_time__day
-            , is_instant AS booking__is_instant
-            , 1 AS bookings
-          FROM ***************************.fct_bookings bookings_source_src_28000
-        ) subq_21
-        WHERE booking__is_instant
+          DATE_TRUNC('day', ds) AS metric_time__day
+          , SUM(1) AS __bookings
+        FROM ***************************.fct_bookings bookings_source_src_28000
+        WHERE is_instant
         GROUP BY
-          metric_time__day
+          DATE_TRUNC('day', ds)
       ) subq_24
       ON
         pfe_9_cte.metric_time__day - MAKE_INTERVAL(days => 5) = subq_24.metric_time__day

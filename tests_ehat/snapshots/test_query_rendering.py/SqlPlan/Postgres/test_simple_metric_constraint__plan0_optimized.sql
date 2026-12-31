@@ -27,31 +27,24 @@ FROM (
     , MAX(subq_40.bookings) AS bookings
     , MAX(subq_45.booking_value) AS booking_value
   FROM (
+    -- Join Standard Outputs
+    -- Select: ['__average_booking_value', '__bookings', 'listing__is_lux_latest', 'metric_time__day']
     -- Constrain Output with WHERE
     -- Select: ['__average_booking_value', '__bookings', 'metric_time__day']
     -- Aggregate Inputs for Simple Metrics
     -- Compute Metrics via Expressions
     SELECT
-      metric_time__day
-      , AVG(average_booking_value) AS average_booking_value
-      , SUM(bookings) AS bookings
-    FROM (
-      -- Join Standard Outputs
-      -- Select: ['__average_booking_value', '__bookings', 'listing__is_lux_latest', 'metric_time__day']
-      SELECT
-        sma_28009_cte.metric_time__day AS metric_time__day
-        , listings_latest_src_28000.is_lux AS listing__is_lux_latest
-        , sma_28009_cte.__bookings AS bookings
-        , sma_28009_cte.__average_booking_value AS average_booking_value
-      FROM sma_28009_cte
-      LEFT OUTER JOIN
-        ***************************.dim_listings_latest listings_latest_src_28000
-      ON
-        sma_28009_cte.listing = listings_latest_src_28000.listing_id
-    ) subq_36
-    WHERE listing__is_lux_latest
+      sma_28009_cte.metric_time__day AS metric_time__day
+      , AVG(sma_28009_cte.__average_booking_value) AS average_booking_value
+      , SUM(sma_28009_cte.__bookings) AS bookings
+    FROM sma_28009_cte
+    LEFT OUTER JOIN
+      ***************************.dim_listings_latest listings_latest_src_28000
+    ON
+      sma_28009_cte.listing = listings_latest_src_28000.listing_id
+    WHERE listings_latest_src_28000.is_lux
     GROUP BY
-      metric_time__day
+      sma_28009_cte.metric_time__day
   ) subq_40
   FULL OUTER JOIN (
     -- Read From CTE For node_id=sma_28009

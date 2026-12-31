@@ -18,22 +18,15 @@ FROM (
   FROM ***************************.mf_time_spine time_spine_src_28006
   INNER JOIN (
     SELECT
-      metric_time__day
-      , metric_time__month
-      , metric_time__year
-      , SUM(__bookings) AS __bookings
-    FROM (
-      SELECT
-        toStartOfDay(ds) AS metric_time__day
-        , toStartOfMonth(ds) AS metric_time__month
-        , toStartOfYear(ds) AS metric_time__year
-        , 1 AS __bookings
-      FROM ***************************.fct_bookings bookings_source_src_28000
-    ) subq_15
+      toStartOfDay(ds) AS metric_time__day
+      , toStartOfMonth(ds) AS metric_time__month
+      , toStartOfYear(ds) AS metric_time__year
+      , SUM(1) AS __bookings
+    FROM ***************************.fct_bookings bookings_source_src_28000
     GROUP BY
-      metric_time__day
-      , metric_time__month
-      , metric_time__year
+      toStartOfDay(ds)
+      , toStartOfMonth(ds)
+      , toStartOfYear(ds)
   ) subq_16
   ON
     toStartOfMonth(time_spine_src_28006.ds) = subq_16.metric_time__day
