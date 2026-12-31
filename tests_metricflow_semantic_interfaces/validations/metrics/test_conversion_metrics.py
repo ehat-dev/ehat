@@ -159,6 +159,103 @@ SEMANTIC_MODELS = [
 
 
 @pytest.mark.parametrize(
+    "agg, expr, is_valid",
+    [
+        (AggregationType.COUNT, "1", True),
+        (AggregationType.COUNT, "order_id", True),
+        (AggregationType.COUNT, "raw_data:order_id::INT", True),
+        (AggregationType.SUM, "order_total", False),
+    ],
+)
+def test_count_input_after_transformation(agg: AggregationType, expr: str, is_valid: bool) -> None:
+    """Counts are rewritten as sums before validation, and should still be accepted as counts."""
+    base_metric, conversion_metric = (
+        metric_with_guaranteed_meta(
+            name=name,
+            type=MetricType.SIMPLE,
+            type_params=PydanticMetricTypeParams(
+                metric_aggregation_params=PydanticMetricAggregationParams(agg=agg, semantic_model=semantic_model),
+                expr=expr,
+            ),
+        )
+        for name, semantic_model in (("visits", "base"), ("orders", "conversion"))
+    )
+    metric = metric_with_guaranteed_meta(
+        name="visit_to_order_conversions",
+        type=MetricType.CONVERSION,
+        type_params=PydanticMetricTypeParams(
+            conversion_type_params=PydanticConversionTypeParams(
+                base_metric=PydanticMetricInput(name=base_metric.name),
+                conversion_metric=PydanticMetricInput(name=conversion_metric.name),
+                window=DEFAULT_WINDOW,
+                entity=ENTITY_NAME,
+            )
+        ),
+    )
+    manifest = PydanticSemanticManifestTransformer.transform(
+        PydanticSemanticManifest(
+            semantic_models=SEMANTIC_MODELS,
+            metrics=[metric, base_metric, conversion_metric],
+            project_configuration=EXAMPLE_PROJECT_CONFIGURATION,
+        )
+    )
+    errors = VALIDATOR.validate_semantic_manifest(manifest).errors
+
+    expected_error_count = 0 if is_valid else 2
+    if len(errors) != expected_error_count:
+        pytest.fail(f"Expected {expected_error_count} errors, but got {errors}")
+
+
+@pytest.mark.parametrize(
+    "conversion_measure, entity, window, constant_property, error_substring",
+    [
+        (CONVERSION_MEASURE_NAME, ENTITY_NAME, "7 days", "ds", None),
+        ("order_total", ENTITY_NAME, "7 days", "ds", "Metric 'order_total' is agg type: AggregationType.SUM"),
+        (CONVERSION_MEASURE_NAME, INVALID_ENTITY_NAME, "7 days", "ds", "Entity: bad_entity not found"),
+        (CONVERSION_MEASURE_NAME, ENTITY_NAME, "7 moons", "ds", "Invalid time granularity 'moons'"),
+        (CONVERSION_MEASURE_NAME, ENTITY_NAME, "7 days", "color", "The provided constant property: color"),
+    ],
+)
+def test_measure_inputs_after_transformation(
+    conversion_measure: str, entity: str, window: str, constant_property: str, error_substring: Optional[str]
+) -> None:
+    """Transformations add a metric for each input measure. That should not turn off the other checks."""
+    base_model, conversion_model = SEMANTIC_MODELS[:2]
+    metric = metric_with_guaranteed_meta(
+        name="visit_to_order_rate",
+        type=MetricType.CONVERSION,
+        type_params=PydanticMetricTypeParams(
+            conversion_type_params=PydanticConversionTypeParams(
+                base_measure=PydanticMetricInputMeasure(name=BASE_MEASURE_NAME),
+                conversion_measure=PydanticMetricInputMeasure(name=conversion_measure),
+                window=PydanticMetricTimeWindow.parse(window),
+                entity=entity,
+                constant_properties=[
+                    PydanticConstantPropertyInput(base_property=constant_property, conversion_property="ds")
+                ],
+            )
+        ),
+    )
+    order_total = PydanticMeasure(name="order_total", agg=AggregationType.SUM, agg_time_dimension="ds")
+    manifest = PydanticSemanticManifestTransformer.transform(
+        PydanticSemanticManifest(
+            semantic_models=[
+                base_model,
+                conversion_model.copy(update={"measures": [*conversion_model.measures, order_total]}),
+            ],
+            metrics=[metric],
+            project_configuration=EXAMPLE_PROJECT_CONFIGURATION,
+        )
+    )
+    errors = VALIDATOR.validate_semantic_manifest(manifest).errors
+
+    if error_substring is not None:
+        check_error_in_issues(error_substrings=[error_substring], issues=errors)
+    elif errors:
+        pytest.fail(f"Expected no errors, but got {errors}")
+
+
+@pytest.mark.parametrize(
     "metric, error_substrings_if_errors, warning_substrings_if_warnings",
     [
         # ======================= Basic Happy Example Tests =======================
