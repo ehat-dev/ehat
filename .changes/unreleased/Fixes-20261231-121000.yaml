@@ -1,0 +1,6 @@
+kind: Fixes
+body: Apply a query's column filters to the latest value instead of letting them change which value is the latest
+time: 2026-12-31T12:10:00.000000-08:00
+custom:
+  Author: nhandel
+  Issue: None

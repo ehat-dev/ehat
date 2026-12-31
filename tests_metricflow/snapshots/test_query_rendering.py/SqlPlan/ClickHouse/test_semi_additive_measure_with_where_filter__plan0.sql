@@ -21,29 +21,29 @@ FROM (
         , subq_5.__current_account_balance_by_user
       FROM (
         SELECT
-          subq_4.ds__day
-          , subq_4.user
+          subq_4.current_account_balance_by_user AS __current_account_balance_by_user
           , subq_4.account__account_type
-          , subq_4.__current_account_balance_by_user
+          , subq_4.ds__day
+          , subq_4.user
         FROM (
           SELECT
             subq_3.ds__day
             , subq_3.user
             , subq_3.account__account_type
-            , subq_3.__current_account_balance_by_user
-            , MAX(subq_3.ds__day) OVER (PARTITION BY subq_3.user) AS ds__day__complete
+            , subq_3.__current_account_balance_by_user AS current_account_balance_by_user
           FROM (
             SELECT
-              subq_2.current_account_balance_by_user AS __current_account_balance_by_user
-              , subq_2.account__account_type
-              , subq_2.ds__day
+              subq_2.ds__day
               , subq_2.user
+              , subq_2.account__account_type
+              , subq_2.__current_account_balance_by_user
+              , MAX(subq_2.ds__day) OVER (PARTITION BY subq_2.user) AS ds__day__complete
             FROM (
               SELECT
                 subq_1.ds__day
                 , subq_1.user
                 , subq_1.account__account_type
-                , subq_1.__current_account_balance_by_user AS current_account_balance_by_user
+                , subq_1.__current_account_balance_by_user
               FROM (
                 SELECT
                   subq_0.ds__day
@@ -146,10 +146,10 @@ FROM (
                 ) subq_0
               ) subq_1
             ) subq_2
-            WHERE account__account_type = 'savings'
           ) subq_3
+          WHERE subq_3.ds__day = subq_3.ds__day__complete
         ) subq_4
-        WHERE subq_4.ds__day = subq_4.ds__day__complete
+        WHERE account__account_type = 'savings'
       ) subq_5
     ) subq_6
     GROUP BY
