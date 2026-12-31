@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import datetime
+import logging
 from typing import Optional
 
 import dateutil.relativedelta
@@ -11,6 +12,8 @@ from typing_extensions import override
 
 from metricflow_semantic_interfaces.enum_extension import assert_values_exhausted
 from metricflow_semantic_interfaces.type_enums import TimeGranularity
+
+logger = logging.getLogger(__name__)
 
 
 class DateutilTimePeriodAdjuster(TimePeriodAdjuster):
@@ -124,10 +127,10 @@ class DateutilTimePeriodAdjuster(TimePeriodAdjuster):
             time_granularity: The granularity of the time dimension that will be constrained.
             date_to_adjust: The time constraint end date.
         """
-        # Strip time data that is irrelevant to avoid rendering an unnecessarily complex time constraint.
+        # Inclusive bounds must cover the final day's sub-daily buckets, even when grouped by month.
         date_to_adjust = date_to_adjust.replace(microsecond=0)
         if time_granularity.to_int() >= TimeGranularity.DAY.to_int():
-            date_to_adjust = date_to_adjust.replace(hour=0, minute=0, second=0)
+            date_to_adjust = date_to_adjust.replace(hour=23, minute=59, second=59)
 
         if (
             time_granularity is TimeGranularity.NANOSECOND

@@ -16,7 +16,6 @@ WITH pfe_1_cte AS (
 
 SELECT
   subq_8.country_latest AS listing__country_latest
-  , subq_9.country_latest AS listing__country_latest
   , subq_6.listing AS listing
   , subq_6.__bookings AS __bookings
 FROM (
@@ -40,7 +39,6 @@ LEFT OUTER JOIN (
   -- Read From CTE For node_id=pfe_1
   SELECT
     listing
-    , country_latest
   FROM pfe_1_cte
 ) subq_9
 ON

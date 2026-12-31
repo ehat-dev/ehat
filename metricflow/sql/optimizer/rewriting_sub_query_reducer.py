@@ -13,6 +13,7 @@ from metricflow_semantics.sql.sql_exprs import (
     SqlLogicalExpression,
     SqlLogicalOperator,
 )
+from metricflow_semantics.sql.sql_join_type import SqlJoinType
 from metricflow_semantics.toolkit.mf_logging.lazy_formattable import LazyFormat
 from metricflow_semantics.toolkit.string_helpers import mf_indent
 from typing_extensions import override
@@ -81,6 +82,26 @@ class RewritableSqlClauses:
             + [x.expr.lineage.contains_ambiguous_exprs for x in self.group_bys]
             + [x.expr.lineage.contains_ambiguous_exprs for x in self.order_bys]
         )
+
+
+def _captures_raw_sql_alias(node: SqlSelectStatementNode, source: SqlSelectStatementNode) -> bool:
+    """Keep raw SQL in its original scope when SELECT aliases can shadow unqualified inputs."""
+    # ClickHouse can substitute a new alias in WHERE or SELECT, e.g. day AS orders, revenue / orders.
+    if source.where is not None and source.where.lineage.contains_string_exprs:
+        return True
+    new_aliases = {
+        column.column_alias
+        for column in node.select_columns
+        if column.expr.as_column_reference_expression is None
+        or column.expr.as_column_reference_expression.col_ref.column_name != column.column_alias
+    }
+    # Absence proves no capture. A substring match (e.g. id in order_id) is conservative.
+    return bool(new_aliases) and any(
+        alias in raw.sql_expr
+        for column in source.select_columns
+        for raw in column.expr.lineage.string_exprs
+        for alias in new_aliases
+    )
 
 
 class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
@@ -157,10 +178,10 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         raise RuntimeError(f"Column alias {repr(column_alias)} not in SELECT columns: {select_columns}")
 
     @staticmethod
-    def _is_simple_source(node: SqlSelectStatementNode) -> bool:
+    def _is_simple_source(node: SqlSelectStatementNode, *, nullable: bool) -> bool:
         """Returns true if the node is simple.
 
-        Simple is defined as having no JOINs, WHERE, GROUP BYs, ORDER BYs, LIMIT, AGG functions, and there are no strings in the column
+        Simple is defined as having no DISTINCT, JOINs, WHERE, GROUP BYs, ORDER BYs, LIMIT, functions or strings in the column
         select. Strings are avoided so that the child node doesn't use the string expression in a group by or cause
         aliasing issues when used in the child query. Aggregate functions are avoided due to the nature of applying on grouped rows which
         is essentially the effect as group bys and should be treated in here as such.
@@ -193,14 +214,21 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         will throw an ambiguous column error on "col".
         """
         for select_column in node.select_columns:
+            # A constant on the nullable side of an outer join must still become NULL
+            # for an unmatched row. Inlining it would give that row the constant.
+            if nullable and not select_column.expr.lineage.column_reference_exprs:
+                return False
             if select_column.expr.lineage.contains_string_exprs:
                 return False
             if select_column.expr.lineage.contains_column_alias_exprs:
                 return False
-            if select_column.expr.lineage.contains_aggregate_exprs:
+            # Inlining even a scalar function like COALESCE(x, 0) across an outer join can
+            # turn a missing row's NULL into a value. Window functions also depend on row scope.
+            if select_column.expr.lineage.function_exprs:
                 return False
         return (
-            len(node.join_descs) == 0
+            not node.distinct
+            and len(node.join_descs) == 0
             and len(node.group_bys) == 0
             and len(node.order_bys) == 0
             and not node.limit
@@ -239,7 +267,18 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
             return False
 
         # Don't reduce distinct selects
-        if from_source_node_as_select_node.distinct:
+        if node.distinct or from_source_node_as_select_node.distinct:
+            return False
+
+        # Flattening only substitutes referenced columns. Dropping the last aggregate here
+        # would undo the pruner's cardinality protection, e.g. SELECT 1 FROM (SELECT SUM(x) ...).
+        projected_aliases = {
+            reference.col_ref.column_name
+            for column in node.select_columns
+            for reference in column.expr.lineage.column_reference_exprs
+            if reference.col_ref.table_alias == node.from_source_alias
+        }
+        if from_source_node_as_select_node.missing_aggregate_aliases(projected_aliases):
             return False
 
         # Skip this case for simplicity of reasoning.
@@ -310,14 +349,8 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         if len(from_source_node_as_select_node.group_bys) > 0 and node.where:
             return False
 
-        # Some engines (ClickHouse, https://github.com/ClickHouse/ClickHouse/issues/23194) resolve unqualified names
-        # in WHERE to SELECT aliases. Column references are always table-qualified, so the only way a hoisted WHERE
-        # can collide with an alias is through raw SQL text (SqlStringExpression). Skip the reduction in that case,
-        # otherwise the result is ILLEGAL_AGGREGATION or a silently wrong value.
-        if self._has_ambiguous_alias_resolution:
-            from_where = from_source_node_as_select_node.where
-            if from_where is not None and from_where.lineage.contains_string_exprs:
-                return False
+        if self._has_ambiguous_alias_resolution and _captures_raw_sql_alias(node, from_source_node_as_select_node):
+            return False
 
         # If the parent has a GROUP BY, the case where it's easiest to merge this with the parent is if all select
         # columns are column references.
@@ -334,6 +367,9 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
                 from_source_node_as_select_node.select_columns
             )
         }
+        # WHERE is evaluated before window functions, so a filter on one has to stay outside the subquery.
+        if node.where and parent_column_aliases_with_window_functions:
+            return False
         if len(node.group_bys) > 0 and [
             group_by
             for group_by in node.group_bys
@@ -430,7 +466,10 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         # For type checking. The above conditionals should ensure the below.
         assert node_where
         assert parent_node_where
-        return SqlLogicalExpression.create(operator=SqlLogicalOperator.AND, args=(node_where, parent_node_where))
+        return SqlLogicalExpression.create(
+            operator=SqlLogicalOperator.AND,
+            args=(node_where.rewrite(column_replacements), parent_node_where),
+        )
 
     @staticmethod
     def _find_matching_select_column(
@@ -534,13 +573,16 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         additional_where_clauses = []
         column_replacements_from_all_joins = []
 
+        has_full_join = any(join.join_type is SqlJoinType.FULL_OUTER for join in node.join_descs)
         for join_desc in node.join_descs:
             join_select_node = join_desc.right_source.as_select_node
 
             # Verifying that it's simple makes it easier to reason about the logic.
             if (
                 not join_select_node
-                or not SqlRewritingSubQueryReducerVisitor._is_simple_source(join_select_node)
+                or not self._is_simple_source(
+                    join_select_node, nullable=has_full_join or join_desc.join_type is SqlJoinType.LEFT_OUTER
+                )
                 or any(col.expr.is_verbose for col in join_select_node.select_columns)
                 # Same reasoning as in _current_node_can_be_reduced: substituting a
                 # non-deterministic expression past its alias changes query semantics.
@@ -586,10 +628,7 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
                 for x in new_join_descs
             ]
 
-        from_source_is_simple = (
-            SqlRewritingSubQueryReducerVisitor._is_simple_source(from_source_select) if from_source_select else False
-        )
-        if from_source_select and from_source_is_simple:
+        if from_source_select and self._is_simple_source(from_source_select, nullable=has_full_join):
             column_replacements = SqlRewritingSubQueryReducerVisitor._get_column_replacements(
                 parent_node=from_source_select,
                 parent_node_alias=node.from_source_alias,

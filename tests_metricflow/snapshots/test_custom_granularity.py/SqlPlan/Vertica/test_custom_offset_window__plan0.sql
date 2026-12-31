@@ -161,18 +161,8 @@ FROM (
                     WITH cte_2 AS (
                       -- Get Custom Granularity Bounds
                       SELECT
-                        time_spine_src_28006.ds AS ds__day
-                        , DATE_TRUNC('week', time_spine_src_28006.ds) AS ds__week
-                        , DATE_TRUNC('month', time_spine_src_28006.ds) AS ds__month
-                        , DATE_TRUNC('quarter', time_spine_src_28006.ds) AS ds__quarter
-                        , DATE_TRUNC('year', time_spine_src_28006.ds) AS ds__year
-                        , EXTRACT(year FROM time_spine_src_28006.ds) AS ds__extract_year
-                        , EXTRACT(quarter FROM time_spine_src_28006.ds) AS ds__extract_quarter
-                        , EXTRACT(month FROM time_spine_src_28006.ds) AS ds__extract_month
-                        , EXTRACT(day FROM time_spine_src_28006.ds) AS ds__extract_day
-                        , EXTRACT(isodow FROM time_spine_src_28006.ds) AS ds__extract_dow
-                        , EXTRACT(doy FROM time_spine_src_28006.ds) AS ds__extract_doy
-                        , time_spine_src_28006.alien_day AS ds__alien_day
+                        subq_6.ds__day
+                        , subq_6.ds__alien_day
                         , FIRST_VALUE(subq_6.ds__day) OVER (
                           PARTITION BY subq_6.ds__alien_day
                           ORDER BY subq_6.ds__day
