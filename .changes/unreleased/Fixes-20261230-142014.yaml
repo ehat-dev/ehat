@@ -1,6 +1,0 @@
-kind: Fixes
-body: Preserve explicit start dates before 2000 when expanding query time ranges and cumulative history.
-time: 2026-12-30T14:20:14.108695-08:00
-custom:
-    Author: nhandel
-    Issue: None

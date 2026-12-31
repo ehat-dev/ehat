@@ -1,6 +1,0 @@
-kind: Fixes
-body: Include the full final day in calendar ranges on subdaily data, down to the last fractional second supported by the source.
-time: 2026-12-30T08:55:24.35526-08:00
-custom:
-    Author: akuttig-block nhandel
-    Issue: "1957"

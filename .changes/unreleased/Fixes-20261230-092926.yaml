@@ -1,6 +1,0 @@
-kind: Fixes
-body: Apply combined time and dimension filters to the shifted dates of offset metrics, including period starts and zero-filled gaps.
-time: 2026-12-30T09:29:26.742556-08:00
-custom:
-    Author: nhandel
-    Issue: None

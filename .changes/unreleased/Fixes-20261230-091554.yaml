@@ -1,6 +1,0 @@
-kind: Fixes
-body: Preserve partial weeks and count each fact once in weekly and longer totals when shifting metrics across unequal calendar months.
-time: 2026-12-30T09:15:54.264319-08:00
-custom:
-    Author: nhandel
-    Issue: None

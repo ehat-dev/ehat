@@ -1,6 +1,0 @@
-kind: Fixes
-body: Preserve source references when combining nested WHERE predicates
-time: 2026-12-30T09:24:52.780468-08:00
-custom:
-    Author: nickhandel
-    Issue: "6"

@@ -1,6 +1,0 @@
-kind: Fixes
-body: Quote column names that are reserved words, such as `order`, and `user` where the engine reads it as the logged-in user
-time: 2026-12-31T13:00:00.000000-08:00
-custom:
-  Author: nhandel
-  Issue: None

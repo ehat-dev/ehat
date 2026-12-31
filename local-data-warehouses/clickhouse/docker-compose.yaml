@@ -11,9 +11,9 @@ services:
       - "8123:8123"
       - "9000:9000"
     environment:
-      CLICKHOUSE_DB: "metricflow"
-      CLICKHOUSE_USER: "metricflow"
-      CLICKHOUSE_PASSWORD: "metricflowing"
+      CLICKHOUSE_DB: "ehat"
+      CLICKHOUSE_USER: "ehat"
+      CLICKHOUSE_PASSWORD: "ehat"
       CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
     ulimits:
       nofile:

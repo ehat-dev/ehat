@@ -1,6 +1,0 @@
-kind: Fixes
-body: Apply filters on base and conversion inputs before matching events so conversion rates reflect only qualifying events.
-time: 2026-12-30T09:00:41.636146-08:00
-custom:
-    Author: nhandel
-    Issue: N/A

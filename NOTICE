@@ -1,0 +1,11 @@
+ehat (Residual)
+
+This software is a modified version of MetricFlow, by dbt Labs, Inc. and the MetricFlow contributors:
+https://github.com/dbt-labs/metricflow
+
+It was forked at commit 4dd212bdeac462b70c968410666d0f3ffc815ce8. Files were changed, renamed and removed after that
+commit. CHANGELOG.md describes the changes, and the Git history lists them for each file.
+
+MetricFlow is licensed under the Apache License, Version 2.0, and so is this software. See LICENSE.
+
+ehat is not affiliated with or endorsed by dbt Labs.

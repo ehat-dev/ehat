@@ -17,36 +17,14 @@ In a separate terminal window, run PostgreSQL in the background. Note - you MUST
 make postgres
 ```
 
-Then, when running `pytest`, ensure that `MF_SQL_ENGINE_URL` and `MF_SQL_ENGINE_PASSWORD` are setup
+Then, when running `pytest`, ensure that `EHAT_SQL_ENGINE_URL` and `EHAT_SQL_ENGINE_PASSWORD` are setup
 to access the PostgreSQL instance.
 
 ```sh
-export MF_SQL_ENGINE_URL="postgresql://metricflow@localhost:5432/metricflow"
-export MF_SQL_ENGINE_PASSWORD="metricflowing"
+export EHAT_SQL_ENGINE_URL="postgresql://ehat@localhost:5432/ehat"
+export EHAT_SQL_ENGINE_PASSWORD="ehat"
 
 poetry run pytest tests/
-```
-
-## Vertica
-
-We assume that you have Docker installed in your environment.
-
-In a separate terminal window, run Vertica in the background. Note - you MUST have Docker running on localhost in order for the Vertica container to spin up.
-
-The dedicated Vertica Community Edition image was removed from Docker Hub in 2025, so the compose file bootstraps a single-node database inside the `opentext/vertica-k8s` server image instead (see `vertica/initialize-single-node.sh`). Database initialization can take a minute on first startup.
-
-```sh
-make vertica
-```
-
-Then, when running `pytest`, ensure that `MF_SQL_ENGINE_URL` and `MF_SQL_ENGINE_PASSWORD` are setup
-to access the Vertica instance.
-
-```sh
-export MF_SQL_ENGINE_URL="vertica://metricflow@localhost:5433/metricflow"
-export MF_SQL_ENGINE_PASSWORD="metricflowing"
-
-hatch run vertica-env:pytest tests_metricflow/
 ```
 
 ## ClickHouse
@@ -67,14 +45,14 @@ make clickhouse
 Then run the ClickHouse suite:
 
 ```sh
-export MF_SQL_ENGINE_URL="clickhouse://metricflow@localhost:8123/metricflow"
-export MF_SQL_ENGINE_PASSWORD="metricflowing"
+export EHAT_SQL_ENGINE_URL="clickhouse://ehat@localhost:8123/ehat"
+export EHAT_SQL_ENGINE_PASSWORD="ehat"
 
 make test-clickhouse
 ```
 
 The Hatch environment uses these values when present and otherwise defaults to
-`localhost:8123` with the password `metricflowing`.
+`localhost:8123` with the password `ehat`.
 
 The ClickHouse container exposes:
 
@@ -83,6 +61,6 @@ The ClickHouse container exposes:
 
 Default credentials:
 
-- Database: `metricflow`
-- User: `metricflow`
-- Password: `metricflowing`
+- Database: `ehat`
+- User: `ehat`
+- Password: `ehat`

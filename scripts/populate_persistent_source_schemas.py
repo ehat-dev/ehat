@@ -10,7 +10,7 @@ from typing import Optional, Sequence
 from scripts.generate_snapshots import (
     ENGINE_NAME_TO_HATCH_ENVIRONMENT_NAME,
     ENGINES_WITH_PERSISTENT_SOURCE_SCHEMAS,
-    MetricFlowEngineConfiguration,
+    EhatEngineConfiguration,
     load_engine_configs,
     run_hatch_command,
     set_engine_env_variables,
@@ -41,7 +41,7 @@ def _parse_args(argv: Optional[Sequence[str]] = None) -> PopulatePersistentSourc
     return PopulatePersistentSourceSchemaConfig(engine=args.engine)
 
 
-def populate_schemas(test_configuration: MetricFlowEngineConfiguration) -> None:  # noqa: D103
+def populate_schemas(test_configuration: EhatEngineConfiguration) -> None:  # noqa: D103
     set_engine_env_variables(test_configuration)
 
     if test_configuration.engine not in ENGINES_WITH_PERSISTENT_SOURCE_SCHEMAS:
@@ -55,7 +55,7 @@ def populate_schemas(test_configuration: MetricFlowEngineConfiguration) -> None:
                 "--log-cli-level",
                 "info",
                 "--use-persistent-source-schema",
-                "tests_metricflow/source_schema_tools.py::populate_source_schema",
+                "tests_ehat/source_schema_tools.py::populate_source_schema",
             ),
         )
     else:

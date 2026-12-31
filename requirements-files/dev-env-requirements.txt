@@ -1,8 +1,8 @@
 # Test SqlClients depend on SqlAlchemy 2.x
 sqlalchemy>=2.0.0, <2.1.0
 # DuckDB engine for DuckDB-backed, SqlAlchemy-based client
-duckdb-engine>=0.13.0, <0.14.0
-duckdb >=1.5, <1.6
+duckdb-engine>=0.17.0, <0.18.0
+duckdb >=2.0, <2.1
 graphviz>=0.18.2, <0.21
 tomli >=2.3.0, <3
 varname >=0.15.1, < 1
@@ -23,6 +23,3 @@ isort>=5.12,<6
 black>=23.3,<24
 types-Jinja2>=2.11,<3
 types-jsonschema>=4.17,<5
-# For release tools.
-dulwich>=1.2, <2.0
-PyGithub>=2.9, <3.0
