@@ -182,6 +182,16 @@ class MetricFlowQueryParser:
             return max(source_grain, TimeGranularity.DAY if date_only else TimeGranularity.SECOND)
         return None
 
+    @staticmethod
+    def _as_naive_utc(time_value: Optional[datetime.datetime]) -> Optional[datetime.datetime]:
+        """Express a time with an offset in UTC, since time dimensions do not have an offset.
+
+        e.g. 2025-02-01T02:00:00+02:00 -> 2025-02-01T00:00:00
+        """
+        if time_value is None or time_value.tzinfo is None:
+            return time_value
+        return time_value.astimezone(datetime.timezone.utc).replace(tzinfo=None)
+
     def _adjust_time_constraint(
         self,
         resolution_dag: GroupByItemResolutionDag,
@@ -573,6 +583,9 @@ class MetricFlowQueryParser:
         query_spec = query_resolution.checked_query_spec
         assert query_resolution.resolution_dag is not None
         if time_constraint_start is not None or time_constraint_end is not None:
+            time_constraint_start = MetricFlowQueryParser._as_naive_utc(time_constraint_start)
+            time_constraint_end = MetricFlowQueryParser._as_naive_utc(time_constraint_end)
+
             if time_constraint_start is None:
                 time_constraint_start = TimeRangeConstraint.ALL_TIME_BEGIN()
                 logger.debug(
