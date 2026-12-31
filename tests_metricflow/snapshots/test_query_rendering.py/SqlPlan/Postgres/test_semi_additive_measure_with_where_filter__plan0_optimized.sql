@@ -10,12 +10,12 @@ sql_engine: Postgres
 -- Compute Metrics via Expressions
 -- Write to DataTable
 SELECT
-  subq_13.user
+  subq_13."user"
   , SUM(current_account_balance_by_user) AS current_account_balance_by_user
 FROM (
   -- Join on MAX(ds) and ['user'] grouping by None
   SELECT
-    subq_12.user
+    subq_12."user"
     , account__account_type
     , __current_account_balance_by_user AS current_account_balance_by_user
   FROM (
@@ -25,7 +25,7 @@ FROM (
     -- Find MAX(ds__day) in each partition
     SELECT
       DATE_TRUNC('day', ds) AS ds__day
-      , user_id AS user
+      , user_id AS "user"
       , account_type AS account__account_type
       , account_balance AS __current_account_balance_by_user
       , MAX(DATE_TRUNC('day', ds)) OVER (PARTITION BY user_id) AS ds__day__complete
@@ -35,4 +35,4 @@ FROM (
 ) subq_13
 WHERE account__account_type = 'savings'
 GROUP BY
-  subq_13.user
+  subq_13."user"

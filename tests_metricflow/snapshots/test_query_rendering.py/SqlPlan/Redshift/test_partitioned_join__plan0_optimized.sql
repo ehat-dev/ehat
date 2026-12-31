@@ -18,7 +18,7 @@ FROM (
   -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds_partitioned) AS ds_partitioned__day
-    , user_id AS user
+    , user_id AS "user"
     , 1 AS __identity_verifications
   FROM ***************************.fct_id_verifications id_verifications_src_28000
 ) subq_11
@@ -26,7 +26,7 @@ LEFT OUTER JOIN
   ***************************.dim_users users_ds_source_src_28000
 ON
   (
-    subq_11.user = users_ds_source_src_28000.user_id
+    subq_11."user" = users_ds_source_src_28000.user_id
   ) AND (
     subq_11.ds_partitioned__day = DATE_TRUNC('day', users_ds_source_src_28000.ds_partitioned)
   )

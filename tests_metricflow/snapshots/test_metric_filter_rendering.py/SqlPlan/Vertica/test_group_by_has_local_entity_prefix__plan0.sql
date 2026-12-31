@@ -88,7 +88,7 @@ FROM (
               , subq_8.metric_time__extract_dow AS metric_time__extract_dow
               , subq_8.metric_time__extract_doy AS metric_time__extract_doy
               , subq_8.listing AS listing
-              , subq_8.user AS user
+              , subq_8."user" AS "user"
               , subq_8.listing__user AS listing__user
               , subq_8.country_latest AS country_latest
               , subq_8.is_lux_latest AS is_lux_latest
@@ -160,7 +160,7 @@ FROM (
                 , subq_7.ds__extract_dow AS metric_time__extract_dow
                 , subq_7.ds__extract_doy AS metric_time__extract_doy
                 , subq_7.listing
-                , subq_7.user
+                , subq_7."user"
                 , subq_7.listing__user
                 , subq_7.country_latest
                 , subq_7.is_lux_latest
@@ -232,7 +232,7 @@ FROM (
                   , listings_latest_src_28000.is_lux AS listing__is_lux_latest
                   , listings_latest_src_28000.capacity AS listing__capacity_latest
                   , listings_latest_src_28000.listing_id AS listing
-                  , listings_latest_src_28000.user_id AS user
+                  , listings_latest_src_28000.user_id AS "user"
                   , listings_latest_src_28000.user_id AS listing__user
                 FROM ***************************.dim_listings_latest listings_latest_src_28000
               ) subq_7
@@ -265,7 +265,7 @@ FROM (
                       FROM (
                         -- Join Standard Outputs
                         SELECT
-                          subq_12.user AS listing__user
+                          subq_12."user" AS listing__user
                           , subq_10.ds__day AS ds__day
                           , subq_10.ds__week AS ds__week
                           , subq_10.ds__month AS ds__month
@@ -590,7 +590,7 @@ FROM (
                           -- Select: ['listing', 'user']
                           SELECT
                             subq_11.listing
-                            , subq_11.user
+                            , subq_11."user"
                           FROM (
                             -- Metric Time Dimension 'ds'
                             SELECT
@@ -650,7 +650,7 @@ FROM (
                               , subq_7.ds__extract_dow AS metric_time__extract_dow
                               , subq_7.ds__extract_doy AS metric_time__extract_doy
                               , subq_7.listing
-                              , subq_7.user
+                              , subq_7."user"
                               , subq_7.listing__user
                               , subq_7.country_latest
                               , subq_7.is_lux_latest
@@ -722,7 +722,7 @@ FROM (
                                 , listings_latest_src_28000.is_lux AS listing__is_lux_latest
                                 , listings_latest_src_28000.capacity AS listing__capacity_latest
                                 , listings_latest_src_28000.listing_id AS listing
-                                , listings_latest_src_28000.user_id AS user
+                                , listings_latest_src_28000.user_id AS "user"
                                 , listings_latest_src_28000.user_id AS listing__user
                               FROM ***************************.dim_listings_latest listings_latest_src_28000
                             ) subq_7
@@ -739,7 +739,7 @@ FROM (
               ) subq_17
             ) subq_18
             ON
-              subq_8.user = subq_18.listing__user
+              subq_8."user" = subq_18.listing__user
           ) subq_19
         ) subq_20
         WHERE user__listing__user__average_booking_value > 1

@@ -73,7 +73,7 @@ FROM (
               , subq_3.metric_time__extract_day AS metric_time__extract_day
               , subq_3.metric_time__extract_dow AS metric_time__extract_dow
               , subq_3.metric_time__extract_doy AS metric_time__extract_doy
-              , subq_3.user AS user
+              , subq_3."user" AS "user"
               , subq_3.revenue_instance__user AS revenue_instance__user
               , subq_3.__revenue AS __revenue
             FROM (
@@ -119,7 +119,7 @@ FROM (
                 , subq_2.metric_time__extract_day
                 , subq_2.metric_time__extract_dow
                 , subq_2.metric_time__extract_doy
-                , subq_2.user
+                , subq_2."user"
                 , subq_2.revenue_instance__user
                 , subq_2.__revenue
               FROM (
@@ -158,7 +158,7 @@ FROM (
                   , subq_1.ds__extract_day AS metric_time__extract_day
                   , subq_1.ds__extract_dow AS metric_time__extract_dow
                   , subq_1.ds__extract_doy AS metric_time__extract_doy
-                  , subq_1.user
+                  , subq_1."user"
                   , subq_1.revenue_instance__user
                   , subq_1.__revenue
                 FROM (
@@ -187,7 +187,7 @@ FROM (
                     , EXTRACT(day FROM revenue_src_28000.created_at) AS revenue_instance__ds__extract_day
                     , EXTRACT(isodow FROM revenue_src_28000.created_at) AS revenue_instance__ds__extract_dow
                     , EXTRACT(doy FROM revenue_src_28000.created_at) AS revenue_instance__ds__extract_doy
-                    , revenue_src_28000.user_id AS user
+                    , revenue_src_28000.user_id AS "user"
                     , revenue_src_28000.user_id AS revenue_instance__user
                   FROM ***************************.fct_revenue revenue_src_28000
                 ) subq_1

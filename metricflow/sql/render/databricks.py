@@ -22,6 +22,10 @@ class DatabricksSqlExpressionRenderer(DefaultSqlExpressionRenderer):
 
     sql_engine = SqlEngine.DATABRICKS
 
+    @override
+    def quote_name(self, name: str) -> str:
+        return f"`{name}`"
+
     @property
     @override
     def supported_percentile_function_types(self) -> Collection[SqlPercentileFunctionType]:

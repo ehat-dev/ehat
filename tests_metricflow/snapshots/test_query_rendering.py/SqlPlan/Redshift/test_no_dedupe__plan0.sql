@@ -73,7 +73,7 @@ FROM (
           , subq_0.listing__window_end__extract_doy AS listing__window_end__extract_doy
           , subq_3.metric_time__month AS metric_time__month
           , subq_0.listing AS listing
-          , subq_0.user AS user
+          , subq_0."user" AS "user"
           , subq_0.listing__user AS listing__user
           , subq_0.country AS country
           , subq_0.is_lux AS is_lux
@@ -135,7 +135,7 @@ FROM (
             , listings_src_26000.is_lux AS listing__is_lux
             , listings_src_26000.capacity AS listing__capacity
             , listings_src_26000.listing_id AS listing
-            , listings_src_26000.user_id AS user
+            , listings_src_26000.user_id AS "user"
             , listings_src_26000.user_id AS listing__user
           FROM ***************************.dim_listings listings_src_26000
         ) subq_0
@@ -192,7 +192,7 @@ FROM (
         FULL OUTER JOIN (
           -- Select: ['home_state_latest', 'user']
           SELECT
-            subq_4.user
+            subq_4."user"
             , subq_4.home_state_latest
           FROM (
             -- Read Elements From Semantic Model 'users_latest'
@@ -221,12 +221,12 @@ FROM (
               , CASE WHEN EXTRACT(dow FROM users_latest_src_26000.ds) = 0 THEN EXTRACT(dow FROM users_latest_src_26000.ds) + 7 ELSE EXTRACT(dow FROM users_latest_src_26000.ds) END AS user__ds__extract_dow
               , EXTRACT(doy FROM users_latest_src_26000.ds) AS user__ds__extract_doy
               , users_latest_src_26000.home_state_latest AS user__home_state_latest
-              , users_latest_src_26000.user_id AS user
+              , users_latest_src_26000.user_id AS "user"
             FROM ***************************.dim_users_latest users_latest_src_26000
           ) subq_4
         ) subq_5
         ON
-          subq_0.user = subq_5.user
+          subq_0."user" = subq_5."user"
       ) subq_6
     ) subq_7
     WHERE user__home_state_latest = 'CA'

@@ -20,7 +20,7 @@ FROM (
     SELECT DISTINCT
       FIRST_VALUE(subq_16.__visits) OVER (
         PARTITION BY
-          subq_19.user
+          subq_19."user"
           , subq_19.metric_time__day
           , subq_19.mf_internal_uuid
         ORDER BY subq_16.metric_time__day DESC
@@ -28,20 +28,20 @@ FROM (
       ) AS __visits
       , FIRST_VALUE(subq_16.metric_time__day) OVER (
         PARTITION BY
-          subq_19.user
+          subq_19."user"
           , subq_19.metric_time__day
           , subq_19.mf_internal_uuid
         ORDER BY subq_16.metric_time__day DESC
         ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
       ) AS metric_time__day
-      , FIRST_VALUE(subq_16.user) OVER (
+      , FIRST_VALUE(subq_16."user") OVER (
         PARTITION BY
-          subq_19.user
+          subq_19."user"
           , subq_19.metric_time__day
           , subq_19.mf_internal_uuid
         ORDER BY subq_16.metric_time__day DESC
         ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-      ) AS user
+      ) AS "user"
       , subq_19.mf_internal_uuid AS mf_internal_uuid
       , subq_19.__buys_fill_nulls_with_0 AS __buys_fill_nulls_with_0
     FROM (
@@ -51,7 +51,7 @@ FROM (
       -- Select: ['__visits', 'metric_time__day', 'user']
       SELECT
         DATE_TRUNC('day', ds) AS metric_time__day
-        , user_id AS user
+        , user_id AS "user"
         , 1 AS __visits
       FROM ***************************.fct_visits visits_source_src_28000
     ) subq_16
@@ -61,14 +61,14 @@ FROM (
       -- Add column with generated UUID
       SELECT
         DATE_TRUNC('day', ds) AS metric_time__day
-        , user_id AS user
+        , user_id AS "user"
         , 1 AS __buys_fill_nulls_with_0
         , CONCAT(CAST(RANDOM()*100000000 AS INT)::VARCHAR,CAST(RANDOM()*100000000 AS INT)::VARCHAR) AS mf_internal_uuid
       FROM ***************************.fct_buys buys_source_src_28000
     ) subq_19
     ON
       (
-        subq_16.user = subq_19.user
+        subq_16."user" = subq_19."user"
       ) AND (
         (
           subq_16.metric_time__day <= subq_19.metric_time__day

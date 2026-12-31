@@ -11,6 +11,7 @@ from metricflow_semantics.query.group_by_item.filter_spec_resolution.filter_spec
 )
 from metricflow_semantics.specs.column_assoc import ColumnAssociationResolver
 from metricflow_semantics.specs.rendered_spec_tracker import RenderedSpecTracker
+from metricflow_semantics.sql.reserved_words import mark_name_in_filter
 from typing_extensions import override
 
 from metricflow_semantic_interfaces.call_parameter_sets import (
@@ -75,7 +76,7 @@ class WhereFilterEntity(ProtocolHint[QueryInterfaceEntity]):
         self._rendered_spec_tracker.record_rendered_spec(resolved_spec)
         column_association = self._column_association_resolver.resolve_spec(resolved_spec.spec)
 
-        return column_association.column_name
+        return mark_name_in_filter(column_association.column_name)
 
 
 class WhereFilterEntityFactory(ProtocolHint[QueryInterfaceEntityFactory]):

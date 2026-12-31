@@ -274,7 +274,7 @@ FROM (
                 , subq_3.metric_time__extract_day
                 , subq_3.metric_time__extract_dow
                 , subq_3.metric_time__extract_doy
-                , subq_3.user
+                , subq_3."user"
                 , subq_3.home_state
                 , subq_3.user__home_state
                 , subq_3.__subdaily_join_to_time_spine_metric
@@ -471,7 +471,7 @@ FROM (
                   , subq_2.archived_at__extract_day AS metric_time__extract_day
                   , subq_2.archived_at__extract_dow AS metric_time__extract_dow
                   , subq_2.archived_at__extract_doy AS metric_time__extract_doy
-                  , subq_2.user
+                  , subq_2."user"
                   , subq_2.home_state
                   , subq_2.user__home_state
                   , subq_2.__subdaily_join_to_time_spine_metric
@@ -664,7 +664,7 @@ FROM (
                     , EXTRACT(day FROM users_ds_source_src_28000.archived_at) AS user__archived_at__extract_day
                     , CASE WHEN EXTRACT(dow FROM users_ds_source_src_28000.archived_at) = 0 THEN EXTRACT(dow FROM users_ds_source_src_28000.archived_at) + 7 ELSE EXTRACT(dow FROM users_ds_source_src_28000.archived_at) END AS user__archived_at__extract_dow
                     , EXTRACT(doy FROM users_ds_source_src_28000.archived_at) AS user__archived_at__extract_doy
-                    , users_ds_source_src_28000.user_id AS user
+                    , users_ds_source_src_28000.user_id AS "user"
                   FROM ***************************.dim_users users_ds_source_src_28000
                 ) subq_2
               ) subq_3

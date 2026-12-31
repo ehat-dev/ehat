@@ -77,7 +77,7 @@ FROM (
                 , subq_4.metric_time__extract_day AS metric_time__extract_day
                 , subq_4.metric_time__extract_dow AS metric_time__extract_dow
                 , subq_4.metric_time__extract_doy AS metric_time__extract_doy
-                , subq_4.user AS user
+                , subq_4."user" AS "user"
                 , subq_4.revenue_instance__user AS revenue_instance__user
                 , subq_4.__revenue AS __revenue
               FROM (
@@ -116,7 +116,7 @@ FROM (
                   , subq_1.metric_time__extract_day AS metric_time__extract_day
                   , subq_1.metric_time__extract_dow AS metric_time__extract_dow
                   , subq_1.metric_time__extract_doy AS metric_time__extract_doy
-                  , subq_1.user AS user
+                  , subq_1."user" AS "user"
                   , subq_1.revenue_instance__user AS revenue_instance__user
                   , subq_1.__revenue AS __revenue
                 FROM (
@@ -161,7 +161,7 @@ FROM (
                     , subq_0.ds__extract_day AS metric_time__extract_day
                     , subq_0.ds__extract_dow AS metric_time__extract_dow
                     , subq_0.ds__extract_doy AS metric_time__extract_doy
-                    , subq_0.user
+                    , subq_0."user"
                     , subq_0.revenue_instance__user
                     , subq_0.__revenue
                   FROM (
@@ -190,7 +190,7 @@ FROM (
                       , EXTRACT(day FROM revenue_src_28000.created_at) AS revenue_instance__ds__extract_day
                       , CASE WHEN EXTRACT(dow FROM revenue_src_28000.created_at) = 0 THEN EXTRACT(dow FROM revenue_src_28000.created_at) + 7 ELSE EXTRACT(dow FROM revenue_src_28000.created_at) END AS revenue_instance__ds__extract_dow
                       , EXTRACT(doy FROM revenue_src_28000.created_at) AS revenue_instance__ds__extract_doy
-                      , revenue_src_28000.user_id AS user
+                      , revenue_src_28000.user_id AS "user"
                       , revenue_src_28000.user_id AS revenue_instance__user
                     FROM ***************************.fct_revenue revenue_src_28000
                   ) subq_0
@@ -205,7 +205,7 @@ FROM (
               LEFT OUTER JOIN (
                 -- Select: ['home_state_latest', 'user']
                 SELECT
-                  subq_5.user
+                  subq_5."user"
                   , subq_5.home_state_latest
                 FROM (
                   -- Read Elements From Semantic Model 'users_latest'
@@ -234,12 +234,12 @@ FROM (
                     , CASE WHEN EXTRACT(dow FROM users_latest_src_28000.ds) = 0 THEN EXTRACT(dow FROM users_latest_src_28000.ds) + 7 ELSE EXTRACT(dow FROM users_latest_src_28000.ds) END AS user__ds_latest__extract_dow
                     , EXTRACT(doy FROM users_latest_src_28000.ds) AS user__ds_latest__extract_doy
                     , users_latest_src_28000.home_state_latest AS user__home_state_latest
-                    , users_latest_src_28000.user_id AS user
+                    , users_latest_src_28000.user_id AS "user"
                   FROM ***************************.dim_users_latest users_latest_src_28000
                 ) subq_5
               ) subq_6
               ON
-                subq_4.user = subq_6.user
+                subq_4."user" = subq_6."user"
             ) subq_7
           ) subq_8
           WHERE user__home_state_latest = 'CA'

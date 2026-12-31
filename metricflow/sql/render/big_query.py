@@ -35,6 +35,10 @@ class BigQuerySqlExpressionRenderer(DefaultSqlExpressionRenderer):
 
     sql_engine = SqlEngine.BIGQUERY
 
+    @override
+    def quote_name(self, name: str) -> str:
+        return f"`{name}`"
+
     @property
     @override
     def double_data_type(self) -> str:
@@ -71,7 +75,7 @@ class BigQuerySqlExpressionRenderer(DefaultSqlExpressionRenderer):
         By default we would render GROUP BY COALESCE(x, y) on that last line, and BigQuery will throw an exception
         """
         return SqlExpressionRenderResult(
-            sql=group_by_column.column_alias,
+            sql=self.render_column_name(group_by_column.column_alias),
             bind_parameter_set=group_by_column.expr.bind_parameter_set,
         )
 

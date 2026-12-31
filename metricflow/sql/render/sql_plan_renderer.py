@@ -148,7 +148,9 @@ class DefaultSqlPlanRenderer(SqlPlanRenderer):
             # Merge all execution parameters together. Similar pattern follows below.
             params = params.merge(expr_rendered.bind_parameter_set)
 
-            column_select_str = f"{expr_rendered.sql} AS {select_column.column_alias}"
+            column_select_str = (
+                f"{expr_rendered.sql} AS {self.EXPR_RENDERER.render_column_name(select_column.column_alias)}"
+            )
 
             # For cases where the alias is the same as column like "src.foo AS foo", just render it as "src.foo"
             # SQLite throws an ambiguous column error with something like

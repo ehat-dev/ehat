@@ -89,7 +89,7 @@ FROM (
               , subq_12.metric_time__extract_dow AS metric_time__extract_dow
               , subq_12.metric_time__extract_doy AS metric_time__extract_doy
               , subq_12.listing AS listing
-              , subq_12.user AS user
+              , subq_12."user" AS "user"
               , subq_12.listing__user AS listing__user
               , subq_12.country_latest AS country_latest
               , subq_12.is_lux_latest AS is_lux_latest
@@ -161,7 +161,7 @@ FROM (
                 , subq_11.ds__extract_dow AS metric_time__extract_dow
                 , subq_11.ds__extract_doy AS metric_time__extract_doy
                 , subq_11.listing
-                , subq_11.user
+                , subq_11."user"
                 , subq_11.listing__user
                 , subq_11.country_latest
                 , subq_11.is_lux_latest
@@ -233,7 +233,7 @@ FROM (
                   , listings_latest_src_28000.is_lux AS listing__is_lux_latest
                   , listings_latest_src_28000.capacity AS listing__capacity_latest
                   , listings_latest_src_28000.listing_id AS listing
-                  , listings_latest_src_28000.user_id AS user
+                  , listings_latest_src_28000.user_id AS "user"
                   , listings_latest_src_28000.user_id AS listing__user
                 FROM ***************************.dim_listings_latest listings_latest_src_28000
               ) subq_11
@@ -572,7 +572,7 @@ FROM (
                               , subq_19.ds__extract_dow AS metric_time__extract_dow
                               , subq_19.ds__extract_doy AS metric_time__extract_doy
                               , subq_19.listing
-                              , subq_19.user
+                              , subq_19."user"
                               , subq_19.view__listing
                               , subq_19.view__user
                               , subq_19.__views
@@ -625,7 +625,7 @@ FROM (
                                 , CASE WHEN EXTRACT(dow FROM views_source_src_28000.ds_partitioned) = 0 THEN EXTRACT(dow FROM views_source_src_28000.ds_partitioned) + 7 ELSE EXTRACT(dow FROM views_source_src_28000.ds_partitioned) END AS view__ds_partitioned__extract_dow
                                 , EXTRACT(doy FROM views_source_src_28000.ds_partitioned) AS view__ds_partitioned__extract_doy
                                 , views_source_src_28000.listing_id AS listing
-                                , views_source_src_28000.user_id AS user
+                                , views_source_src_28000.user_id AS "user"
                                 , views_source_src_28000.listing_id AS view__listing
                                 , views_source_src_28000.user_id AS view__user
                               FROM ***************************.fct_views views_source_src_28000

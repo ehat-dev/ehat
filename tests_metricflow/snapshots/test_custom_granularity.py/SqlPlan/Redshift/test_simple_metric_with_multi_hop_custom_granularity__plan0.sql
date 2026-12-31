@@ -519,7 +519,7 @@ FROM (
                 , subq_27.metric_time__extract_dow AS metric_time__extract_dow
                 , subq_27.metric_time__extract_doy AS metric_time__extract_doy
                 , subq_27.listing AS listing
-                , subq_27.user AS user
+                , subq_27."user" AS "user"
                 , subq_27.listing__user AS listing__user
                 , subq_27.country_latest AS country_latest
                 , subq_27.is_lux_latest AS is_lux_latest
@@ -591,7 +591,7 @@ FROM (
                   , subq_26.ds__extract_dow AS metric_time__extract_dow
                   , subq_26.ds__extract_doy AS metric_time__extract_doy
                   , subq_26.listing
-                  , subq_26.user
+                  , subq_26."user"
                   , subq_26.listing__user
                   , subq_26.country_latest
                   , subq_26.is_lux_latest
@@ -663,7 +663,7 @@ FROM (
                     , listings_latest_src_28000.is_lux AS listing__is_lux_latest
                     , listings_latest_src_28000.capacity AS listing__capacity_latest
                     , listings_latest_src_28000.listing_id AS listing
-                    , listings_latest_src_28000.user_id AS user
+                    , listings_latest_src_28000.user_id AS "user"
                     , listings_latest_src_28000.user_id AS listing__user
                   FROM ***************************.dim_listings_latest listings_latest_src_28000
                 ) subq_26
@@ -1045,7 +1045,7 @@ FROM (
                   , subq_29.metric_time__extract_day
                   , subq_29.metric_time__extract_dow
                   , subq_29.metric_time__extract_doy
-                  , subq_29.user
+                  , subq_29."user"
                   , subq_29.home_state
                   , subq_29.user__home_state
                 FROM (
@@ -1236,7 +1236,7 @@ FROM (
                     , subq_28.created_at__extract_day AS metric_time__extract_day
                     , subq_28.created_at__extract_dow AS metric_time__extract_dow
                     , subq_28.created_at__extract_doy AS metric_time__extract_doy
-                    , subq_28.user
+                    , subq_28."user"
                     , subq_28.home_state
                     , subq_28.user__home_state
                     , subq_28.__new_users
@@ -1425,13 +1425,13 @@ FROM (
                       , EXTRACT(day FROM users_ds_source_src_28000.archived_at) AS user__archived_at__extract_day
                       , CASE WHEN EXTRACT(dow FROM users_ds_source_src_28000.archived_at) = 0 THEN EXTRACT(dow FROM users_ds_source_src_28000.archived_at) + 7 ELSE EXTRACT(dow FROM users_ds_source_src_28000.archived_at) END AS user__archived_at__extract_dow
                       , EXTRACT(doy FROM users_ds_source_src_28000.archived_at) AS user__archived_at__extract_doy
-                      , users_ds_source_src_28000.user_id AS user
+                      , users_ds_source_src_28000.user_id AS "user"
                     FROM ***************************.dim_users users_ds_source_src_28000
                   ) subq_28
                 ) subq_29
               ) subq_30
               ON
-                subq_27.user = subq_30.user
+                subq_27."user" = subq_30."user"
             ) subq_31
           ) subq_32
           ON

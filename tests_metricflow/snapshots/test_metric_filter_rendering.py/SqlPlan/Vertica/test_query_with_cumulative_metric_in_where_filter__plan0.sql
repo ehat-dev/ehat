@@ -91,7 +91,7 @@ FROM (
               , subq_6.metric_time__extract_dow AS metric_time__extract_dow
               , subq_6.metric_time__extract_doy AS metric_time__extract_doy
               , subq_6.listing AS listing
-              , subq_6.user AS user
+              , subq_6."user" AS "user"
               , subq_6.listing__user AS listing__user
               , subq_6.country_latest AS country_latest
               , subq_6.is_lux_latest AS is_lux_latest
@@ -163,7 +163,7 @@ FROM (
                 , subq_5.ds__extract_dow AS metric_time__extract_dow
                 , subq_5.ds__extract_doy AS metric_time__extract_doy
                 , subq_5.listing
-                , subq_5.user
+                , subq_5."user"
                 , subq_5.listing__user
                 , subq_5.country_latest
                 , subq_5.is_lux_latest
@@ -235,7 +235,7 @@ FROM (
                   , listings_latest_src_28000.is_lux AS listing__is_lux_latest
                   , listings_latest_src_28000.capacity AS listing__capacity_latest
                   , listings_latest_src_28000.listing_id AS listing
-                  , listings_latest_src_28000.user_id AS user
+                  , listings_latest_src_28000.user_id AS "user"
                   , listings_latest_src_28000.user_id AS listing__user
                 FROM ***************************.dim_listings_latest listings_latest_src_28000
               ) subq_5
@@ -243,32 +243,32 @@ FROM (
             LEFT OUTER JOIN (
               -- Select: ['user', 'user__revenue_all_time']
               SELECT
-                subq_13.user
+                subq_13."user"
                 , subq_13.user__revenue_all_time
               FROM (
                 -- Compute Metrics via Expressions
                 SELECT
-                  subq_12.user
+                  subq_12."user"
                   , subq_12.revenue AS user__revenue_all_time
                 FROM (
                   -- Compute Metrics via Expressions
                   SELECT
-                    subq_11.user
+                    subq_11."user"
                     , subq_11.__revenue AS revenue
                   FROM (
                     -- Aggregate Inputs for Simple Metrics
                     SELECT
-                      subq_10.user
+                      subq_10."user"
                       , SUM(subq_10.__revenue) AS __revenue
                     FROM (
                       -- Select: ['__revenue', 'user']
                       SELECT
-                        subq_9.user
+                        subq_9."user"
                         , subq_9.__revenue
                       FROM (
                         -- Select: ['__revenue', 'user']
                         SELECT
-                          subq_8.user
+                          subq_8."user"
                           , subq_8.__revenue
                         FROM (
                           -- Metric Time Dimension 'ds'
@@ -306,7 +306,7 @@ FROM (
                             , subq_7.ds__extract_day AS metric_time__extract_day
                             , subq_7.ds__extract_dow AS metric_time__extract_dow
                             , subq_7.ds__extract_doy AS metric_time__extract_doy
-                            , subq_7.user
+                            , subq_7."user"
                             , subq_7.revenue_instance__user
                             , subq_7.__revenue
                           FROM (
@@ -335,7 +335,7 @@ FROM (
                               , EXTRACT(day FROM revenue_src_28000.created_at) AS revenue_instance__ds__extract_day
                               , EXTRACT(isodow FROM revenue_src_28000.created_at) AS revenue_instance__ds__extract_dow
                               , EXTRACT(doy FROM revenue_src_28000.created_at) AS revenue_instance__ds__extract_doy
-                              , revenue_src_28000.user_id AS user
+                              , revenue_src_28000.user_id AS "user"
                               , revenue_src_28000.user_id AS revenue_instance__user
                             FROM ***************************.fct_revenue revenue_src_28000
                           ) subq_7
@@ -343,13 +343,13 @@ FROM (
                       ) subq_9
                     ) subq_10
                     GROUP BY
-                      subq_10.user
+                      subq_10."user"
                   ) subq_11
                 ) subq_12
               ) subq_13
             ) subq_14
             ON
-              subq_6.user = subq_14.user
+              subq_6."user" = subq_14."user"
           ) subq_15
         ) subq_16
         WHERE user__revenue_all_time > 1

@@ -78,7 +78,7 @@ FROM (
                 , subq_0.ds_month__extract_year AS metric_time__extract_year
                 , subq_0.ds_month__extract_quarter AS metric_time__extract_quarter
                 , subq_0.ds_month__extract_month AS metric_time__extract_month
-                , subq_0.user
+                , subq_0."user"
                 , subq_0.account__user
                 , subq_0.account_type
                 , subq_0.account__account_type
@@ -126,7 +126,7 @@ FROM (
                   , EXTRACT(quarter FROM accounts_source_src_28000.ds_month) AS account__ds_month__extract_quarter
                   , EXTRACT(month FROM accounts_source_src_28000.ds_month) AS account__ds_month__extract_month
                   , accounts_source_src_28000.account_type AS account__account_type
-                  , accounts_source_src_28000.user_id AS user
+                  , accounts_source_src_28000.user_id AS "user"
                   , accounts_source_src_28000.user_id AS account__user
                 FROM ***************************.fct_accounts accounts_source_src_28000
               ) subq_0

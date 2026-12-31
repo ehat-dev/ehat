@@ -6,22 +6,22 @@ sql_engine: Postgres
 ---
 -- Write to DataTable
 SELECT
-  subq_8.user
+  subq_8."user"
   , subq_8.current_account_balance_by_user
 FROM (
   -- Compute Metrics via Expressions
   SELECT
-    subq_7.user
+    subq_7."user"
     , subq_7.__current_account_balance_by_user AS current_account_balance_by_user
   FROM (
     -- Aggregate Inputs for Simple Metrics
     SELECT
-      subq_6.user
+      subq_6."user"
       , SUM(subq_6.__current_account_balance_by_user) AS __current_account_balance_by_user
     FROM (
       -- Select: ['__current_account_balance_by_user', 'user']
       SELECT
-        subq_5.user
+        subq_5."user"
         , subq_5.__current_account_balance_by_user
       FROM (
         -- Constrain Output with WHERE
@@ -29,27 +29,27 @@ FROM (
           subq_4.current_account_balance_by_user AS __current_account_balance_by_user
           , subq_4.account__account_type
           , subq_4.ds__day
-          , subq_4.user
+          , subq_4."user"
         FROM (
           -- Join on MAX(ds) and ['user'] grouping by None
           SELECT
             subq_3.ds__day
-            , subq_3.user
+            , subq_3."user"
             , subq_3.account__account_type
             , subq_3.__current_account_balance_by_user AS current_account_balance_by_user
           FROM (
             -- Find MAX(ds__day) in each partition
             SELECT
               subq_2.ds__day
-              , subq_2.user
+              , subq_2."user"
               , subq_2.account__account_type
               , subq_2.__current_account_balance_by_user
-              , MAX(subq_2.ds__day) OVER (PARTITION BY subq_2.user) AS ds__day__complete
+              , MAX(subq_2.ds__day) OVER (PARTITION BY subq_2."user") AS ds__day__complete
             FROM (
               -- Select: ['__current_account_balance_by_user', 'account__account_type', 'ds__day', 'user']
               SELECT
                 subq_1.ds__day
-                , subq_1.user
+                , subq_1."user"
                 , subq_1.account__account_type
                 , subq_1.__current_account_balance_by_user
               FROM (
@@ -100,7 +100,7 @@ FROM (
                   , subq_0.ds__extract_day AS metric_time__extract_day
                   , subq_0.ds__extract_dow AS metric_time__extract_dow
                   , subq_0.ds__extract_doy AS metric_time__extract_doy
-                  , subq_0.user
+                  , subq_0."user"
                   , subq_0.account__user
                   , subq_0.account_type
                   , subq_0.account__account_type
@@ -150,7 +150,7 @@ FROM (
                     , EXTRACT(quarter FROM accounts_source_src_28000.ds_month) AS account__ds_month__extract_quarter
                     , EXTRACT(month FROM accounts_source_src_28000.ds_month) AS account__ds_month__extract_month
                     , accounts_source_src_28000.account_type AS account__account_type
-                    , accounts_source_src_28000.user_id AS user
+                    , accounts_source_src_28000.user_id AS "user"
                     , accounts_source_src_28000.user_id AS account__user
                   FROM ***************************.fct_accounts accounts_source_src_28000
                 ) subq_0
@@ -163,6 +163,6 @@ FROM (
       ) subq_5
     ) subq_6
     GROUP BY
-      subq_6.user
+      subq_6."user"
   ) subq_7
 ) subq_8

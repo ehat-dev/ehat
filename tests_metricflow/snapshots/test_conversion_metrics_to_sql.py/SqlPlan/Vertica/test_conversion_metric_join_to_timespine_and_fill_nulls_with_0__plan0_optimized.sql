@@ -11,7 +11,7 @@ WITH sma_28019_cte AS (
   -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
-    , user_id AS user
+    , user_id AS "user"
     , 1 AS __visits_fill_nulls_with_0_join_to_timespine
   FROM ***************************.fct_visits visits_source_src_28000
 )
@@ -72,7 +72,7 @@ FROM (
         SELECT DISTINCT
           FIRST_VALUE(sma_28019_cte.__visits_fill_nulls_with_0_join_to_timespine) OVER (
             PARTITION BY
-              subq_43.user
+              subq_43."user"
               , subq_43.metric_time__day
               , subq_43.mf_internal_uuid
             ORDER BY sma_28019_cte.metric_time__day DESC
@@ -80,20 +80,20 @@ FROM (
           ) AS __visits_fill_nulls_with_0_join_to_timespine
           , FIRST_VALUE(sma_28019_cte.metric_time__day) OVER (
             PARTITION BY
-              subq_43.user
+              subq_43."user"
               , subq_43.metric_time__day
               , subq_43.mf_internal_uuid
             ORDER BY sma_28019_cte.metric_time__day DESC
             ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
           ) AS metric_time__day
-          , FIRST_VALUE(sma_28019_cte.user) OVER (
+          , FIRST_VALUE(sma_28019_cte."user") OVER (
             PARTITION BY
-              subq_43.user
+              subq_43."user"
               , subq_43.metric_time__day
               , subq_43.mf_internal_uuid
             ORDER BY sma_28019_cte.metric_time__day DESC
             ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-          ) AS user
+          ) AS "user"
           , subq_43.mf_internal_uuid AS mf_internal_uuid
           , subq_43.__buys_null_filled AS __buys_null_filled
         FROM sma_28019_cte
@@ -103,14 +103,14 @@ FROM (
           -- Add column with generated UUID
           SELECT
             DATE_TRUNC('day', ds) AS metric_time__day
-            , user_id AS user
+            , user_id AS "user"
             , 1 AS __buys_null_filled
             , UUID_GENERATE() AS mf_internal_uuid
           FROM ***************************.fct_buys buys_source_src_28000
         ) subq_43
         ON
           (
-            sma_28019_cte.user = subq_43.user
+            sma_28019_cte."user" = subq_43."user"
           ) AND (
             (
               sma_28019_cte.metric_time__day <= subq_43.metric_time__day
