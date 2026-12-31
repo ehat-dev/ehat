@@ -133,6 +133,7 @@ from metricflow.plan_conversion.node_processor import (
     PreJoinNodeProcessor,
 )
 from metricflow.plan_conversion.to_sql_plan.dataflow_to_subquery import DataflowNodeToSqlSubqueryVisitor
+from metricflow_semantic_interfaces import type_enums
 from metricflow_semantic_interfaces.protocols.metric import (
     ConstantPropertyInput,
     ConversionTypeParams,
@@ -409,6 +410,7 @@ class DataflowPlanBuilder:
         metric_spec: MetricSpec,
         base_simple_metric_recipe: SimpleMetricRecipe,
         conversion_simple_metric_recipe: SimpleMetricRecipe,
+        calculation: type_enums.ConversionCalculationType,
         option_set: DataflowPlanOptionSet,
         entity_spec: EntitySpec,
         window: Optional[TimeWindow],
@@ -486,12 +488,15 @@ class DataflowPlanBuilder:
                 f"Unable to build dataflow plan for input conversion metric: {conversion_simple_metric_recipe}"
             )
 
-        # Gets the aggregated opportunities
-        aggregated_base_metric_input_node = self.build_aggregated_simple_metric_input(
-            simple_metric_recipe=base_simple_metric_recipe,
-            predicate_pushdown_state=predicate_pushdown_state,
-            option_set=option_set,
-        )
+        # Rates need a denominator and grouped counts need groups with no conversions. For a
+        # single count the opportunities are only needed for event attribution below.
+        aggregated_base_metric_input_node = None
+        if calculation != type_enums.ConversionCalculationType.CONVERSIONS or queried_linkable_specs:
+            aggregated_base_metric_input_node = self.build_aggregated_simple_metric_input(
+                simple_metric_recipe=base_simple_metric_recipe,
+                predicate_pushdown_state=predicate_pushdown_state,
+                option_set=option_set,
+            )
 
         # Get the time dimension used to calculate the conversion window
         # Currently, both the base/conversion input metrics uses metric_time as it's the default agg time dimension.
@@ -576,7 +581,9 @@ class DataflowPlanBuilder:
             source_node_recipe=recipe_with_join_conversion_source_node,
         )
 
-        # Combine the aggregated opportunities and conversion data sets
+        if aggregated_base_metric_input_node is None:
+            return aggregated_conversions_node
+
         return CombineAggregatedOutputsNode.create(
             parent_nodes=(aggregated_base_metric_input_node, aggregated_conversions_node)
         )
@@ -634,6 +641,7 @@ class DataflowPlanBuilder:
             metric_spec=metric_spec,
             base_simple_metric_recipe=base_metric_recipe,
             conversion_simple_metric_recipe=conversion_metric_recipe,
+            calculation=conversion_type_params.calculation,
             option_set=option_set,
             queried_linkable_specs=queried_linkable_specs,
             predicate_pushdown_state=predicate_pushdown_state,
