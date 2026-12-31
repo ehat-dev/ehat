@@ -17,7 +17,6 @@ from metricflow_semantic_interfaces.protocols import (
 from metricflow_semantic_interfaces.protocols.measure import Measure
 from metricflow_semantic_interfaces.protocols.metadata import Metadata
 from metricflow_semantic_interfaces.protocols.metric import MetricInput
-from metricflow_semantic_interfaces.protocols.where_filter import WhereFilterIntersection
 from metricflow_semantic_interfaces.references import (
     DimensionReference,
     MeasureReference,
@@ -514,6 +513,28 @@ class ConversionMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
                 )
             )
 
+        # Matching requires separate numerator and denominator columns. Reusing the same input
+        # with different filters still produces a single column, even with different reference aliases.
+        if (base_metric and conversion_metric and base_metric.name == conversion_metric.name) or (
+            not base_metric
+            and not conversion_metric
+            and base_measure
+            and conversion_measure
+            # These are the features that distinguish generated simple metrics for a measure.
+            and base_measure.name == conversion_measure.name
+            and base_measure.fill_nulls_with == conversion_measure.fill_nulls_with
+            and base_measure.join_to_timespine == conversion_measure.join_to_timespine
+        ):
+            issues.append(
+                ValidationError(
+                    context=MetricContext(
+                        file_context=FileContext.from_metadata(metadata=metric.metadata),
+                        metric=MetricModelReference(metric_name=metric.name),
+                    ),
+                    message=f"Conversion metric '{metric.name}' requires distinct base and conversion inputs.",
+                )
+            )
+
         return issues
 
     @staticmethod
@@ -593,29 +614,6 @@ class ConversionMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
         return issues
 
     @staticmethod
-    def _validate_no_filter_for_conversion_input(
-        filter: Optional[WhereFilterIntersection],
-        input_name: str,
-        input_object_type: Literal["Measure", "Metric"],
-        is_base_input: bool,
-        main_metric: Metric,
-    ) -> Sequence[ValidationIssue]:
-        issues: List[ValidationIssue] = []
-        if filter is not None and not is_base_input:
-            issues.append(
-                ValidationWarning(
-                    context=MetricContext(
-                        file_context=FileContext.from_metadata(metadata=main_metric.metadata),
-                        metric=MetricModelReference(metric_name=main_metric.name),
-                    ),
-                    message=f"{input_object_type} input '{input_name}' has a filter. "
-                    "For conversion metrics, filtering on the conversion "
-                    "input is not fully supported yet. ",
-                )
-            )
-        return issues
-
-    @staticmethod
     @validate_safely(whats_being_done="checks that the provided measures are valid for conversion metrics")
     def _validate_measures(
         metric: Metric, base_semantic_model: SemanticModel, conversion_semantic_model: SemanticModel
@@ -625,7 +623,6 @@ class ConversionMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
         def _validate_measure(
             input_measure: MetricInputMeasure,
             semantic_model: SemanticModel,
-            is_base_input: bool = True,
         ) -> None:
             measure = None
             for model_measure in semantic_model.measures:
@@ -644,15 +641,6 @@ class ConversionMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
                     main_metric=metric,
                 )
             )
-            issues.extend(
-                ConversionMetricRule._validate_no_filter_for_conversion_input(
-                    filter=input_measure.filter,
-                    input_name=measure.name,
-                    input_object_type="Measure",
-                    is_base_input=is_base_input,
-                    main_metric=metric,
-                )
-            )
 
         conversion_type_params = PydanticMetric.get_checked_conversion_type_params(metric=metric)
         if conversion_type_params.base_measure is not None:
@@ -660,14 +648,12 @@ class ConversionMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
             _validate_measure(
                 input_measure=conversion_type_params.base_measure,
                 semantic_model=base_semantic_model,
-                is_base_input=True,
             )
         if conversion_type_params.conversion_measure is not None:
             # TODO SL-4116, SL-4188: mimic this validation for conversion_metric
             _validate_measure(
                 input_measure=conversion_type_params.conversion_measure,
                 semantic_model=conversion_semantic_model,
-                is_base_input=False,
             )
         return issues
 
@@ -681,7 +667,6 @@ class ConversionMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
         def _validate_metric(
             input_metric: MetricInput,
             semantic_manifest: SemanticManifest,
-            is_base_metric: bool = True,
         ) -> None:
             metric = MetricValidationRuleHelpers.get_metric_from_manifest(input_metric.name, semantic_manifest)
 
@@ -700,28 +685,16 @@ class ConversionMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
                 )
             )
 
-            issues.extend(
-                ConversionMetricRule._validate_no_filter_for_conversion_input(
-                    filter=input_metric.filter,
-                    input_name=metric.name,
-                    input_object_type="Metric",
-                    is_base_input=is_base_metric,
-                    main_metric=metric,
-                )
-            )
-
         conversion_type_params = PydanticMetric.get_checked_conversion_type_params(metric=metric)
         if conversion_type_params.base_metric is not None:
             _validate_metric(
                 input_metric=conversion_type_params.base_metric,
                 semantic_manifest=semantic_manifest,
-                is_base_metric=True,
             )
         if conversion_type_params.conversion_metric is not None:
             _validate_metric(
                 input_metric=conversion_type_params.conversion_metric,
                 semantic_manifest=semantic_manifest,
-                is_base_metric=False,
             )
         return issues
 
