@@ -11,14 +11,14 @@ ADDITIONAL_PRECOMMIT_OPTIONS =
 
 PERFORMANCE_OUTPUT_FILE = performance-report.json
 PERFORMANCE_COMPARISON_OUTPUT_FILE = performance-comparison.md
-TESTS_PERFORMANCE = tests_metricflow/performance
+TESTS_PERFORMANCE = tests_ehat/performance
 
 # Pytest that can populate the persistent source schema
 USE_PERSISTENT_SOURCE_SCHEMA = --use-persistent-source-schema
-TESTS_METRICFLOW = tests_metricflow
-TESTS_METRICFLOW_SEMANTICS = tests_metricflow_semantics
-TESTS_METRICFLOW_SEMANTIC_INTERFACES = tests_metricflow_semantic_interfaces
-POPULATE_PERSISTENT_SOURCE_SCHEMA = $(TESTS_METRICFLOW)/source_schema_tools.py::populate_source_schema
+TESTS_EHAT = tests_ehat
+TESTS_EHAT_SEMANTICS = tests_ehat_semantics
+TESTS_EHAT_SEMANTIC_INTERFACES = tests_ehat_semantic_interfaces
+POPULATE_PERSISTENT_SOURCE_SCHEMA = $(TESTS_EHAT)/source_schema_tools.py::populate_source_schema
 
 # Install Hatch package / project manager
 .PHONY: install-hatch
@@ -36,24 +36,24 @@ perf-compare:
 # Testing and linting
 .PHONY: test
 test:
-	hatch -v run dev-env:pytest -vv -n $(PARALLELISM) $(ADDITIONAL_PYTEST_OPTIONS) $(TESTS_METRICFLOW_SEMANTICS)/
-	hatch -v run dev-env:pytest -vv -n $(PARALLELISM) $(ADDITIONAL_PYTEST_OPTIONS) $(TESTS_METRICFLOW_SEMANTIC_INTERFACES)/
-	hatch -v run dev-env:pytest -vv -n $(PARALLELISM) -m "not slow" $(ADDITIONAL_PYTEST_OPTIONS) $(TESTS_METRICFLOW)/
+	hatch -v run dev-env:pytest -vv -n $(PARALLELISM) $(ADDITIONAL_PYTEST_OPTIONS) $(TESTS_EHAT_SEMANTICS)/
+	hatch -v run dev-env:pytest -vv -n $(PARALLELISM) $(ADDITIONAL_PYTEST_OPTIONS) $(TESTS_EHAT_SEMANTIC_INTERFACES)/
+	hatch -v run dev-env:pytest -vv -n $(PARALLELISM) -m "not slow" $(ADDITIONAL_PYTEST_OPTIONS) $(TESTS_EHAT)/
 
 .PHONY: test-include-slow
 test-include-slow:
-	hatch -v run dev-env:pytest -vv -n $(PARALLELISM) $(ADDITIONAL_PYTEST_OPTIONS) $(TESTS_METRICFLOW_SEMANTICS)/
-	hatch -v run dev-env:pytest -vv -n $(PARALLELISM) $(ADDITIONAL_PYTEST_OPTIONS) $(TESTS_METRICFLOW_SEMANTIC_INTERFACES)/
-	hatch -v run dev-env:pytest -vv -n $(PARALLELISM) $(ADDITIONAL_PYTEST_OPTIONS) $(TESTS_METRICFLOW)/
+	hatch -v run dev-env:pytest -vv -n $(PARALLELISM) $(ADDITIONAL_PYTEST_OPTIONS) $(TESTS_EHAT_SEMANTICS)/
+	hatch -v run dev-env:pytest -vv -n $(PARALLELISM) $(ADDITIONAL_PYTEST_OPTIONS) $(TESTS_EHAT_SEMANTIC_INTERFACES)/
+	hatch -v run dev-env:pytest -vv -n $(PARALLELISM) $(ADDITIONAL_PYTEST_OPTIONS) $(TESTS_EHAT)/
 
 .PHONY: test-postgres
 test-postgres:
-	hatch -v run postgres-env:pytest -vv -n $(PARALLELISM) $(ADDITIONAL_PYTEST_OPTIONS) $(TESTS_METRICFLOW)/
+	hatch -v run postgres-env:pytest -vv -n $(PARALLELISM) $(ADDITIONAL_PYTEST_OPTIONS) $(TESTS_EHAT)/
 
 # Engine-specific test environments.
 .PHONY: test-bigquery
 test-bigquery:
-	hatch -v run bigquery-env:pytest -vv -n $(PARALLELISM) $(ADDITIONAL_PYTEST_OPTIONS) $(TESTS_METRICFLOW)/
+	hatch -v run bigquery-env:pytest -vv -n $(PARALLELISM) $(ADDITIONAL_PYTEST_OPTIONS) $(TESTS_EHAT)/
 
 .PHONY: populate-persistent-source-schema-bigquery
 populate-persistent-source-schema-bigquery:
@@ -61,7 +61,7 @@ populate-persistent-source-schema-bigquery:
 
 .PHONY: test-databricks
 test-databricks:
-	hatch -v run databricks-env:pytest -vv -n $(PARALLELISM) $(ADDITIONAL_PYTEST_OPTIONS) $(TESTS_METRICFLOW)/
+	hatch -v run databricks-env:pytest -vv -n $(PARALLELISM) $(ADDITIONAL_PYTEST_OPTIONS) $(TESTS_EHAT)/
 
 .PHONY: populate-persistent-source-schema-databricks
 populate-persistent-source-schema-databricks:
@@ -69,7 +69,7 @@ populate-persistent-source-schema-databricks:
 
 .PHONY: test-redshift
 test-redshift:
-	hatch -v run redshift-env:pytest -vv -n $(PARALLELISM) $(ADDITIONAL_PYTEST_OPTIONS) $(TESTS_METRICFLOW)/
+	hatch -v run redshift-env:pytest -vv -n $(PARALLELISM) $(ADDITIONAL_PYTEST_OPTIONS) $(TESTS_EHAT)/
 
 .PHONY: populate-persistent-source-schema-redshift
 populate-persistent-source-schema-redshift:
@@ -78,7 +78,7 @@ populate-persistent-source-schema-redshift:
 
 .PHONY: test-snowflake
 test-snowflake:
-	hatch -v run snowflake-env:pytest -vv -n $(PARALLELISM) $(ADDITIONAL_PYTEST_OPTIONS) $(TESTS_METRICFLOW)/
+	hatch -v run snowflake-env:pytest -vv -n $(PARALLELISM) $(ADDITIONAL_PYTEST_OPTIONS) $(TESTS_EHAT)/
 
 .PHONY: populate-persistent-source-schema-snowflake
 populate-persistent-source-schema-snowflake:
@@ -86,7 +86,7 @@ populate-persistent-source-schema-snowflake:
 
 .PHONY: test-clickhouse
 test-clickhouse:
-	hatch -v run clickhouse-env:pytest -vv -n $(PARALLELISM) $(ADDITIONAL_PYTEST_OPTIONS) $(TESTS_METRICFLOW)/
+	hatch -v run clickhouse-env:pytest -vv -n $(PARALLELISM) $(ADDITIONAL_PYTEST_OPTIONS) $(TESTS_EHAT)/
 
 .PHONY: lint
 lint:
@@ -126,10 +126,10 @@ testx-snap:
 
 .PHONY: test-snap-slow
 test-snap-slow:
-	hatch -v run dev-env:pytest -vv -n $(PARALLELISM) --overwrite-snapshots $(TESTS_METRICFLOW_SEMANTICS)/
-	hatch -v run dev-env:pytest -vv -n $(PARALLELISM) --overwrite-snapshots $(TESTS_METRICFLOW_SEMANTIC_INTERFACES)/
-	hatch -v run dev-env:pytest -vv -n $(PARALLELISM) --overwrite-snapshots $(TESTS_METRICFLOW)/
+	hatch -v run dev-env:pytest -vv -n $(PARALLELISM) --overwrite-snapshots $(TESTS_EHAT_SEMANTICS)/
+	hatch -v run dev-env:pytest -vv -n $(PARALLELISM) --overwrite-snapshots $(TESTS_EHAT_SEMANTIC_INTERFACES)/
+	hatch -v run dev-env:pytest -vv -n $(PARALLELISM) --overwrite-snapshots $(TESTS_EHAT)/
 
 .PHONY: test-build-packages
 test-build-packages:
-	PYTHONPATH=. python scripts/ci_tests/run_package_build_tests.py --metricflow-repo-directory=.
+	PYTHONPATH=. python scripts/ci_tests/run_package_build_tests.py --ehat-repo-directory=.

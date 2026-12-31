@@ -1,6 +1,0 @@
-kind: Fixes
-body: Check conversion metrics that use measures, and accept inputs that count a column
-time: 2026-12-30T22:15:00.000000-08:00
-custom:
-    Author: nhandel
-    Issue: None

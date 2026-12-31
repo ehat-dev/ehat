@@ -1,6 +1,0 @@
-kind: Fixes
-body: Apply time offsets to completed conversion rates so the first requested date includes conversions attributed to earlier visits.
-time: 2026-12-30T09:43:59.622213-08:00
-custom:
-    Author: nhandel
-    Issue: N/A

@@ -3,14 +3,15 @@ requires = ["hatchling>=1.27.0,<1.28.0", "hatch-requirements-txt >= 0.4.1, <0.5.
 build-backend = "hatchling.build"
 
 [project]
-name = "metricflow"
-description = "Translates a simple metric definition into reusable SQL and executes it against the SQL engine of your choice."
+name = "ehat"
+description = "ehat (Residual): a trimmed fork of MetricFlow that writes SQL for metric queries made by agents."
 readme = "README.md"
 requires-python = ">=3.15,<3.16"
 license = "Apache-2.0"
 keywords = []
 authors = [
-  {name = "dbt Labs"}
+  {name = "Nick Handel"},
+  {name = "dbt Labs (MetricFlow)"},
 ]
 
 classifiers = [
@@ -27,7 +28,7 @@ dynamic = ["version", "dependencies", "optional-dependencies"]
 allow-direct-references = true
 
 [tool.hatch.version]
-path = "metricflow/__about__.py"
+path = "ehat/__about__.py"
 
 [tool.hatch.metadata.hooks.requirements_txt]
 files = [
@@ -65,32 +66,34 @@ clickhouse-env-requirements = [
 
 
 [project.urls]
-Documentation = "https://docs.getdbt.com/docs/build/about-metricflow"
-"Source Code" = "https://github.com/dbt-labs/metricflow"
+"Source Code" = "https://github.com/nhandel/ehat"
+"Forked From" = "https://github.com/dbt-labs/metricflow"
 
 
 # There are files that hatch will always include as well (e.g. the LICENSE file).
 # See hatch build docs for more details.
 [tool.hatch.build.targets.sdist]
-packages = ["metricflow", "metricflow_semantics", "metricflow_semantic_interfaces"]
+packages = ["ehat", "ehat_semantics", "ehat_semantic_interfaces"]
 
 # include doesn't seem to work with packages, so using force include.
 [tool.hatch.build.targets.sdist.force-include]
 "ATTRIBUTION.md" = "ATTRIBUTION.md"
-"msi_pydantic_shim.py" = "msi_pydantic_shim.py"
+"NOTICE" = "NOTICE"
+"ehat_pydantic_shim.py" = "ehat_pydantic_shim.py"
 
 [tool.hatch.build.targets.wheel]
-packages = ["metricflow", "metricflow_semantics", "metricflow_semantic_interfaces"]
+packages = ["ehat", "ehat_semantics", "ehat_semantic_interfaces"]
 # Test support stays in the repository.
 exclude = [
-  "metricflow_semantics/test_helpers",
-  "metricflow_semantic_interfaces/test_helpers",
-  "metricflow_semantic_interfaces/test_utils.py",
+  "ehat_semantics/test_helpers",
+  "ehat_semantic_interfaces/test_helpers",
+  "ehat_semantic_interfaces/test_utils.py",
 ]
 
 [tool.hatch.build.targets.wheel.force-include]
 "ATTRIBUTION.md" = "ATTRIBUTION.md"
-"msi_pydantic_shim.py" = "msi_pydantic_shim.py"
+"NOTICE" = "NOTICE"
+"ehat_pydantic_shim.py" = "ehat_pydantic_shim.py"
 
 
 # Environment setup
@@ -102,8 +105,8 @@ features = ["dev-env-requirements"]
 
 
 [tool.hatch.envs.postgres-env.env-vars]
-MF_SQL_ENGINE_URL="postgresql://metricflow@localhost:5432/metricflow"
-MF_SQL_ENGINE_PASSWORD="metricflowing"
+EHAT_SQL_ENGINE_URL="postgresql://ehat@localhost:5432/ehat"
+EHAT_SQL_ENGINE_PASSWORD="ehat"
 
 [tool.hatch.envs.postgres-env]
 description = "Dev environment for working with PostgreSQL"
@@ -137,11 +140,11 @@ template = "dev-env"
 features = ["snowflake-env-requirements"]
 
 
-# Warehouse database `metricflow` is the connect-time database. Per-test schemas are CREATE DATABASE.
+# Warehouse database `ehat` is the connect-time database. Per-test schemas are CREATE DATABASE.
 [tool.hatch.envs.clickhouse-env.env-vars]
-MF_TEST_ADAPTER_TYPE="clickhouse"
-MF_SQL_ENGINE_URL="{env:MF_SQL_ENGINE_URL:clickhouse://metricflow@localhost:8123/metricflow}"
-MF_SQL_ENGINE_PASSWORD="{env:MF_SQL_ENGINE_PASSWORD:metricflowing}"
+EHAT_TEST_ADAPTER_TYPE="clickhouse"
+EHAT_SQL_ENGINE_URL="{env:EHAT_SQL_ENGINE_URL:clickhouse://ehat@localhost:8123/ehat}"
+EHAT_SQL_ENGINE_PASSWORD="{env:EHAT_SQL_ENGINE_PASSWORD:ehat}"
 
 [tool.hatch.envs.clickhouse-env]
 description = "Experimental ClickHouse engine tests (see local-data-warehouses/README.md)"
@@ -154,4 +157,4 @@ line-length = 120
 
 [tool.pytest.ini_options]
 python_functions = "test_* populate_source_schema"
-addopts = "--ignore tests_metricflow/performance/"
+addopts = "--ignore tests_ehat/performance/"

@@ -1,6 +1,0 @@
-kind: Fixes
-body: Keep values from a joined table when a second join, through that table to an SCD table, has no valid row
-time: 2026-12-30T23:41:00.000000-08:00
-custom:
-    Author: nhandel
-    Issue: None

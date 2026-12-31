@@ -1,6 +1,0 @@
-kind: Fixes
-body: Render valid PostgreSQL intervals for offsets and windows shorter than an hour
-time: 2026-12-30T21:45:00.000000-08:00
-custom:
-    Author: nhandel
-    Issue: None

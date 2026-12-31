@@ -1,0 +1,87 @@
+name: Required Tests
+on:
+  pull_request:
+    # run these jobs when a PR is opened, reopened, or updated (synchronize)
+    # synchronize = commit(s) pushed to the pull request
+    types:
+      - opened
+      - reopened
+      - synchronize
+jobs:
+
+  ehat-unit-tests-duckdb:
+    name: ehat Tests (DuckDB)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check-out the repo
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # actions/checkout@v4
+
+      - uses: ./.github/actions/run-ehat-tests
+        with:
+          make-target: "test-include-slow"
+
+  ehat-unit-tests-postgres:
+    name: ehat Tests (PostgreSQL)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres
+        env:
+          POSTGRES_USER: ehat
+          POSTGRES_PASSWORD: ehat
+          POSTGRES_DB: ehat
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+    steps:
+
+      - name: Check-out the repo
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # actions/checkout@v4
+
+      - uses: ./.github/actions/run-ehat-tests
+        with:
+          make-target: "test-postgres"
+          hatch-environment-cache-config-json: >-
+            {
+              "configs": [
+                {"hatch_project_directory": ".", "hatch_environment_name": "postgres-env"}
+              ]
+            }
+
+  ehat-package-tests:
+    name: ehat Packages Tests
+    runs-on: ubuntu-latest
+    steps:
+
+      - name: Check-out the repo
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # actions/checkout@v4
+
+      - name: Setup Python Environment
+        uses: ./.github/actions/setup-python-env
+        with:
+          hatch-environment-cache-config-json: >-
+            {
+              "configs": [
+                {"hatch_project_directory": ".", "hatch_environment_name": "dev-env"}
+              ]
+            }
+
+      - name: Run Package-Build Tests
+        shell: bash
+        run: "make test-build-packages"
+
+  ehat-unit-tests:
+    # This step is used to simplify setup for branch protection. Branch protection is configured to check if this step
+    # fails vs. checking all test steps.
+    name: ehat Unit Tests
+    runs-on: ubuntu-latest
+    if: ${{ always() }}
+    needs: [ehat-unit-tests-duckdb, ehat-unit-tests-postgres]
+    steps:
+
+      - name: Check success
+        run: test ${{ needs.ehat-unit-tests-duckdb.result }} = 'success' -a ${{ needs.ehat-unit-tests-postgres.result }} = 'success'

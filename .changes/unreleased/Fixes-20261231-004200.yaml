@@ -1,6 +1,0 @@
-kind: Fixes
-body: Join a daily partition to a weekly or monthly partition by the shared grain instead of only matching the first day
-time: 2026-12-31T00:42:00.000000-08:00
-custom:
-    Author: nhandel
-    Issue: None

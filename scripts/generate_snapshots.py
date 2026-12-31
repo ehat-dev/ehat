@@ -2,7 +2,7 @@
 
 Credentials are stored as a JSON string in an environment variable set via a shell command like:
 
-export MF_TEST_ENGINE_CREDENTIAL_SETS=$(cat <<EOF
+export EHAT_TEST_ENGINE_CREDENTIAL_SETS=$(cat <<EOF
 {
     "bigquery": {
         "engine_url": "bigquery://",
@@ -47,8 +47,8 @@ from typing import Final, Optional, Sequence, cast
 logger = logging.getLogger(__name__)
 
 
-MF_TEST_DIRECTORY = "tests_metricflow"
-MF_SEMANTICS_TEST_DIRECTORY = "tests_metricflow_semantics"
+EHAT_TEST_DIRECTORY = "tests_ehat"
+EHAT_SEMANTICS_TEST_DIRECTORY = "tests_ehat_semantics"
 
 DUCKDB_ENGINE_NAME: Final[str] = "duckdb"
 
@@ -72,16 +72,16 @@ SQL_ENGINE_SNAPSHOT_MARKER_NAME = "sql_engine_snapshot"
 
 
 @dataclass(frozen=True)
-class MetricFlowTestCredentialSet:  # noqa: D101
+class EhatTestCredentialSet:  # noqa: D101
     engine_url: Optional[str]
     engine_password: Optional[str]
 
 
 @dataclass(frozen=True)
-class MetricFlowEngineConfiguration:  # noqa: D101
+class EhatEngineConfiguration:  # noqa: D101
     engine: str
     hatch_environment: str
-    credential_set: MetricFlowTestCredentialSet
+    credential_set: EhatTestCredentialSet
 
 
 @dataclass(frozen=True)
@@ -100,19 +100,19 @@ def _parse_args(argv: Optional[Sequence[str]] = None) -> GenerateSnapshotsConfig
     return GenerateSnapshotsConfig(engine=args.engine)
 
 
-def _credential_set_from_json(credential_set_json: dict[str, object]) -> MetricFlowTestCredentialSet:
-    return MetricFlowTestCredentialSet(
+def _credential_set_from_json(credential_set_json: dict[str, object]) -> EhatTestCredentialSet:
+    return EhatTestCredentialSet(
         engine_url=cast(Optional[str], credential_set_json.get("engine_url")),
         engine_password=cast(Optional[str], credential_set_json.get("engine_password")),
     )
 
 
-def parse_credential_sets(credential_sets_json_str: str) -> Sequence[MetricFlowEngineConfiguration]:
+def parse_credential_sets(credential_sets_json_str: str) -> Sequence[EhatEngineConfiguration]:
     """Parse the JSON credential config for all engines."""
     credential_sets_json = cast(dict[str, dict[str, object]], json.loads(credential_sets_json_str))
 
     return tuple(
-        MetricFlowEngineConfiguration(
+        EhatEngineConfiguration(
             engine=engine,
             hatch_environment=hatch_environment,
             credential_set=_credential_set_from_json(credential_sets_json[engine]),
@@ -132,25 +132,25 @@ def run_hatch_command(hatch_environment: str, command: Sequence[str]) -> None:
     subprocess.run(complete_command, check=True)
 
 
-def set_engine_env_variables(test_configuration: MetricFlowEngineConfiguration) -> None:
+def set_engine_env_variables(test_configuration: EhatEngineConfiguration) -> None:
     """Set connection env variables dynamically for the engine being used.
 
-    Requires MF_TEST_ENGINE_CREDENTIALS env variable to be set with creds for all engines.
+    Requires EHAT_TEST_ENGINE_CREDENTIALS env variable to be set with creds for all engines.
     """
     if test_configuration.credential_set.engine_url is None:
-        if "MF_SQL_ENGINE_URL" in os.environ:
-            del os.environ["MF_SQL_ENGINE_URL"]
+        if "EHAT_SQL_ENGINE_URL" in os.environ:
+            del os.environ["EHAT_SQL_ENGINE_URL"]
     else:
-        os.environ["MF_SQL_ENGINE_URL"] = test_configuration.credential_set.engine_url
+        os.environ["EHAT_SQL_ENGINE_URL"] = test_configuration.credential_set.engine_url
 
     if test_configuration.credential_set.engine_password is None:
-        if "MF_SQL_ENGINE_PASSWORD" in os.environ:
-            del os.environ["MF_SQL_ENGINE_PASSWORD"]
+        if "EHAT_SQL_ENGINE_PASSWORD" in os.environ:
+            del os.environ["EHAT_SQL_ENGINE_PASSWORD"]
     else:
-        os.environ["MF_SQL_ENGINE_PASSWORD"] = test_configuration.credential_set.engine_password
+        os.environ["EHAT_SQL_ENGINE_PASSWORD"] = test_configuration.credential_set.engine_password
 
 
-def run_tests(test_configuration: MetricFlowEngineConfiguration) -> None:  # noqa: D103
+def run_tests(test_configuration: EhatEngineConfiguration) -> None:  # noqa: D103
     set_engine_env_variables(test_configuration)
 
     if test_configuration.engine == DUCKDB_ENGINE_NAME:
@@ -166,11 +166,11 @@ def run_tests(test_configuration: MetricFlowEngineConfiguration) -> None:  # noq
                 "--overwrite-snapshots",
                 "-k",
                 "not itest",
-                MF_TEST_DIRECTORY,
+                EHAT_TEST_DIRECTORY,
             ),
         )
 
-        # Run snapshots changes for metricflow-semantics
+        # Run snapshots changes for ehat-semantics
         # these are not dialect specific, so only need to run once
         run_hatch_command(
             hatch_environment=test_configuration.hatch_environment,
@@ -181,7 +181,7 @@ def run_tests(test_configuration: MetricFlowEngineConfiguration) -> None:  # noq
                 "-n",
                 "4",
                 "--overwrite-snapshots",
-                MF_SEMANTICS_TEST_DIRECTORY,
+                EHAT_SEMANTICS_TEST_DIRECTORY,
             ),
         )
     elif test_configuration.engine in ENGINE_NAME_TO_HATCH_ENVIRONMENT_NAME:
@@ -199,7 +199,7 @@ def run_tests(test_configuration: MetricFlowEngineConfiguration) -> None:  # noq
             [
                 "-m",
                 SQL_ENGINE_SNAPSHOT_MARKER_NAME,
-                MF_TEST_DIRECTORY,
+                EHAT_TEST_DIRECTORY,
             ]
         )
         run_hatch_command(hatch_environment=test_configuration.hatch_environment, command=command)
@@ -213,12 +213,12 @@ def setup_logging() -> None:
     logging.basicConfig(level=logging.INFO, format=dev_format)
 
 
-def load_engine_configs() -> Sequence[MetricFlowEngineConfiguration]:
+def load_engine_configs() -> Sequence[EhatEngineConfiguration]:
     """Load test credential sets from the environment."""
-    credential_sets_json_str = os.environ.get("MF_TEST_ENGINE_CREDENTIAL_SETS")
+    credential_sets_json_str = os.environ.get("EHAT_TEST_ENGINE_CREDENTIAL_SETS")
     if credential_sets_json_str is None:
         raise ValueError(
-            f"Environment variable: MF_TEST_ENGINE_CREDENTIAL_SETS has not been set. Please see the comment in "
+            f"Environment variable: EHAT_TEST_ENGINE_CREDENTIAL_SETS has not been set. Please see the comment in "
             f"{__file__} for details on how to set it."
         )
 
@@ -232,7 +232,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     engine_configs = load_engine_configs()
     if args.engine is not None:
         engine_configs = tuple(engine_config for engine_config in engine_configs if engine_config.engine == args.engine)
-    logger.info(f"Running tests in {MF_TEST_DIRECTORY} with the marker {SQL_ENGINE_SNAPSHOT_MARKER_NAME}")
+    logger.info(f"Running tests in {EHAT_TEST_DIRECTORY} with the marker {SQL_ENGINE_SNAPSHOT_MARKER_NAME}")
     for engine_config in engine_configs:
         logger.info(f"Running tests for {engine_config.engine} with URL: {engine_config.credential_set.engine_url}")
         run_tests(engine_config)

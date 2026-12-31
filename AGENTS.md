@@ -1,4 +1,4 @@
-# MetricFlow Project Rules
+# ehat Project Rules
 
 Read [ARCHITECTURE.md](ARCHITECTURE.md) for package boundaries, compiler responsibilities and review checks.
 

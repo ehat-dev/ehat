@@ -1,6 +1,0 @@
-kind: Fixes
-body: Apply filters on cumulative metric inputs to transactions before calculating running totals, including filters on joined dimensions. Dimensions with a validity window still use the reported date.
-time: 2026-12-30T08:59:29.560941-08:00
-custom:
-    Author: nhandel davidcelekli
-    Issue: "2164"

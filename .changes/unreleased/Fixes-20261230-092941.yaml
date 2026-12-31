@@ -1,6 +1,0 @@
-kind: Fixes
-body: Keep metric values separate from same-named entity keys when filtering, grouping or computing other metrics.
-time: 2026-12-30T09:29:41.555717-08:00
-custom:
-    Author: nhandel
-    Issue: None

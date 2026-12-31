@@ -80,5 +80,5 @@ convention = "google"
 
 [lint.isort]
 required-imports = ["from __future__ import annotations"]
-known-first-party = ["metricflow"]
-known-third-party = ["metricflow_semantics"]
+known-first-party = ["ehat"]
+known-third-party = ["ehat_semantics"]

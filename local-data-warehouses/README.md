@@ -17,12 +17,12 @@ In a separate terminal window, run PostgreSQL in the background. Note - you MUST
 make postgres
 ```
 
-Then, when running `pytest`, ensure that `MF_SQL_ENGINE_URL` and `MF_SQL_ENGINE_PASSWORD` are setup
+Then, when running `pytest`, ensure that `EHAT_SQL_ENGINE_URL` and `EHAT_SQL_ENGINE_PASSWORD` are setup
 to access the PostgreSQL instance.
 
 ```sh
-export MF_SQL_ENGINE_URL="postgresql://metricflow@localhost:5432/metricflow"
-export MF_SQL_ENGINE_PASSWORD="metricflowing"
+export EHAT_SQL_ENGINE_URL="postgresql://ehat@localhost:5432/ehat"
+export EHAT_SQL_ENGINE_PASSWORD="ehat"
 
 poetry run pytest tests/
 ```
@@ -45,14 +45,14 @@ make clickhouse
 Then run the ClickHouse suite:
 
 ```sh
-export MF_SQL_ENGINE_URL="clickhouse://metricflow@localhost:8123/metricflow"
-export MF_SQL_ENGINE_PASSWORD="metricflowing"
+export EHAT_SQL_ENGINE_URL="clickhouse://ehat@localhost:8123/ehat"
+export EHAT_SQL_ENGINE_PASSWORD="ehat"
 
 make test-clickhouse
 ```
 
 The Hatch environment uses these values when present and otherwise defaults to
-`localhost:8123` with the password `metricflowing`.
+`localhost:8123` with the password `ehat`.
 
 The ClickHouse container exposes:
 
@@ -61,6 +61,6 @@ The ClickHouse container exposes:
 
 Default credentials:
 
-- Database: `metricflow`
-- User: `metricflow`
-- Password: `metricflowing`
+- Database: `ehat`
+- User: `ehat`
+- Password: `ehat`

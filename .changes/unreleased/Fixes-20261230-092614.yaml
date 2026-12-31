@@ -1,6 +1,0 @@
-kind: Fixes
-body: Apply time bounds before grouping by named dates, date parts or custom periods, and keep daily custom offsets valid at every SQL optimization level.
-time: 2026-12-30T09:26:14.100869-08:00
-custom:
-    Author: nhandel
-    Issue: None

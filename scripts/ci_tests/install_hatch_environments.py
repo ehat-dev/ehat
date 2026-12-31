@@ -10,7 +10,7 @@ import json
 import logging
 from pathlib import Path
 
-from scripts.mf_script_helper import MetricFlowScriptHelper
+from scripts.ehat_script_helper import EhatScriptHelper
 
 logger = logging.getLogger(__name__)
 
@@ -21,14 +21,14 @@ def _install_hatch_environment_dependencies(hatch_project_directory: Path, hatch
         f"Installing dependencies for  `hatch` environment {hatch_environment_name!r} in {str(hatch_project_directory)!r}"
     )
 
-    MetricFlowScriptHelper.run_command(
+    EhatScriptHelper.run_command(
         ["hatch", "--verbose", "run", f"{hatch_environment_name}:true"],
         working_directory=hatch_project_directory,
     )
 
 
 if __name__ == "__main__":
-    MetricFlowScriptHelper.setup_logging()
+    EhatScriptHelper.setup_logging()
 
     parser = argparse.ArgumentParser()
     parser.add_argument(

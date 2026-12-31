@@ -1,8 +1,0 @@
-kind: Fixes
-body: >-
-    Accept time constraints with a UTC offset, and explain the problem when one is used in a query
-    without metrics or `metric_time`
-time: 2026-12-30T21:46:00.000000-08:00
-custom:
-    Author: nhandel
-    Issue: "2129"

@@ -11,7 +11,7 @@ import venv
 from collections.abc import Sequence
 from pathlib import Path
 
-from scripts.mf_script_helper import MetricFlowScriptHelper
+from scripts.ehat_script_helper import EhatScriptHelper
 
 logger = logging.getLogger(__name__)
 
@@ -39,19 +39,19 @@ def _run_package_test(package_directory: Path, package_test_script: Path) -> Non
 
             logger.info(f"Using package at {package_directory_str!r}")
 
-            MetricFlowScriptHelper.run_command(["hatch", "clean"], working_directory=package_directory)
-            MetricFlowScriptHelper.run_command(["hatch", "build"], working_directory=package_directory)
+            EhatScriptHelper.run_command(["hatch", "clean"], working_directory=package_directory)
+            EhatScriptHelper.run_command(["hatch", "build"], working_directory=package_directory)
 
             logger.info("Installing package in venv using generated wheels")
             paths_to_wheels = _get_wheels_in_directory(package_directory.joinpath("dist"))
             if len(paths_to_wheels) != 1:
                 raise RuntimeError(f"Expected exactly one wheel but got {paths_to_wheels}")
 
-            MetricFlowScriptHelper.run_command([pip_executable, "install", str(paths_to_wheels[0])])
+            EhatScriptHelper.run_command([pip_executable, "install", str(paths_to_wheels[0])])
 
             logger.info("Running test using venv")
             venv_activate = venv_directory.joinpath("bin", "activate").as_posix()
-            MetricFlowScriptHelper.run_shell_command(
+            EhatScriptHelper.run_shell_command(
                 # Using period instead of `source` for compatibility with `sh`.
                 f"cd {temporary_directory_str} && . {venv_activate} && python {package_test_script_str}",
             )
@@ -76,17 +76,17 @@ class PackageBuildTestFailureException(Exception):  # noqa: D101
 
 
 if __name__ == "__main__":
-    MetricFlowScriptHelper.setup_logging()
+    EhatScriptHelper.setup_logging()
 
     parser = argparse.ArgumentParser()
-    parser.add_argument("--metricflow-repo-directory", help="Path to the `metricflow` repo.", required=True)
+    parser.add_argument("--ehat-repo-directory", help="Path to the `ehat` repo.", required=True)
     args = parser.parse_args()
 
-    metricflow_repo_directory = Path(args.metricflow_repo_directory).resolve()
+    ehat_repo_directory = Path(args.ehat_repo_directory).resolve()
 
-    logger.info(f"Using {metricflow_repo_directory=}")
+    logger.info(f"Using {ehat_repo_directory=}")
 
     _run_package_test(
-        package_directory=metricflow_repo_directory,
-        package_test_script=metricflow_repo_directory.joinpath("scripts/ci_tests/metricflow_package_test.py"),
+        package_directory=ehat_repo_directory,
+        package_test_script=ehat_repo_directory.joinpath("scripts/ci_tests/ehat_package_test.py"),
     )
