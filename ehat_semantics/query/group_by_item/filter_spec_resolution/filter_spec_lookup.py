@@ -116,7 +116,7 @@ class FilterSpecResolutionLookUp(Mergeable):
 
 @dataclass(frozen=True)
 class NonParsableFilterResolution(PathPrefixable):
-    """A where filter intersection that couldn't be parsed e.g. Jinja error."""
+    """A where filter intersection that can't be used, e.g. due to a Jinja error or a combination of items."""
 
     filter_location_path: EhatQueryResolutionPath
     where_filter_intersection: WhereFilterIntersection

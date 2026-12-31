@@ -8,9 +8,11 @@ from ehat_semantics.dag.ehat_dag import DisplayedProperty
 from ehat_semantics.dag.id_prefix import IdPrefix, StaticIdPrefix
 from ehat_semantics.specs.where_filter.where_filter_spec import WhereFilterSpec
 from ehat_semantics.toolkit.visitor import VisitorOutputT
+from typing_extensions import override
 
 from ehat.dataflow.dataflow_plan import DataflowPlanNode
 from ehat.dataflow.dataflow_plan_visitor import DataflowPlanNodeVisitor
+from ehat_semantic_interfaces.references import SemanticModelReference
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +51,15 @@ class WhereFilterNode(DataflowPlanNode):
 
     def accept(self, visitor: DataflowPlanNodeVisitor[VisitorOutputT]) -> VisitorOutputT:  # noqa: D102
         return visitor.visit_where_constraint_node(self)
+
+    @override
+    @property
+    def _input_semantic_models(self) -> Sequence[SemanticModelReference]:
+        return tuple(
+            filter_spec.child_match.model_reference
+            for filter_spec in self.filter_specs
+            if filter_spec.child_match is not None
+        )
 
     @property
     def description(self) -> str:  # noqa: D102

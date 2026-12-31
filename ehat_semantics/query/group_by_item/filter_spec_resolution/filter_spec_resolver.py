@@ -3,7 +3,7 @@ from __future__ import annotations
 import itertools
 import logging
 from collections import defaultdict
-from typing import Dict, List, Optional, Sequence, Set, Union
+from typing import Dict, List, Optional, Sequence, Set, Tuple, Union
 
 from ehat_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 from ehat_semantics.naming.object_builder_str import ObjectBuilderNameConverter
@@ -41,9 +41,11 @@ from ehat_semantics.query.group_by_item.resolution_dag.resolution_nodes.simple_m
 )
 from ehat_semantics.query.group_by_item.resolution_path import EhatQueryResolutionPath
 from ehat_semantics.query.issues.filter_spec_resolver.invalid_where import WhereFilterParsingIssue
+from ehat_semantics.query.issues.group_by_item_resolver.filter_only_item import FilterOnlyItemIssue
 from ehat_semantics.query.issues.issues_base import (
     EhatQueryResolutionIssueSet,
 )
+from ehat_semantics.specs.where_filter.where_filter_spec import ChildRowMatch
 from ehat_semantics.toolkit.ehat_logging.lazy_formattable import LazyFormat
 from ehat_semantics.toolkit.performance_helpers import ehat_log_duration
 from typing_extensions import override
@@ -348,6 +350,7 @@ class _ResolveWhereFilterSpecVisitor(GroupByItemResolutionNodeVisitor[FilterSpec
         filter_call_parameter_sets_by_location: Dict[WhereFilterLocation, List[JinjaCallParameterSets]] = defaultdict(
             list
         )
+        parsed_filters: List[Tuple[WhereFilterLocation, WhereFilter, JinjaCallParameterSets]] = []
         # No input metric in locations when we get here
         for location, where_filters in where_filters_and_locations.items():
             for where_filter in where_filters:
@@ -379,6 +382,7 @@ class _ResolveWhereFilterSpecVisitor(GroupByItemResolutionNodeVisitor[FilterSpec
                     )
                     continue
                 filter_call_parameter_sets_by_location[location].append(filter_call_parameter_sets)
+                parsed_filters.append((location, where_filter, filter_call_parameter_sets))
 
         deduped_filter_call_parameter_sets_by_location = {
             location: _ResolveWhereFilterSpecVisitor._dedupe_filter_call_parameter_sets(filter_call_parameter_sets_list)
@@ -421,6 +425,25 @@ class _ResolveWhereFilterSpecVisitor(GroupByItemResolutionNodeVisitor[FilterSpec
                     )
                 )
 
+        lookup_key_to_resolution = {resolution.lookup_key: resolution for resolution in resolutions}
+        for location, where_filter, filter_call_parameter_sets in parsed_filters:
+            issue = self._check_items_in_filter(
+                where_filter=where_filter,
+                item_resolutions=tuple(
+                    lookup_key_to_resolution[ResolvedSpecLookUpKey(location, item.call_parameter_set)]
+                    for item in self._map_filter_parameter_sets_to_pattern(filter_call_parameter_sets)
+                ),
+                resolution_path=resolution_path,
+            )
+            if issue is not None:
+                non_parsable_resolutions.append(
+                    NonParsableFilterResolution(
+                        filter_location_path=resolution_path,
+                        where_filter_intersection=PydanticWhereFilterIntersection(where_filters=[where_filter]),
+                        issue_set=EhatQueryResolutionIssueSet.from_issue(issue),
+                    )
+                )
+
         if any(resolution.issue_set.has_errors for resolution in resolutions) or len(non_parsable_resolutions) > 0:
             return FilterSpecResolutionLookUp(
                 spec_resolutions=tuple(resolution for resolution in resolutions if resolution.issue_set.has_errors),
@@ -431,3 +454,33 @@ class _ResolveWhereFilterSpecVisitor(GroupByItemResolutionNodeVisitor[FilterSpec
             spec_resolutions=tuple(resolutions),
             non_parsable_resolutions=tuple(non_parsable_resolutions),
         )
+
+    @staticmethod
+    def _check_items_in_filter(
+        where_filter: WhereFilter,
+        item_resolutions: Sequence[FilterSpecResolution],
+        resolution_path: EhatQueryResolutionPath,
+    ) -> Optional[FilterOnlyItemIssue]:
+        """Check that a filter with an item from a child model only has items from that model.
+
+        A filter on a child model is false for a row without child rows. That's wrong for `<child item> OR <other item>`
+        when the other condition is true, so a combination isn't supported.
+        """
+        # An item without a match in a child model is in here as `None`.
+        child_match_to_resolution: Dict[Optional[ChildRowMatch], FilterSpecResolution] = {}
+        for resolution in item_resolutions:
+            annotated_spec = resolution.resolved_spec
+            if annotated_spec is None:
+                # There's already an issue for this item.
+                return None
+            child_match_to_resolution[ChildRowMatch.find_in_annotated_specs((annotated_spec,))] = resolution
+
+        for child_match, resolution in child_match_to_resolution.items():
+            if child_match is not None and len(child_match_to_resolution) > 1:
+                return FilterOnlyItemIssue.for_mixed_filter(
+                    where_sql_template=where_filter.where_sql_template,
+                    input_str=resolution.object_builder_str,
+                    model_name=child_match.model_reference.semantic_model_name,
+                    query_resolution_path=resolution_path,
+                )
+        return None

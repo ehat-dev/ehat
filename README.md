@@ -36,6 +36,31 @@ pip install "ehat @ git+https://github.com/nhandel/ehat.git@<commit>"
 To see how a query is compiled, start with [`EhatEngine.explain`](ehat/engine/ehat_engine.py). It needs a
 [`SqlClient`](ehat/protocols/sql_client.py) to choose the SQL dialect. Only `EhatEngine.query` runs SQL.
 
+## Filter by a child model
+
+An order can have many tags. If `orders` has the primary (or unique) entity `order`, and `order_tags` has the foreign
+entity `order`, a metric of `orders` can be filtered by the dimensions of `order_tags`:
+
+```
+{{ Dimension('order__tag_name') }} = 'gift'
+```
+
+This keeps the orders that have a matching tag, using `EXISTS` (or `SEMI JOIN` in DuckDB and Databricks). An order with
+three such tags still counts once. Grouping by `order__tag_name` is an error, as it would count that order three times.
+
+- **One filter is about one tag.** `tag_name = 'gift' AND weight > 2` needs a single tag with both. As two separate
+  filters, two different tags can match.
+- **`!=` and `NOT` are about a tag too.** `tag_name != 'gift'` keeps orders that have some tag other than `gift`, even if
+  they also have a `gift` tag. It doesn't mean "orders without a `gift` tag", and there is no filter for that yet.
+- **Orders without tags never match**, not even with `tag_name IS NULL`.
+- **Don't mix models in one filter.** A filter with `order__tag_name` can't also have `order__status` or a dimension of
+  another child model. That's an error, also if `order__status` is written without a template. Use separate filters,
+  which are combined with `AND`. SQL that ehat can't parse to check this is an error too.
+- A dimension that can be reached with a normal join takes precedence over one with the same name in a child model. A name
+  that's in two child models is an error.
+- Only direct children of the metric's model work. Not available: entities and custom time grains of the child, children
+  with a validity window, and children that have a partition column in common with the metric's model.
+
 ## Work on it
 
 [ARCHITECTURE.md](ARCHITECTURE.md) shows where a change belongs. [CONTRIBUTING.md](CONTRIBUTING.md) covers setup and

@@ -6,7 +6,7 @@ from typing import Optional, Sequence, Tuple
 
 from ehat_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 from ehat_semantics.model.semantic_model_derivation import SemanticModelDerivation
-from ehat_semantics.model.semantics.linkable_element_set_base import BaseGroupByItemSet
+from ehat_semantics.model.semantics.linkable_element_set_base import AnnotatedSpec, BaseGroupByItemSet
 from ehat_semantics.naming.object_builder_scheme import ObjectBuilderNamingScheme
 from ehat_semantics.query.group_by_item.candidate_push_down.push_down_visitor import (
     PushDownResult,
@@ -17,6 +17,7 @@ from ehat_semantics.query.group_by_item.resolution_dag.dag import GroupByItemRes
 from ehat_semantics.query.group_by_item.resolution_dag.resolution_nodes.base_node import GroupByItemResolutionNode
 from ehat_semantics.query.group_by_item.resolution_path import EhatQueryResolutionPath
 from ehat_semantics.query.issues.group_by_item_resolver.ambiguous_group_by_item import AmbiguousGroupByItemIssue
+from ehat_semantics.query.issues.group_by_item_resolver.filter_only_item import FilterOnlyItemIssue
 from ehat_semantics.query.issues.issues_base import (
     EhatQueryResolutionIssueSet,
 )
@@ -32,6 +33,7 @@ from ehat_semantics.specs.patterns.spec_pattern import SpecPattern
 from ehat_semantics.specs.patterns.typed_patterns import TimeDimensionPattern
 from ehat_semantics.specs.spec_set import InstanceSpecSet, group_specs_by_type
 from ehat_semantics.toolkit.cache.result_cache import ResultCache
+from ehat_semantics.toolkit.collections.ordered_set import FrozenOrderedSet
 from ehat_semantics.toolkit.ehat_logging.lazy_formattable import LazyFormat
 from ehat_semantics.toolkit.ehat_logging.pretty_print import ehat_pformat
 from ehat_semantics.toolkit.string_helpers import ehat_indent
@@ -39,7 +41,7 @@ from typing_extensions import override
 
 from ehat_semantic_interfaces.call_parameter_sets import TimeDimensionCallParameterSet
 from ehat_semantic_interfaces.naming.keywords import METRIC_TIME_ELEMENT_NAME
-from ehat_semantic_interfaces.references import SemanticModelReference, TimeDimensionReference
+from ehat_semantic_interfaces.references import MetricReference, SemanticModelReference, TimeDimensionReference
 from ehat_semantic_interfaces.type_enums import TimeGranularity
 
 logger = logging.getLogger(__name__)
@@ -104,11 +106,14 @@ class GroupByItemResolver:
         self,
         spec_pattern: SpecPattern,
         suggestion_generator: Optional[QueryItemSuggestionGenerator],
+        metric_references: Sequence[MetricReference] = (),
     ) -> GroupByItemResolution:
         """Returns the spec that corresponds to the one described by spec_pattern and is valid for the query.
 
         For queries, if the pattern matches to a spec for the same element at different grains, the spec with the finest
         common grain is returned, unless the spec is metric_time, in which case the default grain is returned.
+
+        The metrics in the query are used to explain why an item that is valid in a filter can't be queried.
         """
         push_down_visitor = _PushDownGroupByItemCandidatesVisitor(
             manifest_lookup=self._manifest_lookup,
@@ -120,10 +125,21 @@ class GroupByItemResolver:
         push_down_result: PushDownResult = self._resolution_dag.sink_node.accept(push_down_visitor)
 
         if push_down_result.candidate_set.num_candidates == 0:
+            filter_only_items = self._manifest_lookup.metric_lookup.get_common_filter_only_items(metric_references)
+            child_model_names = self._matching_model_names(
+                (*filter_only_items.annotated_specs, *filter_only_items.ambiguous_specs), spec_pattern
+            )
             return GroupByItemResolution(
                 spec=None,
                 linkable_element_set=GroupByItemSet(),
-                issue_set=push_down_result.issue_set,
+                issue_set=EhatQueryResolutionIssueSet.from_issue(
+                    FilterOnlyItemIssue.for_group_by(
+                        model_names=child_model_names,
+                        query_resolution_path=EhatQueryResolutionPath.from_path_item(self._resolution_dag.sink_node),
+                    )
+                )
+                if child_model_names
+                else push_down_result.issue_set,
             )
 
         for candidate_filter in (
@@ -198,7 +214,7 @@ class GroupByItemResolver:
             push_down_result = push_down_result.filter_candidates_by_pattern(candidate_filter)
 
         if push_down_result.candidate_set.num_candidates == 0:
-            return GroupByItemResolution(
+            return self._resolve_filter_only_item(spec_pattern, filter_location) or GroupByItemResolution(
                 spec=None,
                 linkable_element_set=GroupByItemSet(),
                 issue_set=push_down_result.issue_set,
@@ -220,6 +236,47 @@ class GroupByItemResolver:
             spec=push_down_result.candidate_set.specs[0],
             linkable_element_set=push_down_result.candidate_set.linkable_element_set,
             issue_set=push_down_result.issue_set,
+        )
+
+    def _resolve_filter_only_item(
+        self, spec_pattern: SpecPattern, filter_location: WhereFilterLocation
+    ) -> Optional[GroupByItemResolution]:
+        """Resolve an item that can't be reached with joins. See `FilterOnlyItemResolver`."""
+        filter_only_items = self._manifest_lookup.metric_lookup.get_common_filter_only_items(
+            filter_location.metric_references
+        )
+        ambiguous_model_names = self._matching_model_names(filter_only_items.ambiguous_specs, spec_pattern)
+        if ambiguous_model_names:
+            return GroupByItemResolution(
+                spec=None,
+                linkable_element_set=GroupByItemSet(),
+                issue_set=EhatQueryResolutionIssueSet.from_issue(
+                    FilterOnlyItemIssue.for_ambiguous_name(
+                        model_names=ambiguous_model_names,
+                        query_resolution_path=EhatQueryResolutionPath.from_path_item(self._resolution_dag.sink_node),
+                    )
+                ),
+            )
+
+        matching_items = filter_only_items.filter_by_spec_patterns((spec_pattern, MinimumTimeGrainPattern()))
+        if matching_items.is_empty:
+            return None
+        (spec,) = matching_items.specs
+        return GroupByItemResolution(
+            spec=spec, linkable_element_set=matching_items, issue_set=EhatQueryResolutionIssueSet()
+        )
+
+    @staticmethod
+    def _matching_model_names(annotated_specs: Sequence[AnnotatedSpec], spec_pattern: SpecPattern) -> Tuple[str, ...]:
+        """Return the names of the models that define an item that matches the pattern."""
+        matching_specs = set(spec_pattern.match(tuple(annotated_spec.spec for annotated_spec in annotated_specs)))
+        return tuple(
+            FrozenOrderedSet(
+                model_name
+                for annotated_spec in annotated_specs
+                if annotated_spec.spec in matching_specs
+                for model_name in annotated_spec.origin_semantic_model_names
+            )
         )
 
     def resolve_available_items(

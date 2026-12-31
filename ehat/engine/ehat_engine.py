@@ -372,8 +372,20 @@ class AbstractEhatEngine(ABC):
         pass
 
     @abstractmethod
-    def list_dimensions(self, metric_names: Optional[list[str]] = None) -> list[Dimension]:
-        """List all dimensions in the semantic manifest, with optional filters."""
+    def list_dimensions(
+        self,
+        metric_names: Optional[list[str]] = None,
+        order_by: GroupByOrderByAttribute = GroupByOrderByAttribute.DUNDER_NAME,
+        include_filter_only: bool = False,
+    ) -> list[Dimension]:
+        """List all dimensions in the semantic manifest, with optional filters.
+
+        Args:
+            metric_names: Only list the dimensions that can be used with all of these metrics.
+            order_by: The attribute to sort by.
+            include_filter_only: Also list the dimensions that can filter the metrics but not group them. Those have
+                `filter_only` set. This needs `metric_names`, as a dimension is only filter-only for some metrics.
+        """
         pass
 
     @abstractmethod
@@ -723,6 +735,7 @@ class EhatEngine(AbstractEhatEngine):
                     ),
                     entity_links=annotated_spec.spec.entity_links,
                     semantic_model_reference=origin_semantic_model_reference,
+                    filter_only=GroupByItemProperty.FILTER_ONLY in annotated_spec.property_set,
                 )
             )
         return dimensions
@@ -731,11 +744,21 @@ class EhatEngine(AbstractEhatEngine):
         self,
         metric_names: Optional[list[str]] = None,
         order_by: GroupByOrderByAttribute = GroupByOrderByAttribute.DUNDER_NAME,
+        include_filter_only: bool = False,
     ) -> list[Dimension]:
         """Get full dimension object for all dimensions in the semantic manifest."""
+        if include_filter_only and not metric_names:
+            raise ValueError("`metric_names` is required to list filter-only dimensions")
+
         dimensions: list[Dimension] = []
         if metric_names:
             dimensions = self.simple_dimensions_for_metrics(metric_names=metric_names)
+            if include_filter_only:
+                dimensions += self._filter_simple_linkable_dimensions(
+                    self._semantic_manifest_lookup.metric_lookup.get_common_filter_only_items(
+                        tuple(MetricReference(metric_name) for metric_name in metric_names)
+                    )
+                )
         else:
             semantic_model_lookup = self._semantic_manifest_lookup.semantic_model_lookup
             for dimension_reference in semantic_model_lookup.get_dimension_references():

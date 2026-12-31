@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import textwrap
 from dataclasses import dataclass
-from typing import Optional, Sequence
+from typing import Sequence
 
 import jinja2
 from ehat_semantics.dag.ehat_dag import DisplayedProperty
@@ -48,9 +48,9 @@ class ReadSqlSourceNode(DataflowPlanNode):
 
     @override
     @property
-    def _input_semantic_model(self) -> Optional[SemanticModelReference]:
-        """Return the semantic model serving as direct input for this node, if one exists."""
-        return self.data_set.semantic_model_reference
+    def _input_semantic_models(self) -> Sequence[SemanticModelReference]:
+        semantic_model_reference = self.data_set.semantic_model_reference
+        return (semantic_model_reference,) if semantic_model_reference is not None else ()
 
     def __str__(self) -> str:  # noqa: D105
         return jinja2.Template(

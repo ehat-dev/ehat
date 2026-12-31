@@ -99,6 +99,7 @@ from ehat.dataflow.nodes.where_filter import WhereFilterNode
 from ehat.dataflow.nodes.window_reaggregation_node import WindowReaggregationNode
 from ehat.dataflow.nodes.write_to_data_table import WriteToResultDataTableNode
 from ehat.dataflow.nodes.write_to_table import WriteToResultTableNode
+from ehat.dataset.convert_semantic_model import SemanticModelToDataSetConverter
 from ehat.dataset.dataset_classes import DataSet
 from ehat.dataset.sql_dataset import AnnotatedSqlDataSet, SqlDataSet
 from ehat.plan_conversion.instance_set_transforms.aggregated_simple_metric_input import (
@@ -462,6 +463,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         if node.join_targets and node.join_targets[0].join_type is SqlJoinType.SEMI:
             # Existence is a filter. It preserves every left-hand column and its aggregation state.
             (target,) = node.join_targets
+            row_filters, child_filters = self._split_filters(target.existence_filters)
             return SqlDataSet(
                 instance_set=from_data_set.instance_set,
                 sql_select_node=SqlSelectStatementNode.create(
@@ -475,10 +477,15 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                     from_source_alias=from_data_set_alias,
                     join_descs=(
                         SqlJoinDescription(
-                            right_source=self.get_output_data_set(target.join_node).checked_sql_select_node,
+                            # The right side has the values that aren't grouped, including the entities to match.
+                            right_source=self._keep_rows_with_child_match(
+                                self.get_output_data_set(target.join_node).checked_sql_select_node, child_filters
+                            ),
                             right_source_alias=self._next_unique_table_alias(),
                             join_type=target.join_type,
-                            on_condition=self._render_where_constraint_expr(target.existence_filters),
+                            # Without a condition, any remaining row on the right side is a match.
+                            on_condition=self._render_where_constraint_expr(row_filters)
+                            or SqlStringExpression.create("TRUE", requires_parenthesis=False, used_columns=()),
                         ),
                     ),
                 ),
@@ -1357,7 +1364,9 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             description="Constrain Output with WHERE",
             inner_query_alias=self._next_unique_table_alias(),
         )
-        outer_select_node = outer_select_node.with_where_clause(self._render_where_constraint_expr(node.filter_specs))
+        row_filters, child_filters = self._split_filters(node.filter_specs)
+        outer_select_node = outer_select_node.with_where_clause(self._render_where_constraint_expr(row_filters))
+        outer_select_node = self._keep_rows_with_child_match(outer_select_node, child_filters)
         return SqlDataSet(
             instance_set=output_instance_set,
             sql_select_node=column_alias_renamer.rename(
@@ -1365,6 +1374,119 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 previous_column_alias_to_next_column_alias=filter_to_output_alias,
             ),
         )
+
+    @staticmethod
+    def _render_filter_sql(filter_spec: WhereFilterSpec, used_columns: Tuple[str, ...]) -> SqlStringExpression:
+        return SqlStringExpression.create(
+            sql_expr=filter_spec.where_sql,
+            used_columns=used_columns,
+            bind_parameter_set=filter_spec.bind_parameters,
+            # Where-filter SQL is raw text, so require parenthesis to avoid operator precedence issues when combined
+            # with other expressions.
+            # e.g. `(booking__ds__day = '2020-01-01' OR booking__ds__day = '2020-01-02) AND ...`
+            requires_parenthesis=True,
+        )
+
+    @staticmethod
+    def _split_filters(
+        filter_specs: Sequence[WhereFilterSpec],
+    ) -> Tuple[Sequence[WhereFilterSpec], Sequence[WhereFilterSpec]]:
+        """Split into filters on the columns of a row and filters on the matching rows in a child model."""
+        return (
+            tuple(filter_spec for filter_spec in filter_specs if filter_spec.child_match is None),
+            tuple(filter_spec for filter_spec in filter_specs if filter_spec.child_match is not None),
+        )
+
+    def _keep_rows_with_child_match(
+        self, select_node: SqlSelectStatementNode, child_filters: Sequence[WhereFilterSpec]
+    ) -> SqlSelectStatementNode:
+        """Keep the rows that have a matching row in a child model for each of the filters, without repeating them.
+
+        e.g. for `order__tag_name = 'gift'`:
+
+            SELECT subq_1.order, ...
+            FROM (<select_node>) subq_1
+            WHERE EXISTS (
+              SELECT 1
+              FROM (
+                SELECT subq_2.order
+                FROM (SELECT order_id AS order, tag_name AS order__tag_name FROM order_tags) subq_2
+                WHERE order__tag_name = 'gift'
+              ) subq_3
+              WHERE subq_1.order = subq_3.order
+            )
+
+        The predicate has its own subquery as its columns don't have a table alias, and `subq_1` can have a column with
+        the same name.
+        """
+        for child_filter in {self._filter_spec_dedup_key(spec): spec for spec in child_filters}.values():
+            child_match = child_filter.child_match
+            assert child_match is not None
+            entity_column_name = self._column_association_resolver.resolve_spec(
+                EntitySpec.create_from_reference(child_match.entity_reference)
+            ).column_name
+
+            # In the source of the child model, elements don't have the entity prefix.
+            source_name_to_filter_name = {entity_column_name: entity_column_name}
+            for spec in child_filter.element_set.specs:
+                source_name = self._column_association_resolver.resolve_spec(spec.without_first_entity_link).column_name
+                source_name_to_filter_name[source_name] = self._column_association_resolver.resolve_spec(
+                    spec
+                ).column_name
+            child_source_node = (
+                SemanticModelToDataSetConverter(self._column_association_resolver, self._semantic_manifest_lookup)
+                .create_sql_source_data_set(child_match.model_reference)
+                .checked_sql_select_node
+            )
+
+            child_source_alias = self._next_unique_table_alias()
+            matching_child_rows = SqlSelectStatementNode.create(
+                description=f"Constrain '{child_match.model_reference.semantic_model_name}' with WHERE",
+                select_columns=(
+                    SqlSelectColumn(
+                        expr=SqlColumnReferenceExpression.from_column_reference(
+                            table_alias=child_source_alias, column_name=entity_column_name
+                        ),
+                        column_alias=entity_column_name,
+                    ),
+                ),
+                from_source=child_source_node.with_select_columns(
+                    column.copy_with_new_alias(source_name_to_filter_name[column.column_alias])
+                    for column in child_source_node.select_columns
+                    if column.column_alias in source_name_to_filter_name
+                ),
+                from_source_alias=child_source_alias,
+                where=self._render_filter_sql(child_filter, tuple(source_name_to_filter_name.values())),
+            )
+
+            row_alias = self._next_unique_table_alias()
+            child_alias = self._next_unique_table_alias()
+            select_node = SqlSelectStatementNode.create(
+                description=f"Keep Rows With a Match in '{child_match.model_reference.semantic_model_name}'",
+                select_columns=tuple(
+                    SqlSelectColumn(expr=column.reference_from(row_alias), column_alias=column.column_alias)
+                    for column in select_node.select_columns
+                ),
+                from_source=select_node,
+                from_source_alias=row_alias,
+                join_descs=(
+                    SqlJoinDescription(
+                        right_source=matching_child_rows,
+                        right_source_alias=child_alias,
+                        join_type=SqlJoinType.SEMI,
+                        on_condition=SqlComparisonExpression.create(
+                            left_expr=SqlColumnReferenceExpression.from_column_reference(
+                                table_alias=row_alias, column_name=entity_column_name
+                            ),
+                            comparison=SqlComparison.EQUALS,
+                            right_expr=SqlColumnReferenceExpression.from_column_reference(
+                                table_alias=child_alias, column_name=entity_column_name
+                            ),
+                        ),
+                    ),
+                ),
+            )
+        return select_node
 
     def _render_where_constraint_expr(self, filter_specs: Sequence[WhereFilterSpec]) -> Optional[SqlExpressionNode]:
         """Build SqlStringExpression from WhereFilterSpec."""
@@ -1381,16 +1503,11 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             column_associations_in_where_sql = CreateColumnAssociations(
                 column_association_resolver=self._column_association_resolver
             ).transform(instance_spec_set)
-            filter_key_to_string_expression[filter_key] = SqlStringExpression.create(
-                sql_expr=filter_spec.where_sql,
+            filter_key_to_string_expression[filter_key] = self._render_filter_sql(
+                filter_spec,
                 used_columns=tuple(
                     column_association.column_name for column_association in column_associations_in_where_sql
                 ),
-                bind_parameter_set=filter_spec.bind_parameters,
-                # Where-filter SQL is raw text, so require parenthesis to avoid operator precedence issues when combined
-                # with other expressions.
-                # e.g. `(booking__ds__day = '2020-01-01' OR booking__ds__day = '2020-01-02) AND ...`
-                requires_parenthesis=True,
             )
 
         # Odd type-check inspection with just `tuple(filter_key_to_string_expression.values())`

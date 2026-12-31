@@ -13,10 +13,12 @@ from ehat_semantics.errors.error_classes import (
 )
 from ehat_semantics.model.linkable_element_property import GroupByItemProperty
 from ehat_semantics.model.semantics.element_filter import GroupByItemSetFilter
+from ehat_semantics.model.semantics.filter_only_items import FilterOnlyItemResolver
 from ehat_semantics.model.semantics.linkable_element_set_base import BaseGroupByItemSet
 from ehat_semantics.model.semantics.linkable_spec_resolver import (
     GroupByItemSetResolver,
 )
+from ehat_semantics.model.semantics.semantic_model_lookup import SemanticModelLookup
 from ehat_semantics.semantic_graph.attribute_resolution.group_by_item_set import (
     GroupByItemSet,
 )
@@ -26,6 +28,7 @@ from ehat_semantics.specs.time_dimension_spec import TimeDimensionSpec
 from ehat_semantics.toolkit.cache.result_cache import ResultCache
 from ehat_semantics.toolkit.collections.ordered_set import FrozenOrderedSet, MutableOrderedSet, OrderedSet
 from ehat_semantics.toolkit.ehat_logging.lazy_formattable import LazyFormat
+from ehat_semantics.toolkit.syntactic_sugar import ehat_flatten
 
 from ehat_semantic_interfaces.enum_extension import assert_values_exhausted
 from ehat_semantic_interfaces.naming.keywords import METRIC_TIME_ELEMENT_NAME
@@ -52,6 +55,7 @@ class MetricLookup:
         semantic_manifest: SemanticManifest,
         group_by_item_set_resolver: GroupByItemSetResolver,
         manifest_object_lookup: ManifestObjectLookup,
+        semantic_model_lookup: SemanticModelLookup,
     ) -> None:
         """Initializer.
 
@@ -76,7 +80,9 @@ class MetricLookup:
             self._metrics[metric_reference] = metric
 
         self._group_by_item_set_resolver = group_by_item_set_resolver
+        self._filter_only_item_resolver = FilterOnlyItemResolver(manifest_object_lookup, semantic_model_lookup)
 
+        self._result_cache_for_filter_only_items: ResultCache[MetricReference, GroupByItemSet] = ResultCache()
         self._result_cache_for_get_min_queryable_time_granularity: ResultCache[
             MetricReference, TimeGranularity
         ] = ResultCache()
@@ -160,6 +166,63 @@ class MetricLookup:
                 if annotated_spec.element_name in set_filter.element_name_allowlist
             ),
         )
+
+    def get_common_filter_only_items(self, metric_references: Sequence[MetricReference]) -> GroupByItemSet:
+        """Return the items that can be used to filter all the given metrics, but not to group them.
+
+        Items from `get_common_group_by_items()` are not included. The filter of a conversion metric applies to the base
+        input, so only that input is considered.
+        """
+        item_sets = tuple(self._get_filter_only_items(metric_reference) for metric_reference in metric_references)
+        if len(item_sets) == 0:
+            return GroupByItemSet()
+
+        # A name that is ambiguous for one metric can't be used for all of them. If a metric doesn't have the name at all,
+        # that's not worth reporting, as another name in one of the models wouldn't help.
+        common_names = set.intersection(
+            *(
+                {
+                    annotated_spec.spec.dunder_name
+                    for annotated_spec in (*item_set.annotated_specs, *item_set.ambiguous_specs)
+                }
+                for item_set in item_sets
+            )
+        )
+        return GroupByItemSet(
+            annotated_specs=item_sets[0].intersection(*item_sets[1:]).annotated_specs,
+            ambiguous_specs=tuple(
+                dict.fromkeys(
+                    annotated_spec
+                    for annotated_spec in ehat_flatten(item_set.ambiguous_specs for item_set in item_sets)
+                    if annotated_spec.spec.dunder_name in common_names
+                )
+            ),
+        )
+
+    def _get_filter_only_items(self, metric_reference: MetricReference) -> GroupByItemSet:
+        result = self._result_cache_for_filter_only_items.get(metric_reference)
+        if result:
+            return result.value
+
+        metric_inputs = MetricLookup.metric_inputs(
+            self.get_metric(metric_reference), include_conversion_metric_input=False
+        )
+        if len(metric_inputs) > 0:
+            item_set = self.get_common_filter_only_items(
+                tuple(MetricReference(metric_input.name) for metric_input in metric_inputs)
+            )
+        else:
+            reachable_items = self.get_common_group_by_items((metric_reference,))
+            item_set = self._filter_only_item_resolver.resolve(
+                base_model_id=self._manifest_object_lookup.simple_metric_name_to_input[
+                    metric_reference.element_name
+                ].model_id,
+                reachable_names={
+                    annotated_spec.entity_link_names + (annotated_spec.element_name,)
+                    for annotated_spec in (*reachable_items.annotated_specs, *reachable_items.ambiguous_specs)
+                },
+            )
+        return self._result_cache_for_filter_only_items.set_and_get(metric_reference, item_set)
 
     def get_metrics(self, metric_references: Iterable[MetricReference]) -> Sequence[Metric]:  # noqa: D102
         return tuple(self.get_metric(metric_reference) for metric_reference in metric_references)

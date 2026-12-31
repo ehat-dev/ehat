@@ -171,6 +171,7 @@ class EhatQueryResolver:
     def _resolve_group_by_item_input(
         group_by_item_input: ResolverInputForGroupByItem,
         group_by_item_resolver: GroupByItemResolver,
+        metric_references: Sequence[MetricReference],
     ) -> GroupByItemResolution:
         suggestion_generator = QueryItemSuggestionGenerator(
             input_naming_scheme=group_by_item_input.input_obj_naming_scheme,
@@ -180,6 +181,7 @@ class EhatQueryResolver:
         resolution = group_by_item_resolver.resolve_matching_item_for_querying(
             spec_pattern=group_by_item_input.spec_pattern,
             suggestion_generator=suggestion_generator,
+            metric_references=metric_references,
         )
         if group_by_item_input.alias:
             resolution = resolution.with_alias(group_by_item_input.alias)
@@ -286,6 +288,7 @@ class EhatQueryResolver:
             resolution = EhatQueryResolver._resolve_group_by_item_input(
                 group_by_item_resolver=group_by_item_resolver,
                 group_by_item_input=group_by_item_input,
+                metric_references=metric_references,
             )
             if resolution.issue_set.has_issues:
                 input_to_issue_set_mapping_items.append(

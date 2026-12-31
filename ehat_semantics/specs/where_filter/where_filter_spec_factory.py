@@ -4,7 +4,8 @@ import logging
 from typing import List, Optional, Sequence
 
 import jinja2
-from ehat_semantics.errors.error_classes import RenderSqlTemplateException
+from ehat_semantics.errors.error_classes import InvalidQueryException, RenderSqlTemplateException
+from ehat_semantics.model.semantics.linkable_element_set_base import AnnotatedSpec
 from ehat_semantics.query.group_by_item.filter_spec_resolution.filter_location import WhereFilterLocation
 from ehat_semantics.query.group_by_item.filter_spec_resolution.filter_spec_lookup import (
     FilterSpecResolutionLookUp,
@@ -17,9 +18,10 @@ from ehat_semantics.specs.rendered_spec_tracker import RenderedSpecTracker
 from ehat_semantics.specs.where_filter.where_filter_dimension import WhereFilterDimensionFactory
 from ehat_semantics.specs.where_filter.where_filter_entity import WhereFilterEntityFactory
 from ehat_semantics.specs.where_filter.where_filter_metric import WhereFilterMetricFactory
-from ehat_semantics.specs.where_filter.where_filter_spec import WhereFilterSpec
+from ehat_semantics.specs.where_filter.where_filter_spec import ChildRowMatch, WhereFilterSpec
 from ehat_semantics.specs.where_filter.where_filter_time_dimension import WhereFilterTimeDimensionFactory
 from ehat_semantics.sql.sql_bind_parameters import SqlBindParameterSet
+from ehat_semantics.sql.sql_column_names import extract_unqualified_column_names
 from jinja2.sandbox import SandboxedEnvironment
 
 from ehat_semantic_interfaces.implementations.filters.where_filter import PydanticWhereFilterIntersection
@@ -119,6 +121,7 @@ class WhereFilterSpecFactory:
             if not where_sql.strip():
                 continue
 
+            self._check_columns_in_child_filter(where_filter, where_sql, rendered_spec_tracker.rendered_specs)
             filter_specs.append(
                 WhereFilterSpec(
                     where_sql=where_sql,
@@ -128,3 +131,35 @@ class WhereFilterSpecFactory:
             )
 
         return filter_specs
+
+    def _check_columns_in_child_filter(
+        self, where_filter: WhereFilter, where_sql: str, annotated_specs: Sequence[AnnotatedSpec]
+    ) -> None:
+        """Check that a filter with items from a child model has no columns other than those of the items.
+
+        Query resolution checks the items. This finds columns that are written without a template, e.g. in
+        `{{ Dimension('order__tag_name') }} = 'gift' OR order__status = 'open'`. They're only known in the rendered SQL.
+        The filter would drop open orders without tags, as it's false for a row without child rows.
+        """
+        child_match = ChildRowMatch.find_in_annotated_specs(annotated_specs)
+        if child_match is None:
+            return
+
+        filter_description = (
+            f"{repr(where_filter.where_sql_template)}. It tests if there is a matching row in semantic model "
+            f"{repr(child_match.model_reference.semantic_model_name)}, so it can't have other columns"
+        )
+        column_names = extract_unqualified_column_names(where_sql)
+        if column_names is None:
+            raise InvalidQueryException(
+                f"Can't find the columns in this filter: {filter_description}. The SQL has to be simple enough to check that."
+            )
+        other_column_names = column_names - {
+            self._column_association_resolver.resolve_spec(annotated_spec.spec).column_name.lower()
+            for annotated_spec in annotated_specs
+        }
+        if len(other_column_names) > 0:
+            raise InvalidQueryException(
+                f"Split this filter into separate filters: {filter_description}: "
+                f"{', '.join(repr(column_name) for column_name in sorted(other_column_names))}."
+            )

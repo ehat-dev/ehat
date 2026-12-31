@@ -102,6 +102,8 @@ class Dimension(SearchableElement):
     is_partition: bool = False
     expr: Optional[str] = None
     label: Optional[str] = None
+    # Whether this can be used in the filter of a query but not in the group-by.
+    filter_only: bool = False
 
     @classmethod
     def from_pydantic(
@@ -109,6 +111,7 @@ class Dimension(SearchableElement):
         pydantic_dimension: SemanticManifestDimension,
         entity_links: Tuple[EntityReference, ...],
         semantic_model_reference: SemanticModelReference,
+        filter_only: bool = False,
     ) -> Dimension:
         """Build from pydantic Dimension and entity_key."""
         qualified_name = DimensionSpec(element_name=pydantic_dimension.name, entity_links=entity_links).dunder_name
@@ -131,6 +134,7 @@ class Dimension(SearchableElement):
             label=pydantic_dimension.label,
             entity_links=entity_links,
             semantic_model_reference=semantic_model_reference,
+            filter_only=filter_only,
         )
 
     @property

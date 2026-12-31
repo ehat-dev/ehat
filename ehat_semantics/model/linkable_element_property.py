@@ -29,6 +29,8 @@ class GroupByItemProperty(Enum):
     METRIC = "metric"
     # A time dimension with a DatePart.
     DATE_PART = "date_part"
+    # A dimension of a model that has many rows for each row of the simple-metric's model. See `FilterOnlyItemResolver`.
+    FILTER_ONLY = "filter_only"
 
     @staticmethod
     def all_properties() -> FrozenSet[GroupByItemProperty]:  # noqa: D102

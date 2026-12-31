@@ -53,6 +53,7 @@ class SemanticManifestLookup:
             semantic_manifest=semantic_manifest,
             group_by_item_set_resolver=group_by_item_set_resolver,
             manifest_object_lookup=self._manifest_object_lookup,
+            semantic_model_lookup=self._semantic_model_lookup,
         )
 
     @property
