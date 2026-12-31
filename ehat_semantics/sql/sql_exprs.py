@@ -180,8 +180,20 @@ class SqlExpressionTreeLineage(Mergeable):
 class SqlColumnReplacements:
     """When re-writing column references in expressions, this stores the mapping."""
 
-    def __init__(self, column_replacements: Dict[SqlColumnReference, SqlExpressionNode]) -> None:  # noqa: D107
+    def __init__(
+        self,
+        column_replacements: Dict[SqlColumnReference, SqlExpressionNode],
+        only_table_aliases: bool = False,
+    ) -> None:
+        """Initializer.
+
+        Args:
+            column_replacements: Maps references to columns to the expressions that replace them.
+            only_table_aliases: Whether the replacements are the same columns with another table alias. Those don't
+            affect raw SQL or references to aliases of columns, as they don't include table aliases.
+        """
         self._column_replacements = column_replacements
+        self.only_table_aliases = only_table_aliases
 
     def get_replacement(self, column_reference: SqlColumnReference) -> Optional[SqlExpressionNode]:  # noqa: D102
         return self._column_replacements.get(column_reference)
@@ -359,7 +371,7 @@ class SqlStringExpression(SqlExpressionNode):
         should_render_table_alias: Optional[bool] = None,
     ) -> SqlExpressionNode:
         if not self.has_known_columns:
-            if column_replacements:
+            if column_replacements and not column_replacements.only_table_aliases:
                 raise NotImplementedError()
             return self
         return SqlStringExpression.create(
@@ -673,7 +685,7 @@ class SqlColumnAliasReferenceExpression(SqlExpressionNode):
         column_replacements: Optional[SqlColumnReplacements] = None,
         should_render_table_alias: Optional[bool] = None,
     ) -> SqlExpressionNode:
-        if column_replacements:
+        if column_replacements and not column_replacements.only_table_aliases:
             raise NotImplementedError()
         return self
 

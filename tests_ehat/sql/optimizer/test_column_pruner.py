@@ -1208,7 +1208,7 @@ def test_prune_opaque_string_aggregate_preserves_cardinality(
                 else SqlIntegerExpression.create(1),
                 column_alias="one",
             ),
-            SqlSelectColumn(expr=SqlStringExpression.create(sql_expr="SUM(t.x)"), column_alias="total"),
+            SqlSelectColumn(expr=SqlStringExpression.create(sql_expr="SUM(x)"), column_alias="total"),
             SqlSelectColumn(
                 expr=SqlStringExpression.create("CAST(1 AS INT)", is_row_level=True), column_alias="unused"
             ),

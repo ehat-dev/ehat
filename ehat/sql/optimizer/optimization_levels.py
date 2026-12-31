@@ -7,6 +7,7 @@ from enum import Enum
 from typing import Tuple
 
 from ehat.sql.optimizer.column_pruning.column_pruner import SqlColumnPrunerOptimizer
+from ehat.sql.optimizer.readable_names import SqlReadableNameOptimizer
 from ehat.sql.optimizer.rewriting_sub_query_reducer import SqlRewritingSubQueryReducer
 from ehat.sql.optimizer.sql_query_plan_optimizer import SqlPlanOptimizer
 from ehat.sql.optimizer.table_alias_simplifier import SqlTableAliasSimplifier
@@ -71,6 +72,7 @@ class SqlGenerationOptionSet:
                     has_ambiguous_alias_resolution=has_ambiguous_alias_resolution,
                 ),
                 alias_simplifier,
+                SqlReadableNameOptimizer(),
             )
         elif level is SqlOptimizationLevel.O5:
             optimizers = (
@@ -80,6 +82,7 @@ class SqlGenerationOptionSet:
                     has_ambiguous_alias_resolution=has_ambiguous_alias_resolution,
                 ),
                 alias_simplifier,
+                SqlReadableNameOptimizer(),
             )
             allow_cte = True
         else:
