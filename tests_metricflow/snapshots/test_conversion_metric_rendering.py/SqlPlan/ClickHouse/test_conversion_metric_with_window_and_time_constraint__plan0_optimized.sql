@@ -4,14 +4,13 @@ docstring:
   Test rendering a query against a conversion metric with a window, time constraint, and categorical filter.
 sql_engine: ClickHouse
 ---
-WITH ctr_1_cte AS (
+WITH sma_28019_cte AS (
   SELECT
     toStartOfDay(ds) AS metric_time__day
     , user_id AS user
     , referrer_id AS visit__referrer_id
     , 1 AS __visits
   FROM ***************************.fct_visits visits_source_src_28000
-  WHERE toStartOfDay(ds) BETWEEN '2020-01-01' AND '2020-01-02'
 )
 
 SELECT
@@ -20,10 +19,10 @@ SELECT
   , CAST(__buys AS Nullable(Float64)) / CAST(NULLIF(__visits, 0) AS Nullable(Float64)) AS visit_buy_conversion_rate_7days
 FROM (
   SELECT
-    COALESCE(subq_29.metric_time__day, subq_41.metric_time__day) AS metric_time__day
-    , COALESCE(subq_29.visit__referrer_id, subq_41.visit__referrer_id) AS visit__referrer_id
-    , MAX(subq_29.__visits) AS __visits
-    , MAX(subq_41.__buys) AS __buys
+    COALESCE(subq_33.metric_time__day, subq_47.metric_time__day) AS metric_time__day
+    , COALESCE(subq_33.visit__referrer_id, subq_47.visit__referrer_id) AS visit__referrer_id
+    , MAX(subq_33.__visits) AS __visits
+    , MAX(subq_47.__buys) AS __buys
   FROM (
     SELECT
       metric_time__day
@@ -39,14 +38,15 @@ FROM (
           metric_time__day
           , visit__referrer_id
           , __visits AS visits
-        FROM ctr_1_cte
-      ) subq_26
+        FROM sma_28019_cte
+        WHERE metric_time__day BETWEEN '2020-01-01' AND '2020-01-02'
+      ) subq_30
       WHERE visit__referrer_id = 'ref_id_01'
-    ) subq_27
+    ) subq_31
     GROUP BY
       metric_time__day
       , visit__referrer_id
-  ) subq_29
+  ) subq_33
   FULL OUTER JOIN (
     SELECT
       metric_time__day
@@ -54,56 +54,57 @@ FROM (
       , SUM(__buys) AS __buys
     FROM (
       SELECT DISTINCT
-        FIRST_VALUE(subq_32.__visits) OVER (
+        FIRST_VALUE(subq_37.__visits) OVER (
           PARTITION BY
-            subq_36.user
-            , subq_36.metric_time__day
-            , subq_36.mf_internal_uuid
-          ORDER BY subq_32.metric_time__day DESC
+            subq_41.user
+            , subq_41.metric_time__day
+            , subq_41.mf_internal_uuid
+          ORDER BY subq_37.metric_time__day DESC
           ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
         ) AS __visits
-        , FIRST_VALUE(subq_32.visit__referrer_id) OVER (
+        , FIRST_VALUE(subq_37.visit__referrer_id) OVER (
           PARTITION BY
-            subq_36.user
-            , subq_36.metric_time__day
-            , subq_36.mf_internal_uuid
-          ORDER BY subq_32.metric_time__day DESC
+            subq_41.user
+            , subq_41.metric_time__day
+            , subq_41.mf_internal_uuid
+          ORDER BY subq_37.metric_time__day DESC
           ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
         ) AS visit__referrer_id
-        , FIRST_VALUE(subq_32.metric_time__day) OVER (
+        , FIRST_VALUE(subq_37.metric_time__day) OVER (
           PARTITION BY
-            subq_36.user
-            , subq_36.metric_time__day
-            , subq_36.mf_internal_uuid
-          ORDER BY subq_32.metric_time__day DESC
+            subq_41.user
+            , subq_41.metric_time__day
+            , subq_41.mf_internal_uuid
+          ORDER BY subq_37.metric_time__day DESC
           ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
         ) AS metric_time__day
-        , FIRST_VALUE(subq_32.user) OVER (
+        , FIRST_VALUE(subq_37.user) OVER (
           PARTITION BY
-            subq_36.user
-            , subq_36.metric_time__day
-            , subq_36.mf_internal_uuid
-          ORDER BY subq_32.metric_time__day DESC
+            subq_41.user
+            , subq_41.metric_time__day
+            , subq_41.mf_internal_uuid
+          ORDER BY subq_37.metric_time__day DESC
           ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
         ) AS user
-        , subq_36.mf_internal_uuid AS mf_internal_uuid
-        , subq_36.__buys AS __buys
+        , subq_41.mf_internal_uuid AS mf_internal_uuid
+        , subq_41.__buys AS __buys
       FROM (
         SELECT
           visits AS __visits
           , visit__referrer_id
           , metric_time__day
-          , subq_31.user
+          , subq_36.user
         FROM (
           SELECT
             metric_time__day
-            , ctr_1_cte.user
+            , sma_28019_cte.user
             , visit__referrer_id
             , __visits AS visits
-          FROM ctr_1_cte
-        ) subq_31
+          FROM sma_28019_cte
+          WHERE metric_time__day BETWEEN '2020-01-01' AND '2040-12-31'
+        ) subq_36
         WHERE visit__referrer_id = 'ref_id_01'
-      ) subq_32
+      ) subq_37
       INNER JOIN (
         SELECT
           toStartOfDay(ds) AS metric_time__day
@@ -111,30 +112,31 @@ FROM (
           , 1 AS __buys
           , generateUUIDv4() AS mf_internal_uuid
         FROM ***************************.fct_buys buys_source_src_28000
-      ) subq_36
+      ) subq_41
       ON
         (
-          subq_32.user = subq_36.user
+          subq_37.user = subq_41.user
         ) AND (
           (
-            subq_32.metric_time__day <= subq_36.metric_time__day
+            subq_37.metric_time__day <= subq_41.metric_time__day
           ) AND (
-            subq_32.metric_time__day > addDays(subq_36.metric_time__day, -7)
+            subq_37.metric_time__day > addDays(subq_41.metric_time__day, -7)
           )
         )
-    ) subq_37
+    ) subq_42
+    WHERE metric_time__day BETWEEN '2020-01-01' AND '2020-01-02'
     GROUP BY
       metric_time__day
       , visit__referrer_id
-  ) subq_41
+  ) subq_47
   ON
     (
-      subq_29.visit__referrer_id = subq_41.visit__referrer_id
+      subq_33.visit__referrer_id = subq_47.visit__referrer_id
     ) AND (
-      subq_29.metric_time__day = subq_41.metric_time__day
+      subq_33.metric_time__day = subq_47.metric_time__day
     )
   GROUP BY
-    COALESCE(subq_29.metric_time__day, subq_41.metric_time__day)
-    , COALESCE(subq_29.visit__referrer_id, subq_41.visit__referrer_id)
-) subq_42
+    COALESCE(subq_33.metric_time__day, subq_47.metric_time__day)
+    , COALESCE(subq_33.visit__referrer_id, subq_47.visit__referrer_id)
+) subq_48
 SETTINGS join_use_nulls = 1

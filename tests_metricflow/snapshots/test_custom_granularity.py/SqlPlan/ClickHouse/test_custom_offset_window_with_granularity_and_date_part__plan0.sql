@@ -168,18 +168,8 @@ FROM (
                   FROM (
                     WITH cte_2 AS (
                       SELECT
-                        time_spine_src_28006.ds AS ds__day
-                        , toStartOfWeek(time_spine_src_28006.ds, 1) AS ds__week
-                        , toStartOfMonth(time_spine_src_28006.ds) AS ds__month
-                        , toStartOfQuarter(time_spine_src_28006.ds) AS ds__quarter
-                        , toStartOfYear(time_spine_src_28006.ds) AS ds__year
-                        , toYear(time_spine_src_28006.ds) AS ds__extract_year
-                        , toQuarter(time_spine_src_28006.ds) AS ds__extract_quarter
-                        , toMonth(time_spine_src_28006.ds) AS ds__extract_month
-                        , toDayOfMonth(time_spine_src_28006.ds) AS ds__extract_day
-                        , toDayOfWeek(time_spine_src_28006.ds, 0) AS ds__extract_dow
-                        , toDayOfYear(time_spine_src_28006.ds) AS ds__extract_doy
-                        , time_spine_src_28006.alien_day AS ds__alien_day
+                        subq_6.ds__day
+                        , subq_6.ds__alien_day
                         , FIRST_VALUE(subq_6.ds__day) OVER (
                           PARTITION BY subq_6.ds__alien_day
                           ORDER BY subq_6.ds__day

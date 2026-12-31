@@ -1,0 +1,9 @@
+kind: Fixes
+body: >-
+    Return no rows for a zero limit and preserve ordering and row limits when renaming output columns.
+    Output names must be unique ignoring case. Explicit aliases must be unquoted identifiers without
+    whitespace. Dollar signs are allowed after the first character.
+time: 2026-12-30T09:35:12.091283-08:00
+custom:
+    Author: nhandel
+    Issue: None

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import duckdb
 import pytest
 from _pytest.fixtures import FixtureRequest
 from metricflow_semantics.sql.sql_exprs import (
@@ -10,6 +11,7 @@ from metricflow_semantics.sql.sql_exprs import (
     SqlComparisonExpression,
     SqlFunction,
     SqlGenerateUuidExpression,
+    SqlIntegerExpression,
     SqlStringExpression,
     SqlStringLiteralExpression,
 )
@@ -19,7 +21,9 @@ from metricflow_semantics.test_helpers.config_helpers import MetricFlowTestConfi
 
 from metricflow.protocols.sql_client import SqlClient, SqlEngine
 from metricflow.sql.optimizer.rewriting_sub_query_reducer import SqlRewritingSubQueryReducer
+from metricflow.sql.render.duckdb_renderer import DuckDbSqlPlanRenderer
 from metricflow.sql.sql_plan import (
+    SqlPlan,
     SqlSelectColumn,
 )
 from metricflow.sql.sql_select_node import SqlJoinDescription, SqlOrderByDescription, SqlSelectStatementNode
@@ -173,7 +177,7 @@ def test_reduce_sub_query(
     base_select_statement: SqlSelectStatementNode,
     sql_client: SqlClient,
 ) -> None:
-    """Tests a case where an outer query should be reduced into its inner query with merged LIMIT expressions."""
+    """Limits before a filter and an aggregation must stay at their original stages."""
     assert_rendered_sql_equal(
         request=request,
         mf_test_configuration=mf_test_configuration,
@@ -193,6 +197,87 @@ def test_reduce_sub_query(
         plan_id="after_reducing",
         sql_client=sql_client,
     )
+
+
+def _limited_observations(limit: int) -> SqlSelectStatementNode:
+    return SqlSelectStatementNode.create(
+        description="Limited observations",
+        select_columns=(SqlSelectColumn.from_column_reference("t", "id"),),
+        from_source=SqlTableNode.create(sql_table=SqlTable(schema_name=None, table_name="observations")),
+        from_source_alias="t",
+        limit=limit,
+    )
+
+
+@pytest.mark.parametrize("inner, outer", [(0, 2), (2, 0), (1, 2), (2, 1)])
+def test_consecutive_projection_limits(inner: int, outer: int) -> None:
+    """Plain projections can collapse into one SELECT with the tighter limit, including zero."""
+    query = SqlSelectStatementNode.create(
+        description="Project the limited rows",
+        select_columns=(SqlSelectColumn.from_column_reference("q", "id"),),
+        from_source=_limited_observations(inner),
+        from_source_alias="q",
+        limit=outer,
+    )
+    reduced = SqlRewritingSubQueryReducer().optimize(query).as_select_node
+    assert reduced is not None
+    assert reduced.from_source.as_sql_table_node is not None
+    assert reduced.limit == min(inner, outer)
+
+
+@pytest.mark.parametrize("limit", (0, 1))
+def test_limit_before_aggregation(limit: int) -> None:
+    """The aggregate consumes the limited input and emits a row even for an empty input."""
+    limited = _limited_observations(limit)
+    query = SqlSelectStatementNode.create(
+        description="Count the limited rows",
+        select_columns=(
+            SqlSelectColumn(
+                expr=SqlAggregateFunctionExpression.create(
+                    sql_function=SqlFunction.SUM, sql_function_args=(SqlIntegerExpression.create(1),)
+                ),
+                column_alias="n",
+            ),
+        ),
+        from_source=limited,
+        from_source_alias="q",
+    )
+    with duckdb.connect() as connection:
+        connection.execute("CREATE TABLE observations AS SELECT * FROM range(3) AS data(id)")
+        for plan in (query, SqlRewritingSubQueryReducer().optimize(query)):
+            sql = DuckDbSqlPlanRenderer().render_sql_plan(SqlPlan(plan)).sql
+            assert connection.execute(sql).fetchall() == [(limit if limit else None,)]
+
+
+def test_zero_limit_on_join_source_is_not_reduced(
+    join_select_statement: SqlSelectStatementNode,
+) -> None:
+    """A zero limit on a joined source must remain attached to that source."""
+    right_source = join_select_statement.join_descs[0].right_source.as_select_node
+    assert right_source is not None
+    zero_limit_source = SqlSelectStatementNode.create(
+        description=right_source.description,
+        select_columns=right_source.select_columns,
+        from_source=right_source.from_source,
+        from_source_alias=right_source.from_source_alias,
+        limit=0,
+    )
+    joined_node = SqlSelectStatementNode.create(
+        description=join_select_statement.description,
+        select_columns=join_select_statement.select_columns,
+        from_source=join_select_statement.from_source,
+        from_source_alias=join_select_statement.from_source_alias,
+        join_descs=(join_select_statement.join_descs[0].with_right_source(zero_limit_source),),
+        group_bys=join_select_statement.group_bys,
+        where=join_select_statement.where,
+    )
+
+    reduced_node = SqlRewritingSubQueryReducer().optimize(joined_node).as_select_node
+
+    assert reduced_node is not None
+    retained_source = reduced_node.join_descs[0].right_source.as_select_node
+    assert retained_source is not None
+    assert retained_source.limit == 0
 
 
 @pytest.fixture
@@ -982,7 +1067,7 @@ def test_rewriting_distinct_select_node_is_not_reduced(
         select_columns=(
             SqlSelectColumn(
                 expr=SqlColumnReferenceExpression.create(
-                    col_ref=SqlColumnReference(table_alias="a", column_name="booking_value")
+                    col_ref=SqlColumnReference(table_alias="b", column_name="booking_value")
                 ),
                 column_alias="booking_value",
             ),
@@ -1166,3 +1251,70 @@ def test_joined_sub_query_selecting_a_generated_uuid_is_not_reduced(
         sql_plan_node=sub_query_reducer.optimize(select_node),
         plan_id="after_reducing",
     )
+
+
+@pytest.mark.parametrize("use_constant", (True, False))
+def test_left_join_preserves_scalar_on_nullable_side(
+    join_select_statement: SqlSelectStatementNode,
+    use_constant: bool,
+) -> None:
+    """A missing right row must remain NULL for both constants and COALESCE."""
+    join = join_select_statement.join_descs[0]
+    right = join.right_source.as_select_node
+    assert right is not None and join.join_type == SqlJoinType.LEFT_OUTER
+    country, key = right.select_columns
+    filled_country = SqlAggregateFunctionExpression.create(
+        sql_function=SqlFunction.COALESCE, sql_function_args=(country.expr, SqlStringLiteralExpression.create("other"))
+    )
+    assert not filled_country.lineage.contains_aggregate_exprs
+    country_expr = SqlStringLiteralExpression.create("other") if use_constant else filled_country
+    projection = right.with_select_columns((SqlSelectColumn(expr=country_expr, column_alias=country.column_alias), key))
+    query = SqlSelectStatementNode.create(
+        description="Lookup country",
+        select_columns=(SqlSelectColumn.from_column_reference(join.right_source_alias, country.column_alias),),
+        from_source=join_select_statement.from_source,
+        from_source_alias=join_select_statement.from_source_alias,
+        join_descs=(join.with_right_source(projection),),
+    )
+    reduced = SqlRewritingSubQueryReducer().optimize(query).as_select_node
+    assert reduced is not None
+    assert reduced.join_descs[0].right_source.as_select_node is not None
+
+
+def test_distinct_join_sources_preserve_cardinality() -> None:
+    """Flattening either input would multiply matching rows or duplicate an unmatched row."""
+
+    def unique_ids(name: str) -> SqlSelectStatementNode:
+        return SqlSelectStatementNode.create(
+            description="Unique keys",
+            select_columns=(SqlSelectColumn.from_column_reference(name, "id"),),
+            from_source=SqlTableNode.create(sql_table=SqlTable(schema_name=None, table_name=name)),
+            from_source_alias=name,
+            distinct=True,
+        )
+
+    query = SqlSelectStatementNode.create(
+        description="Join distinct sources",
+        select_columns=(SqlSelectColumn.from_column_reference("l", "id"),),
+        from_source=unique_ids("visitors"),
+        from_source_alias="l",
+        join_descs=(
+            SqlJoinDescription(
+                right_source=unique_ids("buyers"),
+                right_source_alias="r",
+                join_type=SqlJoinType.LEFT_OUTER,
+                on_condition=SqlComparisonExpression.create(
+                    SqlColumnReferenceExpression.from_column_reference("l", "id"),
+                    SqlComparison.EQUALS,
+                    SqlColumnReferenceExpression.from_column_reference("r", "id"),
+                ),
+            ),
+        ),
+    )
+    renderer = DuckDbSqlPlanRenderer()
+    with duckdb.connect(":memory:") as connection:
+        connection.execute("CREATE TABLE visitors AS SELECT * FROM (VALUES (1), (1), (2), (2)) v(id)")
+        connection.execute("CREATE TABLE buyers AS SELECT * FROM (VALUES (1), (1)) b(id)")
+        for plan in (query, SqlRewritingSubQueryReducer().optimize(query)):
+            sql = renderer.render_sql_plan(SqlPlan(plan)).sql
+            assert connection.execute(sql + " ORDER BY ALL").fetchall() == [(1,), (2,)]

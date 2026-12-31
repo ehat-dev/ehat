@@ -1,0 +1,6 @@
+kind: Fixes
+body: Write a header-only CSV when `mf query --csv` returns no rows, and return a non-zero exit code when `mf health-checks` fails
+time: 2026-12-30T23:15:00.000000-08:00
+custom:
+    Author: nhandel
+    Issue: None

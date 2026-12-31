@@ -76,6 +76,12 @@ class BaseGroupByItemSet(SemanticModelDerivation, ABC):
         """Return the annotated specs represented by this."""
         raise NotImplementedError
 
+    @property
+    @abstractmethod
+    def ambiguous_specs(self) -> Sequence[AnnotatedSpec]:
+        """Return the specs that were left out because there are multiple join paths for the name."""
+        raise NotImplementedError
+
     @abstractmethod
     def filter_by_spec_patterns(self, spec_patterns: Sequence[SpecPattern]) -> Self:
         """Filter the elements in the set by the given spec patters.

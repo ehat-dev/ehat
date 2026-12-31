@@ -138,3 +138,49 @@ integration_test:
     GROUP BY
       a.ds
       , c.is_confirmed_lux
+---
+integration_test:
+  name: scd_multi_hop_keeps_first_hop_value
+  description: |
+    Tests grouping by an element from the first table along with an SCD dimension reached through that table. The value
+    from the first table should be kept for bookings that were made before the SCD row was valid.
+  model: SCD_MODEL
+  metrics: ["bookings"]
+  group_bys: ["listing__lux_listing", "listing__lux_listing__is_confirmed_lux"]
+  check_query: |
+    SELECT
+      b.lux_listing_id AS listing__lux_listing
+      , c.is_confirmed_lux AS listing__lux_listing__is_confirmed_lux
+      , SUM(1) AS bookings
+    FROM {{ source_schema }}.fct_bookings a
+    LEFT OUTER JOIN {{ source_schema }}.dim_lux_listing_id_mapping b
+    ON a.listing_id = b.listing_id
+    LEFT OUTER JOIN {{ source_schema }}.dim_lux_listings c
+    ON b.lux_listing_id = c.lux_listing_id
+        AND a.ds >= c.valid_from AND (a.ds < c.valid_to OR c.valid_to is NULL)
+    GROUP BY
+      b.lux_listing_id
+      , c.is_confirmed_lux
+---
+integration_test:
+  name: scd_multi_hop_filter_by_first_hop_value
+  description: |
+    Tests filtering by an element from the first table while grouping by an SCD dimension reached through that table.
+  model: SCD_MODEL
+  metrics: ["bookings"]
+  group_bys: ["listing__lux_listing__is_confirmed_lux"]
+  where_filter: |
+    {{ render_entity_template('listing__lux_listing') }} = 'LUX_TEST_ID'
+  check_query: |
+    SELECT
+      c.is_confirmed_lux AS listing__lux_listing__is_confirmed_lux
+      , SUM(1) AS bookings
+    FROM {{ source_schema }}.fct_bookings a
+    LEFT OUTER JOIN {{ source_schema }}.dim_lux_listing_id_mapping b
+    ON a.listing_id = b.listing_id
+    LEFT OUTER JOIN {{ source_schema }}.dim_lux_listings c
+    ON b.lux_listing_id = c.lux_listing_id
+        AND a.ds >= c.valid_from AND (a.ds < c.valid_to OR c.valid_to is NULL)
+    WHERE b.lux_listing_id = 'LUX_TEST_ID'
+    GROUP BY
+      c.is_confirmed_lux
