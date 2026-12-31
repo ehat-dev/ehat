@@ -199,13 +199,15 @@ class CumulativeMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
         return issues
 
     @classmethod
-    def validate_metric_time_window(  # noqa: D102
+    def validate_metric_time_window(
         cls,
         metric_context: MetricContext,
         window: MetricTimeWindow,
         custom_granularities: Set[str],
         allow_custom: bool = False,
+        is_offset: bool = False,
     ) -> Sequence[ValidationIssue]:
+        """Check the granularity and the length of the window. An offset can be 0 periods, but other windows can't."""
         issues: List[ValidationIssue] = []
 
         standard_granularities = {item.value.lower() for item in TimeGranularity}
@@ -231,7 +233,7 @@ class CumulativeMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
                 )
             )
 
-        if window.count < 1:
+        if not is_offset and window.count < 1:
             issues.append(
                 ValidationError(
                     context=metric_context,
@@ -320,6 +322,7 @@ class DerivedMetricRule(SemanticManifestValidationRule[SemanticManifestT], Gener
                     window=input_metric.offset_window,
                     custom_granularities=custom_granularities,
                     allow_custom=True,
+                    is_offset=True,
                 )
             if input_metric.offset_to_grain and input_metric.offset_to_grain not in standard_granularities:
                 issues.append(

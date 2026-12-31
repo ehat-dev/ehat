@@ -1071,6 +1071,19 @@ def test_derived_metric() -> None:  # noqa: D103
                     ),
                 ),
                 metric_with_guaranteed_meta(
+                    name="has_empty_offset_window",  # this is valid
+                    type=MetricType.DERIVED,
+                    type_params=PydanticMetricTypeParams(
+                        expr="random_metric * 2",
+                        metrics=[
+                            PydanticMetricInput(
+                                name="random_metric",
+                                offset_window=PydanticMetricTimeWindow.parse("0 days"),
+                            )
+                        ],
+                    ),
+                ),
+                metric_with_guaranteed_meta(
                     name="has_custom_offset_to_grain",
                     type=MetricType.DERIVED,
                     type_params=PydanticMetricTypeParams(
