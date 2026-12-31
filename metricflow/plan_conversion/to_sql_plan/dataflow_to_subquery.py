@@ -1302,120 +1302,70 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         )
 
     def visit_semi_additive_join_node(self, node: SemiAdditiveJoinNode) -> SqlDataSet:
-        """Implements the behaviour of SemiAdditiveJoinNode.
+        """Keep rows at the chosen time within each entity and queried time partition.
 
-        This node will get the build a data set row filtered by the aggregate function on the
-        specified dimension that is non-additive. Then that dataset would be joined with the input data
-        on that dimension along with grouping by entities that are also passed in.
+        The chosen time is a window function rather than a join to a GROUP BY, so a NULL partition key keeps its rows.
         """
         from_data_set: SqlDataSet = self.get_output_data_set(node.parent_node)
+        source_alias = self._next_unique_table_alias()
+        window_alias = self._next_unique_table_alias()
+        output_instance_set = from_data_set.instance_set.transform(
+            ChangeAssociatedColumns(self._column_association_resolver)
+        )
 
-        from_data_set_alias = self._next_unique_table_alias()
-
-        # Get the output_instance_set of the parent_node
-        output_instance_set = from_data_set.instance_set
-        output_instance_set = output_instance_set.transform(ChangeAssociatedColumns(self._column_association_resolver))
-
-        # Build the JoinDescriptions to handle the row base filtering on the output_data_set
-        inner_join_data_set_alias = self._next_unique_table_alias()
-
-        column_equality_descriptions: List[ColumnEqualityDescription] = []
-
-        # Build Time Dimension SqlSelectColumn
-        time_dimension_column_name = self._column_association_resolver.resolve_spec(
-            node.time_dimension_spec
-        ).column_name
-        join_time_dimension_column_name = self._column_association_resolver.resolve_spec(
+        time_column_name = self._column_association_resolver.resolve_spec(node.time_dimension_spec).column_name
+        chosen_time_column_name = self._column_association_resolver.resolve_spec(
             node.time_dimension_spec.with_aggregation_state(AggregationState.COMPLETE),
         ).column_name
-        time_dimension_select_column = SqlSelectColumn(
-            expr=SqlFunctionExpression.build_expression_for_non_percentile_aggregation(
-                aggregation_type=node.agg_by_function,
-                sql_column_expression=SqlColumnReferenceExpression.create(
-                    SqlColumnReference(
-                        table_alias=inner_join_data_set_alias,
-                        column_name=time_dimension_column_name,
+        partition_specs = (
+            tuple(EntitySpec.create_from_reference(ref) for ref in node.entity_references)
+            + node.queried_time_dimension_specs
+        )
+        chosen_time_column = SqlSelectColumn(
+            expr=SqlWindowFunctionExpression.create(
+                sql_function=SqlWindowFunction.get_window_function_for_window_choice(node.agg_by_function),
+                sql_function_args=(
+                    SqlColumnReferenceExpression.from_column_reference(
+                        table_alias=source_alias, column_name=time_column_name
                     ),
+                ),
+                partition_by_args=tuple(
+                    SqlColumnReferenceExpression.from_column_reference(
+                        table_alias=source_alias,
+                        column_name=self._column_association_resolver.resolve_spec(spec).column_name,
+                    )
+                    for spec in partition_specs
                 ),
             ),
-            column_alias=join_time_dimension_column_name,
+            column_alias=chosen_time_column_name,
         )
-        column_equality_descriptions.append(
-            ColumnEqualityDescription(
-                left_column_alias=time_dimension_column_name,
-                right_column_alias=join_time_dimension_column_name,
-            )
-        )
-
-        # Build optional window grouping SqlSelectColumn
-        entity_select_columns: List[SqlSelectColumn] = []
-        for entity_reference in node.entity_references:
-            entity_spec = EntitySpec.create_from_reference(entity_reference)
-            entity_column_name = self._column_association_resolver.resolve_spec(entity_spec).column_name
-            entity_select_columns.append(
-                SqlSelectColumn(
-                    expr=SqlColumnReferenceExpression.create(
-                        SqlColumnReference(
-                            table_alias=inner_join_data_set_alias,
-                            column_name=entity_column_name,
-                        ),
-                    ),
-                    column_alias=entity_column_name,
-                )
-            )
-            column_equality_descriptions.append(
-                ColumnEqualityDescription(
-                    left_column_alias=entity_column_name,
-                    right_column_alias=entity_column_name,
-                )
-            )
-
-        # Propagate additional group by during query time of the non-additive time dimension
-        queried_time_dimension_select_column: Optional[SqlSelectColumn] = None
-        if node.queried_time_dimension_spec:
-            query_time_dimension_column_name = self._column_association_resolver.resolve_spec(
-                node.queried_time_dimension_spec
-            ).column_name
-            queried_time_dimension_select_column = SqlSelectColumn(
-                expr=SqlColumnReferenceExpression.create(
-                    SqlColumnReference(
-                        table_alias=inner_join_data_set_alias,
-                        column_name=query_time_dimension_column_name,
-                    ),
-                ),
-                column_alias=query_time_dimension_column_name,
-            )
-
-        row_filter_group_bys = tuple(entity_select_columns)
-        if queried_time_dimension_select_column:
-            row_filter_group_bys += (queried_time_dimension_select_column,)
-        # Construct SelectNode for Row filtering
-        right_source_select_node = SqlSelectStatementNode.create(
-            description=f"Filter row on {node.agg_by_function.name}({time_dimension_column_name})",
-            select_columns=row_filter_group_bys + (time_dimension_select_column,),
-            from_source=from_data_set.checked_sql_select_node.copy(),
-            from_source_alias=inner_join_data_set_alias,
-            group_bys=row_filter_group_bys,
-        )
-
-        right_source_alias = self._next_unique_table_alias()
-        sql_join_desc = SqlPlanJoinBuilder.make_column_equality_sql_join_description(
-            right_source_node=right_source_select_node,
-            left_source_alias=from_data_set_alias,
-            right_source_alias=right_source_alias,
-            column_equality_descriptions=column_equality_descriptions,
-            join_type=SqlJoinType.INNER,
+        window_select_node = SqlSelectStatementNode.create(
+            description=f"Find {node.agg_by_function.name}({time_column_name}) in each partition",
+            select_columns=output_instance_set.transform(
+                CreateSelectColumnsForInstances(source_alias, self._column_association_resolver)
+            ).get_columns()
+            + (chosen_time_column,),
+            from_source=from_data_set.checked_sql_select_node,
+            from_source_alias=source_alias,
         )
         return SqlDataSet(
             instance_set=output_instance_set,
             sql_select_node=SqlSelectStatementNode.create(
                 description=node.description,
                 select_columns=output_instance_set.transform(
-                    CreateSelectColumnsForInstances(from_data_set_alias, self._column_association_resolver)
+                    CreateSelectColumnsForInstances(window_alias, self._column_association_resolver)
                 ).get_columns(),
-                from_source=from_data_set.checked_sql_select_node,
-                from_source_alias=from_data_set_alias,
-                join_descs=(sql_join_desc,),
+                from_source=window_select_node,
+                from_source_alias=window_alias,
+                where=SqlComparisonExpression.create(
+                    left_expr=SqlColumnReferenceExpression.from_column_reference(
+                        table_alias=window_alias, column_name=time_column_name
+                    ),
+                    comparison=SqlComparison.EQUALS,
+                    right_expr=SqlColumnReferenceExpression.from_column_reference(
+                        table_alias=window_alias, column_name=chosen_time_column_name
+                    ),
+                ),
             ),
         )
 
