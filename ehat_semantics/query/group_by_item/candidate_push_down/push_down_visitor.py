@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import logging
 import typing
 from contextlib import contextmanager
@@ -9,6 +10,7 @@ from typing import Dict, Iterator, List, Optional, Sequence
 from ehat_semantics.errors.custom_grain_not_supported import error_if_not_standard_grain
 from ehat_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 from ehat_semantics.model.semantics.element_filter import GroupByItemSetFilter
+from ehat_semantics.model.semantics.linkable_element_set_base import BaseGroupByItemSet
 from ehat_semantics.query.group_by_item.candidate_push_down.group_by_item_candidate import GroupByItemCandidateSet
 from ehat_semantics.query.group_by_item.filter_spec_resolution.filter_location import (
     WhereFilterLocation,
@@ -46,8 +48,13 @@ from ehat_semantics.query.issues.issues_base import (
     EhatQueryResolutionIssueSet,
 )
 from ehat_semantics.query.suggestion_generator import QueryItemSuggestionGenerator
+from ehat_semantics.semantic_graph.attribute_resolution.group_by_item_set import GroupByItemSet
+from ehat_semantics.specs.instance_spec import InstanceSpec, LinkableInstanceSpec
+from ehat_semantics.specs.patterns.full_name import FullNamePattern
+from ehat_semantics.specs.patterns.minimum_time_grain import MinimumTimeGrainPattern
 from ehat_semantics.specs.patterns.none_date_part import NoneDatePartPattern
 from ehat_semantics.specs.patterns.spec_pattern import SpecPattern
+from ehat_semantics.specs.spec_set import group_specs_by_type
 from ehat_semantics.toolkit.ehat_logging.lazy_formattable import LazyFormat
 from ehat_semantics.toolkit.ehat_logging.pretty_print import ehat_pformat, ehat_pformat_dict
 from ehat_semantics.toolkit.string_helpers import ehat_indent
@@ -175,18 +182,30 @@ class _PushDownGroupByItemCandidatesVisitor(GroupByItemResolutionNodeVisitor[Pus
         with self._path_from_start_node_tracker.track_node_visit(node) as current_traversal_path:
             logger.debug(LazyFormat("Visiting Node", node=node.ui_description))
 
-            group_by_item_set = self._semantic_manifest_lookup.metric_lookup.get_common_group_by_items(
-                metric_references=(node.metric_reference,),
-                # The filter should allow everything, except for the ones blocked by the spec patterns.
-                set_filter=GroupByItemSetFilter.create().merge(
-                    GroupByItemSetFilter.merge_iterable(
-                        spec_pattern.element_pre_filter for spec_pattern in self._source_spec_patterns
-                    ),
+            # The filter should allow everything, except for the ones blocked by the spec patterns.
+            set_filter = GroupByItemSetFilter.create().merge(
+                GroupByItemSetFilter.merge_iterable(
+                    spec_pattern.element_pre_filter for spec_pattern in self._source_spec_patterns
                 ),
             )
-            patterns_to_apply = self._source_spec_patterns
-
-            matching_items = group_by_item_set.filter_by_spec_patterns(patterns_to_apply)
+            entity_name_to_roles = self._semantic_manifest_lookup.semantic_model_lookup.entity_name_to_roles
+            if set_filter.element_name_allowlist is not None:
+                # The name `user` can mean a role of it, such as `buyer`. A default path can end with that as well.
+                set_filter = dataclasses.replace(
+                    set_filter,
+                    element_name_allowlist=set_filter.element_name_allowlist.union(
+                        *(entity_name_to_roles.get(name, ()) for name in set_filter.element_name_allowlist)
+                    ),
+                )
+            group_by_item_set = self._semantic_manifest_lookup.metric_lookup.get_common_group_by_items(
+                metric_references=(node.metric_reference,), set_filter=set_filter
+            )
+            patterns_to_apply = self._with_full_names(node.metric_reference, group_by_item_set)
+            matching_items: BaseGroupByItemSet = (
+                GroupByItemSet()
+                if patterns_to_apply is None
+                else group_by_item_set.filter_by_spec_patterns(patterns_to_apply)
+            )
             logger.debug(
                 LazyFormat(
                     "Output after applying patterns", patterns_to_apply=patterns_to_apply, matching_items=matching_items
@@ -225,6 +244,14 @@ class _PushDownGroupByItemCandidatesVisitor(GroupByItemResolutionNodeVisitor[Pus
                             parent_issues=(),
                             query_resolution_path=current_traversal_path,
                             input_suggestions=input_suggestions,
+                            candidate_specs=self._candidate_specs_for_no_match(matching_items),
+                            ambiguous_semantic_model_names=sorted(
+                                {
+                                    model_name
+                                    for annotated_spec in matching_items.ambiguous_specs
+                                    for model_name in annotated_spec.derived_from_semantic_model_names
+                                }
+                            ),
                         )
                     ),
                 )
@@ -238,6 +265,68 @@ class _PushDownGroupByItemCandidatesVisitor(GroupByItemResolutionNodeVisitor[Pus
                 issue_set=EhatQueryResolutionIssueSet(),
                 max_metric_default_time_granularity=metric_default_time_granularity,
             )
+
+    def _with_full_names(
+        self, metric_reference: MetricReference, group_by_item_set: BaseGroupByItemSet
+    ) -> Optional[Sequence[SpecPattern]]:
+        """Return the patterns for the full names in a query for the simple metric, or None if a short name isn't clear."""
+        metric_lookup = self._semantic_manifest_lookup.metric_lookup
+        specs = tuple(group_by_item_set.specs) + tuple(
+            annotated_spec.spec for annotated_spec in group_by_item_set.ambiguous_specs
+        )
+        patterns: List[SpecPattern] = []
+        for spec_pattern in self._source_spec_patterns:
+            name_elements = spec_pattern.name_elements
+            if name_elements:
+                full_name = metric_lookup.find_full_name(
+                    metric_lookup.get_metric(metric_reference), name_elements, available_specs=specs
+                )
+                if full_name is None:
+                    return None
+                patterns.append(FullNamePattern(full_name))
+                spec_pattern = spec_pattern.with_name_elements(full_name)
+            patterns.append(spec_pattern)
+        return patterns
+
+    def _candidate_specs(self) -> Sequence[LinkableInstanceSpec]:
+        """Return the items that the input could mean, and that can be used for the whole query with a longer name.
+
+        e.g. for `customer`, that could be `order__customer` and `subscription__customer`.
+        """
+        # Without patterns, this visitor was created to get the available items.
+        if not self._source_spec_patterns:
+            return ()
+
+        specs: Sequence[InstanceSpec] = self._group_by_item_resolver_for_query.resolve_available_items().specs
+        for spec_pattern in self._source_spec_patterns + (MinimumTimeGrainPattern(),):
+            specs = spec_pattern.match_any_meaning(
+                specs, self._semantic_manifest_lookup.semantic_model_lookup.entity_name_to_roles
+            )
+        return group_specs_by_type(specs).linkable_specs
+
+    def _candidate_specs_for_no_match(self, matching_items: BaseGroupByItemSet) -> Sequence[LinkableInstanceSpec]:
+        candidate_specs = self._candidate_specs()
+        if not matching_items.ambiguous_specs:
+            return candidate_specs
+
+        # If the name itself is ambiguous, a longer one would be for something else.
+        ambiguous_path_length = min(
+            len(annotated_spec.entity_link_names) for annotated_spec in matching_items.ambiguous_specs
+        )
+        return tuple(spec for spec in candidate_specs if len(spec.entity_links) == ambiguous_path_length)
+
+    def _candidate_specs_for_different_paths(
+        self, candidate_sets: Sequence[GroupByItemCandidateSet]
+    ) -> Sequence[LinkableInstanceSpec]:
+        """If the input has a different entity path in each candidate set, return the items that work for the whole query."""
+        # The element is a part of the path as well, e.g. `buyer` and `seller` for `user`.
+        common_entity_paths = set.intersection(
+            *(
+                {(spec.entity_links, spec.element_name) for spec in candidate_set.specs}
+                for candidate_set in candidate_sets
+            )
+        )
+        return () if common_entity_paths else self._candidate_specs()
 
     def _merge_push_down_results_from_parents(
         self,
@@ -293,6 +382,7 @@ class _PushDownGroupByItemCandidatesVisitor(GroupByItemResolutionNodeVisitor[Pus
                             for parent_node, push_down_result in push_down_results_from_parents.items()
                         },
                         parent_issues=(),
+                        candidate_specs=self._candidate_specs_for_different_paths(parent_candidate_sets),
                     )
                 ),
                 max_metric_default_time_granularity=max_metric_default_time_granularity,

@@ -64,3 +64,4 @@ semantic_model:
     - name: user
       type: foreign
       expr: guest_id
+      default_path_to: [company]

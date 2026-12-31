@@ -10,7 +10,7 @@ Got error(s) during query resolution.
 Error #1:
   Message:
 
-    The given input is ambiguous and can't be resolved. The input could match:
+    The given input doesn't have a default join path from SimpleMetric('entity_1_and_entity_2_metric'). To choose one, use a full name:
 
       ['entity_1__entity_0__country', 'entity_2__entity_0__country']
 
@@ -21,3 +21,4 @@ Error #1:
   Issue Location:
 
     [Resolve Query(['entity_1_and_entity_2_metric'])]
+      -> [Resolve SimpleMetric('entity_1_and_entity_2_metric')]

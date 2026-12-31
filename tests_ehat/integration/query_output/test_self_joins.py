@@ -82,6 +82,7 @@ semantic_model:
 semantic_model:
   name: deals
   node_relation: {schema_name: $source_schema, alias: self_join_deals}
+  no_default_path_to: [department, head, manager, mentor]
   defaults: {agg_time_dimension: ds}
   entities:
     - {name: deal, type: primary, expr: deal_id}
@@ -126,9 +127,9 @@ project_configuration:
 """
 
 
-def _create_engine(sql_client: SqlClient, source_schema: str) -> EhatEngine:
+def _create_engine(sql_client: SqlClient, source_schema: str, yaml: str = _YAML) -> EhatEngine:
     manifest = parse_yaml_files_to_validation_ready_semantic_manifest(
-        [YamlConfigFile(filepath="self_joins.yaml", contents=_YAML.replace("$source_schema", source_schema))]
+        [YamlConfigFile(filepath="self_joins.yaml", contents=yaml.replace("$source_schema", source_schema))]
     ).semantic_manifest
     SemanticManifestValidator[PydanticSemanticManifest]().checked_validations(manifest)
     return EhatEngineTestFixture.from_parameters(sql_client, manifest).ehat_engine
@@ -356,6 +357,27 @@ def test_rendered_sql(
     )
 
 
+def test_default_path_to_role(
+    self_join_engine: EhatEngine, sql_client: SqlClient, ehat_test_configuration: EhatTestConfiguration
+) -> None:
+    """A deal has an owner and an approver, and both of those have a manager."""
+    metric_names, group_by_names = ("deal_total",), ("manager__full_name",)
+    with pytest.raises(InvalidQueryException, match="'approver__manager__full_name', 'employee__manager__full_name'"):
+        self_join_engine.query(EhatQueryRequest.create(metric_names=metric_names, group_by_names=group_by_names))
+
+    yaml = _YAML.replace("[department, head, manager, mentor]", "[department, head, mentor]")
+    for entity, expected_rows in (
+        ("{name: employee, type: foreign, expr: owner_id", (("Cy", 3), ("Ann", 8), (None, 20))),
+        ("{name: employee, role: approver, type: foreign, expr: approver_id", ((None, 1), ("Cy", 14), ("Ann", 16))),
+    ):
+        engine = _create_engine(
+            sql_client,
+            ehat_test_configuration.ehat_source_schema,
+            yaml=yaml.replace(entity, f"{entity}, default_path_to: [manager]"),
+        )
+        _check_rows(engine, metric_names, group_by_names, expected_rows)
+
+
 def test_time_range(self_join_engine: EhatEngine) -> None:
     """Tests that a time range is for the employees and not for the managers, as Cy was hired before it."""
     for level in (SqlOptimizationLevel.O0, SqlOptimizationLevel.O5):
@@ -373,12 +395,14 @@ def test_time_range(self_join_engine: EhatEngine) -> None:
 
 
 @pytest.mark.parametrize(
-    "group_by_name",
+    "group_by_name, message",
     (
-        pytest.param("manager__manager__full_name", id="same_role_twice"),
-        pytest.param("employee__manager__full_name", id="own_entity_first"),
+        pytest.param("manager__manager__full_name", "does not match any of the available", id="same_role_twice"),
+        pytest.param("employee__manager__full_name", "'mentor__manager__full_name'", id="own_entity_first"),
     ),
 )
-def test_names_that_are_not_available(self_join_engine: EhatEngine, group_by_name: str) -> None:  # noqa: D103
-    with pytest.raises(InvalidQueryException, match="does not match any of the available"):
+def test_names_that_are_not_available(  # noqa: D103
+    self_join_engine: EhatEngine, group_by_name: str, message: str
+) -> None:
+    with pytest.raises(InvalidQueryException, match=message):
         self_join_engine.query(EhatQueryRequest.create(metric_names=("payroll",), group_by_names=(group_by_name,)))

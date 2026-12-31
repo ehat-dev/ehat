@@ -44,6 +44,8 @@ class LowerCaseNamesRule(ProtocolHint[SemanticManifestTransformRule[PydanticSema
                     entity.role = entity.role.lower()
                 if entity.related_name is not None:
                     entity.related_name = entity.related_name.lower()
+                entity.default_path_to = [name.lower() for name in entity.default_path_to]
+        semantic_model.no_default_path_to = [name.lower() for name in semantic_model.no_default_path_to]
         if semantic_model.dimensions:
             for dimension in semantic_model.dimensions:
                 dimension.name = dimension.name.lower()
@@ -53,6 +55,10 @@ class LowerCaseNamesRule(ProtocolHint[SemanticManifestTransformRule[PydanticSema
     @staticmethod
     def _lowercase_top_level_objects(model: PydanticSemanticManifest) -> None:
         """Lowercases the names of model objects."""
+        for metric in model.metrics:
+            metric.default_paths = {
+                name.lower(): entity_name.lower() for name, entity_name in metric.default_paths.items()
+            }
         if model.semantic_models:
             for semantic_model in model.semantic_models:
                 semantic_model.name = semantic_model.name.lower()

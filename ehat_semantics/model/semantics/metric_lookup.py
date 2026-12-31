@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from functools import cached_property
-from typing import Dict, Final, Iterable, Optional, Sequence
+from typing import Dict, Final, Iterable, Optional, Sequence, Tuple
 
 from ehat_semantics.errors.error_classes import (
     DuplicateMetricError,
@@ -21,6 +21,8 @@ from ehat_semantics.semantic_graph.attribute_resolution.group_by_item_set import
     GroupByItemSet,
 )
 from ehat_semantics.semantic_graph.lookups.manifest_object_lookup import ManifestObjectLookup
+from ehat_semantics.specs.instance_spec import InstanceSpec
+from ehat_semantics.specs.patterns.full_name import FullNamePattern
 from ehat_semantics.specs.spec_set import group_specs_by_type
 from ehat_semantics.specs.time_dimension_spec import TimeDimensionSpec
 from ehat_semantics.toolkit.cache.result_cache import ResultCache
@@ -28,6 +30,7 @@ from ehat_semantics.toolkit.collections.ordered_set import FrozenOrderedSet, Mut
 from ehat_semantics.toolkit.ehat_logging.lazy_formattable import LazyFormat
 
 from ehat_semantic_interfaces.enum_extension import assert_values_exhausted
+from ehat_semantic_interfaces.join_paths import JoinPathLookup
 from ehat_semantic_interfaces.naming.keywords import METRIC_TIME_ELEMENT_NAME
 from ehat_semantic_interfaces.protocols import MetricInput
 from ehat_semantic_interfaces.protocols.metric import Metric, MetricType
@@ -124,6 +127,53 @@ class MetricLookup:
         return self._result_cache_for_derived_from_semantic_models.set_and_get(
             metric_reference, model_references.as_frozen()
         )
+
+    @cached_property
+    def _join_path_lookup(self) -> JoinPathLookup:
+        return JoinPathLookup(self._manifest_object_lookup.semantic_models)
+
+    def get_simple_metrics(self, metric_reference: MetricReference) -> Sequence[Metric]:
+        """Return the simple metrics that the metric is built from, or the metric itself if it's one.
+
+        This doesn't include the conversion input of a conversion metric, as group-by items come from the base input.
+        """
+        metric = self.get_metric(metric_reference)
+        if metric.type is MetricType.SIMPLE:
+            return (metric,)
+        return tuple(
+            simple_metric
+            for metric_input in MetricLookup.metric_inputs(metric, include_conversion_metric_input=False)
+            for simple_metric in self.get_simple_metrics(MetricReference(metric_input.name))
+        )
+
+    def find_full_name(
+        self, simple_metric: Metric, name_elements: Tuple[str, ...], available_specs: Sequence[InstanceSpec]
+    ) -> Optional[Tuple[str, ...]]:
+        """Return the full name for a name in a query for the metric, or None if it isn't clear which joins it means.
+
+        e.g. `(customer, country)` -> `(order, customer, country)`. If one of the available specs has the name as it is, that's
+        the full name.
+        """
+        if FullNamePattern(name_elements).matches_any(available_specs):
+            return name_elements
+
+        return self._join_path_lookup.find_full_name(
+            model_name=self._get_model_name(simple_metric),
+            entity_names=name_elements[:-1],
+            element_name=name_elements[-1],
+            default_paths=simple_metric.default_paths,
+        )
+
+    def is_join_path(self, simple_metric: Metric, full_name: Tuple[str, ...]) -> bool:
+        """See `JoinPathLookup.is_join_path`."""
+        return self._join_path_lookup.is_join_path(self._get_model_name(simple_metric), full_name)
+
+    @staticmethod
+    def _get_model_name(simple_metric: Metric) -> str:
+        metric_aggregation_params = simple_metric.type_params.metric_aggregation_params
+        if metric_aggregation_params is None:
+            raise EhatInternalError(LazyFormat("Expected `metric_aggregation_params` to be set", metric=simple_metric))
+        return metric_aggregation_params.semantic_model
 
     def get_common_group_by_items(
         self,

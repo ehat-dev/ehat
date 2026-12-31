@@ -198,3 +198,27 @@ def test_time_dimension_date_part_match(specs: Sequence[LinkableInstanceSpec]) -
             date_part=DatePart.YEAR,
         ),
     )
+
+
+def test_multiple_paths() -> None:
+    """The end of a longer name only matches one if the name isn't there itself, and the shortest one isn't preferred."""
+    customer_country, order_customer_country, sale_order_customer_country = (
+        DimensionSpec(element_name="country", entity_links=tuple(EntityReference(name) for name in entity_names))
+        for entity_names in (("customer",), ("order", "customer"), ("sale", "order", "customer"))
+    )
+    # This is for another element, so it doesn't have an influence.
+    customer_name = DimensionSpec(element_name="customer_name", entity_links=(EntityReference("customer"),))
+    pattern = EntityLinkPattern(
+        SpecPatternParameterSet.from_parameters(
+            element_name="country",
+            entity_links=(EntityReference("customer"),),
+            fields_to_compare=(ParameterSetField.ELEMENT_NAME, ParameterSetField.ENTITY_LINKS),
+        )
+    )
+    longer_names = (order_customer_country, sale_order_customer_country)
+    assert tuple(pattern.match((customer_name,) + longer_names)) == longer_names
+    assert tuple(pattern.match((customer_name, customer_country) + longer_names)) == (customer_country,)
+    assert (
+        tuple(pattern.match_any_meaning((customer_name, customer_country) + longer_names, {}))
+        == (customer_country,) + longer_names
+    )

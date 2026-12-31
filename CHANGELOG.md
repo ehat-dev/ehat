@@ -52,6 +52,16 @@ Column names in the generated SQL are the same as in MetricFlow, including `mf_i
   resolves saved queries, lists which dimensions a metric can be grouped by, and returns the tables that a query reads
   and the dates of a saved query that a change to a table affects. Errors have a code and names from the manifest, and
   never contain values from a filter
+- `default_path_to` for an entity chooses the joins for a short name such as `customer__country` when there are several
+  ways to get to `customer`. `no_default_path_to` for a semantic model says that there is no default, and `default_paths`
+  for a simple metric replaces the one of its semantic model. The validation fails if such a name is in none of the lists
+- `other_paths` in the result of `EhatCompiler.compile`, `EhatEngine.query` and `EhatEngine.explain` has the other join
+  paths for the names in the query
+- Errors about a name with several join paths list the full names to choose from, in the message and as
+  `candidate_paths` of each issue in `InvalidQueryException.input_to_issue_set`. `EhatCompiler` has them as
+  `competing_paths` of an `AMBIGUOUS_JOIN_PATH` error. If two semantic models give the same
+  full name, the error has the names of the semantic models
+- `Dimension` and `TimeDimension` in a filter accept full names, such as `Dimension('order__customer__country')`
 
 ### Changed
 
@@ -89,6 +99,8 @@ Column names in the generated SQL are the same as in MetricFlow, including `mf_i
 - Write `INNER JOIN` instead of `LEFT OUTER JOIN` if a filter on the joined table removes the rows without a match anyway
 - Put joins, and short conditions, `CASE` expressions, window functions and `GROUP BY` lists, on one line, and only use
   parentheses around conditions that need them
+- Names with several join paths are never resolved by the shortest path, also in a query without metrics. They need a
+  default path or the full name
 
 ### Fixed
 

@@ -79,10 +79,12 @@ class EachResolver:
             )
         for metric_node in self._metric_nodes:
             metric_name = metric_node.metric_reference.element_name
-            metric_entity = self._get_entity(
-                self._resolve_entity(entity_pattern, GroupByItemResolutionDag(metric_node))
-            )
+            metric_resolution = self._resolve_entity(entity_pattern, GroupByItemResolutionDag(metric_node))
+            metric_entity = self._get_entity(metric_resolution)
             if metric_entity is None:
+                if any(issue.candidate_paths for issue in metric_resolution.issue_set.issues):
+                    # There are multiple paths to the entity. The issue for the query has the names to choose from.
+                    return
                 raise InvalidExistsException(
                     f"`{metric_name}` has no `{entity_name}`, so it can't be grouped by `{path}`."
                 )

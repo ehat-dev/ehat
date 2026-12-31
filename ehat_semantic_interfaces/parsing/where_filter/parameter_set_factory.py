@@ -73,7 +73,7 @@ class ParameterSetFactory:
         group_by_item_name = StructuredDunderedName.parse_name(
             name=time_dimension_name, custom_granularity_names=custom_granularity_names
         )
-        if len(group_by_item_name.entity_links) != 1 and not is_metric_time_name(group_by_item_name.element_name):
+        if len(group_by_item_name.entity_links) == 0 and not is_metric_time_name(group_by_item_name.element_name):
             raise ParseJinjaObjectException(
                 ParameterSetFactory._exception_message_for_incorrect_format(time_dimension_name)
             )
@@ -114,7 +114,7 @@ class ParameterSetFactory:
         """
         group_by_item_name = StructuredDunderedName.parse_name(name=dimension_name, custom_granularity_names=())
 
-        if len(group_by_item_name.entity_links) != 1 and not is_metric_time_name(group_by_item_name.element_name):
+        if len(group_by_item_name.entity_links) == 0 and not is_metric_time_name(group_by_item_name.element_name):
             raise ParseJinjaObjectException(ParameterSetFactory._exception_message_for_incorrect_format(dimension_name))
 
         return DimensionCallParameterSet(

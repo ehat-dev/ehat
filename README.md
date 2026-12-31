@@ -27,6 +27,39 @@ It writes SQL for BigQuery, ClickHouse, Databricks, DuckDB, PostgreSQL, Redshift
 
 The packages have new names, so ehat and MetricFlow can be installed side by side to compare their results.
 
+## Choose between join paths
+
+If events have an order and a subscription, and both have a customer, then `customer__country` could be either one. ehat
+never guesses. The semantic model says which one it is, or that there is no default:
+
+```yaml
+semantic_model:
+  name: events
+  # `product__name` is an error that lists the full names to choose from.
+  no_default_path_to: [product]
+  entities:
+    - name: order
+      type: foreign
+      expr: order_id
+      # For metrics in this semantic model, `customer__country` is `order__customer__country`.
+      default_path_to: [customer, region]
+    - name: subscription
+      type: foreign
+      expr: subscription_id
+```
+
+- The validation of the manifest fails if a name with several paths isn't in one of these lists, and the error has the
+  line to add. So run it in CI.
+- A name with one path needs no setting, and neither does the semantic model's own `customer`, which is always used first.
+- Other paths are available with their full names. The result of a query lists them as `other_paths`.
+- The column in the result has the full name, e.g. `order__customer__country`.
+- A simple metric can have a different path with `default_paths: {customer: subscription}`. A query can't change that, but
+  it can use the full name.
+- If the metrics in a query have different paths for a name, the query fails with the full names to choose from.
+- If an order has a customer with the role `buyer` and another one with the role `seller`, `customer__country` fails with
+  `buyer__country` and `seller__country` to choose from. With `default_path_to: [customer]` for the buyer, it's
+  `buyer__country`.
+
 ## Use it
 
 ehat needs Python 3.15 and isn't on PyPI yet. Install it from a commit:

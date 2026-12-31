@@ -56,6 +56,7 @@ semantic_model:
 semantic_model:
   name: sales
   node_relation: {schema_name: $schema, alias: exists_role_sales}
+  no_default_path_to: [inviter]
   defaults: {agg_time_dimension: sold_at}
   entities:
     - {name: sale, type: primary, expr: sale_id}
@@ -193,7 +194,7 @@ def test_links_to_the_same_model(
     yaml = _YAML.replace(
         ", related_name: invited_users}",
         "}\n    - {name: user, role: mentor, type: foreign, expr: user_id - 1, related_name: mentored_users}",
-    )
+    ).replace("no_default_path_to: [inviter]", "no_default_path_to: [inviter, mentor]")
     engine_with_mentors = _create_engine(yaml, sql_client, ehat_test_configuration.ehat_source_schema)
     _check_value(engine_with_mentors, "balance", where, expected_value, level)
 

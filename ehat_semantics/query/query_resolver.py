@@ -14,6 +14,7 @@ from ehat_semantics.model.semantic_model_derivation import SemanticModelDerivati
 from ehat_semantics.model.semantics.linkable_element_set_base import BaseGroupByItemSet
 from ehat_semantics.naming.metric_scheme import MetricNamingScheme
 from ehat_semantics.query.group_by_item.each_resolver import EachResolver
+from ehat_semantics.query.group_by_item.filter_spec_resolution.filter_location import WhereFilterLocationType
 from ehat_semantics.query.group_by_item.filter_spec_resolution.filter_pattern_factory import (
     WhereFilterPatternFactory,
 )
@@ -41,6 +42,7 @@ from ehat_semantics.query.issues.parsing.invalid_min_max_only import InvalidMinM
 from ehat_semantics.query.issues.parsing.invalid_order import InvalidOrderByItemIssue
 from ehat_semantics.query.issues.parsing.no_metric_or_group_by import NoMetricOrGroupByIssue
 from ehat_semantics.query.order_by_helper import OrderByHelper
+from ehat_semantics.query.other_paths import OtherPathFinder, OtherPaths
 from ehat_semantics.query.query_resolution import (
     EhatQueryResolution,
     InputToIssueSetMapping,
@@ -69,6 +71,7 @@ from ehat_semantics.specs.each_group_by import EachGroupBy
 from ehat_semantics.specs.instance_spec import InstanceSpec, LinkableInstanceSpec
 from ehat_semantics.specs.metric_spec import MetricSpec
 from ehat_semantics.specs.order_by_spec import OrderBySpec
+from ehat_semantics.specs.patterns.full_name import FullNamePattern
 from ehat_semantics.specs.patterns.spec_pattern import SpecPattern
 from ehat_semantics.specs.query_spec import EhatQuerySpec, InputSpecOrder
 from ehat_semantics.specs.spec_set import group_specs_by_type
@@ -78,7 +81,7 @@ from ehat_semantics.toolkit.ehat_logging.pretty_print import ehat_pformat
 from ehat_semantics.toolkit.performance_helpers import ehat_log_duration
 from ehat_semantics.toolkit.syntactic_sugar import ehat_first_item
 
-from ehat_semantic_interfaces.call_parameter_sets import EachCallParameterSet
+from ehat_semantic_interfaces.call_parameter_sets import EachCallParameterSet, MetricCallParameterSet
 from ehat_semantic_interfaces.references import MetricReference, SemanticModelReference
 
 logger = logging.getLogger(__name__)
@@ -367,8 +370,27 @@ class EhatQueryResolver:
             each_group_bys=tuple(each for _, each in rows_key_to_each.values()),
         )
 
-    @staticmethod
+    def _match_order_by(
+        self, spec_pattern: SpecPattern, specs: Sequence[InstanceSpec], metric_specs: Sequence[MetricSpec]
+    ) -> Set[InstanceSpec]:
+        """Match an order-by item in the same way as a group-by item, i.e. with the default paths of the metrics."""
+        name_elements = spec_pattern.name_elements
+        if not name_elements or not metric_specs:
+            return set(spec_pattern.match(specs))
+
+        metric_lookup = self._manifest_lookup.metric_lookup
+        full_names = {
+            metric_lookup.find_full_name(simple_metric, name_elements, available_specs=specs)
+            for metric_spec in metric_specs
+            for simple_metric in metric_lookup.get_simple_metrics(metric_spec.reference)
+        }
+        full_name = full_names.pop()
+        if full_name is None or full_names:
+            return set()
+        return set(spec_pattern.with_name_elements(full_name).match(FullNamePattern(full_name).match(specs)))
+
     def _resolve_order_by(
+        self,
         resolver_inputs_for_order_by_items: Sequence[ResolverInputForOrderByItem],
         metric_specs: Sequence[MetricSpec],
         group_by_item_specs: Sequence[LinkableInstanceSpec],
@@ -388,15 +410,30 @@ class EhatQueryResolver:
             for possible_input in resolver_input_for_order_by.possible_inputs:
                 # If the order-by does not specify an alias, the matching can be done with all specs in the query.
                 if possible_input.alias is None:
-                    specs_matching_order_by.update(possible_input.spec_pattern.match(order_by_helper.all_specs))
+                    specs_matching_order_by.update(
+                        self._match_order_by(
+                            possible_input.spec_pattern, tuple(order_by_helper.all_specs), metric_specs
+                        )
+                    )
                 # If an order-by specifies an alias, the matching can only be done with specs in the query that
                 # have the same alias.
                 else:
                     specs_matching_order_by.update(
-                        possible_input.spec_pattern.match(order_by_helper.specs_with_alias(possible_input.alias))
+                        self._match_order_by(
+                            possible_input.spec_pattern,
+                            tuple(order_by_helper.specs_with_alias(possible_input.alias)),
+                            metric_specs,
+                        )
                     )
 
             if len(specs_matching_order_by) != 1:
+                candidate_specs = {
+                    spec
+                    for possible_input in resolver_input_for_order_by.possible_inputs
+                    for spec in possible_input.spec_pattern.match_any_meaning(
+                        group_by_item_specs, self._manifest_lookup.semantic_model_lookup.entity_name_to_roles
+                    )
+                }
                 mapping_items.append(
                     InputToIssueSetMappingItem(
                         resolver_input=resolver_input_for_order_by,
@@ -404,6 +441,7 @@ class EhatQueryResolver:
                             InvalidOrderByItemIssue.from_parameters(
                                 order_by_item_input=resolver_input_for_order_by,
                                 query_resolution_path=query_resolution_path,
+                                candidate_specs=group_specs_by_type(candidate_specs).linkable_specs,
                             )
                         ),
                     )
@@ -591,7 +629,7 @@ class EhatQueryResolver:
         mappings_to_merge.append(resolve_group_by_item_result.input_to_issue_set_mapping)
 
         # Resolve order by.
-        resolve_order_by_result = EhatQueryResolver._resolve_order_by(
+        resolve_order_by_result = self._resolve_order_by(
             resolver_inputs_for_order_by_items=order_by_item_inputs,
             metric_specs=metric_specs,
             group_by_item_specs=group_by_item_specs,
@@ -771,7 +809,48 @@ class EhatQueryResolver:
             filter_spec_lookup=filter_spec_lookup,
             input_to_issue_set=issue_set_mapping,
             queried_semantic_models=tuple(sorted(queried_semantic_models)),
+            other_paths=self._find_other_paths(
+                metric_specs, group_by_item_inputs, order_by_item_inputs, filter_spec_lookup
+            ),
         )
+
+    def _find_other_paths(
+        self,
+        metric_specs: Sequence[MetricSpec],
+        group_by_item_inputs: Sequence[ResolverInputForGroupByItem],
+        order_by_item_inputs: Sequence[ResolverInputForOrderByItem],
+        filter_spec_lookup: FilterSpecResolutionLookUp,
+    ) -> Tuple[OtherPaths, ...]:
+        """Return the other join paths for the names in the query.
+
+        This doesn't include filters in the definition of a metric, as those aren't in the query.
+        """
+        filter_resolutions = tuple(
+            resolution
+            for resolution in filter_spec_lookup.spec_resolutions
+            if resolution.lookup_key.filter_location.location_type is WhereFilterLocationType.QUERY
+        )
+        metric_references = tuple(metric_spec.reference for metric_spec in metric_specs)
+        finder = OtherPathFinder(self._manifest_lookup)
+        finder.add_names(
+            metric_references=metric_references,
+            name_patterns=dict.fromkeys(
+                (
+                    *(group_by_item_input.spec_pattern for group_by_item_input in group_by_item_inputs),
+                    *(
+                        possible_input.spec_pattern
+                        for order_by_item_input in order_by_item_inputs
+                        for possible_input in order_by_item_input.possible_inputs
+                    ),
+                    *(resolution.spec_pattern for resolution in filter_resolutions),
+                )
+            ),
+        )
+        for resolution in filter_resolutions:
+            match resolution.lookup_key.call_parameter_set:
+                case MetricCallParameterSet() as metric_call:
+                    finder.add_metric_call(metric_references, metric_call)
+        return finder.other_paths
 
     def _get_models_for_exists_dimensions(
         self,

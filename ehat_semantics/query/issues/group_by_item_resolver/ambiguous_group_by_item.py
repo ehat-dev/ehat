@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import List
+from typing import List, Tuple
 
 from ehat_semantics.naming.object_builder_scheme import ObjectBuilderNamingScheme
 from ehat_semantics.query.group_by_item.candidate_push_down.group_by_item_candidate import GroupByItemCandidateSet
 from ehat_semantics.query.group_by_item.resolution_path import EhatQueryResolutionPath
+from ehat_semantics.query.issues.candidate_path_names import candidate_path_names
 from ehat_semantics.query.issues.issues_base import (
     EhatQueryIssueType,
     EhatQueryResolutionIssue,
@@ -34,6 +35,11 @@ class AmbiguousGroupByItemIssue(EhatQueryResolutionIssue):
             query_resolution_path=query_resolution_path,
         )
 
+    @property
+    @override
+    def candidate_paths(self) -> Tuple[str, ...]:
+        return candidate_path_names(self.candidate_set.specs)
+
     @override
     def ui_description(self, associated_input: EhatQueryResolverInput) -> str:
         if associated_input.input_pattern_description is not None:
@@ -48,10 +54,16 @@ class AmbiguousGroupByItemIssue(EhatQueryResolutionIssue):
                 candidates_str.append(input_str)
             else:
                 candidates_str.append(str(spec))
-        return (
+        description = (
             f"The given input is ambiguous and can't be resolved. The input could match:\n\n"
             f"{ehat_indent(ehat_pformat(sorted(candidates_str)))}"
         )
+        candidate_paths = self.candidate_paths
+        if sorted(candidates_str) != list(candidate_paths):
+            description += (
+                f"\n\nTo choose one, use its full name:\n\n{ehat_indent(ehat_pformat(list(candidate_paths)))}"
+            )
+        return description
 
     @override
     def with_path_prefix(self, path_prefix: EhatQueryResolutionPath) -> AmbiguousGroupByItemIssue:

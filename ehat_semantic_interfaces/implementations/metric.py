@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+from collections import Counter
 from copy import deepcopy
-from typing import Any, Dict, List, Optional, Sequence, Set
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Set
 
 from typing_extensions import override
 
-from ehat_pydantic_shim import Field
+from ehat_pydantic_shim import Field, validator
 from ehat_semantic_interfaces.enum_extension import assert_values_exhausted
 from ehat_semantic_interfaces.errors import ParsingException
 from ehat_semantic_interfaces.implementations.base import (
@@ -26,6 +27,7 @@ from ehat_semantic_interfaces.implementations.filters.where_filter import (
     PydanticWhereFilterIntersection,
 )
 from ehat_semantic_interfaces.implementations.metadata import PydanticMetadata
+from ehat_semantic_interfaces.parsing.yaml_loader import PARSING_CONTEXT_KEY
 from ehat_semantic_interfaces.protocols import Metric, ProtocolHint
 from ehat_semantic_interfaces.protocols.metric import ConversionTypeParams
 from ehat_semantic_interfaces.references import MeasureReference, MetricReference
@@ -243,10 +245,26 @@ class PydanticMetric(HashableBaseModel, ModelWithMetadataParsing, ProtocolHint[M
     datatype: Optional[DataType] = None
     type_params: PydanticMetricTypeParams
     filter: Optional[PydanticWhereFilterIntersection]
+    # For a simple metric, replaces `default_path_to` of the semantic model. e.g. `{"customer": "subscription"}`.
+    default_paths: Mapping[str, str] = Field(default_factory=dict)
     metadata: Optional[PydanticMetadata]
     label: Optional[str] = None
     config: Optional[PydanticSemanticLayerElementConfig]
     time_granularity: Optional[str] = None
+
+    @validator("default_paths", pre=True)
+    @classmethod
+    def _parse_default_paths(cls, value: Any) -> Mapping[str, Any]:  # type: ignore[misc]
+        # Pydantic also accepts a list of pairs, where the last one would replace others with the same name.
+        if not isinstance(value, dict):
+            raise ValueError("value is not a mapping")
+        # The YAML loader adds the context to each mapping, and the keys here are names of entities.
+        paths = {name: entity_name for name, entity_name in value.items() if name != PARSING_CONTEXT_KEY}
+        # Names are converted to lowercase later, and one of the paths would be lost then.
+        for name, count in Counter(name.lower() for name in paths).items():
+            if count > 1:
+                raise ValueError(f"there are multiple paths for `{name}`, as uppercase and lowercase are the same")
+        return paths
 
     @classmethod
     def parse_obj(cls, input: Any) -> PydanticMetric:  # type: ignore[misc]

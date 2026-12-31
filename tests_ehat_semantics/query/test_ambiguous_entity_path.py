@@ -29,7 +29,7 @@ RIDES_YAML = textwrap.dedent(
       node_relation: {schema_name: some_schema, alias: rides}
       defaults: {agg_time_dimension: ride_date}
       entities:
-        - {name: ride, type: primary, expr: ride_id}
+        - {name: ride, type: primary, expr: ride_id, default_path_to: [ride_check]}
         - {name: rider, type: foreign, expr: rider_id}
       dimensions:
         - {name: ride_date, type: time, type_params: {time_granularity: day}}
@@ -170,12 +170,17 @@ def test_ambiguous_name_does_not_resolve_to_longer_entity_path(
     where_constraint_strs: Sequence[str],
 ) -> None:
     """Tests that the ambiguous 'ride__status' is an error instead of resolving to 'rider__ride__status'."""
-    with pytest.raises(InvalidQueryException, match="There are multiple matching join paths"):
+    with pytest.raises(InvalidQueryException, match="There are multiple matching join paths") as exception_info:
         rides_query_parser.parse_and_validate_query(
             metric_names=["rides"],
             group_by_names=group_by_names,
             where_constraint_strs=where_constraint_strs,
         )
+
+    # That's the status of another ride, so it shouldn't be suggested either.
+    input_to_issue_set = exception_info.value.input_to_issue_set
+    assert input_to_issue_set is not None
+    assert [issue.candidate_paths for item in input_to_issue_set.items for issue in item.issue_set.issues] == [()]
 
 
 def test_longer_entity_path_with_ambiguous_suffix(rides_query_parser: EhatQueryParser) -> None:

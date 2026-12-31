@@ -1,12 +1,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Iterable, Optional, Sequence, Tuple
+from typing import Iterable, Mapping, Optional, Sequence, Tuple
 
 from ehat_semantics.errors.error_classes import UnableToSatisfyQueryError
 from ehat_semantics.model.linkable_element_property import GroupByItemProperty
 from ehat_semantics.model.semantics.element_filter import GroupByItemSetFilter
-from ehat_semantics.naming.linkable_spec_name import StructuredLinkableSpecName
 from ehat_semantics.specs.instance_spec import InstanceSpec, LinkableInstanceSpec
 from ehat_semantics.specs.patterns.entity_link_pattern import (
     EntityLinkPattern,
@@ -22,6 +21,7 @@ from ehat_semantic_interfaces.call_parameter_sets import (
     MetricCallParameterSet,
     TimeDimensionCallParameterSet,
 )
+from ehat_semantic_interfaces.naming.keywords import DUNDER
 from ehat_semantic_interfaces.references import EntityReference
 from ehat_semantic_interfaces.type_enums.date_part import DatePart
 
@@ -172,6 +172,32 @@ class GroupByMetricPattern(EntityLinkPattern):
         spec_set = group_specs_by_type(candidate_specs)
         return super().match(spec_set.group_by_metric_specs)
 
+    @property
+    @override
+    def name_elements(self) -> Tuple[str, ...]:
+        """The name in `group_by` is for the metric in the filter, so the paths of the queried metric don't apply."""
+        return ()
+
+    @override
+    def match_any_meaning(
+        self, candidate_specs: Iterable[InstanceSpec], entity_name_to_roles: Mapping[str, Sequence[str]]
+    ) -> Sequence[InstanceSpec]:
+        """For a metric that is grouped by `customer`, this includes the same metric grouped by `order__customer`."""
+        group_by_names = tuple(
+            entity_link.element_name for entity_link in self.parameter_set.metric_subquery_entity_links or ()
+        )
+        return tuple(
+            spec
+            for spec in group_specs_by_type(candidate_specs).group_by_metric_specs
+            if spec.element_name == self.parameter_set.element_name
+            and spec.entity_links == spec.metric_subquery_entity_links[-1:]
+            and self._could_mean(
+                group_by_names,
+                tuple(entity_link.element_name for entity_link in spec.metric_subquery_entity_links),
+                entity_name_to_roles,
+            )
+        )
+
     @staticmethod
     def from_call_parameter_set(  # noqa: D102
         metric_call_parameter_set: MetricCallParameterSet,
@@ -180,14 +206,10 @@ class GroupByMetricPattern(EntityLinkPattern):
         # This will get a lot less hacky once we enable multiple entities and dimensions in the group by.
         if len(metric_call_parameter_set.group_by) != 1:
             raise UnableToSatisfyQueryError("Currently only one group by item is allowed for Metric filters.")
-        group_by = metric_call_parameter_set.group_by[0]
-        # custom_granularity_names is empty because we are not parsing any dimensions here with grain
-        structured_name = StructuredLinkableSpecName.from_name(
-            qualified_name=group_by.element_name, custom_granularity_names=()
-        )
+        # All parts are entities. e.g. `order__customer__month` isn't `order__customer` with a time grain.
         metric_subquery_entity_links = tuple(
             EntityReference(entity_name)
-            for entity_name in (structured_name.entity_link_names + (structured_name.element_name,))
+            for entity_name in metric_call_parameter_set.group_by[0].element_name.split(DUNDER)
         )
         # Temp: we don't have a parameter to specify the join path from the outer query to the metric subquery,
         # so just use the last entity. Will need to add another param for that later.

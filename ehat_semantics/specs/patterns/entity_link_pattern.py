@@ -1,13 +1,15 @@
 from __future__ import annotations
 
+import dataclasses
 import logging
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, FrozenSet, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, FrozenSet, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from ehat_semantics.model.linkable_element_property import GroupByItemProperty
 from ehat_semantics.model.semantics.element_filter import GroupByItemSetFilter
 from ehat_semantics.specs.instance_spec import InstanceSpec, LinkableInstanceSpec
+from ehat_semantics.specs.patterns.full_name import FullNamePattern
 from ehat_semantics.specs.patterns.spec_pattern import SpecPattern
 from ehat_semantics.specs.spec_set import group_specs_by_type
 from more_itertools import is_sorted
@@ -108,13 +110,9 @@ class EntityLinkPattern(SpecPattern):
             )
         )
 
-        if len(matching_specs) <= 1:
-            return matching_specs
-
-        # If multiple match, then return only the ones with the shortest entity link path. There could be multiple
-        # e.g. booking__listing__country and listing__country will match with listing__country.
-        shortest_entity_link_length = min(len(matching_spec.entity_links) for matching_spec in matching_specs)
-        return tuple(spec for spec in matching_specs if len(spec.entity_links) == shortest_entity_link_length)
+        # e.g. `listing__country` is also the end of `booking__listing__country`. A name that is used as it is isn't short for
+        # another one. Without that, all of them are returned, as it isn't clear which one is meant.
+        return tuple(spec for spec in matching_specs if len(spec.entity_links) == num_links_to_check) or matching_specs
 
     def _match_time_granularities(
         self, candidate_specs: Sequence[LinkableInstanceSpec]
@@ -132,11 +130,6 @@ class EntityLinkPattern(SpecPattern):
     @override
     def match(self, candidate_specs: Iterable[InstanceSpec]) -> Sequence[LinkableInstanceSpec]:
         filtered_candidate_specs = group_specs_by_type(candidate_specs).linkable_specs
-        # Checks that SpecPatternParameterSetField is valid wrt to the parameter set.
-
-        # Entity links could be a partial match, so it's handled separately.
-        if ParameterSetField.ENTITY_LINKS in self.parameter_set.fields_to_compare:
-            filtered_candidate_specs = self._match_entity_links(filtered_candidate_specs)
         # Time granularity is handled separately because it's comparing a string input to an ExpandedTimeGranularity.
         if ParameterSetField.TIME_GRANULARITY in self.parameter_set.fields_to_compare:
             filtered_candidate_specs = self._match_time_granularities(filtered_candidate_specs)
@@ -152,7 +145,62 @@ class EntityLinkPattern(SpecPattern):
             if spec_values == parameter_set_values:
                 matching_specs.append(spec)
 
+        # Entity links could be a partial match, so it's handled separately. This is the last step, as an item for another
+        # element doesn't say which entity links are meant.
+        if ParameterSetField.ENTITY_LINKS in self.parameter_set.fields_to_compare:
+            return self._match_entity_links(matching_specs)
         return matching_specs
+
+    @property
+    @override
+    def name_elements(self) -> Tuple[str, ...]:
+        element_name = self.parameter_set.element_name
+        entity_links = self.parameter_set.entity_links
+        if element_name is None or entity_links is None:
+            return ()
+        return tuple(entity_link.element_name for entity_link in entity_links) + (element_name,)
+
+    @override
+    def with_name_elements(self, name_elements: Tuple[str, ...]) -> EntityLinkPattern:
+        return dataclasses.replace(
+            self,
+            parameter_set=dataclasses.replace(
+                self.parameter_set,
+                entity_links=tuple(EntityReference(name) for name in name_elements[:-1]),
+                element_name=name_elements[-1],
+            ),
+        )
+
+    @override
+    def match_any_meaning(
+        self, candidate_specs: Iterable[InstanceSpec], entity_name_to_roles: Mapping[str, Sequence[str]]
+    ) -> Sequence[InstanceSpec]:
+        spec_set = group_specs_by_type(candidate_specs)
+        # A dimension always needs an entity in the name.
+        specs = spec_set.linkable_specs if self.parameter_set.entity_links else spec_set.entity_specs
+        full_names = {
+            tuple(entity_link.element_name for entity_link in spec.entity_links) + (spec.element_name,)
+            for spec in specs
+        }
+        return tuple(
+            spec
+            for full_name in sorted(full_names)
+            if self._could_mean(self.name_elements, full_name, entity_name_to_roles)
+            for spec in self.with_name_elements(full_name).match(FullNamePattern(full_name).match(specs))
+        )
+
+    @staticmethod
+    def _could_mean(
+        name: Tuple[str, ...], full_name: Tuple[str, ...], entity_name_to_roles: Mapping[str, Sequence[str]]
+    ) -> bool:
+        """Return whether the name is the end of the full name, if each entity can also have one of its roles.
+
+        e.g. `customer__country` could mean `order__customer__country` and `sale__buyer__country`.
+        """
+        return 0 < len(name) <= len(full_name) and all(
+            full_name_element == name_element or full_name_element in entity_name_to_roles.get(name_element, ())
+            for name_element, full_name_element in zip(name, full_name[-len(name) :])
+        )
 
     @property
     @override

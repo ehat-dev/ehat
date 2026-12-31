@@ -82,6 +82,7 @@ _ORDERS_AND_USERS_YAML = f"""\
 semantic_model:
   name: orders
   node_relation: {{schema_name: $source_schema, alias: entity_role_orders}}
+  no_default_path_to: [company]
   defaults: {{agg_time_dimension: ds}}
   entities:
     - {{name: order, type: primary, expr: order_id}}
@@ -114,6 +115,7 @@ _REFUNDS_YAML = f"""\
 semantic_model:
   name: refunds
   node_relation: {{schema_name: $source_schema, alias: entity_role_refunds}}
+  no_default_path_to: [company]
   defaults: {{agg_time_dimension: ds}}
   entities:
     - {{name: refund, type: primary, expr: refund_id}}
@@ -161,6 +163,7 @@ semantic_model:
 semantic_model:
   name: visits
   node_relation: {{schema_name: $source_schema, alias: entity_role_visits}}
+  no_default_path_to: [company]
   defaults: {{agg_time_dimension: ds}}
   entities:
     - {{name: visit, type: primary, expr: visit_id}}
@@ -224,9 +227,12 @@ def source_schema_with_tables(
 @pytest.fixture(scope="module")
 def entity_role_engine(sql_client: SqlClient, source_schema_with_tables: str) -> EhatEngine:
     """An engine for all semantic models above."""
-    return _create_engine(
-        sql_client, source_schema_with_tables, (_ORDERS_AND_USERS_YAML, _REFUNDS_YAML, _OTHER_TABLES_YAML)
+    # The profiles are in the other tables, and both the buyer and the seller have one.
+    orders_yaml, refunds_yaml = (
+        yaml.replace("no_default_path_to: [company]", "no_default_path_to: [company, profile]")
+        for yaml in (_ORDERS_AND_USERS_YAML, _REFUNDS_YAML)
     )
+    return _create_engine(sql_client, source_schema_with_tables, (orders_yaml, refunds_yaml, _OTHER_TABLES_YAML))
 
 
 _Row = Tuple[Optional[str | int], ...]

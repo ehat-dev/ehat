@@ -12,6 +12,7 @@ from ehat import (
     EhatQueryError,
     FilterMetricTimeGrain,
     NameAndGrain,
+    OtherPaths,
     ReachableDimension,
     ResolvedQuerySpec,
     ResolvedSavedQuery,
@@ -22,12 +23,60 @@ from ehat import (
     UnreachableDimension,
 )
 from ehat_semantic_interfaces.implementations.elements.measure import PydanticMeasure
+from ehat_semantic_interfaces.implementations.saved_query import (
+    PydanticSavedQuery,
+    PydanticSavedQueryQueryParams,
+)
 from ehat_semantic_interfaces.implementations.semantic_manifest import PydanticSemanticManifest
+from ehat_semantic_interfaces.parsing.dir_to_model import parse_yaml_files_to_semantic_manifest
+from ehat_semantic_interfaces.parsing.objects import YamlConfigFile
 from ehat_semantic_interfaces.type_enums import AggregationType
 
 logger = logging.getLogger(__name__)
 
 pytestmark = pytest.mark.duckdb_only
+
+# A sale gets to a region through the store and the customer. The metric has a measure.
+_MEASURE_MANIFEST_YAML = """\
+project_configuration:
+  time_spines:
+    - node_relation: {schema_name: shop, alias: days}
+      primary_column: {name: ds, time_granularity: day}
+---
+semantic_model:
+  name: sales
+  node_relation: {schema_name: shop, alias: sales}
+  no_default_path_to: [region]
+  defaults: {agg_time_dimension: sold_at}
+  entities:
+    - {name: sale, type: primary, expr: sale_id}
+    - {name: store, type: foreign, expr: store_id}
+    - {name: customer, type: foreign, expr: customer_id}
+  dimensions: [{name: sold_at, type: time, type_params: {time_granularity: day}}]
+  measures: [{name: sales_measure, agg: sum, expr: "1"}]
+---
+semantic_model:
+  name: stores
+  node_relation: {schema_name: shop, alias: stores}
+  entities: [{name: store, type: primary, expr: store_id}, {name: region, type: foreign, expr: region_id}]
+---
+semantic_model:
+  name: customers
+  node_relation: {schema_name: shop, alias: customers}
+  entities: [{name: customer, type: primary, expr: customer_id}, {name: region, type: foreign, expr: region_id}]
+---
+semantic_model:
+  name: regions
+  node_relation: {schema_name: shop, alias: regions}
+  entities: [{name: region, type: primary, expr: region_id}]
+  dimensions: [{name: region_name, type: categorical}]
+---
+metric:
+  name: sale_count
+  type: simple
+  type_params: {measure: sales_measure}
+  default_paths: {region: store}
+"""
 
 
 def test_queryable_names(shop_compiler: EhatCompiler) -> None:
@@ -111,7 +160,7 @@ def test_inspect_graph(shop_compiler: EhatCompiler) -> None:
         ReachableDimension("order", (), ()),
     )
     assert result.unreachable == (
-        UnreachableDimension("user__country", "INVALID_DIMENSION", ()),
+        UnreachableDimension("user__country", "AMBIGUOUS_JOIN_PATH", ("buyer__country", "seller__country")),
         UnreachableDimension("nothing", "INVALID_DIMENSION", ()),
     )
     assert [item.dim_name for item in shop_compiler.inspect_graph(["visits"], ["user__country"]).reachable] == [
@@ -133,6 +182,94 @@ def test_ambiguous_path(simple_multi_hop_join_manifest: PydanticSemanticManifest
     assert exception_info.value.code == "AMBIGUOUS_JOIN_PATH"
     assert exception_info.value.offending_item == "entity_0__country"
     assert exception_info.value.competing_paths == paths
+
+
+def test_default_path(shop_manifest: PydanticSemanticManifest) -> None:
+    """The result has the path that wasn't used, so that the choice is visible."""
+    manifest = shop_manifest.copy(deep=True)
+    (orders,) = (model for model in manifest.semantic_models if model.name == "orders")
+    (buyer,) = (entity for entity in orders.entities if entity.role == "buyer")
+    orders.no_default_path_to = []
+    buyer.default_path_to = ["region"]
+    compiler = EhatCompiler(manifest, "duckdb")
+
+    result = compiler.compile(["revenue"], ["region__region_name"])
+    assert result.output_columns == ("buyer__region__region_name", "revenue")
+    assert result.other_paths == (OtherPaths("buyer__region__region_name", ("seller__region__region_name",)),)
+    assert compiler.compile(["revenue"], ["seller__region__region_name"]).other_paths == ()
+
+    with pytest.raises(EhatQueryError) as exception_info:
+        EhatCompiler(shop_manifest, "duckdb").compile(
+            ["revenue"], where=["{{ Metric('revenue', group_by=['user']) }} > 1"]
+        )
+    assert exception_info.value.code == "AMBIGUOUS_JOIN_PATH"
+    assert exception_info.value.competing_paths == ("buyer", "order__buyer", "order__seller", "seller")
+
+
+def test_default_path_for_metric_item(shop_manifest: PydanticSemanticManifest) -> None:
+    """The name in `group_by` of a metric is the same one as in a query for that metric."""
+    manifest = shop_manifest.copy(deep=True)
+    (orders,) = (model for model in manifest.semantic_models if model.name == "orders")
+    (seller,) = (entity for entity in orders.entities if entity.role == "seller")
+    metrics = ["revenue"]
+    full_item = "Metric('order_count', group_by=['seller'])"
+    short_item = "Metric('order_count', group_by=['user'])"
+
+    compiler = EhatCompiler(manifest, "duckdb")
+    expected_sql = compiler.compile(metrics, [full_item]).sql
+    with pytest.raises(EhatQueryError) as exception_info:
+        compiler.compile(metrics, [short_item])
+    assert exception_info.value.code == "AMBIGUOUS_JOIN_PATH"
+    competing_paths = exception_info.value.competing_paths
+    assert len(competing_paths) > 1
+    for path in competing_paths:
+        assert compiler.compile(metrics, [f"Metric('order_count', group_by=['{path}'])"]).sql
+
+    seller.default_path_to = ["user"]
+    manifest.saved_queries.append(
+        PydanticSavedQuery(
+            name="revenue_by_order_count",
+            query_params=PydanticSavedQueryQueryParams(
+                metrics=metrics, group_by=[short_item], order_by=[short_item + ".descending(True)"]
+            ),
+        )
+    )
+    compiler = EhatCompiler(manifest, "duckdb")
+    result = compiler.compile(metrics, [short_item])
+    assert result.sql == expected_sql
+    # `order__buyer` and `buyer__user` are the same as `buyer`, so those aren't other paths.
+    assert result.other_paths == (OtherPaths("seller", ("buyer",)),)
+    assert compiler.compile(metrics, [full_item]).other_paths == ()
+    parse_result = compiler._planner.query_parser.parse(metrics, [full_item], order_by=[short_item])
+    assert parse_result.other_paths == (OtherPaths("seller", ("buyer",)),)
+
+    # Visits have their own `user`, and no `seller`.
+    with pytest.raises(EhatQueryError) as exception_info:
+        compiler.compile(["visits"], [short_item])
+    assert exception_info.value.code == "AMBIGUOUS_JOIN_PATH"
+    assert exception_info.value.competing_paths == ("buyer__user", "seller__user")
+    (saved_query,) = (query for query in compiler.saved_queries() if query.name == "revenue_by_order_count")
+    assert saved_query.unsupported_reason is None
+    assert [item.descending for item in saved_query.order_by] == [True]
+
+
+def test_time_grain_in_metric_item(shop_compiler: EhatCompiler) -> None:
+    """Metrics can only be grouped by an entity there, and a time grain isn't ignored."""
+    shop_compiler.compile(["revenue"], ["Metric('order_count', group_by=['seller'])"])
+    for name in ("seller__month", "order__seller__month"):
+        with pytest.raises(EhatQueryError) as exception_info:
+            shop_compiler.compile(["revenue"], [f"Metric('order_count', group_by=['{name}'])"])
+        assert exception_info.value.code == "INVALID_DIMENSION"
+
+
+def test_default_path_with_measure() -> None:
+    """The manifest can have a metric with a measure, which is only changed after the first validation."""
+    manifest = parse_yaml_files_to_semantic_manifest(
+        [YamlConfigFile(filepath="shop.yaml", contents=_MEASURE_MANIFEST_YAML)]
+    ).semantic_manifest
+    compiler = EhatCompiler(manifest, "duckdb")
+    result = compiler.compile(["sale_count"], ["region__region_name"])
+    assert result.output_columns == ("store__region__region_name", "sale_count")
 
 
 def test_private_metrics(shop_compiler: EhatCompiler) -> None:

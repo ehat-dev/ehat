@@ -58,6 +58,8 @@ class PydanticSemanticModel(HashableBaseModel, ModelWithMetadataParsing, Protoco
     entities: Sequence[PydanticEntity] = Field(default_factory=list)
     measures: Sequence[PydanticMeasure] = Field(default_factory=list)
     dimensions: Sequence[PydanticDimension] = Field(default_factory=list)
+    # The entities with multiple paths to them, where none is the default.
+    no_default_path_to: Sequence[str] = Field(default_factory=list)
     label: Optional[str] = None
 
     metadata: Optional[PydanticMetadata]

@@ -87,7 +87,7 @@ class BaseGroupByItemSet(SemanticModelDerivation, ABC):
         """Filter the elements in the set by the given spec patters.
 
         Returns a new set consisting of the elements in the `LinkableElementSet` that have a corresponding spec that
-        match all the given spec patterns.
+        match all the given spec patterns. If it's empty because the name is ambiguous, `ambiguous_specs` has the matches.
         """
         raise NotImplementedError()
 

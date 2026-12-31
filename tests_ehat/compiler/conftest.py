@@ -24,6 +24,7 @@ project_configuration:
 semantic_model:
   name: orders
   node_relation: {schema_name: shop, alias: orders}
+  no_default_path_to: [region]
   defaults: {agg_time_dimension: ordered_at}
   entities:
     - {name: order, type: primary, expr: order_id}

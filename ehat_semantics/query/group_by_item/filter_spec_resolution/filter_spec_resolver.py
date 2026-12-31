@@ -25,6 +25,7 @@ from ehat_semantics.query.group_by_item.filter_spec_resolution.filter_spec_looku
 )
 from ehat_semantics.query.group_by_item.group_by_item_resolver import GroupByItemResolver
 from ehat_semantics.query.group_by_item.resolution_dag.dag import GroupByItemResolutionDag
+from ehat_semantics.query.group_by_item.resolution_dag.dag_builder import GroupByItemResolutionDagBuilder
 from ehat_semantics.query.group_by_item.resolution_dag.resolution_nodes.base_node import (
     GroupByItemResolutionNode,
     GroupByItemResolutionNodeVisitor,
@@ -47,6 +48,7 @@ from ehat_semantics.query.issues.group_by_item_resolver.collection_issue import 
 from ehat_semantics.query.issues.issues_base import (
     EhatQueryResolutionIssueSet,
 )
+from ehat_semantics.query.other_paths import create_entity_pattern, is_same_key_in_query
 from ehat_semantics.toolkit.ehat_logging.lazy_formattable import LazyFormat
 from ehat_semantics.toolkit.performance_helpers import ehat_log_duration
 from typing_extensions import override
@@ -57,8 +59,9 @@ from ehat_semantic_interfaces.call_parameter_sets import (
     MetricCallParameterSet,
 )
 from ehat_semantic_interfaces.implementations.filters.where_filter import PydanticWhereFilterIntersection
+from ehat_semantic_interfaces.naming.keywords import DUNDER
 from ehat_semantic_interfaces.protocols import Metric, MetricInput, WhereFilter
-from ehat_semantic_interfaces.references import EntityReference
+from ehat_semantic_interfaces.references import EntityReference, LinkableElementReference, MetricReference
 
 logger = logging.getLogger(__name__)
 
@@ -161,6 +164,7 @@ class _ResolveWhereFilterSpecVisitor(GroupByItemResolutionNodeVisitor[FilterSpec
 
     def _map_filter_parameter_sets_to_pattern(
         self,
+        filter_location: WhereFilterLocation,
         filter_call_parameter_sets: JinjaCallParameterSets,
     ) -> Sequence[PatternAssociationForWhereFilterGroupByItem]:
         """Given the call parameter sets in a filter, map them to spec patterns.
@@ -228,7 +232,9 @@ class _ResolveWhereFilterSpecVisitor(GroupByItemResolutionNodeVisitor[FilterSpec
                         metric_call_parameter_set
                     ),
                     spec_pattern=self._spec_pattern_factory.create_for_metric_call_parameter_set(
-                        metric_call_parameter_set
+                        with_full_name(
+                            self._manifest_lookup, filter_location.metric_references, metric_call_parameter_set
+                        )
                     ),
                 )
             )
@@ -431,6 +437,7 @@ class _ResolveWhereFilterSpecVisitor(GroupByItemResolutionNodeVisitor[FilterSpec
             deduped_filter_call_parameter_sets,
         ) in deduped_filter_call_parameter_sets_by_location.items():
             for group_by_item_in_where_filter in self._map_filter_parameter_sets_to_pattern(
+                filter_location=filter_location,
                 filter_call_parameter_sets=deduped_filter_call_parameter_sets,
             ):
                 group_by_item_resolution = group_by_item_resolver.resolve_matching_item_for_filters(
@@ -493,3 +500,41 @@ class _ResolveWhereFilterSpecVisitor(GroupByItemResolutionNodeVisitor[FilterSpec
             non_parsable_resolutions=tuple(non_parsable_resolutions),
             exists_resolutions=tuple(exists_resolutions),
         )
+
+
+def with_full_name(
+    manifest_lookup: SemanticManifestLookup,
+    queried_metric_references: Sequence[MetricReference],
+    metric_call_parameter_set: MetricCallParameterSet,
+) -> MetricCallParameterSet:
+    """Replace the name in `group_by` with its full name.
+
+    e.g. `Metric('event_total', group_by=['customer'])` -> `Metric('event_total', group_by=['order__customer'])`
+
+    This is the same name that a query for the metric by `customer` would use. If that isn't possible, the name isn't changed.
+    The queried metrics are the ones that the metric in the call is joined with.
+    """
+    metric_reference = metric_call_parameter_set.metric_reference
+    entity_pattern = create_entity_pattern(metric_call_parameter_set)
+    # Other cases are an error that is handled later.
+    if entity_pattern is None or metric_reference not in manifest_lookup.metric_lookup.metric_references:
+        return metric_call_parameter_set
+
+    resolution = GroupByItemResolver(
+        manifest_lookup=manifest_lookup,
+        resolution_dag=GroupByItemResolutionDagBuilder(manifest_lookup).build(
+            metric_references=(metric_reference,), where_filter_intersection=None
+        ),
+    ).resolve_matching_item_for_querying(spec_pattern=entity_pattern, suggestion_generator=None)
+    if resolution.spec is None:
+        return metric_call_parameter_set
+    full_name = tuple(resolution.spec.dunder_name.split(DUNDER))
+    if not is_same_key_in_query(
+        manifest_lookup, queried_metric_references, full_name, entity_name=entity_pattern.name_elements[-1]
+    ):
+        return metric_call_parameter_set
+    return MetricCallParameterSet(
+        metric_reference=metric_reference,
+        group_by=(LinkableElementReference(resolution.spec.dunder_name),),
+        descending=metric_call_parameter_set.descending,
+    )

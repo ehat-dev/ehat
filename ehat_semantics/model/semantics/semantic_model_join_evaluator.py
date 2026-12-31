@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, List, Optional
 
+from ehat_semantic_interfaces.entity_joins import is_valid_entity_join
 from ehat_semantic_interfaces.protocols.entity import EntityType
 from ehat_semantic_interfaces.references import (
     EntityReference,
@@ -12,8 +13,6 @@ from ehat_semantic_interfaces.references import (
 
 if TYPE_CHECKING:
     from ehat_semantics.model.semantics.semantic_model_lookup import SemanticModelLookup
-
-MAX_JOIN_HOPS = 2
 
 
 @dataclass(frozen=True)
@@ -43,31 +42,6 @@ class SemanticModelLink:
 
 class SemanticModelJoinEvaluator:
     """Checks to see if a join between two semantic models should be allowed."""
-
-    # Valid joins are the non-fanout joins.
-    _VALID_ENTITY_JOINS = (
-        SemanticModelEntityJoinType(left_entity_type=EntityType.PRIMARY, right_entity_type=EntityType.NATURAL),
-        SemanticModelEntityJoinType(left_entity_type=EntityType.PRIMARY, right_entity_type=EntityType.PRIMARY),
-        SemanticModelEntityJoinType(left_entity_type=EntityType.PRIMARY, right_entity_type=EntityType.UNIQUE),
-        SemanticModelEntityJoinType(left_entity_type=EntityType.UNIQUE, right_entity_type=EntityType.NATURAL),
-        SemanticModelEntityJoinType(left_entity_type=EntityType.UNIQUE, right_entity_type=EntityType.PRIMARY),
-        SemanticModelEntityJoinType(left_entity_type=EntityType.UNIQUE, right_entity_type=EntityType.UNIQUE),
-        SemanticModelEntityJoinType(left_entity_type=EntityType.FOREIGN, right_entity_type=EntityType.NATURAL),
-        SemanticModelEntityJoinType(left_entity_type=EntityType.FOREIGN, right_entity_type=EntityType.PRIMARY),
-        SemanticModelEntityJoinType(left_entity_type=EntityType.FOREIGN, right_entity_type=EntityType.UNIQUE),
-        SemanticModelEntityJoinType(left_entity_type=EntityType.NATURAL, right_entity_type=EntityType.PRIMARY),
-        SemanticModelEntityJoinType(left_entity_type=EntityType.NATURAL, right_entity_type=EntityType.UNIQUE),
-    )
-
-    _INVALID_ENTITY_JOINS = (
-        SemanticModelEntityJoinType(left_entity_type=EntityType.PRIMARY, right_entity_type=EntityType.FOREIGN),
-        SemanticModelEntityJoinType(left_entity_type=EntityType.UNIQUE, right_entity_type=EntityType.FOREIGN),
-        SemanticModelEntityJoinType(left_entity_type=EntityType.FOREIGN, right_entity_type=EntityType.FOREIGN),
-        SemanticModelEntityJoinType(left_entity_type=EntityType.NATURAL, right_entity_type=EntityType.FOREIGN),
-        # Natural -> Natural joins are not allowed due to hidden fanout or missing value concerns with
-        # multiple validity windows in play
-        SemanticModelEntityJoinType(left_entity_type=EntityType.NATURAL, right_entity_type=EntityType.NATURAL),
-    )
 
     def __init__(self, semantic_model_lookup: SemanticModelLookup) -> None:  # noqa: D107
         self._semantic_model_lookup = semantic_model_lookup
@@ -103,27 +77,15 @@ class SemanticModelJoinEvaluator:
         assert left_semantic_model, "Type refinement. If you see this error something has refactored wrongly"
         assert right_semantic_model, "Type refinement. If you see this error something has refactored wrongly"
 
-        if left_semantic_model.has_validity_dimensions and right_semantic_model.has_validity_dimensions:
-            # We cannot join two semantic models with validity dimensions due to concerns with unexpected fanout
-            # due to the key structure of these semantic models. Applying multi-stage validity window filters can
-            # also lead to unexpected removal of interim join keys. Note this will need to be updated if we enable
-            # simple-metric inputs in such semantic models, since those will need to be converted to a different type of semantic model
-            # to support measure computation.
+        if not is_valid_entity_join(
+            left_model=left_semantic_model,
+            left_entity=left_entity,
+            right_model=right_semantic_model,
+            right_entity=right_entity,
+        ):
             return None
 
-        if right_entity.type is EntityType.NATURAL:
-            if not right_semantic_model.has_validity_dimensions:
-                # There is no way to refine this to a single row per key, so we cannot support this join
-                return None
-
-        join_type = SemanticModelEntityJoinType(left_entity.type, right_entity.type)
-
-        if join_type in SemanticModelJoinEvaluator._VALID_ENTITY_JOINS:
-            return join_type
-        elif join_type in SemanticModelJoinEvaluator._INVALID_ENTITY_JOINS:
-            return None
-
-        raise RuntimeError(f"Join type not handled: {join_type}")
+        return SemanticModelEntityJoinType(left_entity.type, right_entity.type)
 
     def is_valid_semantic_model_join(
         self,

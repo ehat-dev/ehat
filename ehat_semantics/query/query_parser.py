@@ -26,6 +26,7 @@ from ehat_semantics.query.group_by_item.group_by_item_resolver import GroupByIte
 from ehat_semantics.query.group_by_item.resolution_dag.dag import GroupByItemResolutionDag
 from ehat_semantics.query.issues.issues_base import EhatQueryResolutionIssueSet
 from ehat_semantics.query.issues.parsing.string_input_parsing_issue import StringInputParsingIssue
+from ehat_semantics.query.other_paths import OtherPaths
 from ehat_semantics.query.query_resolution import InputToIssueSetMapping, InputToIssueSetMappingItem
 from ehat_semantics.query.query_resolver import EhatQueryResolver
 from ehat_semantics.query.resolver_inputs.base_resolver_inputs import EhatQueryResolverInput
@@ -394,7 +395,7 @@ class EhatQueryParser:
     @staticmethod
     def generate_error_message(
         input_to_issue_set: InputToIssueSetMapping,
-    ) -> Optional[str]:
+    ) -> str:
         """Create an error message that formats the inputs / issues."""
         lines: List[str] = ["Got error(s) during query resolution."]
         issue_counter = 0
@@ -441,7 +442,9 @@ class EhatQueryParser:
         if not input_to_issue_set.merged_issue_set.has_errors:
             return
 
-        raise InvalidQueryException(self.generate_error_message(input_to_issue_set=input_to_issue_set))
+        raise InvalidQueryException(
+            self.generate_error_message(input_to_issue_set=input_to_issue_set), input_to_issue_set=input_to_issue_set
+        )
 
     @ehat_log_duration()
     def parse_and_validate_query(
@@ -680,11 +683,13 @@ class EhatQueryParser:
             return ParseQueryResult(
                 query_spec=query_spec.with_time_range_constraint(time_constraint),
                 queried_semantic_models=query_resolution.queried_semantic_models,
+                other_paths=query_resolution.other_paths,
             )
 
         return ParseQueryResult(
             query_spec=query_spec,
             queried_semantic_models=query_resolution.queried_semantic_models,
+            other_paths=query_resolution.other_paths,
         )
 
     def build_query_spec_for_group_by_metric_source_node(
@@ -703,3 +708,5 @@ class ParseQueryResult:
 
     query_spec: EhatQuerySpec
     queried_semantic_models: Tuple[SemanticModelReference, ...]
+    # For the names in the query that have multiple paths.
+    other_paths: Tuple[OtherPaths, ...]

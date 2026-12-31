@@ -9,7 +9,6 @@ from typing import Dict, FrozenSet, List, Optional, Sequence, Set, Tuple
 from ehat_semantics.errors.error_classes import FeatureNotSupportedError
 from ehat_semantics.filters.time_constraint import TimeRangeConstraint
 from ehat_semantics.model.semantics.linkable_element import LinkableElementType
-from ehat_semantics.model.semantics.semantic_model_join_evaluator import MAX_JOIN_HOPS
 from ehat_semantics.model.semantics.semantic_model_lookup import SemanticModelLookup
 from ehat_semantics.specs.instance_spec import LinkableInstanceSpec
 from ehat_semantics.specs.spec_set import group_specs_by_type
@@ -31,6 +30,7 @@ from ehat.dataflow.nodes.metric_time_transform import MetricTimeDimensionTransfo
 from ehat.dataflow.nodes.where_filter import WhereFilterNode
 from ehat.plan_conversion.to_sql_plan.dataflow_to_subquery import DataflowNodeToSqlSubqueryVisitor
 from ehat.validation.dataflow_join_validator import JoinDataflowOutputValidator
+from ehat_semantic_interfaces.entity_joins import MAX_JOIN_HOPS
 from ehat_semantic_interfaces.enum_extension import assert_values_exhausted
 from ehat_semantic_interfaces.references import (
     EntityReference,

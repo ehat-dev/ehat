@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from collections import defaultdict
 from functools import cached_property
 from typing import Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
@@ -154,6 +155,16 @@ class SemanticModelLookup:
             for entity in semantic_model.entities
             if entity.reference == entity_reference
         }
+
+    @cached_property
+    def entity_name_to_roles(self) -> Mapping[str, Sequence[str]]:
+        """The roles of each entity that has any. e.g. `{"user": ["buyer", "seller"]}`."""
+        roles_by_name: Dict[str, Set[str]] = defaultdict(set)
+        for semantic_model in self._semantic_model_reference_to_semantic_model.values():
+            for entity in semantic_model.entities:
+                if entity.role is not None:
+                    roles_by_name[entity.name].add(entity.role)
+        return {name: sorted(roles) for name, roles in roles_by_name.items()}
 
     def get_semantic_models_for_dimension(self, dimension_reference: DimensionReference) -> Set[SemanticModel]:
         """Return all semantic models associated with a dimension reference."""

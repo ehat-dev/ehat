@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from abc import abstractmethod
-from typing import Optional, Protocol
+from typing import Optional, Protocol, Sequence
 
 from ehat_semantic_interfaces.protocols.meta import SemanticLayerElementConfig
 from ehat_semantic_interfaces.references import EntityReference
@@ -42,6 +42,16 @@ class Entity(Protocol):
         """What the rows with a foreign entity are called from the other side. By default, the name of the semantic model.
 
         e.g. with `tags` for the entity `order` in `order_tags`, a filter can use `EXISTS(order__tags)`.
+        """
+        pass
+
+    @property
+    @abstractmethod
+    def default_path_to(self) -> Sequence[str]:
+        """The entities that a short name in a query gets to through this one, if there are other ways as well.
+
+        e.g. with `customer` for the entity `order` in `events`, `customer__country` is `order__customer__country` for
+        metrics in `events`.
         """
         pass
 
