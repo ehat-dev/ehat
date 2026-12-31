@@ -45,7 +45,9 @@ FROM (
             subq_28.user
             , subq_28.metric_time__day
             , subq_28.mf_internal_uuid
-          ORDER BY sma_28019_cte.metric_time__day DESC
+          ORDER BY
+            sma_28019_cte.metric_time__day DESC
+            , sma_28019_cte.visit__referrer_id
           ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
         ) AS __visits
         , FIRST_VALUE(sma_28019_cte.visit__referrer_id) OVER (
@@ -53,7 +55,9 @@ FROM (
             subq_28.user
             , subq_28.metric_time__day
             , subq_28.mf_internal_uuid
-          ORDER BY sma_28019_cte.metric_time__day DESC
+          ORDER BY
+            sma_28019_cte.metric_time__day DESC
+            , sma_28019_cte.visit__referrer_id
           ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
         ) AS visit__referrer_id
         , FIRST_VALUE(sma_28019_cte.metric_time__day) OVER (
@@ -61,7 +65,9 @@ FROM (
             subq_28.user
             , subq_28.metric_time__day
             , subq_28.mf_internal_uuid
-          ORDER BY sma_28019_cte.metric_time__day DESC
+          ORDER BY
+            sma_28019_cte.metric_time__day DESC
+            , sma_28019_cte.visit__referrer_id
           ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
         ) AS metric_time__day
         , FIRST_VALUE(sma_28019_cte.user) OVER (
@@ -69,7 +75,9 @@ FROM (
             subq_28.user
             , subq_28.metric_time__day
             , subq_28.mf_internal_uuid
-          ORDER BY sma_28019_cte.metric_time__day DESC
+          ORDER BY
+            sma_28019_cte.metric_time__day DESC
+            , sma_28019_cte.visit__referrer_id
           ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
         ) AS user
         , subq_28.mf_internal_uuid AS mf_internal_uuid

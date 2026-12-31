@@ -149,7 +149,10 @@ FROM (
                     , subq_10.metric_time__day
                     , subq_10.mf_internal_uuid
                     , subq_10.session_id
-                  ORDER BY subq_7.metric_time__day DESC
+                  ORDER BY
+                    subq_7.metric_time__day DESC
+                    , subq_7.session
+                    , subq_7.visit__referrer_id
                   ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                 ) AS __visits
                 , FIRST_VALUE(subq_7.visit__referrer_id) OVER (
@@ -158,7 +161,10 @@ FROM (
                     , subq_10.metric_time__day
                     , subq_10.mf_internal_uuid
                     , subq_10.session_id
-                  ORDER BY subq_7.metric_time__day DESC
+                  ORDER BY
+                    subq_7.metric_time__day DESC
+                    , subq_7.session
+                    , subq_7.visit__referrer_id
                   ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                 ) AS visit__referrer_id
                 , FIRST_VALUE(subq_7.metric_time__day) OVER (
@@ -167,7 +173,10 @@ FROM (
                     , subq_10.metric_time__day
                     , subq_10.mf_internal_uuid
                     , subq_10.session_id
-                  ORDER BY subq_7.metric_time__day DESC
+                  ORDER BY
+                    subq_7.metric_time__day DESC
+                    , subq_7.session
+                    , subq_7.visit__referrer_id
                   ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                 ) AS metric_time__day
                 , FIRST_VALUE(subq_7.user) OVER (
@@ -176,7 +185,10 @@ FROM (
                     , subq_10.metric_time__day
                     , subq_10.mf_internal_uuid
                     , subq_10.session_id
-                  ORDER BY subq_7.metric_time__day DESC
+                  ORDER BY
+                    subq_7.metric_time__day DESC
+                    , subq_7.session
+                    , subq_7.visit__referrer_id
                   ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                 ) AS user
                 , FIRST_VALUE(subq_7.session) OVER (
@@ -185,7 +197,10 @@ FROM (
                     , subq_10.metric_time__day
                     , subq_10.mf_internal_uuid
                     , subq_10.session_id
-                  ORDER BY subq_7.metric_time__day DESC
+                  ORDER BY
+                    subq_7.metric_time__day DESC
+                    , subq_7.session
+                    , subq_7.visit__referrer_id
                   ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                 ) AS session
                 , subq_10.mf_internal_uuid AS mf_internal_uuid
