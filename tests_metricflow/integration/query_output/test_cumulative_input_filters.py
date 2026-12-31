@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 
 import pytest
 from metricflow_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
@@ -18,6 +19,7 @@ from metricflow_semantic_interfaces.test_utils import as_datetime
 from metricflow_semantic_interfaces.transformations.replace_input_measures_with_simple_metrics_transformation import (
     ReplaceInputMeasuresWithSimpleMetricsTransformationRule,
 )
+from tests_metricflow.fixtures.manifest_fixtures import MetricFlowEngineTestFixture, SemanticManifestSetup
 from tests_metricflow.integration.conftest import IntegrationTestHelpers
 
 logger = logging.getLogger(__name__)
@@ -128,3 +130,58 @@ def test_cumulative_input_filter_with_ungrouped_bounds(
     ).result_df
     assert result is not None
     assert result.rows == ((4000,),)
+
+
+@pytest.mark.duckdb_only
+@pytest.mark.parametrize(
+    "predicate", ["{{ Entity('listing') }} IS NOT NULL", "{{ Dimension('listing__capacity') }} IS NOT NULL OR TRUE"]
+)
+@pytest.mark.parametrize(
+    "group_by_names, where_constraints",
+    [
+        (["metric_time__day", "listing__capacity"], []),
+        (["metric_time__month", "listing__capacity"], []),
+        (["metric_time__day"], ["{{ Dimension('listing__capacity') }} > 2"]),
+        (["listing__capacity"], []),
+    ],
+)
+def test_cumulative_input_filter_keeps_validity_window_date(
+    mf_engine_test_fixture_mapping: Mapping[SemanticManifestSetup, MetricFlowEngineTestFixture],
+    it_helpers: IntegrationTestHelpers,
+    predicate: str,
+    group_by_names: list[str],
+    where_constraints: list[str],
+) -> None:
+    """An input filter that accepts every booking can't change which version of a listing a balance is grouped by."""
+    manifest = mf_engine_test_fixture_mapping[SemanticManifestSetup.SCD_MANIFEST].semantic_manifest.copy(deep=True)
+    input_metrics: Mapping[str, dict[str, str]] = {
+        "bookings_to_date": {"name": "bookings"},
+        "filtered_bookings_to_date": {"name": "bookings", "filter": predicate},
+    }
+    for name, input_metric in input_metrics.items():
+        manifest.metrics.append(
+            PydanticMetric.parse_obj(
+                {
+                    "name": name,
+                    "type": "cumulative",
+                    "type_params": {"cumulative_type_params": {"metric": input_metric}},
+                }
+            )
+        )
+    engine = MetricFlowEngine(
+        semantic_manifest_lookup=SemanticManifestLookup(manifest), sql_client=it_helpers.sql_client
+    )
+    expected, actual = (
+        engine.query(
+            MetricFlowQueryRequest.create(
+                metric_names=[name],
+                group_by_names=group_by_names,
+                order_by_names=group_by_names,
+                where_constraints=where_constraints,
+            )
+        ).result_df
+        for name in input_metrics
+    )
+    assert expected is not None and expected.row_count > 0
+    assert actual is not None
+    assert actual.rows == expected.rows

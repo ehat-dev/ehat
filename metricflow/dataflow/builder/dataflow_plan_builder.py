@@ -2058,7 +2058,19 @@ class DataflowPlanBuilder:
                 if base_required_agg_time_dimension_specs and time_spec not in base_required_agg_time_dimension_specs:
                     base_required_agg_time_dimension_specs += (time_spec,)
 
-            # Resolve joined dimensions on the transaction date and evaluate mixed predicates intact.
+            # A dimension with a validity window is matched on the balance date, the same as without an input filter.
+            # To do that, keep the join keys here and repeat the joins after transactions are expanded to balance dates.
+            join_after_expansion = bool(base_required_agg_time_dimension_specs) and any(
+                join_target.validity_window is not None for join_target in join_targets
+            )
+            if join_after_expansion:
+                balance_specs = self._replace_joined_specs_with_join_keys(
+                    source_node=unaggregated_simple_metric_input_node,
+                    join_targets=join_targets,
+                    linkable_specs=balance_specs,
+                )
+
+            # Evaluate input filters on the transaction date and keep mixed predicates intact.
             unaggregated_simple_metric_input_node = self._build_pre_aggregation_plan(
                 source_node=unaggregated_simple_metric_input_node,
                 join_targets=join_targets,
@@ -2068,7 +2080,8 @@ class DataflowPlanBuilder:
                     InstanceSpecSet(simple_metric_input_specs=(simple_metric_input_spec,))
                 ),
             )
-            join_targets = ()
+            if not join_after_expansion:
+                join_targets = ()
 
         # If a cumulative metric is queried with metric_time / agg_time_dimension, join over time range.
         # Otherwise, the simple-metric input will be aggregated over all time.
@@ -2147,6 +2160,27 @@ class DataflowPlanBuilder:
             )
 
         return aggregate_node
+
+    def _replace_joined_specs_with_join_keys(
+        self, source_node: DataflowPlanNode, join_targets: Sequence[JoinDescription], linkable_specs: LinkableSpecSet
+    ) -> LinkableSpecSet:
+        """Return the specs that `source_node` must output so that `join_targets` can supply the rest later."""
+        source_specs = self._node_data_set_resolver.get_output_data_set(
+            source_node
+        ).instance_set.spec_set.linkable_specs
+        join_key_specs: List[LinkableInstanceSpec] = []
+        for join_target in join_targets:
+            if join_target.join_on_entity is not None:
+                join_key_specs.append(EntitySpec.create_from_reference(join_target.join_on_entity))
+            join_key_specs.extend(
+                partition.start_node_dimension_spec for partition in join_target.join_on_partition_dimensions
+            )
+            join_key_specs.extend(
+                partition.start_node_time_dimension_spec for partition in join_target.join_on_partition_time_dimensions
+            )
+        return LinkableSpecSet.create_from_specs(
+            tuple(spec for spec in linkable_specs.as_tuple if spec in source_specs) + tuple(join_key_specs)
+        ).dedupe()
 
     def _build_pre_aggregation_plan(
         self,
