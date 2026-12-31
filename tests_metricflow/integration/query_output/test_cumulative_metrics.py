@@ -5,11 +5,11 @@ import logging
 
 import pytest
 from _pytest.fixtures import FixtureRequest
-from metricflow_semantics.errors.error_classes import UnableToSatisfyQueryError
 from metricflow_semantics.test_helpers.config_helpers import MetricFlowTestConfiguration
 
 from metricflow.engine.metricflow_engine import MetricFlowQueryRequest
 from metricflow.protocols.sql_client import SqlClient
+from metricflow.sql.optimizer.optimization_levels import SqlOptimizationLevel
 from metricflow_semantic_interfaces.test_utils import as_datetime
 from tests_metricflow.integration.conftest import IntegrationTestHelpers
 from tests_metricflow.snapshot_utils import assert_str_snapshot_equal
@@ -56,40 +56,39 @@ def test_all_time_offset_mid_month(it_helpers: IntegrationTestHelpers, groups: t
         pytest.fail(f"Expected six days of opening balances, got {result}")
 
 
-@pytest.mark.parametrize("filter_by_day, expected", [(False, 4000), (True, 12000)])
-def test_all_time_total_with_date_constraint(
-    it_helpers: IntegrationTestHelpers, filter_by_day: bool, expected: int
-) -> None:
-    """A named date filter selects a running balance. Without a calendar join, limit the transactions instead."""
+@pytest.mark.parametrize("filter_by_day", [False, True])
+def test_all_time_total_with_date_constraint(it_helpers: IntegrationTestHelpers, filter_by_day: bool) -> None:
+    """A range selects the running total on its last day, with or without a filter on the same day."""
     day = as_datetime("2020-04-02")
     timestamp_type = it_helpers.sql_client.sql_plan_renderer.expr_renderer.timestamp_data_type
     day_filter = f"{{{{ TimeDimension('revenue_instance__ds', 'day') }}}} = CAST('2020-04-02' AS {timestamp_type})"
     result = it_helpers.mf_engine.query(
         MetricFlowQueryRequest.create(
             metric_names=["revenue_all_time"],
-            where_constraints=[day_filter] if filter_by_day else [],
+            where_constraints=[day_filter] if filter_by_day else None,
             time_constraint_start=day,
             time_constraint_end=day,
         )
     ).result_df
-    if result is None or result.rows != ((expected,),):
-        pytest.fail(f"Expected {expected}, got {result}")
+    if result is None or result.rows != ((12000,),):
+        pytest.fail(f"Expected 12000, got {result}")
 
 
 @pytest.mark.parametrize("grain, date", [("month", "2020-04-01"), ("year", "2020-01-01")])
 def test_all_time_total_with_coarse_date_filter(it_helpers: IntegrationTestHelpers, grain: str, date: str) -> None:
-    """A period label alone cannot exclude April 2 revenue from the April 1 balance."""
+    """The April 1 running total excludes April 2 revenue, even if the filter only names the month or year."""
     timestamp_type = it_helpers.sql_client.sql_plan_renderer.expr_renderer.timestamp_data_type
     date_filter = f"{{{{ TimeDimension('revenue_instance__ds', '{grain}') }}}} = CAST('{date}' AS {timestamp_type})"
-    with pytest.raises(UnableToSatisfyQueryError, match="group by"):
-        it_helpers.mf_engine.query(
-            MetricFlowQueryRequest.create(
-                metric_names=["revenue_all_time"],
-                where_constraints=[date_filter],
-                time_constraint_start=as_datetime("2020-01-01"),
-                time_constraint_end=as_datetime("2020-04-01"),
-            )
+    result = it_helpers.mf_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=["revenue_all_time"],
+            where_constraints=[date_filter],
+            time_constraint_start=as_datetime("2020-01-01"),
+            time_constraint_end=as_datetime("2020-04-01"),
         )
+    ).result_df
+    if result is None or result.rows != ((8000,),):
+        pytest.fail(f"Expected 8000, got {result}")
 
 
 @pytest.mark.sql_engine_snapshot
@@ -118,6 +117,49 @@ def test_simple_cumulative_metric(
         snapshot_str=query_result.result_df.text_format(),
         sql_engine=sql_client.sql_engine_type,
     )
+
+
+@pytest.mark.parametrize("day_key", ["metric_time__day", "revenue_instance__ds__day"])
+@pytest.mark.parametrize(
+    "metric, start, expected",
+    [
+        ("trailing_2_months_revenue", "2020-04-01", (3000, 7000)),
+        ("revenue_all_time", "2020-04-01", (8000, 12000)),
+        ("revenue_mtd", "2021-01-03", (3000, 4000)),
+    ],
+)
+def test_bounded_cumulative_history(
+    it_helpers: IntegrationTestHelpers, day_key: str, metric: str, start: str, expected: tuple[int, int]
+) -> None:
+    """The first reported day includes earlier transactions, even when that day has no revenue."""
+    first_day = as_datetime(start)
+    second_day = first_day + datetime.timedelta(days=1)
+    result = it_helpers.mf_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=[metric],
+            group_by_names=[day_key],
+            order_by_names=[day_key],
+            time_constraint_start=first_day,
+            time_constraint_end=second_day,
+        )
+    ).result_df
+    assert result is not None, "Expected cumulative revenue results."
+    assert result.rows == ((first_day, expected[0]), (second_day, expected[1])), "Expected both daily balances."
+
+
+def test_bounded_cumulative_total_without_time_group(it_helpers: IntegrationTestHelpers) -> None:
+    """Without a time group, the total includes earlier transactions and ends on the last requested day."""
+    result = it_helpers.mf_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=["revenue_all_time"],
+            time_constraint_start=as_datetime("2020-04-01"),
+            time_constraint_end=as_datetime("2020-04-02"),
+            # Keep the expanded and requested ranges in separate subqueries.
+            sql_optimization_level=SqlOptimizationLevel.O3,
+        )
+    ).result_df
+    assert result is not None, "Expected cumulative revenue results."
+    assert result.rows == ((12000,),), "Expected the April 2 balance, including March revenue."
 
 
 @pytest.mark.sql_engine_snapshot

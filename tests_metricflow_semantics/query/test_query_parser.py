@@ -615,6 +615,49 @@ def test_invalid_group_by_metric(bookings_query_parser: MetricFlowQueryParser) -
         )
 
 
+def test_output_alias_preserves_embedded_dollar_signs(bookings_query_parser: MetricFlowQueryParser) -> None:
+    """A dollar sign after the first character is part of the unquoted output name."""
+    query_spec = bookings_query_parser.parse_and_validate_query(
+        metrics=(MetricParameter(name="bookings", alias="bookings$total"),),
+        group_by=(TimeDimensionParameter(name="metric_time__day", alias="booking$day"),),
+    ).query_spec
+    aliases = (query_spec.time_dimension_specs[0].alias, query_spec.metric_specs[0].alias)
+    if aliases != ("booking$day", "bookings$total"):
+        pytest.fail(f"Unexpected output aliases: {aliases}")
+
+
+@pytest.mark.parametrize(
+    "day_alias, metric_alias",
+    [
+        ("BOOKINGS ", None),
+        ("bookings\n", None),
+        ('"bookings"', None),
+        ("bookings\u200b", None),
+        (None, '"metric_time__day"'),
+        ("$day", None),
+        (None, ""),
+    ],
+)
+def test_output_alias_must_be_an_unquoted_identifier(
+    bookings_query_parser: MetricFlowQueryParser, day_alias: str | None, metric_alias: str | None
+) -> None:
+    """Reject aliases that cannot be emitted as a single unquoted identifier."""
+    with pytest.raises(InvalidQueryException, match="unquoted identifier"):
+        bookings_query_parser.parse_and_validate_query(
+            metrics=(MetricParameter(name="bookings", alias=metric_alias),),
+            group_by=(TimeDimensionParameter(name="metric_time__day", alias=day_alias),),
+        )
+
+
+def test_output_alias_collides_with_metric_ignoring_case(bookings_query_parser: MetricFlowQueryParser) -> None:
+    """Reject a day alias that would make the metric's output name ambiguous in SQL."""
+    with pytest.raises(InvalidQueryException, match="duplicate output column names.*BoOkInGs.*unique ignoring case"):
+        bookings_query_parser.parse_and_validate_query(
+            metrics=(MetricParameter(name="bookings"),),
+            group_by=(TimeDimensionParameter(name="metric_time__day", alias="BoOkInGs"),),
+        )
+
+
 def test_parse_and_validate_metric_with_duplicate_metric_alias(
     request: FixtureRequest,
     mf_test_configuration: MetricFlowTestConfiguration,

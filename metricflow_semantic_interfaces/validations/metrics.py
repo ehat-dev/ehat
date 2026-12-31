@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import itertools
 from typing import Dict, Generic, List, Literal, Optional, Sequence, Set, Tuple, Union
 
 from metricflow_semantic_interfaces.implementations.metric import PydanticMetric
@@ -16,13 +17,13 @@ from metricflow_semantic_interfaces.protocols import (
 from metricflow_semantic_interfaces.protocols.measure import Measure
 from metricflow_semantic_interfaces.protocols.metadata import Metadata
 from metricflow_semantic_interfaces.protocols.metric import MetricInput
-from metricflow_semantic_interfaces.protocols.where_filter import WhereFilterIntersection
 from metricflow_semantic_interfaces.references import (
     DimensionReference,
     MeasureReference,
     MetricModelReference,
     MetricReference,
 )
+from metricflow_semantic_interfaces.transformations.convert_count import ConvertCountMetricToSumRule
 from metricflow_semantic_interfaces.type_enums import (
     AggregationType,
     MetricType,
@@ -65,7 +66,8 @@ class CumulativeMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
     """Checks that cumulative metrics are configured properly."""
 
     @classmethod
-    def _validate_input_measure_xor_metric(cls, metric: Metric) -> Sequence[ValidationIssue]:
+    def _validate_input(cls, metric: Metric, semantic_manifest: SemanticManifest) -> Sequence[ValidationIssue]:
+        """Check that there is one input to accumulate, and that it is a simple metric."""
         issues: List[ValidationIssue] = []
         input_metric = (
             metric.type_params.cumulative_type_params.metric if metric.type_params.cumulative_type_params else None
@@ -83,7 +85,7 @@ class CumulativeMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
             )
         elif metric.type_params.measure is None and input_metric is None:
             issues.append(
-                ValidationWarning(
+                ValidationError(
                     context=MetricContext(
                         file_context=FileContext.from_metadata(metadata=metric.metadata),
                         metric=MetricModelReference(metric_name=metric.name),
@@ -92,6 +94,23 @@ class CumulativeMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
                     "Please add one of them.",
                 )
             )
+
+        if input_metric is not None:
+            referenced_metric = MetricValidationRuleHelpers.get_metric_from_manifest(
+                input_metric.name, semantic_manifest
+            )
+            if referenced_metric is None or referenced_metric.type != MetricType.SIMPLE:
+                problem = "does not exist" if referenced_metric is None else "is not a simple metric"
+                issues.append(
+                    ValidationError(
+                        context=MetricContext(
+                            file_context=FileContext.from_metadata(metadata=metric.metadata),
+                            metric=MetricModelReference(metric_name=metric.name),
+                        ),
+                        message=f"Metric '{input_metric.name}' {problem}, so it cannot be used as an input for "
+                        f"cumulative metric '{metric.name}'.",
+                    )
+                )
         return issues
 
     @classmethod
@@ -110,7 +129,7 @@ class CumulativeMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
             if metric.type != MetricType.CUMULATIVE:
                 continue
 
-            issues.extend(cls._validate_input_measure_xor_metric(metric=metric))
+            issues.extend(cls._validate_input(metric=metric, semantic_manifest=semantic_manifest))
 
             metric_context = MetricContext(
                 file_context=FileContext.from_metadata(metadata=metric.metadata),
@@ -181,13 +200,15 @@ class CumulativeMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
         return issues
 
     @classmethod
-    def validate_metric_time_window(  # noqa: D102
+    def validate_metric_time_window(
         cls,
         metric_context: MetricContext,
         window: MetricTimeWindow,
         custom_granularities: Set[str],
         allow_custom: bool = False,
+        is_offset: bool = False,
     ) -> Sequence[ValidationIssue]:
+        """Check the granularity and the length of the window. An offset can be 0 periods, but other windows can't."""
         issues: List[ValidationIssue] = []
 
         standard_granularities = {item.value.lower() for item in TimeGranularity}
@@ -213,7 +234,83 @@ class CumulativeMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
                 )
             )
 
+        if not is_offset and window.count < 1:
+            issues.append(
+                ValidationError(
+                    context=metric_context,
+                    message=f"A window must cover at least one period, but got '{window.window_string}'.",
+                )
+            )
+
         return issues
+
+
+def _differ_but_share_a_name(left: MetricInput, right: MetricInput) -> bool:
+    """Return whether two inputs hold different values but have the same column name after aggregation."""
+    # An alias such as TOTAL can collide with the unaliased metric total.
+    left_name = left.post_aggregation_reference.element_name
+    right_name = right.post_aggregation_reference.element_name
+    if left_name.casefold() != right_name.casefold():
+        return False
+
+    def filter_templates(item: MetricInput) -> tuple[str, ...]:
+        return tuple(f.where_sql_template for f in item.filter.where_filters) if item.filter else ()
+
+    def offset(item: MetricInput) -> Optional[tuple[int, str]]:
+        window = item.offset_window
+        return (window.count, window.granularity) if window else None
+
+    # The planner projects separate columns even for an explicit alias matching the other input's name.
+    return not (
+        left.name == right.name
+        and left.alias == right.alias
+        and filter_templates(left) == filter_templates(right)
+        and offset(left) == offset(right)
+        and left.offset_to_grain == right.offset_to_grain
+    )
+
+
+class RatioMetricRule(SemanticManifestValidationRule[SemanticManifestT], Generic[SemanticManifestT]):
+    """Require unambiguous column names for ratio inputs."""
+
+    @staticmethod
+    def input_alias_error(metric: Metric) -> Optional[ValidationError]:
+        """Check the names used to reference the two inputs after aggregation."""
+        if metric.type is not MetricType.RATIO:
+            return None
+        numerator = metric.type_params.numerator
+        denominator = metric.type_params.denominator
+        if numerator is None or denominator is None:
+            return None
+
+        def error(message: str) -> ValidationError:
+            return ValidationError(
+                context=MetricContext(
+                    file_context=FileContext.from_metadata(metric.metadata),
+                    metric=MetricModelReference(metric_name=metric.name),
+                ),
+                message=f"Ratio metric '{metric.name}' {message}",
+            )
+
+        for role, alias in (("numerator", numerator.alias), ("denominator", denominator.alias)):
+            # Check the whole Unicode identifier, allowing $ only after the first character (e.g. total$usd).
+            if alias is not None and (alias.startswith("$") or not alias.replace("$", "_").isidentifier()):
+                return error(f"has invalid {role} alias {alias!r}. Use an unquoted SQL identifier.")
+
+        if not _differ_but_share_a_name(numerator, denominator):
+            return None
+
+        return error(
+            f"has a numerator '{numerator.post_aggregation_reference.element_name}' and denominator "
+            f"'{denominator.post_aggregation_reference.element_name}' that resolve to the same column. "
+            "Give one input a distinct alias."
+        )
+
+    @classmethod
+    @validate_safely(whats_being_done="checking ratio input aliases")
+    def validate_manifest(cls, semantic_manifest: SemanticManifestT) -> Sequence[ValidationIssue]:  # noqa: D102
+        errors = (cls.input_alias_error(metric) for metric in semantic_manifest.metrics)
+        return [error for error in errors if error is not None]
 
 
 class DerivedMetricRule(SemanticManifestValidationRule[SemanticManifestT], Generic[SemanticManifestT]):
@@ -242,7 +339,16 @@ class DerivedMetricRule(SemanticManifestValidationRule[SemanticManifestT], Gener
                                 "already being used. Please choose another alias.",
                             )
                         )
-                        used_names.add(input_metric.alias)
+            if not issues:
+                issues += [
+                    ValidationError(
+                        context=metric_context,
+                        message=f"Derived metric '{metric.name}' has different inputs that are both named "
+                        f"'{left.post_aggregation_reference.element_name}'. Give one input a distinct alias.",
+                    )
+                    for left, right in itertools.combinations(input_metrics, 2)
+                    if _differ_but_share_a_name(left, right)
+                ]
         return issues
 
     @staticmethod
@@ -294,6 +400,7 @@ class DerivedMetricRule(SemanticManifestValidationRule[SemanticManifestT], Gener
                     window=input_metric.offset_window,
                     custom_granularities=custom_granularities,
                     allow_custom=True,
+                    is_offset=True,
                 )
             if input_metric.offset_to_grain and input_metric.offset_to_grain not in standard_granularities:
                 issues.append(
@@ -436,6 +543,28 @@ class ConversionMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
                 )
             )
 
+        # Matching requires separate numerator and denominator columns. Reusing the same input
+        # with different filters still produces a single column, even with different reference aliases.
+        if (base_metric and conversion_metric and base_metric.name == conversion_metric.name) or (
+            not base_metric
+            and not conversion_metric
+            and base_measure
+            and conversion_measure
+            # These are the features that distinguish generated simple metrics for a measure.
+            and base_measure.name == conversion_measure.name
+            and base_measure.fill_nulls_with == conversion_measure.fill_nulls_with
+            and base_measure.join_to_timespine == conversion_measure.join_to_timespine
+        ):
+            issues.append(
+                ValidationError(
+                    context=MetricContext(
+                        file_context=FileContext.from_metadata(metadata=metric.metadata),
+                        metric=MetricModelReference(metric_name=metric.name),
+                    ),
+                    message=f"Conversion metric '{metric.name}' requires distinct base and conversion inputs.",
+                )
+            )
+
         return issues
 
     @staticmethod
@@ -500,7 +629,7 @@ class ConversionMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
         if (
             agg_type != AggregationType.COUNT
             and agg_type != AggregationType.COUNT_DISTINCT
-            and (agg_type != AggregationType.SUM or expr != "1")
+            and not (agg_type == AggregationType.SUM and ConvertCountMetricToSumRule.is_count_expression(expr))
         ):
             issues.append(
                 ValidationError(
@@ -515,29 +644,6 @@ class ConversionMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
         return issues
 
     @staticmethod
-    def _validate_no_filter_for_conversion_input(
-        filter: Optional[WhereFilterIntersection],
-        input_name: str,
-        input_object_type: Literal["Measure", "Metric"],
-        is_base_input: bool,
-        main_metric: Metric,
-    ) -> Sequence[ValidationIssue]:
-        issues: List[ValidationIssue] = []
-        if filter is not None and not is_base_input:
-            issues.append(
-                ValidationWarning(
-                    context=MetricContext(
-                        file_context=FileContext.from_metadata(metadata=main_metric.metadata),
-                        metric=MetricModelReference(metric_name=main_metric.name),
-                    ),
-                    message=f"{input_object_type} input '{input_name}' has a filter. "
-                    "For conversion metrics, filtering on the conversion "
-                    "input is not fully supported yet. ",
-                )
-            )
-        return issues
-
-    @staticmethod
     @validate_safely(whats_being_done="checks that the provided measures are valid for conversion metrics")
     def _validate_measures(
         metric: Metric, base_semantic_model: SemanticModel, conversion_semantic_model: SemanticModel
@@ -547,7 +653,6 @@ class ConversionMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
         def _validate_measure(
             input_measure: MetricInputMeasure,
             semantic_model: SemanticModel,
-            is_base_input: bool = True,
         ) -> None:
             measure = None
             for model_measure in semantic_model.measures:
@@ -566,30 +671,19 @@ class ConversionMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
                     main_metric=metric,
                 )
             )
-            issues.extend(
-                ConversionMetricRule._validate_no_filter_for_conversion_input(
-                    filter=input_measure.filter,
-                    input_name=measure.name,
-                    input_object_type="Measure",
-                    is_base_input=is_base_input,
-                    main_metric=metric,
-                )
-            )
 
         conversion_type_params = PydanticMetric.get_checked_conversion_type_params(metric=metric)
-        if conversion_type_params.base_measure is not None:
+        if conversion_type_params.base_measure is not None and conversion_type_params.base_metric is None:
             # TODO SL-4116, SL-4188: mimic this validation for base_metric
             _validate_measure(
                 input_measure=conversion_type_params.base_measure,
                 semantic_model=base_semantic_model,
-                is_base_input=True,
             )
-        if conversion_type_params.conversion_measure is not None:
+        if conversion_type_params.conversion_measure is not None and conversion_type_params.conversion_metric is None:
             # TODO SL-4116, SL-4188: mimic this validation for conversion_metric
             _validate_measure(
                 input_measure=conversion_type_params.conversion_measure,
                 semantic_model=conversion_semantic_model,
-                is_base_input=False,
             )
         return issues
 
@@ -603,7 +697,6 @@ class ConversionMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
         def _validate_metric(
             input_metric: MetricInput,
             semantic_manifest: SemanticManifest,
-            is_base_metric: bool = True,
         ) -> None:
             metric = MetricValidationRuleHelpers.get_metric_from_manifest(input_metric.name, semantic_manifest)
 
@@ -622,28 +715,16 @@ class ConversionMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
                 )
             )
 
-            issues.extend(
-                ConversionMetricRule._validate_no_filter_for_conversion_input(
-                    filter=input_metric.filter,
-                    input_name=metric.name,
-                    input_object_type="Metric",
-                    is_base_input=is_base_metric,
-                    main_metric=metric,
-                )
-            )
-
         conversion_type_params = PydanticMetric.get_checked_conversion_type_params(metric=metric)
         if conversion_type_params.base_metric is not None:
             _validate_metric(
                 input_metric=conversion_type_params.base_metric,
                 semantic_manifest=semantic_manifest,
-                is_base_metric=True,
             )
         if conversion_type_params.conversion_metric is not None:
             _validate_metric(
                 input_metric=conversion_type_params.conversion_metric,
                 semantic_manifest=semantic_manifest,
-                is_base_metric=False,
             )
         return issues
 
@@ -772,7 +853,8 @@ class ConversionMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
                     f"or a {input_type} metric as an input. Please add one of them.",
                 )
             )
-        elif input_measure is not None:
+
+        if input_measure is not None and input_metric is None:
             model = ConversionMetricRule._get_semantic_model_from_measure(
                 measure_reference=input_measure.measure_reference,
                 semantic_manifest=semantic_manifest,
@@ -809,12 +891,6 @@ class ConversionMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
                         "not exist in your manifest.",
                     )
                 )
-        else:
-            # since this depends on two inputs, we can't really use assert_never,
-            # but we want to future proof this against mistakes in later maintenance.
-            assert (
-                False
-            ), f"Failed to parse {input_type} model for conversion metric '{metric_name}' for unknown reason."
         return model, issues
 
     @staticmethod

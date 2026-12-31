@@ -592,6 +592,7 @@ class MetricFlowEngine(AbstractMetricFlowEngine):
                 time_constraint_end=mf_query_request.time_constraint_end,
                 order_by_names=mf_query_request.order_by_names,
                 order_by_parameters=mf_query_request.order_by,
+                min_max_only=mf_query_request.min_max_only,
                 apply_group_by=mf_query_request.apply_group_by,
             ).query_spec
         else:

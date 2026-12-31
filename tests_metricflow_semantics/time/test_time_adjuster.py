@@ -18,6 +18,35 @@ from metricflow_semantic_interfaces.type_enums import TimeGranularity
 logger = logging.getLogger(__name__)
 
 
+@pytest.mark.parametrize(
+    ("grain", "expected_end"),
+    (
+        (TimeGranularity.SECOND, datetime.datetime(2024, 2, 29, 10, 15, 30)),
+        (TimeGranularity.MINUTE, datetime.datetime(2024, 2, 29, 10, 15, 59)),
+        (TimeGranularity.HOUR, datetime.datetime(2024, 2, 29, 10, 59, 59)),
+        (TimeGranularity.DAY, datetime.datetime(2024, 2, 29, 23, 59, 59)),
+        (TimeGranularity.WEEK, datetime.datetime(2024, 3, 3, 23, 59, 59)),
+        (TimeGranularity.MONTH, datetime.datetime(2024, 2, 29, 23, 59, 59)),
+        (TimeGranularity.QUARTER, datetime.datetime(2024, 3, 31, 23, 59, 59)),
+        (TimeGranularity.YEAR, datetime.datetime(2024, 12, 31, 23, 59, 59)),
+    ),
+)
+def test_inclusive_period_end(grain: TimeGranularity, expected_end: datetime.datetime) -> None:
+    """Include the final second of the requested period without crossing into the next one."""
+    leap_day = datetime.datetime(2024, 2, 29, 10, 15, 30, 123456)
+    assert DateutilTimePeriodAdjuster().adjust_to_end_of_period(grain, leap_day) == expected_end
+
+
+def test_calendar_range_respects_all_time_end() -> None:
+    """Expanding the final permitted day must still respect the global time limit."""
+    limit = TimeRangeConstraint.ALL_TIME_END()
+    constraint = TimeRangeConstraint(start_time=limit, end_time=limit)
+    assert (
+        DateutilTimePeriodAdjuster().expand_time_constraint_to_fill_granularity(constraint, TimeGranularity.DAY)
+        == constraint
+    )
+
+
 @pytest.fixture(scope="session")
 def date_times_to_check() -> Sequence[datetime.datetime]:  # noqa: D103
     date_times = []
