@@ -1,15 +1,11 @@
 from __future__ import annotations
 
-import logging
 import typing
 from typing import List, Sequence
 
 from metricflow_semantics.model.linkable_element_property import GroupByItemProperty
 from metricflow_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 from metricflow_semantics.model.semantics.element_filter import GroupByItemSetFilter
-from metricflow_semantics.query.group_by_item.filter_spec_resolution.filter_spec_lookup import (
-    FilterSpecResolutionLookUp,
-)
 from metricflow_semantics.query.group_by_item.resolution_path import MetricFlowQueryResolutionPath
 from metricflow_semantics.query.issues.issues_base import (
     MetricFlowQueryResolutionIssue,
@@ -34,9 +30,6 @@ from metricflow_semantic_interfaces.references import (
 )
 from metricflow_semantic_interfaces.type_enums import MetricType
 
-logger = logging.getLogger(__name__)
-
-
 if typing.TYPE_CHECKING:
     from metricflow_semantics.query.query_resolver import ResolveGroupByItemsResult, ResolveMetricsResult
 
@@ -56,7 +49,6 @@ class MetricTimeQueryValidationRule(PostResolutionQueryValidationRule):
         resolver_input_for_query: ResolverInputForQuery,
         resolve_group_by_item_result: ResolveGroupByItemsResult,
         resolve_metric_result: ResolveMetricsResult,
-        filter_spec_lookup: FilterSpecResolutionLookUp,
     ) -> None:
         super().__init__(
             manifest_lookup=manifest_lookup,
@@ -65,7 +57,6 @@ class MetricTimeQueryValidationRule(PostResolutionQueryValidationRule):
             resolve_metric_result=resolve_metric_result,
         )
 
-        self._filter_spec_lookup = filter_spec_lookup
         self._query_includes_metric_time = not self._resolve_group_by_item_result.linkable_element_set.filter(
             GroupByItemSetFilter.create(any_properties_allowlist=(GroupByItemProperty.METRIC_TIME,))
         ).is_empty
@@ -82,40 +73,26 @@ class MetricTimeQueryValidationRule(PostResolutionQueryValidationRule):
         metric: Metric,
         resolution_path: MetricFlowQueryResolutionPath,
     ) -> Sequence[MetricFlowQueryResolutionIssue]:
-        time_specs = self._manifest_lookup.metric_lookup.get_aggregation_time_dimension_specs(metric_reference)
-        # Match the resolved group-by items before output aliases are applied.
-        if self._query_includes_metric_time or any(
-            spec in time_specs for spec in self._resolve_group_by_item_result.linkable_element_set.specs
+        # A cumulative metric with a window or grain-to-date specified requires a `metric-time` or the aggregation time
+        # dimension for the metric.
+        if (
+            metric.type_params is not None
+            and metric.type_params.cumulative_type_params is not None
+            and (
+                metric.type_params.cumulative_type_params.window is not None
+                or metric.type_params.cumulative_type_params.grain_to_date is not None
+            )
         ):
-            return ()
+            if self._query_includes_metric_time or self._query_includes_agg_time_dimension_of_metric(metric_reference):
+                return ()
 
-        params = metric.type_params.cumulative_type_params
-        has_window = params is not None and (params.window is not None or params.grain_to_date is not None)
-        # Even an all-time metric expands to running balances when a filter introduces aggregation time.
-        # Without a time group the final aggregation would sum those balances.
-        if not has_window and not self._filters_aggregation_time(time_specs, resolution_path):
-            return ()
-
-        return (
-            CumulativeMetricRequiresMetricTimeIssue.from_parameters(
-                metric_reference=metric_reference,
-                query_resolution_path=resolution_path,
-            ),
-        )
-
-    def _filters_aggregation_time(
-        self, time_specs: OrderedSet[LinkableInstanceSpec], resolution_path: MetricFlowQueryResolutionPath
-    ) -> bool:
-        """Check resolved filters on the path from the query through this metric to its simple input."""
-        metric_path = resolution_path.resolution_path_nodes
-        for resolution in self._filter_spec_lookup.spec_resolutions:
-            # One path must be a prefix of the other. Filters on sibling metrics do not apply here.
-            filter_path = resolution.filter_location_path.resolution_path_nodes
-            if filter_path[: len(metric_path)] != metric_path and metric_path[: len(filter_path)] != filter_path:
-                continue
-            if any(spec in time_specs for spec in resolution.resolved_group_by_item_set.specs):
-                return True
-        return False
+            return (
+                CumulativeMetricRequiresMetricTimeIssue.from_parameters(
+                    metric_reference=metric_reference,
+                    query_resolution_path=resolution_path,
+                ),
+            )
+        return ()
 
     def _validate_derived_metric(
         self,

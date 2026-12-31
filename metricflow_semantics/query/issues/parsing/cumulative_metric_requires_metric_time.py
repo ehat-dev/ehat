@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import logging
 from dataclasses import dataclass
 
 from metricflow_semantics.query.group_by_item.resolution_path import MetricFlowQueryResolutionPath
@@ -14,8 +13,6 @@ from typing_extensions import override
 from metricflow_semantic_interfaces.naming.keywords import METRIC_TIME_ELEMENT_NAME
 from metricflow_semantic_interfaces.references import MetricReference
 
-logger = logging.getLogger(__name__)
-
 
 @dataclass(frozen=True)
 class CumulativeMetricRequiresMetricTimeIssue(MetricFlowQueryResolutionIssue):
@@ -26,9 +23,9 @@ class CumulativeMetricRequiresMetricTimeIssue(MetricFlowQueryResolutionIssue):
     @override
     def ui_description(self, associated_input: MetricFlowQueryResolverInput) -> str:
         return (
-            f"The cumulative metric {repr(self.metric_reference.element_name)} requires grouping by time because "
-            "it has a window, grain-to-date setting, or time filter. "
-            f"The group-by items do not include {repr(METRIC_TIME_ELEMENT_NAME)} or the metric's aggregation time dimension."
+            f"The query includes a cumulative metric {repr(self.metric_reference.element_name)} that does not "
+            f"accumulate over all-time, but the group-by items do not include {repr(METRIC_TIME_ELEMENT_NAME)} "
+            "or the metric's agg_time_dimension."
         )
 
     @override

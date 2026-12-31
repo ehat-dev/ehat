@@ -594,7 +594,6 @@ class MetricFlowQueryResolver:
             validation_rules=(
                 MetricTimeQueryValidationRule(
                     manifest_lookup=self._manifest_lookup,
-                    filter_spec_lookup=filter_spec_lookup,
                     resolver_input_for_query=resolver_input_for_query,
                     resolve_group_by_item_result=resolve_group_by_item_result,
                     resolve_metric_result=resolve_metrics_result,

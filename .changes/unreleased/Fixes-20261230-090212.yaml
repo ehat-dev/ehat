@@ -1,5 +1,5 @@
 kind: Fixes
-body: Require a time group when filtering a cumulative metric by its aggregation time to avoid summing running balances.
+body: Return the running total at the end of the last selected day when an all-time cumulative metric is filtered by time without a time group, instead of adding the daily running totals together.
 time: 2026-12-30T09:02:12.946557-08:00
 custom:
     Author: nhandel venusG

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import datetime
 import itertools
 import logging
 import time
@@ -137,6 +138,7 @@ from metricflow_semantic_interfaces.protocols.metric import (
     MetricType,
 )
 from metricflow_semantic_interfaces.references import MetricReference, TimeDimensionReference
+from metricflow_semantic_interfaces.type_enums.aggregation_type import AggregationType
 from metricflow_semantic_interfaces.type_enums.time_granularity import TimeGranularity
 from metricflow_semantic_interfaces.validations.unique_valid_name import MetricFlowReservedKeywords
 
@@ -1863,6 +1865,35 @@ class DataflowPlanBuilder:
             join_type=join_description.join_type,
         )
 
+    def _closing_time_spec(
+        self,
+        simple_metric_input: SimpleMetricInput,
+        time_filter_specs: Sequence[WhereFilterSpec],
+        time_range_constraint: Optional[TimeRangeConstraint],
+    ) -> TimeDimensionSpec:
+        """Return the `metric_time` spec that can locate the end of the period selected by the filters and range.
+
+        A month filter ends on the last day of that month, so this is by day unless a finer grain is requested.
+        """
+        aggregation_time_specs = self._metric_lookup.get_aggregation_time_dimension_specs(
+            metric_reference=simple_metric_input.metric_reference
+        )
+        grains = [TimeGranularity.DAY]
+        grains.extend(
+            spec.base_granularity
+            for filter_spec in time_filter_specs
+            for spec in filter_spec.linkable_spec_set.time_dimension_specs
+            if spec in aggregation_time_specs and spec.base_granularity is not None
+        )
+        # The query parser widens bounds to whole days unless the metric defaults to a finer grain, e.g. 05:00 to 07:00.
+        if time_range_constraint is not None and any(
+            bound.time() != datetime.time.min
+            for bound in (time_range_constraint.start_time, time_range_constraint.end_time)
+        ):
+            grains.append(simple_metric_input.agg_time_dimension_grain)
+        grain = max(simple_metric_input.agg_time_dimension_grain, min(grains))
+        return DataSet.metric_time_dimension_spec(ExpandedTimeGranularity.from_time_granularity(grain))
+
     def _get_base_grain_for_custom_grain(self, custom_grain: str) -> TimeGranularity:
         """Return the base grain for the custom grain."""
         if custom_grain not in self._semantic_model_lookup.custom_granularities:
@@ -1903,9 +1934,32 @@ class DataflowPlanBuilder:
 
         queried_linkable_specs = simple_metric_recipe.queried_linkable_specs
 
-        # Adjust the time constraint for cumulative metrics.
+        # Without a time group, a time filter or range can select many running totals, e.g. for January 2 and January 3.
+        # Adding them would count earlier facts repeatedly, so return the running total at the last selected time.
+        closing_time_spec: Optional[TimeDimensionSpec] = None
+        pre_aggregation_filter_specs = simple_metric_recipe.pre_aggregation_filter_specs
+        filter_specs_after_closing: Sequence[WhereFilterSpec] = ()
+        if cumulative and not simple_metric_recipe.queried_agg_time_dimension_specs:
+            filter_split = self._query_helper.split_filters_by_aggregation_time_dimension_references(
+                metric_reference=simple_metric_input.metric_reference, filter_specs=pre_aggregation_filter_specs
+            )
+            time_filter_specs = (
+                filter_split.filters_with_only_agg_time_dimension_references
+                + filter_split.filters_with_mixed_references
+            )
+            if time_filter_specs or predicate_pushdown_state.time_range_constraint is not None:
+                closing_time_spec = self._closing_time_spec(
+                    simple_metric_input=simple_metric_input,
+                    time_filter_specs=time_filter_specs,
+                    time_range_constraint=predicate_pushdown_state.time_range_constraint,
+                )
+                pre_aggregation_filter_specs = time_filter_specs
+                filter_specs_after_closing = filter_split.filters_without_agg_time_dimension_references
+
+        # Adjust the time constraint for cumulative metrics. If there is a closing time, the range limits the times to
+        # choose from in the `JoinOverTimeRangeNode`, and all earlier facts are needed.
         cumulative_metric_adjusted_time_constraint: Optional[TimeRangeConstraint] = None
-        if cumulative and predicate_pushdown_state.time_range_constraint is not None:
+        if cumulative and closing_time_spec is None and predicate_pushdown_state.time_range_constraint is not None:
             logger.debug(
                 LazyFormat(
                     lambda: f"Time range constraint before adjustment is {predicate_pushdown_state.time_range_constraint}"
@@ -1937,6 +1991,10 @@ class DataflowPlanBuilder:
             filter_specs=simple_metric_recipe.combined_filter_specs,
             spec_properties=spec_properties,
         )
+        if closing_time_spec is not None:
+            required_linkable_specs = required_linkable_specs.add_specs(
+                time_dimension_specs=(closing_time_spec,)
+            ).dedupe()
 
         before_aggregation_time_spine_join_description = (
             simple_metric_recipe.before_aggregation_time_spine_join_description
@@ -1963,7 +2021,8 @@ class DataflowPlanBuilder:
 
             time_constraint = (
                 (cumulative_metric_adjusted_time_constraint or predicate_pushdown_state.time_range_constraint)
-                if not uses_offset  # Time constraints will be applied after offset
+                # Time constraints will be applied after offset
+                if not uses_offset and closing_time_spec is None
                 else None
             )
             if time_constraint is None:
@@ -2013,11 +2072,8 @@ class DataflowPlanBuilder:
                 )
             )
         )
-        # A filter can require a time column, but only a time group requests a running balance per period.
-        base_required_agg_time_dimension_specs = (
-            tuple(TimeDimensionSpec.with_base_grains(required_agg_time_dimension_specs))
-            if queried_agg_time_dimension_specs
-            else ()
+        base_required_agg_time_dimension_specs = tuple(
+            TimeDimensionSpec.with_base_grains(required_agg_time_dimension_specs)
         )
 
         # If a cumulative metric is queried with metric_time / agg_time_dimension, join over time range.
@@ -2070,11 +2126,13 @@ class DataflowPlanBuilder:
             source_node=unaggregated_simple_metric_input_node,
             join_targets=source_node_recipe.join_targets,
             custom_granularity_specs=custom_granularity_specs_to_join,
-            where_filter_specs=simple_metric_recipe.pre_aggregation_filter_specs,
+            where_filter_specs=pre_aggregation_filter_specs,
             time_range_constraint=time_range_constraint_to_apply,
             specs_to_keep_for_aggregation=specs_to_keep_for_aggregation,
             spec_properties=spec_properties,
             queried_linkable_specs_for_semi_additive_join=queried_linkable_specs,
+            closing_time_spec=closing_time_spec,
+            filter_specs_after_closing=filter_specs_after_closing,
         )
 
         aggregate_node: DataflowPlanNode = AggregateSimpleMetricInputsNode.create(
@@ -2109,9 +2167,15 @@ class DataflowPlanBuilder:
         time_range_constraint: Optional[TimeRangeConstraint] = None,
         spec_properties: Optional[SimpleMetricInputSpecProperties] = None,
         queried_linkable_specs_for_semi_additive_join: Optional[LinkableSpecSet] = None,
+        closing_time_spec: Optional[TimeDimensionSpec] = None,
+        filter_specs_after_closing: Sequence[WhereFilterSpec] = (),
         distinct: bool = False,
     ) -> DataflowPlanNode:
-        """Adds standard pre-aggegation steps after building source node and before aggregation."""
+        """Adds standard pre-aggegation steps after building source node and before aggregation.
+
+        If `closing_time_spec` is set, only the rows at its latest value remain after `where_filter_specs` are applied.
+        `filter_specs_after_closing` run on those rows, so they can't change which time is the latest.
+        """
         output_node = source_node
         non_additive_dimension_spec = spec_properties.non_additive_dimension_spec if spec_properties else None
 
@@ -2128,11 +2192,15 @@ class DataflowPlanBuilder:
         specs_to_keep_before_constraints = self._get_specs_to_keep_before_constraints(
             output_node=output_node,
             specs_to_keep_for_aggregation=specs_to_keep_for_aggregation,
-            where_filter_specs=where_filter_specs,
+            where_filter_specs=(*where_filter_specs, *filter_specs_after_closing),
             time_range_constraint=time_range_constraint,
             spec_properties=spec_properties,
             non_additive_dimension_spec=non_additive_dimension_spec,
         )
+        if closing_time_spec is not None:
+            specs_to_keep_before_constraints = specs_to_keep_before_constraints.merge(
+                InstanceSpecSet.create_from_specs((closing_time_spec,))
+            ).dedupe()
         output_node = SelectorNode.create(parent_node=output_node, include_specs=specs_to_keep_before_constraints)
 
         if len(where_filter_specs) > 0:
@@ -2142,6 +2210,16 @@ class DataflowPlanBuilder:
             output_node = ConstrainTimeRangeNode.create(
                 parent_node=output_node, time_range_constraint=time_range_constraint
             )
+
+        if closing_time_spec is not None:
+            output_node = SemiAdditiveJoinNode.create(
+                parent_node=output_node,
+                entity_references=(),
+                time_dimension_spec=closing_time_spec,
+                agg_by_function=AggregationType.MAX,
+            )
+            if len(filter_specs_after_closing) > 0:
+                output_node = WhereFilterNode.create(parent_node=output_node, filter_specs=filter_specs_after_closing)
 
         if spec_properties and non_additive_dimension_spec:
             if queried_linkable_specs_for_semi_additive_join is None:
