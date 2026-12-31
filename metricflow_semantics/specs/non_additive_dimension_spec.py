@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal, Optional, Sequence, Tuple
+from typing import Literal, Optional, Protocol, Sequence, Tuple
 
 from metricflow_semantics.errors.error_classes import InvalidManifestException
 from metricflow_semantics.model.semantics.simple_metric_input import SimpleMetricInput
@@ -18,12 +18,18 @@ from metricflow_semantic_interfaces.dataclass_serialization import SerializableD
 from metricflow_semantic_interfaces.references import EntityReference
 from metricflow_semantic_interfaces.type_enums import AggregationType, TimeGranularity
 
-if TYPE_CHECKING:
-    from metricflow.dataflow.builder.simple_metric_input_spec_properties import SimpleMetricInputSpecProperties
-
 logger = logging.getLogger(__file__)
 
 NonAdditiveWindowChoiceType = Literal[AggregationType.MIN, AggregationType.MAX]
+
+
+class _HasAggregationTimeGrain(Protocol):
+    """The only property the spec needs from its caller in the dataflow builder."""
+
+    @property
+    def agg_time_dimension_grain(self) -> TimeGranularity:
+        """The grain of the input's aggregation time dimension."""
+        ...
 
 
 @dataclass(frozen=True)
@@ -100,9 +106,8 @@ class NonAdditiveDimensionSpec(SerializableDataclass):
     def window_grouping_references(self) -> Tuple[EntityReference, ...]:  # noqa: D102
         return tuple(EntityReference(element_name=entity_name) for entity_name in self.window_groupings)
 
-    def name_as_time_dimension_spec(  # noqa: D102
-        self, spec_properties: SimpleMetricInputSpecProperties
-    ) -> TimeDimensionSpec:
+    def name_as_time_dimension_spec(self, spec_properties: _HasAggregationTimeGrain) -> TimeDimensionSpec:
+        """Reference the non-additive dimension at the input's aggregation time grain."""
         return TimeDimensionSpec(
             element_name=self.name,
             entity_links=(),
