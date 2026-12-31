@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import logging
+import textwrap
+from typing import Sequence
 
 import pytest
 from _pytest.fixtures import FixtureRequest
@@ -8,9 +10,60 @@ from metricflow_semantics.errors.error_classes import InvalidQueryException
 from metricflow_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 from metricflow_semantics.query.query_parser import MetricFlowQueryParser
 from metricflow_semantics.test_helpers.config_helpers import MetricFlowTestConfiguration
+from metricflow_semantics.test_helpers.example_project_configuration import (
+    EXAMPLE_PROJECT_CONFIGURATION_YAML_CONFIG_FILE,
+)
 from metricflow_semantics.test_helpers.snapshot_helpers import assert_object_snapshot_equal, assert_str_snapshot_equal
 
+from metricflow_semantic_interfaces.parsing.objects import YamlConfigFile
+from tests_metricflow_semantics.query.conftest import query_parser_from_yaml
+
 logger = logging.getLogger(__name__)
+
+# `ride__status` is in both `rides` and `ride_checks`, so it is ambiguous for the `rides` metric. Riders have a link to their
+# first ride, so there is also a longer name that ends the same way: `rider__ride__status`.
+RIDES_YAML = textwrap.dedent(
+    """\
+    semantic_model:
+      name: rides
+      node_relation: {schema_name: some_schema, alias: rides}
+      defaults: {agg_time_dimension: ride_date}
+      entities:
+        - {name: ride, type: primary, expr: ride_id}
+        - {name: rider, type: foreign, expr: rider_id}
+      dimensions:
+        - {name: ride_date, type: time, type_params: {time_granularity: day}}
+        - {name: status, type: categorical}
+      measures:
+        - {name: rides, agg: count, expr: ride_id, create_metric: true}
+    ---
+    semantic_model:
+      name: ride_checks
+      node_relation: {schema_name: some_schema, alias: ride_checks}
+      entities:
+        - {name: ride_check, type: primary, expr: ride_check_id}
+        - {name: ride, type: unique, expr: ride_id}
+      dimensions:
+        - {name: status, type: categorical}
+    ---
+    semantic_model:
+      name: riders
+      node_relation: {schema_name: some_schema, alias: riders}
+      entities:
+        - {name: rider, type: primary, expr: rider_id}
+        - {name: ride, type: foreign, expr: first_ride_id}
+    """
+)
+
+
+@pytest.fixture(scope="module")
+def rides_query_parser() -> MetricFlowQueryParser:  # noqa: D103
+    return query_parser_from_yaml(
+        [
+            EXAMPLE_PROJECT_CONFIGURATION_YAML_CONFIG_FILE,
+            YamlConfigFile(filepath="inline_for_test", contents=RIDES_YAML),
+        ]
+    )
 
 
 @pytest.fixture
@@ -101,3 +154,38 @@ def test_non_resolvable_ambiguous_entity_path_due_to_mismatch(
         snapshot_id="result_0",
         snapshot_str=str(e.value),
     )
+
+
+@pytest.mark.parametrize(
+    ("group_by_names", "where_constraint_strs"),
+    (
+        (("ride__status",), ()),
+        ((), ("{{ Dimension('ride__status') }} = 'paid'",)),
+    ),
+    ids=("group_by", "filter"),
+)
+def test_ambiguous_name_does_not_resolve_to_longer_entity_path(
+    rides_query_parser: MetricFlowQueryParser,
+    group_by_names: Sequence[str],
+    where_constraint_strs: Sequence[str],
+) -> None:
+    """Tests that the ambiguous 'ride__status' is an error instead of resolving to 'rider__ride__status'."""
+    with pytest.raises(InvalidQueryException, match="There are multiple matching join paths"):
+        rides_query_parser.parse_and_validate_query(
+            metric_names=["rides"],
+            group_by_names=group_by_names,
+            where_constraint_strs=where_constraint_strs,
+        )
+
+
+def test_longer_entity_path_with_ambiguous_suffix(rides_query_parser: MetricFlowQueryParser) -> None:
+    """Tests that 'rider__ride__status' can still be queried by its full name."""
+    query_spec = rides_query_parser.parse_and_validate_query(
+        metric_names=["rides"],
+        group_by_names=["rider__ride__status"],
+        where_constraint_strs=["{{ Dimension('ride__status', entity_path=['rider']) }} = 'paid'"],
+    ).query_spec
+
+    dunder_names = [spec.dunder_name for spec in query_spec.dimension_specs]
+    if dunder_names != ["rider__ride__status"]:
+        pytest.fail(f"Unexpected dimensions in the query: {dunder_names}")
