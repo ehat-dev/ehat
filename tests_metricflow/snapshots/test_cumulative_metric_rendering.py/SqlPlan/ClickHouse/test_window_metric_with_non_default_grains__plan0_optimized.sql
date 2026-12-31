@@ -49,7 +49,13 @@ FROM (
         , toStartOfWeek(subq_20.ds, 1)
     ) subq_24
     ON
-      time_spine_src_28006.ds = subq_24.metric_time__day
+      (
+        toStartOfWeek(time_spine_src_28006.ds, 1) = subq_24.metric_time__week
+      ) AND (
+        toStartOfMonth(time_spine_src_28006.ds) = subq_24.booking__ds__month
+      ) AND (
+        time_spine_src_28006.ds = subq_24.metric_time__day
+      )
   ) subq_29
 ) subq_32
 GROUP BY
