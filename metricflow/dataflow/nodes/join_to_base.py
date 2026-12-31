@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field, replace
 from typing import Optional, Sequence, Tuple
 
@@ -17,6 +18,8 @@ from metricflow.dataflow.builder.partitions import (
 from metricflow.dataflow.dataflow_plan import DataflowPlanNode
 from metricflow.dataflow.dataflow_plan_visitor import DataflowPlanNodeVisitor
 from metricflow_semantic_interfaces.references import EntityReference
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)

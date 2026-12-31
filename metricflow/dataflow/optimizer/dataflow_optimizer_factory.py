@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Set
 from enum import Enum
 from typing import FrozenSet, List, Sequence
@@ -7,6 +8,9 @@ from typing import FrozenSet, List, Sequence
 from metricflow_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 from metricflow_semantics.specs.column_assoc import ColumnAssociationResolver
 
+from metricflow.dataflow.optimizer.common_subgraph.common_subgraph_deduplication_optimizer import (
+    CommonSubgraphDeduplicationOptimizer,
+)
 from metricflow.dataflow.optimizer.cumulative_pre_aggregation.cumulative_pre_aggregation_optimizer import (
     CumulativePreAggregationOptimizer,
 )
@@ -15,18 +19,21 @@ from metricflow.dataflow.optimizer.source_scan.source_scan_optimizer import Sour
 from metricflow.plan_conversion.to_sql_plan.dataflow_to_subquery import DataflowNodeToSqlSubqueryVisitor
 from metricflow_semantic_interfaces.enum_extension import assert_values_exhausted
 
+logger = logging.getLogger(__name__)
+
 
 class DataflowPlanOptimization(Enum):
     """Enumeration of optimization types available for execution.
 
     Values indicate order of application. Passthrough metric evaluation is applied first as the metric evaluation plan
     is used to generate the initial dataflow plan. The resulting dataflow plan can be fed into the source scan
-    optimizer, followed by cumulative pre-aggregation.
+    optimizer, followed by cumulative pre-aggregation and then common subgraph deduplication.
     """
 
     SOURCE_SCAN = 0
     PASSTHROUGH_METRIC_EVALUATION = 1
     CUMULATIVE_PRE_AGGREGATION = 2
+    COMMON_SUBGRAPH_DEDUPLICATION = 3
 
     @staticmethod
     def all_optimizations() -> FrozenSet[DataflowPlanOptimization]:
@@ -36,6 +43,7 @@ class DataflowPlanOptimization(Enum):
                 DataflowPlanOptimization.PASSTHROUGH_METRIC_EVALUATION,
                 DataflowPlanOptimization.SOURCE_SCAN,
                 DataflowPlanOptimization.CUMULATIVE_PRE_AGGREGATION,
+                DataflowPlanOptimization.COMMON_SUBGRAPH_DEDUPLICATION,
             )
         )
 
@@ -86,6 +94,8 @@ class DataflowPlanOptimizerFactory:
                         column_association_resolver=self._column_association_resolver,
                     )
                 )
+            elif optimization is DataflowPlanOptimization.COMMON_SUBGRAPH_DEDUPLICATION:
+                optimizers.append(CommonSubgraphDeduplicationOptimizer())
             else:
                 assert_values_exhausted(optimization)
 

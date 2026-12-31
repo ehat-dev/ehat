@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from typing import Sequence, Set
 
@@ -15,6 +16,8 @@ from metricflow.dataflow.dataflow_plan import (
 )
 from metricflow.dataflow.dataflow_plan_visitor import DataflowPlanNodeVisitor
 from metricflow.dataflow.nodes.compute_metrics import ComputeMetricsNode
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, eq=False)
@@ -54,7 +57,7 @@ class WindowReaggregationNode(DataflowPlanNode):
             parent_nodes=(parent_node,),
             metric_spec=metric_spec,
             order_by_spec=order_by_spec,
-            partition_by_specs=partition_by_specs,
+            partition_by_specs=tuple(partition_by_specs),
         )
 
     @classmethod

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from typing import Sequence
 
@@ -10,6 +11,8 @@ from metricflow_semantics.toolkit.visitor import VisitorOutputT
 
 from metricflow.dataflow.dataflow_plan import DataflowPlanNode
 from metricflow.dataflow.dataflow_plan_visitor import DataflowPlanNodeVisitor
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, eq=False)
@@ -36,7 +39,7 @@ class WhereFilterNode(DataflowPlanNode):
     ) -> WhereFilterNode:
         return WhereFilterNode(
             parent_nodes=(parent_node,),
-            filter_specs=filter_specs,
+            filter_specs=tuple(filter_specs),
             always_apply=always_apply,
         )
 
@@ -73,6 +76,8 @@ class WhereFilterNode(DataflowPlanNode):
             == tuple(filter_spec.where_sql for filter_spec in self.filter_specs)
             and tuple(filter_spec.bind_parameters for filter_spec in other_node.filter_specs)
             == tuple(filter_spec.bind_parameters for filter_spec in self.filter_specs)
+            and tuple(filter_spec.linkable_specs for filter_spec in other_node.filter_specs)
+            == tuple(filter_spec.linkable_specs for filter_spec in self.filter_specs)
             and other_node.always_apply == self.always_apply
         )
 
