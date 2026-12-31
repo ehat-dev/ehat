@@ -425,8 +425,23 @@ class DataflowPlanBuilder:
         # Only opportunities inherit the requested date range. A qualifying conversion
         # can happen after that range but still fall within its opportunity's window.
         disabled_pushdown_state = PredicatePushdownState.with_pushdown_disabled()
+
+        # The time range and the date filters in the query select the opportunities to show. They can't change which
+        # opportunity gets a conversion, so apply them after the match. e.g. for signups on January 3 and 7 and a purchase
+        # on January 7, a range that ends on January 6 must not move the purchase to the January 3 signup.
+        # Only the start of the range is safe to apply early, as the match prefers later opportunities.
+        time_range_constraint = predicate_pushdown_state.time_range_constraint
         time_range_only_pushdown_state = PredicatePushdownState.create(
-            time_range_constraint=predicate_pushdown_state.time_range_constraint,
+            time_range_constraint=time_range_constraint,
+            where_filter_specs=tuple(),
+            pushdown_enabled_types=frozenset([PredicateInputType.TIME_RANGE_CONSTRAINT]),
+        )
+        match_pushdown_state = PredicatePushdownState.create(
+            time_range_constraint=TimeRangeConstraint(
+                start_time=time_range_constraint.start_time, end_time=TimeRangeConstraint.ALL_TIME_END()
+            )
+            if time_range_constraint is not None
+            else None,
             where_filter_specs=tuple(),
             pushdown_enabled_types=frozenset([PredicateInputType.TIME_RANGE_CONSTRAINT]),
         )
@@ -434,6 +449,13 @@ class DataflowPlanBuilder:
         # Keep the event predicates separate from filters used to fill dates after aggregation.
         base_filters = base_simple_metric_recipe.combined_filter_specs
         conversion_filters = conversion_simple_metric_recipe.pre_aggregation_filter_specs
+        # With an offset, `base_filters` leaves out the date filters that apply after the shift.
+        date_filter_specs = self._query_helper.split_filters_by_aggregation_time_dimension_references(
+            metric_reference=metric_spec.reference,
+            filter_specs=tuple(
+                filter_spec for filter_spec in metric_spec.where_filter_specs if filter_spec in base_filters
+            ),
+        ).filters_with_only_agg_time_dimension_references
         base_simple_metric_recipe, matched_aggregation_recipe = conversion_aggregation_recipes(
             recipe=conversion_simple_metric_recipe,
             base_recipe=base_simple_metric_recipe,
@@ -455,7 +477,7 @@ class DataflowPlanBuilder:
                         element_name=base_simple_metric_recipe.simple_metric_input.name,
                     ),
                 ),
-                predicate_pushdown_state=time_range_only_pushdown_state,
+                predicate_pushdown_state=match_pushdown_state,
                 linkable_spec_set=base_required_linkable_specs,
                 optimizations=option_set.optimizations,
             )
@@ -549,14 +571,16 @@ class DataflowPlanBuilder:
             .merge(base_required_linkable_specs.as_instance_spec_set)
             .dedupe(),
             custom_granularity_specs=base_required_linkable_specs.time_dimension_specs_with_custom_grain,
-            where_filter_specs=base_filters,
+            where_filter_specs=tuple(
+                filter_spec for filter_spec in base_filters if filter_spec not in date_filter_specs
+            ),
         )
 
         # Gets the successful conversions using JoinConversionEventsNode
-        # The conversion events are joined by the base events which are already time constrained. However, this could
-        # be still be constrained, where we adjust the time range to the window size similar to cumulative, but
+        # The base events are only constrained by the start of the time range. Both the base and conversion events could be
+        # constrained further, where we adjust the end of the time range by the window size similar to cumulative, but
         # adjusted in the opposite direction.
-        join_conversion_node = JoinConversionEventsNode.create(
+        join_conversion_node: DataflowPlanNode = JoinConversionEventsNode.create(
             base_node=unaggregated_base_input_metric_node,
             base_time_dimension_spec=min_metric_time_spec,
             conversion_node=unaggregated_conversion_input_metric_node,
@@ -567,6 +591,14 @@ class DataflowPlanBuilder:
             window=window,
             constant_properties=constant_property_specs,
         )
+        if date_filter_specs:
+            join_conversion_node = WhereFilterNode.create(
+                parent_node=join_conversion_node, filter_specs=date_filter_specs
+            )
+        if time_range_constraint is not None:
+            join_conversion_node = ConstrainTimeRangeNode.create(
+                parent_node=join_conversion_node, time_range_constraint=time_range_constraint
+            )
 
         # Aggregate the conversion events with the JoinConversionEventsNode as the source node.
         recipe_with_join_conversion_source_node = SourceNodeRecipe(

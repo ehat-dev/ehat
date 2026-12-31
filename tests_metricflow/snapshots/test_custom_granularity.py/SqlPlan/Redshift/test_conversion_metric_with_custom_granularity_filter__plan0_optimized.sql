@@ -48,97 +48,95 @@ FROM (
       metric_time__alien_day
   ) subq_28
   FULL OUTER JOIN (
-    -- Find conversions for user within the range of 7 day
+    -- Constrain Output with WHERE
     -- Select: ['__buys', 'metric_time__alien_day']
     -- Select: ['__buys', 'metric_time__alien_day']
     -- Aggregate Inputs for Simple Metrics
     SELECT
       metric_time__alien_day
-      , SUM(__buys) AS __buys
+      , SUM(buys) AS __buys
     FROM (
-      -- Dedupe the fanout with mf_internal_uuid in the conversion data set
-      SELECT DISTINCT
-        FIRST_VALUE(subq_33.__visits) OVER (
-          PARTITION BY
-            subq_36.user
-            , subq_36.metric_time__day
-            , subq_36.mf_internal_uuid
-          ORDER BY subq_33.metric_time__day DESC
-          ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-        ) AS __visits
-        , FIRST_VALUE(subq_33.metric_time__alien_day) OVER (
-          PARTITION BY
-            subq_36.user
-            , subq_36.metric_time__day
-            , subq_36.mf_internal_uuid
-          ORDER BY subq_33.metric_time__day DESC
-          ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-        ) AS metric_time__alien_day
-        , FIRST_VALUE(subq_33.metric_time__day) OVER (
-          PARTITION BY
-            subq_36.user
-            , subq_36.metric_time__day
-            , subq_36.mf_internal_uuid
-          ORDER BY subq_33.metric_time__day DESC
-          ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-        ) AS metric_time__day
-        , FIRST_VALUE(subq_33.user) OVER (
-          PARTITION BY
-            subq_36.user
-            , subq_36.metric_time__day
-            , subq_36.mf_internal_uuid
-          ORDER BY subq_33.metric_time__day DESC
-          ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-        ) AS user
-        , subq_36.mf_internal_uuid AS mf_internal_uuid
-        , subq_36.__buys AS __buys
+      -- Find conversions for user within the range of 7 day
+      SELECT
+        metric_time__alien_day
+        , __buys AS buys
       FROM (
-        -- Constrain Output with WHERE
-        -- Select: ['__visits', 'metric_time__day', 'metric_time__alien_day', 'user']
-        SELECT
-          metric_time__alien_day
-          , metric_time__day
-          , subq_31.user
-          , visits AS __visits
+        -- Dedupe the fanout with mf_internal_uuid in the conversion data set
+        SELECT DISTINCT
+          FIRST_VALUE(subq_32.__visits) OVER (
+            PARTITION BY
+              subq_35.user
+              , subq_35.metric_time__day
+              , subq_35.mf_internal_uuid
+            ORDER BY subq_32.metric_time__day DESC
+            ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+          ) AS __visits
+          , FIRST_VALUE(subq_32.metric_time__alien_day) OVER (
+            PARTITION BY
+              subq_35.user
+              , subq_35.metric_time__day
+              , subq_35.mf_internal_uuid
+            ORDER BY subq_32.metric_time__day DESC
+            ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+          ) AS metric_time__alien_day
+          , FIRST_VALUE(subq_32.metric_time__day) OVER (
+            PARTITION BY
+              subq_35.user
+              , subq_35.metric_time__day
+              , subq_35.mf_internal_uuid
+            ORDER BY subq_32.metric_time__day DESC
+            ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+          ) AS metric_time__day
+          , FIRST_VALUE(subq_32.user) OVER (
+            PARTITION BY
+              subq_35.user
+              , subq_35.metric_time__day
+              , subq_35.mf_internal_uuid
+            ORDER BY subq_32.metric_time__day DESC
+            ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+          ) AS user
+          , subq_35.mf_internal_uuid AS mf_internal_uuid
+          , subq_35.__buys AS __buys
         FROM (
           -- Read From CTE For node_id=sma_28019
           -- Join to Custom Granularity Dataset
+          -- Select: ['__visits', 'metric_time__day', 'metric_time__alien_day', 'user']
           -- Select: ['__visits', 'metric_time__day', 'metric_time__alien_day', 'user']
           SELECT
             subq_29.alien_day AS metric_time__alien_day
             , sma_28019_cte.metric_time__day AS metric_time__day
             , sma_28019_cte.user AS user
-            , sma_28019_cte.__visits AS visits
+            , sma_28019_cte.__visits AS __visits
           FROM sma_28019_cte
           LEFT OUTER JOIN
             ***************************.mf_time_spine subq_29
           ON
             sma_28019_cte.metric_time__day = subq_29.ds
-        ) subq_31
-        WHERE metric_time__alien_day = '2020-01-01'
-      ) subq_33
-      INNER JOIN (
-        -- Read Elements From Semantic Model 'buys_source'
-        -- Metric Time Dimension 'ds'
-        -- Add column with generated UUID
-        SELECT
-          DATE_TRUNC('day', ds) AS metric_time__day
-          , user_id AS user
-          , 1 AS __buys
-          , CONCAT(CAST(RANDOM()*100000000 AS INT)::VARCHAR,CAST(RANDOM()*100000000 AS INT)::VARCHAR) AS mf_internal_uuid
-        FROM ***************************.fct_buys buys_source_src_28000
-      ) subq_36
-      ON
-        (
-          subq_33.user = subq_36.user
-        ) AND (
+        ) subq_32
+        INNER JOIN (
+          -- Read Elements From Semantic Model 'buys_source'
+          -- Metric Time Dimension 'ds'
+          -- Add column with generated UUID
+          SELECT
+            DATE_TRUNC('day', ds) AS metric_time__day
+            , user_id AS user
+            , 1 AS __buys
+            , CONCAT(CAST(RANDOM()*100000000 AS INT)::VARCHAR,CAST(RANDOM()*100000000 AS INT)::VARCHAR) AS mf_internal_uuid
+          FROM ***************************.fct_buys buys_source_src_28000
+        ) subq_35
+        ON
           (
-            subq_33.metric_time__day <= subq_36.metric_time__day
+            subq_32.user = subq_35.user
           ) AND (
-            subq_33.metric_time__day > DATEADD(day, -7, subq_36.metric_time__day)
+            (
+              subq_32.metric_time__day <= subq_35.metric_time__day
+            ) AND (
+              subq_32.metric_time__day > DATEADD(day, -7, subq_35.metric_time__day)
+            )
           )
-        )
+      ) subq_36
     ) subq_37
+    WHERE metric_time__alien_day = '2020-01-01'
     GROUP BY
       metric_time__alien_day
   ) subq_41
