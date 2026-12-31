@@ -115,6 +115,35 @@ def test_missing_custom_calendar_mapping(it_helpers: IntegrationTestHelpers) -> 
         assert db.execute(statement.sql).fetchall() == [(datetime.datetime(2019, 12, 30), None, 12)]
 
 
+@pytest.mark.parametrize("level", SqlOptimizationLevel)
+def test_missing_window_grouping_key(it_helpers: IntegrationTestHelpers, level: SqlOptimizationLevel) -> None:
+    """Accounts without a user form a group with its own last snapshot instead of being dropped."""
+    import duckdb
+
+    statement = it_helpers.mf_engine.explain(
+        MetricFlowQueryRequest.create(
+            metric_names=("current_account_balance_by_user",),
+            group_by_names=("user",),
+            order_by_names=("user",),
+            sql_optimization_level=level,
+        )
+    ).sql_statement
+    with duckdb.connect() as db:
+        db.execute(f"CREATE SCHEMA {it_helpers.source_schema}")
+        db.execute(f"SET schema = '{it_helpers.source_schema}'")
+        db.execute(
+            """
+            CREATE TABLE fct_accounts AS
+            SELECT *, ds AS ds_month, 'savings' AS account_type
+            FROM (VALUES (TIMESTAMP '2020-01-02', 'a', 4), (TIMESTAMP '2020-01-01', NULL, 2),
+                         (TIMESTAMP '2020-01-03', NULL, 5)) AS balances(ds, user_id, account_balance)
+            """
+        )
+        rows = db.execute(statement.sql).fetchall()
+    if sorted(rows, key=str) != [("a", 4), (None, 5)]:
+        pytest.fail(f"Expected the last balance for user a and for accounts without a user, got {rows}")
+
+
 def test_snapshot_partition_uses_only_local_snapshot_dates(
     it_helpers: IntegrationTestHelpers, simple_semantic_manifest: PydanticSemanticManifest
 ) -> None:

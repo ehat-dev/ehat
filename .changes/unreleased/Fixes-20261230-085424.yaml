@@ -1,5 +1,5 @@
 kind: Fixes
-body: Keep all snapshot dates when grouping a semi-additive metric by multiple time dimensions in any order.
+body: Keep all snapshot dates when grouping a semi-additive metric by multiple time dimensions in any order, and keep rows whose window grouping is NULL. The source is now read once.
 time: 2026-12-30T08:54:24.07929-08:00
 custom:
     Author: nhandel
