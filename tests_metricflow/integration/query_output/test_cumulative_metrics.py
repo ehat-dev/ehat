@@ -254,7 +254,7 @@ def test_cumulative_metric_with_non_adjustable_filter(
     it_helpers: IntegrationTestHelpers,
 ) -> None:
     """Tests a cumulative metric with a filter that cannot be adjusted to ensure all data is included."""
-    # Handle ds expression based on engine to support Trino.
+    # Handle ds expression based on engine.
     first_ds_expr = f"CAST('2020-03-15' AS {sql_client.sql_plan_renderer.expr_renderer.timestamp_data_type})"
     second_ds_expr = f"CAST('2020-04-30' AS {sql_client.sql_plan_renderer.expr_renderer.timestamp_data_type})"
     where_constraint = f"{{{{ TimeDimension('metric_time', 'day') }}}} = {first_ds_expr} or"

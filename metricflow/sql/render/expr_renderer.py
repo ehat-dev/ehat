@@ -225,14 +225,10 @@ class DefaultSqlExpressionRenderer(SqlExpressionRenderer):
                 f"if(startsWith({type_sql}, 'Date') OR startsWith({type_sql}, 'LowCardinality(Date'), "
                 f"accurateCastOrNull({label}, 'DateTime64(3)'), {period_start})"
             )
-        if self.sql_engine in (SqlEngine.REDSHIFT, SqlEngine.VERTICA):
-            # These engines expose the column type through their catalogs, not TYPEOF.
-            if self.sql_engine is SqlEngine.REDSHIFT:
-                catalog, schema_key, type_key = "svv_columns", "table_schema", "data_type"
-                catalog_filter = f" AND LOWER(table_catalog) = LOWER({database})" if database != "''" else ""
-            else:
-                catalog, schema_key, type_key = "v_catalog.odbc_columns", "schema_name", "data_type_name"
-                catalog_filter = ""
+        if self.sql_engine is SqlEngine.REDSHIFT:
+            # Redshift exposes the column type through its catalog, not TYPEOF.
+            catalog, schema_key, type_key = "svv_columns", "table_schema", "data_type"
+            catalog_filter = f" AND LOWER(table_catalog) = LOWER({database})" if database != "''" else ""
             schema_sql = "CURRENT_SCHEMA()" if schema == "''" else schema
             temporal = (
                 f"EXISTS (SELECT 1 FROM {catalog} WHERE LOWER({schema_key}) = LOWER({schema_sql})"

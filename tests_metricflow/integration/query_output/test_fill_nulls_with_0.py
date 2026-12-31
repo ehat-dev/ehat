@@ -17,7 +17,7 @@ from metricflow_semantics.test_helpers.config_helpers import MetricFlowTestConfi
 
 from metricflow.dataflow.optimizer.dataflow_optimizer_factory import DataflowPlanOptimization
 from metricflow.engine.metricflow_engine import MetricFlowEngine, MetricFlowQueryRequest
-from metricflow.protocols.sql_client import SqlClient, SqlEngine
+from metricflow.protocols.sql_client import SqlClient
 from metricflow_semantic_interfaces.implementations.filters.where_filter import (
     PydanticWhereFilter,
     PydanticWhereFilterIntersection,
@@ -180,11 +180,6 @@ def test_join_to_time_spine_with_filter_not_in_group_by(  # noqa: D103
     sql_client: SqlClient,
     it_helpers: IntegrationTestHelpers,
 ) -> None:
-    if sql_client.sql_engine_type is SqlEngine.TRINO:
-        pytest.skip(
-            "Trino does not support the syntax used in this where filter, but it can't be made engine-agnostic."
-        )
-
     query_result = it_helpers.mf_engine.query(
         MetricFlowQueryRequest.create(
             metric_names=["bookings_join_to_time_spine_with_tiered_filters"],
@@ -211,11 +206,6 @@ def test_join_to_time_spine_with_filter_smaller_than_group_by(  # noqa: D103
     sql_client: SqlClient,
     it_helpers: IntegrationTestHelpers,
 ) -> None:
-    if sql_client.sql_engine_type is SqlEngine.TRINO:
-        pytest.skip(
-            "Trino does not support the syntax used in this where filter, but it can't be made engine-agnostic."
-        )
-
     query_result = it_helpers.mf_engine.query(
         MetricFlowQueryRequest.create(
             metric_names=["archived_users_join_to_time_spine"],
@@ -245,11 +235,6 @@ def test_join_to_time_spine_with_filter_not_in_group_by_using_agg_time(  # noqa:
     sql_client: SqlClient,
     it_helpers: IntegrationTestHelpers,
 ) -> None:
-    if sql_client.sql_engine_type is SqlEngine.TRINO:
-        pytest.skip(
-            "Trino does not support the syntax used in this where filter, but it can't be made engine-agnostic."
-        )
-
     query_result = it_helpers.mf_engine.query(
         MetricFlowQueryRequest.create(
             metric_names=["bookings_join_to_time_spine_with_tiered_filters"],
@@ -276,11 +261,6 @@ def test_join_to_time_spine_with_filter_not_in_group_by_using_agg_time_and_metri
     sql_client: SqlClient,
     it_helpers: IntegrationTestHelpers,
 ) -> None:
-    if sql_client.sql_engine_type is SqlEngine.TRINO:
-        pytest.skip(
-            "Trino does not support the syntax used in this where filter, but it can't be made engine-agnostic."
-        )
-
     query_result = it_helpers.mf_engine.query(
         MetricFlowQueryRequest.create(
             metric_names=["bookings_join_to_time_spine_with_tiered_filters"],
@@ -332,11 +312,6 @@ def test_join_to_timespine_metric_with_custom_granularity_filter(  # noqa: D103
     sql_client: SqlClient,
     it_helpers: IntegrationTestHelpers,
 ) -> None:
-    if sql_client.sql_engine_type is SqlEngine.TRINO:
-        pytest.skip(
-            "Trino does not support the syntax used in this where filter, but it can't be made engine-agnostic."
-        )
-
     query_result = it_helpers.mf_engine.query(
         MetricFlowQueryRequest.create(
             metric_names=("bookings_join_to_time_spine",),
@@ -363,11 +338,6 @@ def test_join_to_timespine_metric_with_custom_granularity_filter_not_in_group_by
     sql_client: SqlClient,
     it_helpers: IntegrationTestHelpers,
 ) -> None:
-    if sql_client.sql_engine_type is SqlEngine.TRINO:
-        pytest.skip(
-            "Trino does not support the syntax used in this where filter, but it can't be made engine-agnostic."
-        )
-
     query_result = it_helpers.mf_engine.query(
         MetricFlowQueryRequest.create(
             metric_names=("bookings_join_to_time_spine",),

@@ -3,7 +3,6 @@ from __future__ import annotations
 import datetime
 import logging
 import os
-from pathlib import Path
 
 import _pytest.config
 import pytest
@@ -202,10 +201,3 @@ def mf_test_configuration(  # noqa: D103
         tests_directory=TESTS_METRICFLOW_DIRECTORY_ANCHOR.directory,
     )
 
-
-def dbt_project_dir() -> str:
-    """Return the canonical path string for the dbt project dir in the test package.
-
-    This is necessary for configuring both the dbt adapter for integration tests and the project location for CLI tests.
-    """
-    return os.path.join(os.path.dirname(__file__), Path("dbt_projects", "metricflow_testing"))

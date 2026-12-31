@@ -39,7 +39,6 @@ from metricflow_semantics.test_helpers.config_helpers import MetricFlowTestConfi
 from metricflow.sql.render.duckdb_renderer import DuckDbSqlExpressionRenderer
 from metricflow.sql.render.expr_renderer import DefaultSqlExpressionRenderer
 from metricflow.sql.render.postgres import PostgresSqlExpressionRenderer
-from metricflow.sql.render.trino import TrinoSqlExpressionRenderer
 from metricflow_semantic_interfaces.type_enums.date_part import DatePart
 from metricflow_semantic_interfaces.type_enums.time_granularity import TimeGranularity
 from tests_metricflow.snapshot_utils import assert_str_snapshot_equal
@@ -355,4 +354,3 @@ def test_add_quarter_with_relative_position() -> None:
     assert expr.accept(PostgresSqlExpressionRenderer()).sql == (
         "DATE '2025-01-01' + MAKE_INTERVAL(months => CAST (((2 - 1) * 3) AS INTEGER))"
     )
-    assert expr.accept(TrinoSqlExpressionRenderer()).sql == "DATE_ADD('month', ((2 - 1) * 3), DATE '2025-01-01')"

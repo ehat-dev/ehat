@@ -86,12 +86,9 @@ class SqlAlchemyDDLSqlClient(SqlAlchemyBasedSqlClient):
                         escaped = self._quote_escape_value(str(cell))
                         cells.append(f"'{escaped}'")
                     elif isinstance(cell, datetime.datetime):
-                        # Handle timestamps with engine-specific formatting
+                        # Escape and quote timestamps
                         escaped = self._quote_escape_value(str(cell))
-                        if self.sql_engine_type is SqlEngine.TRINO:
-                            cells.append(f"timestamp '{escaped}'")
-                        else:
-                            cells.append(f"'{escaped}'")
+                        cells.append(f"'{escaped}'")
                     else:
                         cells.append(str(cell))
 
@@ -120,11 +117,6 @@ class SqlAlchemyDDLSqlClient(SqlAlchemyBasedSqlClient):
                 return "String"
             if self.sql_engine_type in (SqlEngine.DATABRICKS, SqlEngine.BIGQUERY):
                 return "string"
-            if self.sql_engine_type is SqlEngine.TRINO:
-                return "varchar"
-            if self.sql_engine_type is SqlEngine.VERTICA:
-                # Vertica does not have a TEXT type, and a bare VARCHAR defaults to 80 characters.
-                return "varchar(1024)"
             return "text"
         elif column_type is bool:
             if self.sql_engine_type is SqlEngine.CLICKHOUSE:

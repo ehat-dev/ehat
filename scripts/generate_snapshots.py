@@ -4,10 +4,6 @@ Credentials are stored as a JSON string in an environment variable set via a she
 
 export MF_TEST_ENGINE_CREDENTIAL_SETS=$(cat <<EOF
 {
-    "athena": {
-        "engine_url": "athena://...",
-        "engine_password": "..."
-    },
     "bigquery": {
         "engine_url": "bigquery://",
         "engine_password": "..."
@@ -30,14 +26,6 @@ export MF_TEST_ENGINE_CREDENTIAL_SETS=$(cat <<EOF
     },
     "snowflake": {
         "engine_url": "snowflake://...",
-        "engine_password": "..."
-    },
-    "trino": {
-        "engine_url": trino://...",
-        "engine_password": "..."
-    },
-    "vertica": {
-        "engine_url": vertica://...",
         "engine_password": "..."
     },
 }
@@ -67,19 +55,16 @@ DUCKDB_ENGINE_NAME: Final[str] = "duckdb"
 # Maps the engine name in the credentials JSON to the `hatch` environment name.
 ENGINE_NAME_TO_HATCH_ENVIRONMENT_NAME: Final[dict[str, str]] = {
     DUCKDB_ENGINE_NAME: "dev-env",
-    "athena": "athena-env",
     "redshift": "redshift-env",
     "snowflake": "snowflake-env",
     "bigquery": "bigquery-env",
     "databricks": "databricks-env",
     "postgres": "postgres-env",
-    "trino": "trino-env",
-    "vertica": "vertica-env",
     "clickhouse": "clickhouse-env",
 }
 
 ENGINES_WITH_PERSISTENT_SOURCE_SCHEMAS: Final[frozenset[str]] = frozenset(
-    ("athena", "redshift", "snowflake", "bigquery", "databricks")
+    ("redshift", "snowflake", "bigquery", "databricks")
 )
 
 # Tests that generate SQL engine snapshots have this `pytest` marker set.

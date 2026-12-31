@@ -207,7 +207,7 @@ class SqlSelectStatementNode(SqlPlanNode):
                 description=description, select_columns=select_columns, from_source=self, from_source_alias=source_alias
             )
 
-        # Trino can discard ORDER BY inside FROM. Keep the final projection in the
+        # An engine can discard ORDER BY inside FROM. Keep the final projection in the
         # ordered SELECT, where both the ordering and any LIMIT apply to the result.
         expressions = {column.column_alias: column.expr for column in self.select_columns}
         projected = []

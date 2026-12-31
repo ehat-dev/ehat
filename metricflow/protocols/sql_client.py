@@ -24,9 +24,6 @@ class SqlEngine(Enum):
     POSTGRES = "Postgres"
     SNOWFLAKE = "Snowflake"
     DATABRICKS = "Databricks"
-    TRINO = "Trino"
-    VERTICA = "Vertica"
-    ATHENA = "Athena"
     CLICKHOUSE = "ClickHouse"
 
     @property
@@ -34,9 +31,7 @@ class SqlEngine(Enum):
         """Granularities that can't be used with this SqlEngine.
 
         We allow the smallest granularity the SqlEngine supports for its base TIMESTAMP type and all our required
-        operations (e.g., DATE_TRUNC). For example, when we added support for these granularities
-        Trino supported more precise types for storage and access, but Trino's base TIMESTAMP type and
-        DATE_TRUNC function only supported millisecond precision.
+        operations (e.g., DATE_TRUNC).
         """
         if self is SqlEngine.SNOWFLAKE:
             return set()
@@ -50,13 +45,6 @@ class SqlEngine(Enum):
             return {TimeGranularity.NANOSECOND}
         elif self is SqlEngine.REDSHIFT:
             return {TimeGranularity.NANOSECOND}
-        elif self is SqlEngine.TRINO:
-            return {TimeGranularity.NANOSECOND, TimeGranularity.MICROSECOND}
-        elif self is SqlEngine.VERTICA:
-            # Vertica's TIMESTAMP type and DATE_TRUNC function support microsecond precision.
-            return {TimeGranularity.NANOSECOND}
-        elif self is SqlEngine.ATHENA:
-            return {TimeGranularity.NANOSECOND, TimeGranularity.MICROSECOND}
         elif self is SqlEngine.CLICKHOUSE:
             return {TimeGranularity.NANOSECOND, TimeGranularity.MICROSECOND}
         else:

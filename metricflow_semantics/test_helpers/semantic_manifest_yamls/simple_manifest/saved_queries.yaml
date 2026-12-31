@@ -45,7 +45,7 @@ saved_query:
   description: |
     Saved query that includes multiple metrics from different input sources requiring a metric join and
     a query-level filter on a mix of categorical and time dimension filters.
-    Note this will not run on Trino due to the invalid filter construction - Trino will not cast string literals
+    Note some engines will not run this due to the filter construction - they do not cast string literals
     to timestamp types the way other engines do.
   query_params:
     metrics:

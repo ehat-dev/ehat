@@ -11,7 +11,6 @@ from metricflow_semantics.sql.sql_exprs import (
     SqlStringExpression,
 )
 
-from metricflow.sql.render.athena import AthenaSqlExpressionRenderer
 from metricflow.sql.render.big_query import BigQuerySqlExpressionRenderer
 from metricflow.sql.render.clickhouse import ClickHouseSqlExpressionRenderer
 from metricflow.sql.render.databricks import DatabricksSqlExpressionRenderer
@@ -20,8 +19,6 @@ from metricflow.sql.render.expr_renderer import SqlExpressionRenderer
 from metricflow.sql.render.postgres import PostgresSqlExpressionRenderer
 from metricflow.sql.render.redshift import RedshiftSqlExpressionRenderer
 from metricflow.sql.render.snowflake import SnowflakeSqlExpressionRenderer
-from metricflow.sql.render.trino import TrinoSqlExpressionRenderer
-from metricflow.sql.render.vertica import VerticaSqlExpressionRenderer
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +26,6 @@ logger = logging.getLogger(__name__)
 @pytest.mark.parametrize(
     ("renderer", "quoted_order", "rendered_user"),
     [
-        (AthenaSqlExpressionRenderer(), '"order"', "user"),
         (BigQuerySqlExpressionRenderer(), "`order`", "user"),
         (ClickHouseSqlExpressionRenderer(), '"order"', "user"),
         (DatabricksSqlExpressionRenderer(), "`order`", "user"),
@@ -38,8 +34,6 @@ logger = logging.getLogger(__name__)
         (RedshiftSqlExpressionRenderer(), '"order"', '"user"'),
         # Snowflake reads `order` as `ORDER`, so that is the name to quote.
         (SnowflakeSqlExpressionRenderer(), '"ORDER"', "user"),
-        (TrinoSqlExpressionRenderer(), '"order"', "user"),
-        (VerticaSqlExpressionRenderer(), '"order"', '"user"'),
     ],
     ids=lambda value: value.__class__.__name__ if value.__class__ is not str else "",
 )

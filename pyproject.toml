@@ -64,20 +64,6 @@ snowflake-env-requirements = [
   "requirements-files/dev-env-requirements.txt",
   "requirements-files/requirements-snowflake.txt",
 ]
-trino-env-requirements = [
-  "requirements-files/dev-env-requirements.txt",
-  "requirements-files/requirements-trino.txt",
-]
-vertica-env-requirements = [
-  "requirements-files/dev-env-requirements.txt",
-  "requirements-files/requirements-vertica.txt",
-]
-
-athena-env-requirements = [
-  "requirements-files/dev-env-requirements.txt",
-  "requirements-files/requirements-athena.txt",
-]
-
 clickhouse-env-requirements = [
   "requirements-files/dev-env-requirements.txt",
   "requirements-files/requirements-clickhouse.txt",
@@ -101,6 +87,12 @@ packages = ["metricflow", "metricflow_semantics", "metricflow_semantic_interface
 
 [tool.hatch.build.targets.wheel]
 packages = ["metricflow", "metricflow_semantics", "metricflow_semantic_interfaces"]
+# Test support stays in the repository.
+exclude = [
+  "metricflow_semantics/test_helpers",
+  "metricflow_semantic_interfaces/test_helpers",
+  "metricflow_semantic_interfaces/test_utils.py",
+]
 
 [tool.hatch.build.targets.wheel.force-include]
 "ATTRIBUTION.md" = "ATTRIBUTION.md"
@@ -150,30 +142,6 @@ description = "Dev environment for working with Snowflake"
 template = "dev-env"
 features = ["snowflake-env-requirements"]
 
-
-[tool.hatch.envs.trino-env.env-vars]
-MF_SQL_ENGINE_URL = "trino://trino@localhost:8080/memory"
-MF_SQL_ENGINE_PASSWORD=""
-
-[tool.hatch.envs.trino-env]
-description = "Dev environment for working with Trino"
-template = "dev-env"
-features = ["trino-env-requirements"]
-
-[tool.hatch.envs.athena-env]
-description = "Dev environment for working with the Athena adapter"
-template = "dev-env"
-features = ["athena-env-requirements"]
-
-
-[tool.hatch.envs.vertica-env.env-vars]
-MF_SQL_ENGINE_URL="vertica://metricflow@localhost:5433/metricflow"
-MF_SQL_ENGINE_PASSWORD="metricflowing"
-
-[tool.hatch.envs.vertica-env]
-description = "Dev environment for working with Vertica"
-template = "dev-env"
-features = ["vertica-env-requirements"]
 
 # Warehouse database `metricflow` is the connect-time database. Per-test schemas are CREATE DATABASE.
 [tool.hatch.envs.clickhouse-env.env-vars]
