@@ -496,6 +496,49 @@ def test_metric_date_filter_selects_visits_to_match(
 
 
 @pytest.mark.duckdb_only
+def test_offset_metric_date_filter_selects_visits_to_match(
+    it_helpers: IntegrationTestHelpers, simple_semantic_manifest: PydanticSemanticManifest
+) -> None:
+    """The query's date filter applies to the shifted dates, so repeating it must not change the metric's own filter."""
+    date_filter = f"{_DAY} <= '2020-01-05'"
+    manifest = simple_semantic_manifest.copy(deep=True)
+    next(
+        metric for metric in manifest.metrics if metric.name == "visit_buy_conversions"
+    ).filter = PydanticWhereFilterIntersection(where_filters=[PydanticWhereFilter(where_sql_template=date_filter)])
+    manifest.metrics.append(
+        PydanticMetric.parse_obj(
+            {
+                "name": "conversions_1_day_ago",
+                "type": "derived",
+                "type_params": {
+                    "expr": "visit_buy_conversions",
+                    "metrics": [{"name": "visit_buy_conversions", "offset_window": "1 day"}],
+                },
+            }
+        )
+    )
+    engine = MetricFlowEngine(SemanticManifestLookup(manifest), it_helpers.sql_client)
+    all_days, first_days = (
+        engine.query(
+            MetricFlowQueryRequest.create(
+                metric_names=("conversions_1_day_ago",),
+                group_by_names=("metric_time__day",),
+                order_by_names=("metric_time__day",),
+                where_constraints=where_constraints,
+            )
+        ).result_df
+        for where_constraints in ((), (date_filter,))
+    )
+    if all_days is None or first_days is None:
+        pytest.fail("Expected results from both queries")
+    # The data starts on January 1, so the shifted dates start on January 2.
+    expected_dates = {as_datetime(f"2020-01-0{day}") for day in range(2, 6)}
+    expected_rows = tuple(row for row in all_days.rows if row[0] in expected_dates)
+    if len(expected_rows) != len(expected_dates) or first_days.rows != expected_rows:
+        pytest.fail(f"{first_days.rows=} {expected_rows=}")
+
+
+@pytest.mark.duckdb_only
 def test_monthly_conversions_use_the_last_visit_of_the_month(it_helpers: IntegrationTestHelpers) -> None:
     """Purchases are matched by month, but visits have a day, so the last visit of the month is known.
 

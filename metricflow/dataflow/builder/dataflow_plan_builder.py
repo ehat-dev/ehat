@@ -468,8 +468,7 @@ class DataflowPlanBuilder:
         base_filters = base_simple_metric_recipe.combined_filter_specs
         conversion_filters = conversion_simple_metric_recipe.pre_aggregation_filter_specs
         # Filters in metric definitions select which opportunities can get a conversion. A filter that is listed more often
-        # than in the query is also in a definition. With an offset, the recipe leaves out the date filters because they
-        # apply after the shift.
+        # than in the query is also in a definition.
         event_filter_specs = base_simple_metric_recipe.pre_aggregation_filter_specs
         filter_specs_after_match = tuple(
             filter_spec
@@ -684,6 +683,14 @@ class DataflowPlanBuilder:
             for split in offset_filter_splits
             for predicate in split.filters_without_agg_time_dimension_references
         )
+        if offsets:
+            # The query's date filters don't reach the opportunities, so a date filter there is from a metric definition.
+            option_set = replace(
+                option_set,
+                query_filter_specs=self._query_helper.split_filters_by_aggregation_time_dimension_references(
+                    metric_reference=metric_reference, filter_specs=option_set.query_filter_specs
+                ).filters_without_agg_time_dimension_references,
+            )
         base_metric_recipe, conversion_metric_recipe = self._build_input_recipes_for_conversion_metric(
             metric_reference=metric_spec.reference,
             conversion_type_params=conversion_type_params,
