@@ -74,7 +74,7 @@ def test_bounded_cumulative_history(
 
 
 def test_bounded_cumulative_total_without_time_group(it_helpers: IntegrationTestHelpers) -> None:
-    """Without a time group, only transactions in the requested range contribute to the total."""
+    """Without a time group, the total includes earlier transactions and ends on the last requested day."""
     result = it_helpers.mf_engine.query(
         MetricFlowQueryRequest.create(
             metric_names=["revenue_all_time"],
@@ -85,7 +85,7 @@ def test_bounded_cumulative_total_without_time_group(it_helpers: IntegrationTest
         )
     ).result_df
     assert result is not None, "Expected cumulative revenue results."
-    assert result.rows == ((4000,),), "March revenue belongs only in the grouped balance."
+    assert result.rows == ((12000,),), "Expected the April 2 balance, including March revenue."
 
 
 @pytest.mark.sql_engine_snapshot
