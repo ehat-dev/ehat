@@ -1128,6 +1128,19 @@ def test_derived_metric() -> None:  # noqa: D103
                     ),
                 ),
                 metric_with_guaranteed_meta(
+                    name="has_empty_offset_window",  # this is valid
+                    type=MetricType.DERIVED,
+                    type_params=PydanticMetricTypeParams(
+                        expr="random_metric * 2",
+                        metrics=[
+                            PydanticMetricInput(
+                                name="random_metric",
+                                offset_window=PydanticMetricTimeWindow.parse("0 days"),
+                            )
+                        ],
+                    ),
+                ),
+                metric_with_guaranteed_meta(
                     name="has_custom_offset_to_grain",
                     type=MetricType.DERIVED,
                     type_params=PydanticMetricTypeParams(
@@ -1378,18 +1391,58 @@ def test_cumulative_metrics() -> None:  # noqa: D103
                     cumulative_type_params=PydanticCumulativeTypeParams(period_agg=PeriodAggregation.FIRST),
                 ),
             ),
-            None,
             "Cumulative metric 'bad_metric_has_neither_measure_nor_metric_as_inputs' must have either a measure "
             "or a metric as inputs. Please add one of them.",
+            None,
+        ),
+        (
+            metric_with_guaranteed_meta(
+                name="bad_metric_accumulates_a_cumulative_metric",
+                type=MetricType.CUMULATIVE,
+                type_params=PydanticMetricTypeParams(
+                    cumulative_type_params=PydanticCumulativeTypeParams(
+                        metric=PydanticMetricInput(name="sum_metric_to_date"),
+                    ),
+                ),
+            ),
+            "Metric 'sum_metric_to_date' is not a simple metric, so it cannot be used as an input for cumulative "
+            "metric 'bad_metric_accumulates_a_cumulative_metric'.",
+            None,
+        ),
+        (
+            metric_with_guaranteed_meta(
+                name="bad_metric_input_does_not_exist",
+                type=MetricType.CUMULATIVE,
+                type_params=PydanticMetricTypeParams(
+                    cumulative_type_params=PydanticCumulativeTypeParams(metric=PydanticMetricInput(name="missing")),
+                ),
+            ),
+            "Metric 'missing' does not exist, so it cannot be used as an input for cumulative metric "
+            "'bad_metric_input_does_not_exist'.",
+            None,
+        ),
+        (
+            metric_with_guaranteed_meta(
+                name="bad_metric_has_an_empty_window",
+                type=MetricType.CUMULATIVE,
+                type_params=PydanticMetricTypeParams(
+                    cumulative_type_params=PydanticCumulativeTypeParams(
+                        metric=PydanticMetricInput(name="sum_metric"),
+                        window=PydanticMetricTimeWindow.parse("0 days"),
+                    ),
+                ),
+            ),
+            "A window must cover at least one period, but got '0 days'.",
+            None,
         ),
     ],
 )
-def test_cumulative_metrics_have_metric_xor_measure(
+def test_cumulative_metric_inputs(
     metric: PydanticMetric,
     error_substring_if_error: Optional[str],
     error_substring_if_warning: Optional[str],
 ) -> None:
-    """Validate that things like fill_nulls_with and join_to_timespine are not allowed on non-simple metrics."""
+    """Validate that a cumulative metric has one simple metric or measure to accumulate, and a usable window."""
     model_validator = SemanticManifestValidator[PydanticSemanticManifest]([CumulativeMetricRule()])
     validation_results = model_validator.validate_semantic_manifest(
         PydanticSemanticManifest(
@@ -1423,7 +1476,19 @@ def test_cumulative_metrics_have_metric_xor_measure(
                     entities=[PydanticEntity(name="primary_entity2", type=EntityType.PRIMARY)],
                 ),
             ],
-            metrics=[metric],
+            metrics=[
+                metric,
+                metric_with_guaranteed_meta(
+                    name="sum_metric",
+                    type=MetricType.SIMPLE,
+                    type_params=PydanticMetricTypeParams(measure=PydanticMetricInputMeasure(name="this_measure_name")),
+                ),
+                metric_with_guaranteed_meta(
+                    name="sum_metric_to_date",
+                    type=MetricType.CUMULATIVE,
+                    type_params=PydanticMetricTypeParams(measure=PydanticMetricInputMeasure(name="this_measure_name")),
+                ),
+            ],
             project_configuration=EXAMPLE_PROJECT_CONFIGURATION,
         )
     )
