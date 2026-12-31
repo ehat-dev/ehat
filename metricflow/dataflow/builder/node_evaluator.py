@@ -280,21 +280,37 @@ class NodeEvaluatorForLinkableInstances:
                 entity_spec_matches_aggregated_specs = {
                     spec.reference for spec in right_node.aggregated_to_elements
                 } == {entity_spec_in_right_node.reference}
-                if not (
-                    self._join_evaluator.is_valid_semantic_model_join(
-                        left_semantic_model_reference=entity_instance_in_left_node.defined_from[
-                            0
-                        ].semantic_model_reference,
-                        right_semantic_model_reference=entity_instance_in_right_node.defined_from[
-                            0
-                        ].semantic_model_reference,
+                left_model_reference = (
+                    entity_instance_in_left_node.origin_semantic_model_reference.semantic_model_reference
+                )
+                right_model_reference = (
+                    entity_instance_in_right_node.origin_semantic_model_reference.semantic_model_reference
+                )
+                if not entity_spec_matches_aggregated_specs and (
+                    # The entity is from a table that was joined to this one, so it doesn't identify a row of this one.
+                    len(entity_spec_in_right_node.entity_links) > 0
+                    # An element that is reached through an entity is in another table.
+                    or left_model_reference == right_model_reference
+                    or not self._join_evaluator.is_valid_semantic_model_join(
+                        left_semantic_model_reference=left_model_reference,
+                        right_semantic_model_reference=right_model_reference,
                         on_entity_reference=entity_spec_in_right_node.reference,
                     )
-                    or entity_spec_matches_aggregated_specs
                 ):
                     continue
 
                 entity_reference_in_node = entity_spec_in_right_node.reference
+                instance_set_in_right_node = data_set_in_right_node.instance_set
+                specs_from_other_models = {
+                    instance.spec
+                    for instance in (
+                        instance_set_in_right_node.dimension_instances
+                        + instance_set_in_right_node.time_dimension_instances
+                        + instance_set_in_right_node.entity_instances
+                    )
+                    if instance.origin_semantic_model_reference.semantic_model_reference
+                    not in (left_model_reference, right_model_reference)
+                }
 
                 satisfiable_linkable_specs = []
                 for needed_linkable_spec in needed_linkable_specs:
@@ -302,6 +318,15 @@ class NodeEvaluatorForLinkableInstances:
                         assert (
                             needed_linkable_spec.element_name == METRIC_TIME_ELEMENT_NAME
                         ), "Only metric_time should have 0 entity links."
+                        continue
+
+                    # With 2 links, the element is in a table that is joined through this one. e.g. for
+                    # `rider__account__country`, don't use the country in `riders`, even if that table has an `account`.
+                    if (
+                        len(needed_linkable_spec.entity_links) > 1
+                        and not entity_spec_matches_aggregated_specs
+                        and needed_linkable_spec.without_first_entity_link not in specs_from_other_models
+                    ):
                         continue
 
                     # If the entity in the data set matches the link, then it can be used for joins. For example,
