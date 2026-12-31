@@ -1,6 +1,7 @@
 kind: Fixes
 body: >-
-    A malformed or conflicting ratio input alias now blocks loading the entire manifest.
+    A malformed or conflicting ratio input alias now blocks loading the entire manifest, and validation rejects derived
+    metrics where different inputs share a name.
     Give different inputs distinct names even when ignoring case. Use unquoted Unicode identifiers
     with dollar signs allowed only after the first character. Engine-specific symbols such as emoji are unsupported.
 time: 2026-12-30T14:20:30.118312-08:00
