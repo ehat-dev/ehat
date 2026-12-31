@@ -131,3 +131,27 @@ integration_test:
       AND ct.ds_partitioned = bt.ds_partitioned
     GROUP BY
       ct.customer_name
+---
+integration_test:
+  name: multi_hop_join_with_entity_in_metric_table
+  description: |
+    Tests grouping by a partition column of `users_ds_source` along with a company that is reached through the listing.
+    The metric's table has the `user` entity and the partition column too, but it shouldn't be joined to itself.
+  model: SIMPLE_MODEL
+  metrics: ["views"]
+  group_bys: ["listing__user__company", "user__ds_partitioned__day"]
+  check_query: |
+    SELECT
+      c.company_id AS listing__user__company
+      , u.ds_partitioned AS user__ds_partitioned__day
+      , SUM(1) AS views
+    FROM {{ source_schema }}.fct_views v
+    LEFT OUTER JOIN {{ source_schema }}.dim_listings_latest l
+    ON v.listing_id = l.listing_id
+    LEFT OUTER JOIN {{ source_schema }}.dim_companies c
+    ON l.user_id = c.user_id
+    LEFT OUTER JOIN {{ source_schema }}.dim_users u
+    ON v.user_id = u.user_id AND v.ds_partitioned = u.ds_partitioned
+    GROUP BY
+      c.company_id
+      , u.ds_partitioned
