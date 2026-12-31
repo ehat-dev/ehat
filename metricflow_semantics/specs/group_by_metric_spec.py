@@ -86,7 +86,11 @@ class GroupByMetricSpec(LinkableInstanceSpec, SerializableDataclass):
     def __eq__(self, other: Any) -> bool:  # type: ignore[misc] # noqa: D105
         if not isinstance(other, GroupByMetricSpec):
             return False
-        return self.element_name == other.element_name and self.entity_links == other.entity_links
+        return (
+            self.element_name == other.element_name
+            and self.entity_links == other.entity_links
+            and self.metric_subquery_entity_links == other.metric_subquery_entity_links
+        )
 
     def __hash__(self) -> int:  # noqa: D105
         return hash((self.element_name, self.entity_links, self.metric_subquery_entity_links))

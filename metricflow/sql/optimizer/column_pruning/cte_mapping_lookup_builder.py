@@ -63,11 +63,11 @@ class SqlCteAliasMappingLookupBuilderVisitor(SqlPlanNodeVisitor[None]):
             return self._default_handler(node)
 
         # Record that can see the CTEs defined in this SELECT node and outer SELECT statements.
-        # CTEs defined in this select node should override ones that were defined in the outer SELECT in case
-        # of CTE alias collisions.
-        self._current_cte_alias_mapping = self._current_cte_alias_mapping.merge(
-            SqlCteAliasMapping.create({cte_node.cte_alias: cte_node for cte_node in node.cte_sources})
-        )
+        # Reuse the immutable parent mapping when this SELECT introduces no CTEs so CTE chains stay O(V) in space.
+        if len(node.cte_sources) > 0:
+            self._current_cte_alias_mapping = self._current_cte_alias_mapping.merge(
+                SqlCteAliasMapping.create({cte_node.cte_alias: cte_node for cte_node in node.cte_sources})
+            )
         self._cte_alias_mapping_lookup.add_cte_alias_mapping(
             select_node=node,
             cte_alias_mapping=self._current_cte_alias_mapping,

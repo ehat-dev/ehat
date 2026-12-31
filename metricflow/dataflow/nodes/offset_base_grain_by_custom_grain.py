@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from abc import ABC
 from dataclasses import dataclass
 from typing import Sequence
@@ -13,6 +14,8 @@ from metricflow_semantics.toolkit.visitor import VisitorOutputT
 
 from metricflow.dataflow.dataflow_plan import DataflowPlanNode
 from metricflow.dataflow.dataflow_plan_visitor import DataflowPlanNodeVisitor
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, eq=False)
@@ -62,7 +65,7 @@ class OffsetBaseGrainByCustomGrainNode(DataflowPlanNode, ABC):
             parent_nodes=(time_spine_node,),
             time_spine_node=time_spine_node,
             offset_window=offset_window,
-            required_time_spine_specs=required_time_spine_specs,
+            required_time_spine_specs=tuple(required_time_spine_specs),
         )
 
     @classmethod
