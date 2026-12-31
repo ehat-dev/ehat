@@ -6,12 +6,25 @@ from typing import Optional
 
 import pytest
 from _pytest.fixtures import FixtureRequest
+from metricflow_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 from metricflow_semantics.test_helpers.config_helpers import MetricFlowTestConfiguration
 
-from metricflow.engine.metricflow_engine import MetricFlowQueryRequest
+from metricflow.dataflow.optimizer.dataflow_optimizer_factory import DataflowPlanOptimization
+from metricflow.engine.metricflow_engine import MetricFlowEngine, MetricFlowQueryRequest
 from metricflow.protocols.sql_client import SqlClient
 from metricflow.sql.optimizer.optimization_levels import SqlOptimizationLevel
+from metricflow_semantic_interfaces.implementations.filters.where_filter import (
+    PydanticWhereFilter,
+    PydanticWhereFilterIntersection,
+)
+from metricflow_semantic_interfaces.implementations.metric import (
+    PydanticMetric,
+    PydanticMetricInput,
+    PydanticMetricTypeParams,
+)
+from metricflow_semantic_interfaces.implementations.semantic_manifest import PydanticSemanticManifest
 from metricflow_semantic_interfaces.test_utils import as_datetime
+from metricflow_semantic_interfaces.type_enums import MetricType
 from tests_metricflow.integration.conftest import IntegrationTestHelpers
 from tests_metricflow.snapshot_utils import assert_str_snapshot_equal
 
@@ -278,6 +291,7 @@ def _query_rows(
     where_constraints: tuple[str, ...] = (),
     time_range: Optional[tuple[str, str]] = None,
     sql_optimization_level: SqlOptimizationLevel = SqlOptimizationLevel.default_level(),
+    optimizations: Optional[frozenset[DataflowPlanOptimization]] = None,
 ) -> tuple[tuple[object, ...], ...]:
     result = it_helpers.mf_engine.query(
         MetricFlowQueryRequest.create(
@@ -288,6 +302,7 @@ def _query_rows(
             time_constraint_start=as_datetime(time_range[0]) if time_range else None,
             time_constraint_end=as_datetime(time_range[1]) if time_range else None,
             sql_optimization_level=sql_optimization_level,
+            dataflow_plan_optimizations=optimizations,
         )
     ).result_df
     assert result is not None
@@ -359,17 +374,87 @@ def test_date_ranges_split_conversions_once(it_helpers: IntegrationTestHelpers) 
 
 
 @pytest.mark.duckdb_only
-def test_column_filter_selects_visits_before_conversions_are_matched(it_helpers: IntegrationTestHelpers) -> None:
-    """Unlike a date filter, a filter on another column still moves a purchase to an earlier visit that passes it."""
-    group_by_names = ("metric_time__day",)
-    rows = _query_rows(
+@pytest.mark.parametrize("optimizations", [frozenset(), frozenset(DataflowPlanOptimization)], ids=["none", "all"])
+@pytest.mark.parametrize("time_range", [None, ("2020-01-01", "2020-01-06")], ids=["no_range", "range"])
+@pytest.mark.parametrize("metric_name", ["visit_buy_conversions", "visit_buy_conversion_rate_7days"])
+def test_column_filter_does_not_move_conversions(
+    it_helpers: IntegrationTestHelpers,
+    metric_name: str,
+    time_range: Optional[tuple[str, str]],
+    optimizations: frozenset[DataflowPlanOptimization],
+) -> None:
+    """Filtering to one referrer gives the rows for that referrer when grouping by it.
+
+    A purchase on January 7 belongs to that day's `fb_ad_2` visit, and not to the earlier `fb_ad_1` or `homepage_1` visit
+    of the same user. Another user has an `fb_ad_1` and a `user_2` visit on the same day, and only one of them gets the
+    purchase.
+    """
+    grouped_rows = _query_rows(
         it_helpers,
-        "visit_buy_conversions",
-        group_by_names,
-        (f"{_REFERRER} = 'homepage_1'",),
-        ("2020-01-06", "2020-01-31"),
+        metric_name,
+        ("metric_time__day", "visit__referrer_id"),
+        time_range=time_range,
+        optimizations=optimizations,
     )
-    assert rows == ((as_datetime("2020-01-06"), 1),)
+    for referrer in ("fb_ad_1", "user_2", "homepage_1", "google_ad_1"):
+        expected_rows = tuple((day, value) for day, row_referrer, value in grouped_rows if row_referrer == referrer)
+        for where_constraint in (
+            f"{_REFERRER} = '{referrer}'",
+            f"{_REFERRER} = '{referrer}' AND {_DAY} >= '2020-01-01'",
+        ):
+            rows = _query_rows(
+                it_helpers,
+                metric_name,
+                ("metric_time__day",),
+                (where_constraint,),
+                time_range,
+                optimizations=optimizations,
+            )
+            if len(expected_rows) == 0 or rows != expected_rows:
+                pytest.fail(f"With {where_constraint=}: {rows=} {expected_rows=}")
+
+
+@pytest.mark.duckdb_only
+@pytest.mark.parametrize("where_constraints", [(), (f"{_REFERRER} = 'homepage_1'",)], ids=["no_filter", "same_filter"])
+@pytest.mark.parametrize("filter_location", ["metric", "derived_metric_input"])
+def test_metric_filter_selects_visits_to_match(
+    it_helpers: IntegrationTestHelpers,
+    simple_semantic_manifest: PydanticSemanticManifest,
+    filter_location: str,
+    where_constraints: tuple[str, ...],
+) -> None:
+    """A metric about home page visits ignores other visits, even if the query repeats the filter.
+
+    The purchase on January 7 is matched with the January 6 visit because the visit on January 7 was to another page.
+    """
+    metric_name = "visit_buy_conversions"
+    where_filter = PydanticWhereFilterIntersection(
+        where_filters=[PydanticWhereFilter(where_sql_template=f"{_REFERRER} = 'homepage_1'")]
+    )
+    manifest = simple_semantic_manifest.copy(deep=True)
+    if filter_location == "metric":
+        next(metric for metric in manifest.metrics if metric.name == metric_name).filter = where_filter
+    else:
+        manifest.metrics.append(
+            PydanticMetric(
+                name="home_page_conversions",
+                type=MetricType.DERIVED,
+                type_params=PydanticMetricTypeParams(
+                    expr=metric_name, metrics=[PydanticMetricInput(name=metric_name, filter=where_filter)]
+                ),
+            )
+        )
+        metric_name = "home_page_conversions"
+    result = MetricFlowEngine(SemanticManifestLookup(manifest), it_helpers.sql_client).query(
+        MetricFlowQueryRequest.create(
+            metric_names=(metric_name,),
+            group_by_names=("metric_time__day",),
+            order_by_names=("metric_time__day",),
+            where_constraints=where_constraints,
+        )
+    )
+    if result.result_df is None or (as_datetime("2020-01-06"), 1) not in result.result_df.rows:
+        pytest.fail(f"Expected the purchase on January 6, got {result.result_df}")
 
 
 @pytest.mark.duckdb_only

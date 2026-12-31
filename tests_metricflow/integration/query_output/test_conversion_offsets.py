@@ -124,7 +124,7 @@ def test_offset_conversion_named_date(offset_conversion_engine: MetricFlowEngine
 )
 @pytest.mark.parametrize("name", ["prior_day_conversion_rate", "prior_day_wrapped"])
 @pytest.mark.parametrize("group_by_names", [("metric_time__day",), ("metric_time__day", "visit__referrer_id")])
-@pytest.mark.parametrize("referrer", ["fb_ad_1", "fb_ad_3", "google_ad_1"])
+@pytest.mark.parametrize("referrer", ["fb_ad_1", "fb_ad_2", "google_ad_1"])
 def test_offset_conversion_dimension_filter(
     offset_conversion_engine: MetricFlowEngine,
     optimizations: frozenset[DataflowPlanOptimization],
