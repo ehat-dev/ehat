@@ -106,31 +106,38 @@ def test_offset_conversion_named_date(offset_conversion_engine: MetricFlowEngine
 @pytest.mark.parametrize(
     "optimizations", [DataflowPlanOptimization.enabled_optimizations(), DataflowPlanOptimization.all_optimizations()]
 )
-@pytest.mark.parametrize("form", ["dimension", "split", "combined"])
-def test_offset_conversion_filter_after_attribution(
+@pytest.mark.parametrize("group_by_names", [("metric_time__day",), ("metric_time__day", "visit__referrer_id")])
+@pytest.mark.parametrize("referrer", ["fb_ad_1", "fb_ad_3", "google_ad_1"])
+def test_offset_conversion_dimension_filter(
     offset_conversion_engine: MetricFlowEngine,
     optimizations: frozenset[DataflowPlanOptimization],
-    form: str,
+    group_by_names: tuple[str, ...],
+    referrer: str,
 ) -> None:
-    """An output filter must not reassign the Jan 4 purchase to an earlier visit."""
-    day = "{{ TimeDimension('metric_time', 'day') }} = '2020-01-03'"
-    referrer = "{{ Dimension('visit__referrer_id') }} = 'fb_ad_3'"
-    predicates = {
-        "dimension": (referrer,),
-        "split": (day, referrer),
-        "combined": (day + " AND " + referrer,),
-    }
-    result = offset_conversion_engine.query(
-        MetricFlowQueryRequest.create(
-            metric_names=("prior_day_conversion_rate",),
-            dataflow_plan_optimizations=optimizations,
-            group_by_names=("metric_time__day", "visit__referrer_id"),
-            where_constraints=predicates[form],
+    """A one-day shift moves the filtered rate by a day and never changes its value."""
+    unshifted, shifted = (
+        offset_conversion_engine.query(
+            MetricFlowQueryRequest.create(
+                metric_names=(name,),
+                dataflow_plan_optimizations=optimizations,
+                group_by_names=group_by_names,
+                order_by_names=group_by_names,
+                where_constraints=(
+                    "{{ TimeDimension('metric_time', 'day') }} BETWEEN " + dates,
+                    "{{ Dimension('visit__referrer_id') }} = '" + referrer + "'",
+                ),
+            )
+        ).result_df
+        for name, dates in (
+            ("visit_buy_conversion_rate_7days", "'2020-01-01' AND '2020-01-10'"),
+            ("prior_day_conversion_rate", "'2020-01-02' AND '2020-01-11'"),
         )
-    ).result_df
-    # The buyer returned through google_ad_1 on Jan 3, after the Jan 2 fb_ad_3 visit.
-    if result is None or result.rows != ((datetime.datetime(2020, 1, 3), "fb_ad_3", None),):
-        pytest.fail(f"Expected no attributed purchase for fb_ad_3, got {result}")
+    )
+    assert unshifted is not None and any(row[-1] for row in unshifted.rows)
+    assert shifted is not None
+    assert shifted.rows == tuple(
+        (datetime.datetime.fromisoformat(str(row[0])) + datetime.timedelta(days=1), *row[1:]) for row in unshifted.rows
+    )
 
 
 @pytest.mark.duckdb_only
@@ -226,7 +233,14 @@ def test_nested_conversion_offset(
         ("prior_month_conversion_rate", "month", ("{{ TimeDimension('metric_time', 'day') }} = '2020-02-03'",)),
         ("prior_month_conversion_rate", "month", ("{{ TimeDimension('metric_time', date_part_name='dow') }} = 1",)),
         ("prior_week_conversion_rate", "week", ("{{ TimeDimension('metric_time', 'month') }} = '2020-02-01'",)),
-        ("prior_day_conversion_rate", "day", ("{{ Dimension('visit__referrer_id') }} = 'fb_ad_3'",)),
+        (
+            "prior_day_conversion_rate",
+            "day",
+            (
+                "{{ TimeDimension('metric_time', 'day') }} = '2020-01-03' OR "
+                "{{ Dimension('visit__referrer_id') }} = 'fb_ad_3'",
+            ),
+        ),
     ],
 )
 def test_unaligned_conversion_filter(
@@ -237,7 +251,7 @@ def test_unaligned_conversion_filter(
     predicate: tuple[str, ...],
 ) -> None:
     """A filter cannot subdivide an already attributed rate."""
-    with pytest.raises(UnableToSatisfyQueryError, match="aligned|grouped dimensions"):
+    with pytest.raises(UnableToSatisfyQueryError, match="aligned|separately"):
         offset_conversion_engine.query(
             MetricFlowQueryRequest.create(
                 metric_names=(name,),

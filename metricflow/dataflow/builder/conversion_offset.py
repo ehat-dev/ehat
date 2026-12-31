@@ -6,10 +6,8 @@ from typing import Optional
 
 from metricflow_semantics.errors.error_classes import UnableToSatisfyQueryError
 from metricflow_semantics.filters.time_constraint import TimeRangeConstraint
-from metricflow_semantics.specs.linkable_spec_set import LinkableSpecSet
 from metricflow_semantics.specs.metric_spec import MetricSpec
 from metricflow_semantics.specs.time_dimension_spec import TimeDimensionSpec
-from metricflow_semantics.specs.where_filter.where_filter_spec import WhereFilterSpec
 
 from metricflow.metric_evaluation.metric_query_helper import AggregationTimeDimensionFilterSplit
 from metricflow_semantic_interfaces.type_enums import TimeGranularity
@@ -17,14 +15,13 @@ from metricflow_semantic_interfaces.type_enums import TimeGranularity
 logger = logging.getLogger(__name__)
 
 
-def validated_output_filters(
+def validate_conversion_offset(
     metric_spec: MetricSpec,
     time_specs: Sequence[TimeDimensionSpec],
     time_range_constraint: Optional[TimeRangeConstraint],
     filters: AggregationTimeDimensionFilterSplit,
-    queried_linkable_specs: LinkableSpecSet,
-) -> tuple[WhereFilterSpec, ...]:
-    """Check that the shift preserves whole buckets and return predicates for the completed rate."""
+) -> None:
+    """Check that the shift and the date filters preserve whole buckets of the completed rate."""
     window = metric_spec.standard_offset_window
     offset_grain = TimeGranularity(window.granularity) if window else metric_spec.offset_to_grain
     result_grain = min((spec.base_granularity for spec in time_specs if spec.base_granularity), default=None)
@@ -60,7 +57,6 @@ def validated_output_filters(
     ):
         raise UnableToSatisfyQueryError("Bounded conversion offsets require metric_time at the finest queried grain.")
 
-    output_filters = filters.filters_without_agg_time_dimension_references + filters.filters_with_mixed_references
-    if any(not set(predicate.linkable_specs).issubset(queried_linkable_specs) for predicate in output_filters):
-        raise UnableToSatisfyQueryError("Filters on shifted conversion results must reference grouped dimensions.")
-    return output_filters
+    if filters.filters_with_mixed_references:
+        # The date applies after the shift and the column applies before it, so one expression can't do both.
+        raise UnableToSatisfyQueryError("Filter a shifted conversion on dates and other columns separately.")

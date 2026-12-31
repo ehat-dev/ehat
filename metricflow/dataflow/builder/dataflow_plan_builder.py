@@ -582,9 +582,16 @@ class DataflowPlanBuilder:
             filter_location=WhereFilterLocation.for_metric(metric_spec.reference),
             filter_intersection=metric.filter,
         )
-        # An output predicate must not remove a later opportunity before attribution. Only
-        # definition filters belong on the inputs when the completed result will be shifted.
-        base_filters = () if metric_spec.has_time_offset else metric_spec.where_filter_specs
+        filters = self._query_helper.split_filters_by_aggregation_time_dimension_references(
+            metric_reference=metric_reference, filter_specs=metric_spec.where_filter_specs
+        )
+        # With an offset, dates are filtered after the shift. Other filters select the opportunities, so that the
+        # shifted rate has the same value as the rate without an offset.
+        base_filters = (
+            filters.filters_without_agg_time_dimension_references
+            if metric_spec.has_time_offset
+            else metric_spec.where_filter_specs
+        )
         base_metric_recipe, conversion_metric_recipe = self._build_input_recipes_for_conversion_metric(
             metric_reference=metric_spec.reference,
             conversion_type_params=conversion_type_params,
@@ -640,18 +647,14 @@ class DataflowPlanBuilder:
         if not metric_spec.has_time_offset:
             return computed_node
 
-        filters = self._query_helper.split_filters_by_aggregation_time_dimension_references(
-            metric_reference=metric_reference, filter_specs=metric_spec.where_filter_specs
-        )
         time_specs = tuple(base_metric_recipe.queried_agg_time_dimension_specs)
-        output_filters = conversion_offset.validated_output_filters(
+        conversion_offset.validate_conversion_offset(
             metric_spec=metric_spec,
             time_specs=time_specs,
             time_range_constraint=predicate_pushdown_state.time_range_constraint,
             filters=filters,
-            queried_linkable_specs=queried_linkable_specs,
         )
-        shifted_node = self._build_time_spine_join_node_for_after_aggregation(
+        return self._build_time_spine_join_node_for_after_aggregation(
             join_description=JoinToTimeSpineDescription(
                 join_type=SqlJoinType.INNER,
                 offset_window=metric_spec.offset_window,
@@ -662,9 +665,6 @@ class DataflowPlanBuilder:
             queried_agg_time_dimension_specs=time_specs,
             time_range_constraint=predicate_pushdown_state.time_range_constraint,
         )
-        if output_filters:
-            return WhereFilterNode.create(parent_node=shifted_node, filter_specs=output_filters, always_apply=True)
-        return shifted_node
 
     def _build_cumulative_metric_output_node(
         self,
