@@ -560,7 +560,7 @@ class MetricFlowEngine(AbstractMetricFlowEngine):
 
     @property
     def all_time_constraint(self) -> TimeRangeConstraint:
-        """TimeRangeConstraint representing the min & max dates supported."""
+        """Default bounds used when a query specifies only one end of its time range."""
         return TimeRangeConstraint.all_time()
 
     def _create_execution_plan(self, mf_query_request: MetricFlowQueryRequest) -> MetricFlowExplainResult:

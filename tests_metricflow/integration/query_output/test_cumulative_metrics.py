@@ -17,6 +17,80 @@ from tests_metricflow.snapshot_utils import assert_str_snapshot_equal
 logger = logging.getLogger(__name__)
 
 
+@pytest.mark.parametrize("start, expected", [("2020-04-01", (8000, 12000)), ("2020-04-02", (12000,))])
+def test_all_time_balance_with_overlapping_ranges(
+    it_helpers: IntegrationTestHelpers, start: str, expected: tuple[int, ...]
+) -> None:
+    """A later first output date must not exclude March revenue from the April 2 balance."""
+    day = "revenue_instance__ds__day"
+    result = it_helpers.mf_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=["revenue_all_time"],
+            group_by_names=[day],
+            order_by_names=[day],
+            time_constraint_start=as_datetime(start),
+            time_constraint_end=as_datetime("2020-04-02"),
+        )
+    ).result_df
+    if result is None or tuple(row[1] for row in result.rows) != expected:
+        pytest.fail(f"Unexpected all-time balances from {start}: {result}")
+
+
+@pytest.mark.parametrize("groups", [("metric_time__day",), ("metric_time__week", "booking__ds__day")])
+def test_all_time_offset_mid_month(it_helpers: IntegrationTestHelpers, groups: tuple[str, ...]) -> None:
+    """Each requested day needs the month-opening balance, even when the first is outside the output range."""
+    result = it_helpers.mf_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=["bookings_all_time_at_start_of_month"],
+            group_by_names=groups,
+            order_by_names=[groups[-1]],
+            time_constraint_start=as_datetime("2020-01-15"),
+            time_constraint_end=as_datetime("2020-01-20"),
+        )
+    ).result_df
+    if result is None:
+        pytest.fail("Missing offset balances")
+    day_index = result.with_lower_case_column_names().column_name_index(groups[-1])
+    expected = tuple((datetime.datetime(2020, 1, day), 36) for day in range(15, 21))
+    if tuple((row[day_index], row[-1]) for row in result.rows) != expected:
+        pytest.fail(f"Expected six days of opening balances, got {result}")
+
+
+@pytest.mark.parametrize("filter_by_day", [False, True])
+def test_all_time_total_with_date_constraint(it_helpers: IntegrationTestHelpers, filter_by_day: bool) -> None:
+    """A range selects the running total on its last day, with or without a filter on the same day."""
+    day = as_datetime("2020-04-02")
+    timestamp_type = it_helpers.sql_client.sql_plan_renderer.expr_renderer.timestamp_data_type
+    day_filter = f"{{{{ TimeDimension('revenue_instance__ds', 'day') }}}} = CAST('2020-04-02' AS {timestamp_type})"
+    result = it_helpers.mf_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=["revenue_all_time"],
+            where_constraints=[day_filter] if filter_by_day else None,
+            time_constraint_start=day,
+            time_constraint_end=day,
+        )
+    ).result_df
+    if result is None or result.rows != ((12000,),):
+        pytest.fail(f"Expected 12000, got {result}")
+
+
+@pytest.mark.parametrize("grain, date", [("month", "2020-04-01"), ("year", "2020-01-01")])
+def test_all_time_total_with_coarse_date_filter(it_helpers: IntegrationTestHelpers, grain: str, date: str) -> None:
+    """The April 1 running total excludes April 2 revenue, even if the filter only names the month or year."""
+    timestamp_type = it_helpers.sql_client.sql_plan_renderer.expr_renderer.timestamp_data_type
+    date_filter = f"{{{{ TimeDimension('revenue_instance__ds', '{grain}') }}}} = CAST('{date}' AS {timestamp_type})"
+    result = it_helpers.mf_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=["revenue_all_time"],
+            where_constraints=[date_filter],
+            time_constraint_start=as_datetime("2020-01-01"),
+            time_constraint_end=as_datetime("2020-04-01"),
+        )
+    ).result_df
+    if result is None or result.rows != ((8000,),):
+        pytest.fail(f"Expected 8000, got {result}")
+
+
 @pytest.mark.sql_engine_snapshot
 def test_simple_cumulative_metric(
     request: FixtureRequest,

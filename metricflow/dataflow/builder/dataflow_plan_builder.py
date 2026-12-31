@@ -2081,13 +2081,13 @@ class DataflowPlanBuilder:
                 )
             )
 
+            # An unbounded cumulative metric needs every fact preceding each requested output date.
             time_constraint = (
-                (cumulative_metric_adjusted_time_constraint or predicate_pushdown_state.time_range_constraint)
-                # Time constraints will be applied after offset
-                if not uses_offset and closing_time_spec is None
-                else None
+                cumulative_metric_adjusted_time_constraint
+                if cumulative
+                else predicate_pushdown_state.time_range_constraint
             )
-            if time_constraint is None:
+            if uses_offset or time_constraint is None:
                 simple_metric_input_ppd_state = PredicatePushdownState.without_time_range_constraint(
                     predicate_pushdown_state
                 )
