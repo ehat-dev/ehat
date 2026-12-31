@@ -244,6 +244,21 @@ integration_test:
     GROUP BY {{ render_date_trunc("ts", TimeGranularity.SECOND) }}
 ---
 integration_test:
+  name: test_day_constraint_on_hourly_metric
+  description: A single day includes hourly records after midnight on that day.
+  model: SIMPLE_MODEL
+  metrics: ["archived_users"]
+  group_bys: ["metric_time__day"]
+  time_constraint: ["2020-01-01", "2020-01-01"]
+  check_query: |
+    SELECT
+      {{ render_date_trunc("archived_at", TimeGranularity.DAY) }} AS metric_time__day
+      , SUM(1) AS archived_users
+    FROM {{ source_schema }}.dim_users
+    WHERE {{ render_time_constraint("archived_at", "2020-01-01", "2020-01-01") }}
+    GROUP BY {{ render_date_trunc("archived_at", TimeGranularity.DAY) }}
+---
+integration_test:
   name: test_subdaily_time_constraint_with_metric
   description: Test a sub-daily time constraint on a metric query.
   model: SIMPLE_MODEL

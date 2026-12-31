@@ -5,24 +5,20 @@ docstring:
 sql_engine: ClickHouse
 ---
 SELECT
-  subq_23.metric_time__day AS metric_time__day
-  , SUM(subq_22.__revenue) AS revenue_all_time
+  subq_12.metric_time__day AS metric_time__day
+  , SUM(revenue_src_28000.revenue) AS revenue_all_time
 FROM (
   SELECT
     ds AS metric_time__day
-  FROM ***************************.mf_time_spine subq_24
+  FROM ***************************.mf_time_spine subq_13
   WHERE ds BETWEEN '2020-01-01' AND '2020-01-01'
-) subq_23
-INNER JOIN (
-  SELECT
-    toStartOfDay(created_at) AS metric_time__day
-    , revenue AS __revenue
-  FROM ***************************.fct_revenue revenue_src_28000
-  WHERE toStartOfDay(created_at) BETWEEN '2000-01-01' AND '2020-01-01'
-) subq_22
+) subq_12
+INNER JOIN
+  ***************************.fct_revenue revenue_src_28000
 ON
-  (subq_22.metric_time__day <= subq_23.metric_time__day)
-WHERE subq_23.metric_time__day BETWEEN '2020-01-01' AND '2020-01-01'
+  (
+    toStartOfDay(revenue_src_28000.created_at) <= subq_12.metric_time__day
+  )
 GROUP BY
-  subq_23.metric_time__day
+  subq_12.metric_time__day
 SETTINGS join_use_nulls = 1

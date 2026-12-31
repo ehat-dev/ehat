@@ -181,7 +181,8 @@ class SemanticModelToDataSetConverter:
                         column_name=element_expr,
                     )
                 )
-            return SqlStringExpression.create(sql_expr=element_expr)
+            # Model elements are inputs at the source row grain. Metric aggregation happens above this projection.
+            return SqlStringExpression.create(sql_expr=element_expr, is_row_level=True)
 
         return SqlColumnReferenceExpression.create(
             SqlColumnReference(

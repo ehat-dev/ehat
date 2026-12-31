@@ -61,7 +61,7 @@ FROM (
     INNER JOIN
       sma_28009_cte
     ON
-      rss_28018_cte.ds__day - INTERVAL 1 month = sma_28009_cte.metric_time__day
+      rss_28018_cte.ds__day = sma_28009_cte.metric_time__day + INTERVAL 1 month
     GROUP BY
       rss_28018_cte.ds__year
   ) subq_43

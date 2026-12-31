@@ -1,7 +1,7 @@
 test_name: test_reduce_sub_query
 test_filename: test_rewriting_sub_query_reducer.py
 docstring:
-  Tests a case where an outer query should be reduced into its inner query with merged LIMIT expressions.
+  Limits before a filter and an aggregation must stay at their original stages.
 sql_engine: DuckDB
 ---
 -- src3

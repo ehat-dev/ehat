@@ -210,6 +210,20 @@ def test_limit_rows_plan(
     )
 
 
+def test_limit_zero_node_description(dataflow_plan_builder: DataflowPlanBuilder) -> None:
+    """The plan description includes a supplied zero limit and omits an absent one."""
+    bookings = MetricSpec.create(element_name="bookings")
+    zero_limit = dataflow_plan_builder.build_plan(MetricFlowQuerySpec(metric_specs=(bookings,), limit=0))
+    order_only = dataflow_plan_builder.build_plan(
+        MetricFlowQuerySpec(
+            metric_specs=(bookings,), order_by_specs=(OrderBySpec(instance_spec=bookings, descending=True),)
+        )
+    )
+
+    assert zero_limit.sink_node.parent_nodes[0].description == "Order By [] Limit 0"
+    assert order_only.sink_node.parent_nodes[0].description == "Order By ['bookings']"
+
+
 @pytest.mark.sql_engine_snapshot
 def test_multiple_metrics_plan(
     request: FixtureRequest,

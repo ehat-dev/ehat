@@ -14,6 +14,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
+import pytest
 from _pytest.fixtures import FixtureRequest
 from metricflow_semantics.test_helpers.config_helpers import MetricFlowTestConfiguration
 from metricflow_semantics.test_helpers.snapshot_helpers import (
@@ -307,6 +308,42 @@ def test_saved_query_with_cumulative_metric(  # noqa: D103
             "metric_time__day,cumulative_transactions,cumulative_transactions_in_last_7_days",
         ],
     )
+
+
+def test_csv_without_rows(cli_runner: IsolatedCliCommandRunner) -> None:
+    """A query without rows should replace the rows of an earlier query with just the header."""
+    with tempfile.TemporaryDirectory() as working_directory:
+        csv_file_path = Path(working_directory) / "transactions.csv"
+        csv_file_path.write_text("rows from an earlier query")
+        result = cli_runner.run_command(
+            command_enum=IsolatedCliCommandEnum.MF_QUERY,
+            command_args=[
+                *("--metrics", "transactions", "--group-by", "metric_time"),
+                *("--where", "1 = 0", "--csv", str(csv_file_path)),
+            ],
+        )
+        result.raise_exception_on_failure()
+        csv_file_contents = csv_file_path.read_text()
+    if csv_file_contents.split() != ["metric_time__day,transactions"]:
+        pytest.fail(f"Expected only a header, but got: {csv_file_contents}")
+
+
+def test_failed_health_check() -> None:
+    """The exit code should show that the database can't be reached."""
+    with tempfile.TemporaryDirectory() as working_directory:
+        dbt_project_path = create_tutorial_project_files(Path(working_directory))
+        cli_runner = IsolatedCliCommandRunner(dbt_profiles_path=dbt_project_path, dbt_project_path=dbt_project_path)
+        with cli_runner.running_context():
+            run_dbt_build(cli_runner)
+        database_path = dbt_project_path / "mf_tutorial.duckdb"
+        database_path.unlink()
+        database_path.mkdir()
+        # Use a new process as the one that ran the build still has a connection to the deleted database.
+        cli_runner = IsolatedCliCommandRunner(dbt_profiles_path=dbt_project_path, dbt_project_path=dbt_project_path)
+        with cli_runner.running_context():
+            result = cli_runner.run_command(command_enum=IsolatedCliCommandEnum.MF_HEALTH_CHECKS, command_args=[])
+    if result.exit_code != 1 or "Failed with" not in result.output:
+        pytest.fail(f"Expected a failed health check, but got: {result}")
 
 
 def test_csv(

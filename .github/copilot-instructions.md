@@ -138,17 +138,12 @@ If a PR adds behavior or fixes a defect without tests:
 
 ## Package Boundary Respect
 
-The repository is organized into three primary packages with distinct roles:
-
-| Package | Role |
-|---|---|
-| `metricflow_semantic_interfaces/` | OSI standard schema — semantic metadata representations shared across organizations |
-| `metricflow_semantics/` | Semantic layer reasoning — spec resolution, query building, filtering, naming |
-| `metricflow/` | Execution engine — dataflow plan construction, plan-to-SQL conversion, query execution |
-
-Changes should respect these boundaries. If a PR introduces dependencies that flow "upward" (e.g., `metricflow/` importing from `metricflow_semantic_interfaces/` in a way that encodes engine-specific concerns, or `metricflow_semantics/` taking on execution-layer responsibilities), flag it:
-
-> This change appears to introduce a dependency or concern across package boundaries. `metricflow_semantic_interfaces/` should remain engine-agnostic and execution-agnostic. `metricflow_semantics/` should not take on execution concerns. Please verify the change is placed in the appropriate package and does not create circular or inappropriate coupling.
+Dependencies point from `metricflow` to `metricflow_semantics` to `metricflow_semantic_interfaces`.
+The SQL package stays independent of planning, plan conversion, the engine and execution.
+Use the [architecture guide](../ARCHITECTURE.md) to check the responsibility of each changed component.
+The import test covers direct dependencies. Review the behavior too. For example, flag a dataflow
+rewrite that reconstructs metric identity from SQL text or a renderer that decides which events count.
+Point to the owning layer and suggest a test that distinguishes the two behaviors.
 
 ---
 

@@ -41,5 +41,6 @@ expectation_description:
         },
       ),
     },
+    ambiguous_name_element_to_descriptor_dict={'ambiguous': DunderNameDescriptor(element_type=ENTITY)},
   ),
 }

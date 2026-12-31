@@ -9,6 +9,8 @@ Welcome to the MetricFlow developer community, we're thrilled to have you aboard
 
 ## Before you write any code
 
+Use the [architecture guide](ARCHITECTURE.md) to locate the component that owns your change and its tests.
+
 **For interface changes, open an issue first.**
 
 If your contribution would add, remove, or modify any public interface — including query APIs, semantic manifest schemas, metric/dimension/entity definitions, CLI commands, or any other surface that downstream tools or users depend on — please [open a GitHub issue](https://github.com/dbt-labs/metricflow/issues/new) for discussion *before* writing code.
