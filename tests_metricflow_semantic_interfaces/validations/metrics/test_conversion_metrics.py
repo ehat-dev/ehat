@@ -31,7 +31,6 @@ from metricflow_semantic_interfaces.test_utils import (
     metric_with_guaranteed_meta,
     semantic_model_with_guaranteed_meta,
 )
-from metricflow_semantic_interfaces.transformations.convert_count import ConvertCountMetricToSumRule
 from metricflow_semantic_interfaces.transformations.semantic_manifest_transformer import (
     PydanticSemanticManifestTransformer,
 )
@@ -193,7 +192,7 @@ def test_count_input_after_transformation(agg: AggregationType, expr: str, is_va
             )
         ),
     )
-    manifest = ConvertCountMetricToSumRule.transform_model(
+    manifest = PydanticSemanticManifestTransformer.transform(
         PydanticSemanticManifest(
             semantic_models=SEMANTIC_MODELS,
             metrics=[metric, base_metric, conversion_metric],
