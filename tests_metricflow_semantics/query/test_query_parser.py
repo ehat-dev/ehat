@@ -5,7 +5,7 @@ import textwrap
 
 import pytest
 from _pytest.fixtures import FixtureRequest
-from metricflow_semantics.errors.error_classes import InvalidQueryException
+from metricflow_semantics.errors.error_classes import InvalidQueryException, UnableToSatisfyQueryError
 from metricflow_semantics.query.query_parser import MetricFlowQueryParser
 from metricflow_semantics.specs.dimension_spec import DimensionSpec
 from metricflow_semantics.specs.query_param_implementations import (
@@ -266,6 +266,64 @@ def test_time_range_constraint_conversion(
         time_constraint_end=as_datetime("2020-02-15"),
     )
     assert_object_snapshot_equal(request=request, snapshot_configuration=mf_test_configuration, obj=result)
+
+
+@pytest.mark.parametrize("end", ["1900-12-31", "2025-12-31"])
+def test_historical_time_range(bookings_query_parser: MetricFlowQueryParser, end: str) -> None:
+    """An explicit start before the default must survive rounding to the metric's day grain."""
+    end_time = as_datetime(end)
+    result = bookings_query_parser.parse_and_validate_query(
+        metric_names=["bookings"],
+        time_constraint_start=as_datetime("1900-01-01 12:00"),
+        time_constraint_end=end_time,
+    )
+    bounds = result.query_spec.time_range_constraint
+    if bounds is None or bounds.start_time != as_datetime("1900-01-01") or bounds.end_time.date() != end_time.date():
+        pytest.fail(f"Expected 1900-01-01 through {end}, got {bounds}")
+
+
+@pytest.mark.parametrize(
+    ("start", "expected"), [(None, "2000-01-01"), ("2000-01-01", "1999-12-27"), ("2000-01-02", "1999-12-27")]
+)
+def test_week_at_default_start(bookings_query_parser: MetricFlowQueryParser, start: str | None, expected: str) -> None:
+    """Only an explicit start should expand to the full week crossing the default boundary."""
+    result = bookings_query_parser.parse_and_validate_query(
+        metric_names=["bookings"],
+        group_by_names=["metric_time__week"],
+        time_constraint_start=as_datetime(start) if start else None,
+        time_constraint_end=as_datetime("2000-01-02"),
+    )
+    bounds = result.query_spec.time_range_constraint
+    if bounds is None or bounds.start_time != as_datetime(expected):
+        pytest.fail(f"Expected a start of {expected}, got {bounds}")
+
+
+def test_named_aggregation_day_with_metric_week(bookings_query_parser: MetricFlowQueryParser) -> None:
+    """A finer aggregation date must prevent the weekly group from adding days to the requested range."""
+    result = bookings_query_parser.parse_and_validate_query(
+        metric_names=["bookings"],
+        group_by_names=["metric_time__week", "booking__ds__day"],
+        time_constraint_start=as_datetime("2000-01-01"),
+        time_constraint_end=as_datetime("2000-01-02"),
+    )
+    bounds = result.query_spec.time_range_constraint
+    if bounds is None or bounds.start_time != as_datetime("2000-01-01"):
+        pytest.fail(f"Expected only the requested days, got {bounds}")
+
+
+def test_reversed_time_range(bookings_query_parser: MetricFlowQueryParser) -> None:
+    """Reject reversed dates before rounding could turn them into a valid month."""
+    with pytest.raises(UnableToSatisfyQueryError, match="1999-12-01.*precedes.*1999-12-31"):
+        bookings_query_parser.parse_and_validate_query(
+            metric_names=["bookings"],
+            group_by_names=["metric_time__month"],
+            time_constraint_start=as_datetime("1999-12-31"),
+            time_constraint_end=as_datetime("1999-12-01"),
+        )
+    with pytest.raises(UnableToSatisfyQueryError, match="default start.*2000-01-01"):
+        bookings_query_parser.parse_and_validate_query(
+            metric_names=["bookings"], time_constraint_end=as_datetime("1999-12-31")
+        )
 
 
 def test_parse_and_validate_where_constraint_dims(

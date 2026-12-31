@@ -5,7 +5,7 @@ import logging
 from dataclasses import dataclass
 from typing import List, Optional, Sequence, Tuple, Union
 
-from metricflow_semantics.errors.error_classes import InvalidQueryException
+from metricflow_semantics.errors.error_classes import InvalidQueryException, UnableToSatisfyQueryError
 from metricflow_semantics.filters.time_constraint import TimeRangeConstraint
 from metricflow_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 from metricflow_semantics.naming.dunder_scheme import DunderNamingScheme
@@ -592,30 +592,23 @@ class MetricFlowQueryParser:
         query_spec = query_resolution.checked_query_spec
         assert query_resolution.resolution_dag is not None
         if time_constraint_start is not None or time_constraint_end is not None:
-            time_constraint_start = MetricFlowQueryParser._as_naive_utc(time_constraint_start)
-            time_constraint_end = MetricFlowQueryParser._as_naive_utc(time_constraint_end)
-
-            if time_constraint_start is None:
-                time_constraint_start = TimeRangeConstraint.ALL_TIME_BEGIN()
-                logger.debug(
-                    LazyFormat(lambda: f"time_constraint_start was None, so it was set to {time_constraint_start}")
-                )
-            if time_constraint_end is None:
-                time_constraint_end = TimeRangeConstraint.ALL_TIME_END()
-                logger.debug(
-                    LazyFormat(lambda: f"time_constraint_end was None, so it was set to {time_constraint_end}")
+            start = self._as_naive_utc(time_constraint_start) or TimeRangeConstraint.ALL_TIME_BEGIN()
+            end = self._as_naive_utc(time_constraint_end) or TimeRangeConstraint.ALL_TIME_END()
+            if end < start:
+                start_label = "default start" if time_constraint_start is None else "start"
+                raise UnableToSatisfyQueryError(
+                    f"The end time {end} precedes the {start_label} time {start}. Specify an earlier start time."
                 )
 
-            time_constraint = TimeRangeConstraint(
-                start_time=time_constraint_start,
-                end_time=time_constraint_end,
-            )
-
+            time_constraint = TimeRangeConstraint(start_time=start, end_time=end)
             time_constraint = self._adjust_time_constraint(
                 resolution_dag=query_resolution.resolution_dag,
                 query_spec=query_spec,
                 time_constraint=time_constraint,
             )
+            # Only an explicit start can expand into an earlier period, e.g. the week of 2000-01-01.
+            if time_constraint_start is None and time_constraint.start_time < start:
+                time_constraint = TimeRangeConstraint(start_time=start, end_time=time_constraint.end_time)
             logger.debug(LazyFormat(lambda: f"Time constraint after adjustment is: {time_constraint}"))
 
             return ParseQueryResult(
