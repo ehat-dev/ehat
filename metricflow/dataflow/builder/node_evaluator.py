@@ -225,6 +225,17 @@ class NodeEvaluatorForLinkableInstances:
                 continue
 
             entity_specs_in_right_node = data_set_in_right_node.instance_set.spec_set.entity_specs
+            validity_window_join_description = CreateValidityWindowJoinDescription(
+                self._semantic_model_lookup
+            ).transform(instance_set=data_set_in_right_node.instance_set)
+            # The right node can be a table with an SCD table already joined to it. Its rows then only match while the SCD
+            # row is valid, so only use it for elements reached through the SCD table. e.g. for `listing__city` and
+            # `listing__lux_listing__is_lux`, get the city from a separate join so that it's kept without a valid row.
+            validity_window_entity_links = (
+                validity_window_join_description.window_start_dimension.entity_links
+                if validity_window_join_description is not None
+                else ()
+            )
 
             # For each unlinked entity in the data set, create a candidate for joining.
             # For a data set to be useful for satisfying a linkable spec, it needs to have the entity
@@ -314,7 +325,15 @@ class NodeEvaluatorForLinkableInstances:
                     needed_linkable_spec_in_node = (
                         needed_linkable_spec.without_first_entity_link in linkable_specs_in_right_node
                     )
-                    if required_entity_matches_data_set_entity and needed_linkable_spec_in_node:
+                    needed_linkable_spec_uses_validity_window = (
+                        needed_linkable_spec.entity_links[1 : len(validity_window_entity_links) + 1]
+                        == validity_window_entity_links
+                    )
+                    if (
+                        required_entity_matches_data_set_entity
+                        and needed_linkable_spec_in_node
+                        and needed_linkable_spec_uses_validity_window
+                    ):
                         satisfiable_linkable_specs.append(needed_linkable_spec)
 
                 # If this node can satisfy some linkable specs, it could be useful to join on, so add it to the
@@ -328,10 +347,6 @@ class NodeEvaluatorForLinkableInstances:
                         left_node_spec_set=left_node_spec_set,
                         node_to_join_spec_set=data_set_in_right_node.instance_set.spec_set,
                     )
-                    validity_window_join_description = CreateValidityWindowJoinDescription(
-                        self._semantic_model_lookup
-                    ).transform(instance_set=data_set_in_right_node.instance_set)
-
                     candidates_for_join.append(
                         JoinLinkableInstancesRecipe(
                             node_to_join=right_node,

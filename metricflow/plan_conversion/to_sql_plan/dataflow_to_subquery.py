@@ -461,7 +461,9 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         output_instance_set = from_data_set_output_instance_set
         select_columns: Tuple[SqlSelectColumn, ...] = ()
         sql_join_descs: List[SqlJoinDescription] = []
-        for join_description in node.join_targets:
+        # A table with a validity window has no values for rows without a valid match, so other tables come first. That way,
+        # they provide the names that both have, like a partition column.
+        for join_description in sorted(node.join_targets, key=lambda target: target.validity_window is not None):
             join_on_entity = join_description.join_on_entity
             right_node_to_join = join_description.join_node
             right_data_set: SqlDataSet = self.get_output_data_set(right_node_to_join)
@@ -511,11 +513,18 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             column_resolver=self._column_association_resolver,
             table_alias_to_instance_set=instances_to_build_simple_select_columns_for,
         )
+        # Multiple tables can provide the same name. Use the first one, as columns from joined tables come before those from
+        # the left table. e.g. when joining `accounts` to `riders`, `account__country` is the country in `accounts`, even if
+        # `riders` has the `account` entity and a `country` dimension as well.
+        name_to_select_column: Dict[str, SqlSelectColumn] = {}
+        for select_column in select_columns:
+            name_to_select_column.setdefault(select_column.column_alias, select_column)
+
         return SqlDataSet(
             instance_set=output_instance_set,
             sql_select_node=SqlSelectStatementNode.create(
                 description=node.description,
-                select_columns=select_columns,
+                select_columns=tuple(name_to_select_column.values()),
                 from_source=from_data_set.checked_sql_select_node,
                 from_source_alias=from_data_set_alias,
                 join_descs=tuple(sql_join_descs),
