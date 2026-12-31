@@ -8,6 +8,7 @@ description = "ehat (Residual): a trimmed fork of MetricFlow that writes SQL for
 readme = "README.md"
 requires-python = ">=3.15,<3.16"
 license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE", "ATTRIBUTION.md"]
 keywords = []
 authors = [
   {name = "Nick Handel"},
@@ -77,8 +78,6 @@ packages = ["ehat", "ehat_semantics", "ehat_semantic_interfaces"]
 
 # include doesn't seem to work with packages, so using force include.
 [tool.hatch.build.targets.sdist.force-include]
-"ATTRIBUTION.md" = "ATTRIBUTION.md"
-"NOTICE" = "NOTICE"
 "ehat_pydantic_shim.py" = "ehat_pydantic_shim.py"
 
 [tool.hatch.build.targets.wheel]
@@ -91,8 +90,6 @@ exclude = [
 ]
 
 [tool.hatch.build.targets.wheel.force-include]
-"ATTRIBUTION.md" = "ATTRIBUTION.md"
-"NOTICE" = "NOTICE"
 "ehat_pydantic_shim.py" = "ehat_pydantic_shim.py"
 
 
