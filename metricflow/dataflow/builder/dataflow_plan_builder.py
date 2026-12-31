@@ -4,6 +4,7 @@ import datetime
 import itertools
 import logging
 import time
+from dataclasses import replace
 from typing import Dict, FrozenSet, Iterable, List, Optional, Sequence, Set, Tuple, Union
 
 from metricflow_semantics.dag.id_prefix import StaticIdPrefix
@@ -252,6 +253,7 @@ class DataflowPlanBuilder:
             )
         )
 
+        option_set = replace(option_set, query_filter_specs=query_level_filter_specs)
         predicate_pushdown_state = PredicatePushdownState.create(
             time_range_constraint=query_spec.time_range_constraint,
             where_filter_specs=(),
@@ -658,6 +660,7 @@ class DataflowPlanBuilder:
             conversion_type_params=conversion_type_params,
             filter_spec_factory=filter_spec_factory,
             descendant_filter_specs=tuple(metric_definition_filter_specs) + base_filters,
+            query_filter_specs=option_set.query_filter_specs,
             queried_linkable_specs=queried_linkable_specs,
         )
         # TODO: [custom granularity] change this to an assertion once we're sure there aren't exceptions
@@ -811,6 +814,7 @@ class DataflowPlanBuilder:
         simple_metric_filters = self._simple_metric_definition_filters(simple_metric_input, filter_spec_factory)
 
         simple_metric_recipe = self._build_simple_metric_recipe(
+            query_filter_specs=option_set.query_filter_specs,
             simple_metric_input=simple_metric_input,
             queried_linkable_specs=required_linkable_specs,
             child_metric_offset_window=metric_spec.offset_window,
@@ -876,6 +880,7 @@ class DataflowPlanBuilder:
             raise RuntimeError(LazyFormat("This method should have been called with a simple metric", metric=metric))
 
         simple_metric_recipe = self._build_simple_metric_recipe(
+            query_filter_specs=option_set.query_filter_specs,
             simple_metric_input=self._manifest_object_lookup.simple_metric_name_to_input[metric.name],
             queried_linkable_specs=queried_linkable_specs,
             child_metric_offset_window=metric_spec.offset_window,
@@ -1437,6 +1442,7 @@ class DataflowPlanBuilder:
         conversion_type_params: ConversionTypeParams,
         filter_spec_factory: WhereFilterSpecFactory,
         descendant_filter_specs: Sequence[WhereFilterSpec],
+        query_filter_specs: Sequence[WhereFilterSpec],
         queried_linkable_specs: LinkableSpecSet,
     ) -> Tuple[SimpleMetricRecipe, SimpleMetricRecipe]:
         """Return base / conversion recipes for computing a conversion metric."""
@@ -1462,6 +1468,7 @@ class DataflowPlanBuilder:
                 queried_linkable_specs=queried_linkable_specs,
                 child_metric_offset_window=None,
                 child_metric_offset_to_grain=None,
+                query_filter_specs=query_filter_specs,
                 additional_filter_specs=tuple(inherited_filters)
                 + tuple(
                     filter_spec_factory.create_from_where_filter_intersection(
@@ -1496,6 +1503,7 @@ class DataflowPlanBuilder:
         cumulative_description: Optional[CumulativeDescription],
         filter_spec_factory: WhereFilterSpecFactory,
         additional_filter_specs: Sequence[WhereFilterSpec],
+        query_filter_specs: Sequence[WhereFilterSpec],
     ) -> SimpleMetricRecipe:
         """Return the recipe required to compute the simple metric with modifications as specified by args.
 
@@ -1682,23 +1690,20 @@ class DataflowPlanBuilder:
                 time_spine_filter_specs=tuple(filters_with_only_agg_time_dimension_references),
             )
 
-        # Since new rows might have been added due to time spine join, re-apply constraints here. Only re-apply filters
-        # for specs that are also in the queried specs, since those are the only ones that could change after the time
-        # spine join. Exclude filters that contain only metric_time or an agg time dimension, since were already applied
-        # to the time spine table.
-        # Filters in `metric_where_filter_specs` don't need to be applied since those should have been applied in
-        # `source_node`
-
-        # An example where new rows can be added is if the time spine contains dates that are not present in the source.
-        # In that case, the result can contain rows where a group-by item (referenced by the filter) has NULL values.
-        # The new rows with the NULL values have to be reevaluated by the filter.
+        # Grouped dimensions can become NULL on filled rows, including after an offset.
         deferred_filter_specs = tuple(
-            filter_spec
-            for filter_spec in itertools.chain(
-                additional_filter_split.filters_without_agg_time_dimension_references,
-                additional_filter_split.filters_with_mixed_references,
-            )
-            if set(filter_spec.linkable_specs).issubset(queried_linkable_specs)
+            predicate
+            for predicate in additional_filter_split.filters_without_agg_time_dimension_references
+            if set(predicate.linkable_specs).issubset(queried_linkable_specs)
+        )
+        # Recheck fully grouped predicates regardless of origin. Only unshifted query
+        # predicates may require additional calendar columns after aggregation.
+        uses_offset = child_metric_offset_window is not None or child_metric_offset_to_grain is not None
+        deferred_filter_specs += tuple(
+            predicate
+            for predicate in additional_filter_split.filters_with_mixed_references
+            if set(predicate.linkable_specs).issubset(queried_linkable_specs)
+            or (not uses_offset and predicate in query_filter_specs)
         )
 
         return SimpleMetricRecipe(
@@ -1819,6 +1824,8 @@ class DataflowPlanBuilder:
         source_node: DataflowPlanNode,
         queried_agg_time_dimension_specs: Sequence[TimeDimensionSpec],
         time_range_constraint: Optional[TimeRangeConstraint],
+        filter_time_specs: Sequence[TimeDimensionSpec] = (),
+        split_weeks: bool = False,
     ) -> DataflowPlanNode:
         """Build a node that joins the time spine to the aggregated input for the given simple metric.
 
@@ -1827,15 +1834,31 @@ class DataflowPlanBuilder:
             source_node: The node that has the aggregated input for the metric.
             queried_agg_time_dimension_specs: The group-by-item specs in the query that are aggregation time dimensions
             for the metric.
-            filters that are specified in the query, or when building a derived metric, the filters specified in the
-            derived metric.
+            filter_time_specs: Calendar columns referenced by the post-join filter.
+            split_weeks: Whether facts within a week can belong to different calendar periods.
             time_range_constraint: The time range that should be filtered.
 
         Returns: A sub-DAG with the time-spine join and appropriate filters.
         """
         join_spec = self._sort_by_base_granularity(queried_agg_time_dimension_specs)[0]
+        # Bound separate and mixed calendar predicates on the same physical dates.
+        # A projected day can already serve as the range key unless additional
+        # dates survive the join and could take its place.
+        hidden_dates = tuple(spec for spec in filter_time_specs if spec not in queried_agg_time_dimension_specs)
+        constrain_physical_time = (
+            not join_description.uses_offset
+            and bool(filter_time_specs or join_description.time_spine_filter_specs)
+            and (
+                bool(hidden_dates)
+                or not join_spec.is_metric_time
+                or join_spec.has_custom_grain
+                or join_spec.base_granularity_sort_key > TimeGranularity.DAY.to_int()
+            )
+        )
         time_spine_node = self._build_time_spine_node(
-            queried_time_spine_specs=queried_agg_time_dimension_specs,
+            queried_time_spine_specs=(*queried_agg_time_dimension_specs, *hidden_dates),
+            constrain_physical_time=constrain_physical_time,
+            split_weeks=split_weeks,
             time_range_constraint=time_range_constraint,
             where_filter_specs=join_description.time_spine_filter_specs,
             join_on_time_dimension_spec=join_spec,
@@ -1844,6 +1867,7 @@ class DataflowPlanBuilder:
             metric_source_node=source_node,
             time_spine_node=time_spine_node,
             requested_agg_time_dimension_specs=queried_agg_time_dimension_specs,
+            filter_time_dimension_specs=hidden_dates,
             # Shifted joins use an anchor. An unshifted spine has one row per requested tuple.
             join_on_time_dimension_specs=(join_spec,)
             if join_description.uses_offset
@@ -1855,7 +1879,7 @@ class DataflowPlanBuilder:
 
         # A named, custom or extracted key has already been bounded on the spine. Only
         # standard metric time supports the existing post-join range predicate.
-        if time_range_constraint and DataSet.is_time_constraint_spec(join_spec):
+        if time_range_constraint and not constrain_physical_time and DataSet.is_time_constraint_spec(join_spec):
             output_node = ConstrainTimeRangeNode.create(
                 parent_node=output_node, time_range_constraint=time_range_constraint
             )
@@ -2328,27 +2352,58 @@ class DataflowPlanBuilder:
             filter_specs_after_closing=filter_specs_after_closing,
         )
 
-        aggregate_node: DataflowPlanNode = AggregateSimpleMetricInputsNode.create(
+        aggregate_node = AggregateSimpleMetricInputsNode.create(
             parent_node=unaggregated_simple_metric_input_node,
             null_fill_value_mapping=NullFillValueMapping.create_from_simple_metric_recipe(simple_metric_recipe),
         )
 
+        filter_inputs = {
+            spec for filter_spec in simple_metric_recipe.deferred_filter_specs for spec in filter_spec.linkable_specs
+        }
+        hidden_filter_inputs = filter_inputs.difference(queried_linkable_specs)
+        if not hidden_filter_inputs.issubset(required_agg_time_dimension_specs):
+            # An ungrouped fact dimension has no value on a filled date. Substituting NULL would
+            # incorrectly suppress empty dates for a fact-only condition in a conjunction.
+            raise UnableToSatisfyQueryError(
+                "A filter mixing aggregation time and an ungrouped dimension cannot be applied to filled dates. "
+                "Group by the dimension or, for AND conditions, use separate filters for time and the dimension."
+            )
+
+        output_node: DataflowPlanNode = aggregate_node
         if after_aggregation_time_spine_join_description and queried_agg_time_dimension_specs:
-            aggregate_node = self._build_time_spine_join_node_for_after_aggregation(
+            output_node = self._build_time_spine_join_node_for_after_aggregation(
                 join_description=after_aggregation_time_spine_join_description,
                 source_node=aggregate_node,
+                filter_time_specs=tuple(spec for spec in required_agg_time_dimension_specs if spec in filter_inputs),
+                split_weeks=not uses_offset and simple_metric_input.agg_time_dimension_grain < TimeGranularity.WEEK,
                 queried_agg_time_dimension_specs=queried_agg_time_dimension_specs,
                 time_range_constraint=predicate_pushdown_state.time_range_constraint,
             )
 
         if simple_metric_recipe.deferred_filter_specs:
-            aggregate_node = WhereFilterNode.create(
-                parent_node=aggregate_node,
+            output_node = WhereFilterNode.create(
+                parent_node=output_node,
                 filter_specs=simple_metric_recipe.deferred_filter_specs,
                 always_apply=True,
             )
 
-        return aggregate_node
+        if hidden_filter_inputs:
+            # A requested day determines its month or date parts. Finer filters (e.g. day on
+            # month) can match the same aggregate more than once, so collapse those repeats.
+            finest_grain = min(
+                TimeGranularity.DAY.to_int(),
+                min(spec.base_granularity_sort_key for spec in required_agg_time_dimension_specs),
+            )
+            output_node = SelectorNode.create(
+                parent_node=output_node,
+                include_specs=self._node_data_set_resolver.get_output_data_set(aggregate_node).instance_set.spec_set,
+                distinct=not any(
+                    not spec.has_custom_grain and spec.base_granularity_sort_key == finest_grain
+                    for spec in queried_agg_time_dimension_specs
+                ),
+            )
+
+        return output_node
 
     def _replace_joined_specs_with_join_keys(
         self, source_node: DataflowPlanNode, join_targets: Sequence[JoinDescription], linkable_specs: LinkableSpecSet
@@ -2556,6 +2611,8 @@ class DataflowPlanBuilder:
         time_range_constraint: Optional[TimeRangeConstraint] = None,
         custom_offset_window: Optional[TimeWindow] = None,
         use_offset_custom_granularity_node: bool = False,
+        constrain_physical_time: bool = False,
+        split_weeks: bool = False,
     ) -> DataflowPlanNode:
         """Return the time spine node needed to satisfy the specs."""
         required_specs = tuple(queried_time_spine_specs)
@@ -2596,11 +2653,21 @@ class DataflowPlanBuilder:
                 time_spine_node
             ).instance_set.spec_set.time_dimension_specs
         else:
-            time_spine_sources = self._choose_time_spine_sources(required_specs)
+            # A weekly spine loses January days in the week of December 30. Finer facts
+            # need both portions of the week, but weekly facts belong to the start date.
+            source_specs = required_specs
+            if split_weeks:
+                grains = {spec.base_granularity or TimeGranularity.DAY for spec in required_specs}
+                if min(grains) is TimeGranularity.WEEK and len(grains) > 1:
+                    day = ExpandedTimeGranularity.from_time_granularity(TimeGranularity.DAY)
+                    source_specs += (DataSet.metric_time_dimension_spec(day),)
+            time_spine_sources = self._choose_time_spine_sources(source_specs)
             smallest_time_spine_source = time_spine_sources[0]  # these are already sorted by base grain
             read_node = self._choose_time_spine_read_node(smallest_time_spine_source)
             constraint_grain = smallest_time_spine_source.base_granularity
-            if time_range_constraint and not DataSet.is_time_constraint_spec(join_on_time_dimension_spec):
+            if time_range_constraint and (
+                constrain_physical_time or not DataSet.is_time_constraint_spec(join_on_time_dimension_spec)
+            ):
                 # A named date, extracted part or custom label needs a physical key until the range is applied.
                 required_specs += (
                     DataSet.metric_time_dimension_spec(ExpandedTimeGranularity.from_time_granularity(constraint_grain)),

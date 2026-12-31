@@ -1371,7 +1371,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
 
         requested_agg_time_dimension_specs = FrozenOrderedSet(node.requested_agg_time_dimension_specs)
         time_dimension_specs_to_pass_from_time_spine = requested_agg_time_dimension_specs.union(
-            node.join_on_time_dimension_specs
+            node.join_on_time_dimension_specs, node.filter_time_dimension_specs
         )
 
         join_columns = tuple(
