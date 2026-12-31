@@ -176,49 +176,29 @@ integration_test:
 ---
 integration_test:
   name: semi_additive_measure_query_with_where_filter
-  description: Tests selecting a semi-additive measure with where_filter
+  description: Tests that a where_filter applies to the latest rows, and doesn't change which rows are the latest
   model: SIMPLE_MODEL
   metrics: ["current_account_balance_by_user"]
   group_bys: ["user"]
   where_filter: "{{ render_dimension_template('account__account_type') }} = 'savings'"
   check_query: |
     SELECT
-      b.user AS user
-      , SUM(b.current_account_balance_by_user) AS current_account_balance_by_user
-    FROM (
-      SELECT
-        ds
-        , a.user
-        , current_account_balance_by_user
-      FROM (
-        SELECT
-          ds
-          , user_id AS user
-          , account_type
-          , account_balance AS current_account_balance_by_user
-        FROM {{ source_schema }}.fct_accounts
-      ) a
-      WHERE account_type = 'savings'
-    ) b
+      b.user_id AS user
+      , SUM(b.account_balance) AS current_account_balance_by_user
+    FROM {{ source_schema }}.fct_accounts b
     INNER JOIN (
       SELECT
-        c.user
+        user_id
         , MAX(ds) AS ds__complete
-      FROM (
-        SELECT
-          ds
-          , user_id AS user
-          , account_type
-        FROM {{ source_schema }}.fct_accounts
-      ) c
-      WHERE account_type = 'savings'
+      FROM {{ source_schema }}.fct_accounts
       GROUP BY
-        c.user
+        user_id
     ) d
     ON
-      (b.ds = d.ds__complete) AND (b.user = d.user)
+      (b.ds = d.ds__complete) AND (b.user_id = d.user_id)
+    WHERE b.account_type = 'savings'
     GROUP BY
-      b.user
+      b.user_id
 ---
 integration_test:
   name: semi_additive_measure_query_with_where_time_constraint

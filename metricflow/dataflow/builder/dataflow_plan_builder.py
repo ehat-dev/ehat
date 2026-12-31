@@ -2512,16 +2512,30 @@ class DataflowPlanBuilder:
         specs_to_keep_for_aggregation = InstanceSpecSet(simple_metric_input_specs=(simple_metric_input_spec,)).merge(
             InstanceSpecSet.create_from_specs(queried_linkable_specs.as_tuple)
         )
+        filter_specs_after_snapshot: Sequence[WhereFilterSpec] = ()
+        if spec_properties.non_additive_dimension_spec is not None:
+            filter_specs_after_snapshot = self._get_filters_to_apply_after_snapshot(
+                spec_properties=spec_properties,
+                filter_specs=(*pre_aggregation_filters, *filter_specs_after_closing),
+                query_filter_specs=option_set.query_filter_specs,
+            )
         unaggregated_simple_metric_input_node = self._build_pre_aggregation_plan(
             source_node=unaggregated_simple_metric_input_node,
             join_targets=join_targets,
             custom_granularity_specs=custom_granularity_specs_to_join,
-            where_filter_specs=pre_aggregation_filters,
+            where_filter_specs=tuple(
+                filter_spec for filter_spec in pre_aggregation_filters if filter_spec not in filter_specs_after_snapshot
+            ),
             specs_to_keep_for_aggregation=specs_to_keep_for_aggregation,
             spec_properties=spec_properties,
             queried_linkable_specs_for_semi_additive_join=queried_linkable_specs,
             closing_time_spec=closing_time_spec,
-            filter_specs_after_closing=filter_specs_after_closing,
+            filter_specs_after_closing=tuple(
+                filter_spec
+                for filter_spec in filter_specs_after_closing
+                if filter_spec not in filter_specs_after_snapshot
+            ),
+            filter_specs_after_snapshot=filter_specs_after_snapshot,
         )
 
         aggregate_node = AggregateSimpleMetricInputsNode.create(
@@ -2639,12 +2653,14 @@ class DataflowPlanBuilder:
         queried_linkable_specs_for_semi_additive_join: Optional[LinkableSpecSet] = None,
         closing_time_spec: Optional[TimeDimensionSpec] = None,
         filter_specs_after_closing: Sequence[WhereFilterSpec] = (),
+        filter_specs_after_snapshot: Sequence[WhereFilterSpec] = (),
         distinct: bool = False,
     ) -> DataflowPlanNode:
         """Adds standard pre-aggegation steps after building source node and before aggregation.
 
         If `closing_time_spec` is set, only the rows at its latest value remain after `where_filter_specs` are applied.
         `filter_specs_after_closing` run on those rows, so they can't change which time is the latest.
+        For a metric with a non-additive dimension, `filter_specs_after_snapshot` run on the selected snapshot rows.
         """
         output_node = source_node
         non_additive_dimension_spec = spec_properties.non_additive_dimension_spec if spec_properties else None
@@ -2662,7 +2678,7 @@ class DataflowPlanBuilder:
         specs_to_keep_before_constraints = self._get_specs_to_keep_before_constraints(
             output_node=output_node,
             specs_to_keep_for_aggregation=specs_to_keep_for_aggregation,
-            where_filter_specs=(*where_filter_specs, *filter_specs_after_closing),
+            where_filter_specs=(*where_filter_specs, *filter_specs_after_closing, *filter_specs_after_snapshot),
             time_range_constraint=time_range_constraint,
             spec_properties=spec_properties,
             non_additive_dimension_spec=non_additive_dimension_spec,
@@ -2702,6 +2718,8 @@ class DataflowPlanBuilder:
                 queried_linkable_specs=queried_linkable_specs_for_semi_additive_join,
                 parent_node=output_node,
             )
+            if len(filter_specs_after_snapshot) > 0:
+                output_node = WhereFilterNode.create(parent_node=output_node, filter_specs=filter_specs_after_snapshot)
 
         output_node = SelectorNode.create(
             parent_node=output_node, include_specs=specs_to_keep_for_aggregation, distinct=distinct
@@ -2744,6 +2762,56 @@ class DataflowPlanBuilder:
             )
         return specs_to_keep_before_constraints.dedupe()
 
+    def _get_snapshot_time_specs(
+        self, spec_properties: SimpleMetricInputSpecProperties
+    ) -> OrderedSet[TimeDimensionSpec]:
+        """Return the specs for the non-additive dimension, at every grain and date part."""
+        non_additive_dimension_spec = spec_properties.non_additive_dimension_spec
+        if non_additive_dimension_spec is None:
+            raise ValueError(LazyFormat("Expected a non-additive dimension", spec_properties=spec_properties))
+        # Only local time dimensions partition snapshots. A joined model can have a date with the same name.
+        metric_references = tuple(
+            MetricReference(spec.element_name) for spec in spec_properties.simple_metric_input_specs
+        )
+        if non_additive_dimension_spec.name == spec_properties.agg_time_dimension.element_name:
+            # This includes both the model dimension and metric_time at every supported grain and date part.
+            return self._metric_lookup.get_aggregation_time_dimension_specs(metric_references[0])
+        local_items = self._metric_lookup.get_common_group_by_items(
+            metric_references=metric_references,
+            set_filter=GroupByItemSetFilter.create(element_name_allowlist=(non_additive_dimension_spec.name,)),
+            joins_disallowed=True,
+        )
+        return FrozenOrderedSet(group_specs_by_type(local_items.specs).time_dimension_specs)
+
+    def _get_filters_to_apply_after_snapshot(
+        self,
+        spec_properties: SimpleMetricInputSpecProperties,
+        filter_specs: Sequence[WhereFilterSpec],
+        query_filter_specs: Sequence[WhereFilterSpec],
+    ) -> Sequence[WhereFilterSpec]:
+        """Return the query filters that show a part of the snapshot instead of choosing it.
+
+        e.g. an account has a balance of $100 on January 1 (open) and $0 on January 2 (closed). With `status = 'open'`,
+        the latest balance is still the one on January 2, so the account isn't in the result. This gives the same value as
+        the `open` row when grouping by status.
+
+        Filters on dates choose the period to take the snapshot from, and filters in metric definitions choose the rows
+        that the metric is about. Both apply before the snapshot is selected.
+        """
+        date_specs = {
+            *self._get_snapshot_time_specs(spec_properties),
+            *self._metric_lookup.get_aggregation_time_dimension_specs(
+                MetricReference(spec_properties.simple_metric_input_specs[0].element_name)
+            ),
+        }
+        return tuple(
+            filter_spec
+            for filter_spec in query_filter_specs
+            # A filter that is listed more often than in the query is also in a metric definition.
+            if 0 < filter_specs.count(filter_spec) <= query_filter_specs.count(filter_spec)
+            and date_specs.isdisjoint(filter_spec.linkable_specs)
+        )
+
     def _build_semi_additive_join_node(
         self,
         spec_properties: SimpleMetricInputSpecProperties,
@@ -2754,20 +2822,7 @@ class DataflowPlanBuilder:
         assert (
             non_additive_dimension_spec
         ), "_build_semi_additive_join_node() should only be called if there is a non_additive_dimension_spec."
-        # Only local time dimensions partition snapshots. A joined model can have a date with the same name.
-        metric_references = tuple(
-            MetricReference(spec.element_name) for spec in spec_properties.simple_metric_input_specs
-        )
-        if non_additive_dimension_spec.name == spec_properties.agg_time_dimension.element_name:
-            # This includes both the model dimension and metric_time at every supported grain and date part.
-            window_specs = self._metric_lookup.get_aggregation_time_dimension_specs(metric_references[0])
-        else:
-            local_items = self._metric_lookup.get_common_group_by_items(
-                metric_references=metric_references,
-                set_filter=GroupByItemSetFilter.create(element_name_allowlist=(non_additive_dimension_spec.name,)),
-                joins_disallowed=True,
-            )
-            window_specs = FrozenOrderedSet(group_specs_by_type(local_items.specs).time_dimension_specs)
+        window_specs = self._get_snapshot_time_specs(spec_properties)
         queried_time_dimension_specs = tuple(
             spec for spec in queried_linkable_specs.time_dimension_specs if spec in window_specs
         )
