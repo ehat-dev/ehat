@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import List, Optional, Sequence, Tuple
 
 from metricflow_semantics.errors.custom_grain_not_supported import error_if_not_standard_grain
+from metricflow_semantics.instances import TimeDimensionInstance
 from metricflow_semantics.specs.time_window import TimeWindow
 from metricflow_semantics.sql.sql_exprs import (
     SqlAddTimeExpression,
@@ -26,6 +27,7 @@ from metricflow.dataflow.nodes.join_conversion_events import JoinConversionEvent
 from metricflow.dataflow.nodes.join_over_time import JoinOverTimeRangeNode
 from metricflow.dataflow.nodes.join_to_base import JoinDescription
 from metricflow.dataflow.nodes.join_to_time_spine import JoinToTimeSpineNode
+from metricflow.dataset.dataset_classes import DataSet
 from metricflow.dataset.sql_dataset import AnnotatedSqlDataSet
 from metricflow.plan_conversion.sql_expression_builders import make_coalesced_expr
 from metricflow.sql.sql_plan import SqlExpressionNode
@@ -212,6 +214,19 @@ class SqlPlanJoinBuilder:
         )
 
     @staticmethod
+    def select_metric_time_instance_for_validity_window_join(
+        data_set: DataSet,
+    ) -> Optional[TimeDimensionInstance]:
+        """Select the finest-grain, shortest-entity-path standard `metric_time` instance for an SCD join."""
+        candidates = sorted(
+            (instance for instance in data_set.metric_time_dimension_instances if not instance.spec.has_custom_grain),
+            key=lambda x: (x.spec.base_granularity_sort_key, len(x.spec.entity_links)),
+        )
+        if not candidates:
+            return None
+        return candidates[0]
+
+    @staticmethod
     def _make_validity_window_on_conditions(
         left_data_set: AnnotatedSqlDataSet,
         right_data_set: AnnotatedSqlDataSet,
@@ -235,21 +250,16 @@ class SqlPlanJoinBuilder:
         if join_description.validity_window is None:
             return tuple()
 
-        left_data_set_metric_time_dimension_instances = sorted(
-            [
-                instance
-                for instance in left_data_set.data_set.metric_time_dimension_instances
-                if not instance.spec.has_custom_grain
-            ],
-            key=lambda x: (x.spec.base_granularity_sort_key, len(x.spec.entity_links)),
+        selected_metric_time_instance = SqlPlanJoinBuilder.select_metric_time_instance_for_validity_window_join(
+            left_data_set.data_set
         )
-        assert left_data_set_metric_time_dimension_instances, (
+        assert selected_metric_time_instance is not None, (
             f"Cannot process join to data set with alias {right_data_set.alias} because it has a validity "
             f"window set: {join_description.validity_window}, but source data set with alias "
             f"{left_data_set.alias} does not have a metric time dimension we can use for the window join!"
         )
         left_data_set_time_dimension_name = left_data_set.data_set.column_association_for_time_dimension(
-            left_data_set_metric_time_dimension_instances[0].spec,
+            selected_metric_time_instance.spec,
         ).column_name
         window_start_dimension_name = right_data_set.data_set.column_association_for_time_dimension(
             join_description.validity_window.window_start_dimension
