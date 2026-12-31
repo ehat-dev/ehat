@@ -3,6 +3,7 @@ from __future__ import annotations
 import datetime
 import logging
 from collections import Counter
+from copy import deepcopy
 from decimal import Decimal
 from typing import Union, cast
 
@@ -27,12 +28,38 @@ from metricflow_semantic_interfaces.implementations.metric import (
 )
 from metricflow_semantic_interfaces.implementations.semantic_manifest import PydanticSemanticManifest
 from metricflow_semantic_interfaces.type_enums import MetricType
+from metricflow_semantic_interfaces.validations.semantic_manifest_validator import SemanticManifestValidator
 from tests_metricflow.fixtures.manifest_fixtures import MetricFlowEngineTestFixture
 from tests_metricflow.integration.conftest import IntegrationTestHelpers
 from tests_metricflow.snapshot_utils import assert_str_snapshot_equal
 from tests_metricflow.sql.compare_data_table import check_data_tables_are_equal
 
 logger = logging.getLogger(__name__)
+
+
+@pytest.mark.duckdb_only
+def test_ratio_input_aliases(
+    simple_semantic_manifest: PydanticSemanticManifest, it_helpers: IntegrationTestHelpers
+) -> None:
+    """Unicode letters and non-leading dollar signs are valid in unquoted DuckDB aliases."""
+    manifest = deepcopy(simple_semantic_manifest)
+    ratio = next(metric for metric in manifest.metrics if metric.name == "instant_booking_value_ratio")
+    numerator, denominator = ratio.input_metrics
+    numerator.alias = "réservations$instant"
+    denominator.alias = "合計$"
+    SemanticManifestValidator().checked_validations(manifest)
+
+    engine = MetricFlowEngine(
+        semantic_manifest_lookup=SemanticManifestLookup(manifest), sql_client=it_helpers.sql_client
+    )
+    result = engine.query(MetricFlowQueryRequest.create(metric_names=[ratio.name]))
+    if result.result_df is None:
+        pytest.fail("Expected a ratio result")
+    expected = it_helpers.sql_client.query(
+        "SELECT SUM(booking_value) FILTER (WHERE is_instant) / SUM(booking_value) "
+        f"AS {ratio.name} FROM {it_helpers.source_schema}.fct_bookings"
+    )
+    check_data_tables_are_equal(expected, result.result_df)
 
 
 @pytest.mark.sql_engine_snapshot

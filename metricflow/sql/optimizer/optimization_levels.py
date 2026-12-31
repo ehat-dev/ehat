@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import functools
+import logging
 from dataclasses import dataclass
 from enum import Enum
 from typing import Tuple
@@ -10,6 +11,8 @@ from metricflow.sql.optimizer.rewriting_sub_query_reducer import SqlRewritingSub
 from metricflow.sql.optimizer.sql_query_plan_optimizer import SqlPlanOptimizer
 from metricflow.sql.optimizer.table_alias_simplifier import SqlTableAliasSimplifier
 from metricflow_semantic_interfaces.enum_extension import assert_values_exhausted
+
+logger = logging.getLogger(__name__)
 
 
 @functools.total_ordering
@@ -50,15 +53,16 @@ class SqlGenerationOptionSet:
         has_ambiguous_alias_resolution: bool = False,
     ) -> SqlGenerationOptionSet:
         optimizers: Tuple[SqlPlanOptimizer, ...] = ()
+        alias_simplifier = SqlTableAliasSimplifier(has_ambiguous_alias_resolution=has_ambiguous_alias_resolution)
         allow_cte = False
         if level is SqlOptimizationLevel.O0:
             pass
         elif level is SqlOptimizationLevel.O1:
-            optimizers = (SqlTableAliasSimplifier(),)
+            optimizers = (alias_simplifier,)
         elif level is SqlOptimizationLevel.O2:
-            optimizers = (SqlColumnPrunerOptimizer(), SqlTableAliasSimplifier())
+            optimizers = (SqlColumnPrunerOptimizer(), alias_simplifier)
         elif level is SqlOptimizationLevel.O3:
-            optimizers = (SqlColumnPrunerOptimizer(), SqlTableAliasSimplifier())
+            optimizers = (SqlColumnPrunerOptimizer(), alias_simplifier)
         elif level is SqlOptimizationLevel.O4:
             optimizers = (
                 SqlColumnPrunerOptimizer(),
@@ -66,7 +70,7 @@ class SqlGenerationOptionSet:
                     use_column_alias_in_group_bys=use_column_alias_in_group_by,
                     has_ambiguous_alias_resolution=has_ambiguous_alias_resolution,
                 ),
-                SqlTableAliasSimplifier(),
+                alias_simplifier,
             )
         elif level is SqlOptimizationLevel.O5:
             optimizers = (
@@ -75,7 +79,7 @@ class SqlGenerationOptionSet:
                     use_column_alias_in_group_bys=use_column_alias_in_group_by,
                     has_ambiguous_alias_resolution=has_ambiguous_alias_resolution,
                 ),
-                SqlTableAliasSimplifier(),
+                alias_simplifier,
             )
             allow_cte = True
         else:

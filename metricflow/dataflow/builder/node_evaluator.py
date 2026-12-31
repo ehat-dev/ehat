@@ -225,6 +225,17 @@ class NodeEvaluatorForLinkableInstances:
                 continue
 
             entity_specs_in_right_node = data_set_in_right_node.instance_set.spec_set.entity_specs
+            validity_window_join_description = CreateValidityWindowJoinDescription(
+                self._semantic_model_lookup
+            ).transform(instance_set=data_set_in_right_node.instance_set)
+            # The right node can be a table with an SCD table already joined to it. Its rows then only match while the SCD
+            # row is valid, so only use it for elements reached through the SCD table. e.g. for `listing__city` and
+            # `listing__lux_listing__is_lux`, get the city from a separate join so that it's kept without a valid row.
+            validity_window_entity_links = (
+                validity_window_join_description.window_start_dimension.entity_links
+                if validity_window_join_description is not None
+                else ()
+            )
 
             # For each unlinked entity in the data set, create a candidate for joining.
             # For a data set to be useful for satisfying a linkable spec, it needs to have the entity
@@ -269,21 +280,37 @@ class NodeEvaluatorForLinkableInstances:
                 entity_spec_matches_aggregated_specs = {
                     spec.reference for spec in right_node.aggregated_to_elements
                 } == {entity_spec_in_right_node.reference}
-                if not (
-                    self._join_evaluator.is_valid_semantic_model_join(
-                        left_semantic_model_reference=entity_instance_in_left_node.defined_from[
-                            0
-                        ].semantic_model_reference,
-                        right_semantic_model_reference=entity_instance_in_right_node.defined_from[
-                            0
-                        ].semantic_model_reference,
+                left_model_reference = (
+                    entity_instance_in_left_node.origin_semantic_model_reference.semantic_model_reference
+                )
+                right_model_reference = (
+                    entity_instance_in_right_node.origin_semantic_model_reference.semantic_model_reference
+                )
+                if not entity_spec_matches_aggregated_specs and (
+                    # The entity is from a table that was joined to this one, so it doesn't identify a row of this one.
+                    len(entity_spec_in_right_node.entity_links) > 0
+                    # An element that is reached through an entity is in another table.
+                    or left_model_reference == right_model_reference
+                    or not self._join_evaluator.is_valid_semantic_model_join(
+                        left_semantic_model_reference=left_model_reference,
+                        right_semantic_model_reference=right_model_reference,
                         on_entity_reference=entity_spec_in_right_node.reference,
                     )
-                    or entity_spec_matches_aggregated_specs
                 ):
                     continue
 
                 entity_reference_in_node = entity_spec_in_right_node.reference
+                instance_set_in_right_node = data_set_in_right_node.instance_set
+                specs_from_other_models = {
+                    instance.spec
+                    for instance in (
+                        instance_set_in_right_node.dimension_instances
+                        + instance_set_in_right_node.time_dimension_instances
+                        + instance_set_in_right_node.entity_instances
+                    )
+                    if instance.origin_semantic_model_reference.semantic_model_reference
+                    not in (left_model_reference, right_model_reference)
+                }
 
                 satisfiable_linkable_specs = []
                 for needed_linkable_spec in needed_linkable_specs:
@@ -291,6 +318,15 @@ class NodeEvaluatorForLinkableInstances:
                         assert (
                             needed_linkable_spec.element_name == METRIC_TIME_ELEMENT_NAME
                         ), "Only metric_time should have 0 entity links."
+                        continue
+
+                    # With 2 links, the element is in a table that is joined through this one. e.g. for
+                    # `rider__account__country`, don't use the country in `riders`, even if that table has an `account`.
+                    if (
+                        len(needed_linkable_spec.entity_links) > 1
+                        and not entity_spec_matches_aggregated_specs
+                        and needed_linkable_spec.without_first_entity_link not in specs_from_other_models
+                    ):
                         continue
 
                     # If the entity in the data set matches the link, then it can be used for joins. For example,
@@ -314,7 +350,15 @@ class NodeEvaluatorForLinkableInstances:
                     needed_linkable_spec_in_node = (
                         needed_linkable_spec.without_first_entity_link in linkable_specs_in_right_node
                     )
-                    if required_entity_matches_data_set_entity and needed_linkable_spec_in_node:
+                    needed_linkable_spec_uses_validity_window = (
+                        needed_linkable_spec.entity_links[1 : len(validity_window_entity_links) + 1]
+                        == validity_window_entity_links
+                    )
+                    if (
+                        required_entity_matches_data_set_entity
+                        and needed_linkable_spec_in_node
+                        and needed_linkable_spec_uses_validity_window
+                    ):
                         satisfiable_linkable_specs.append(needed_linkable_spec)
 
                 # If this node can satisfy some linkable specs, it could be useful to join on, so add it to the
@@ -328,10 +372,6 @@ class NodeEvaluatorForLinkableInstances:
                         left_node_spec_set=left_node_spec_set,
                         node_to_join_spec_set=data_set_in_right_node.instance_set.spec_set,
                     )
-                    validity_window_join_description = CreateValidityWindowJoinDescription(
-                        self._semantic_model_lookup
-                    ).transform(instance_set=data_set_in_right_node.instance_set)
-
                     candidates_for_join.append(
                         JoinLinkableInstancesRecipe(
                             node_to_join=right_node,

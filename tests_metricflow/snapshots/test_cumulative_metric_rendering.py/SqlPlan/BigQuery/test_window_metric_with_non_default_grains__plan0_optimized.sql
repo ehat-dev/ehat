@@ -59,7 +59,13 @@ FROM (
         , metric_time__week
     ) subq_24
     ON
-      time_spine_src_28006.ds = subq_24.metric_time__day
+      (
+        TIMESTAMP_TRUNC(time_spine_src_28006.ds, isoweek) = subq_24.metric_time__week
+      ) AND (
+        TIMESTAMP_TRUNC(time_spine_src_28006.ds, month) = subq_24.booking__ds__month
+      ) AND (
+        time_spine_src_28006.ds = subq_24.metric_time__day
+      )
   ) subq_29
 ) subq_32
 GROUP BY
