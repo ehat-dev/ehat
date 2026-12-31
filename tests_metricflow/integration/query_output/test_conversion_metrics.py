@@ -398,20 +398,50 @@ def test_column_filter_does_not_move_conversions(
     )
     for referrer in ("fb_ad_1", "user_2", "homepage_1", "google_ad_1"):
         expected_rows = tuple((day, value) for day, row_referrer, value in grouped_rows if row_referrer == referrer)
-        for where_constraint in (
-            f"{_REFERRER} = '{referrer}'",
-            f"{_REFERRER} = '{referrer}' AND {_DAY} >= '2020-01-01'",
+        for where_constraints in (
+            (f"{_REFERRER} = '{referrer}'",),
+            # e.g. the filter is in a saved query and also added by the user.
+            (f"{_REFERRER} = '{referrer}'", f"{_REFERRER} = '{referrer}'"),
+            (f"{_REFERRER} = '{referrer}' AND {_DAY} >= '2020-01-01'",),
         ):
             rows = _query_rows(
                 it_helpers,
                 metric_name,
                 ("metric_time__day",),
-                (where_constraint,),
+                where_constraints,
                 time_range,
                 optimizations=optimizations,
             )
             if len(expected_rows) == 0 or rows != expected_rows:
-                pytest.fail(f"With {where_constraint=}: {rows=} {expected_rows=}")
+                pytest.fail(f"With {where_constraints=}: {rows=} {expected_rows=}")
+
+
+def _engine_with_filtered_metric(
+    it_helpers: IntegrationTestHelpers,
+    semantic_manifest: PydanticSemanticManifest,
+    filter_location: str,
+    where_sql_template: str,
+) -> tuple[MetricFlowEngine, str]:
+    """Return an engine and the name of a conversion metric that has the filter in its definition."""
+    metric_name = "visit_buy_conversions"
+    where_filter = PydanticWhereFilterIntersection(
+        where_filters=[PydanticWhereFilter(where_sql_template=where_sql_template)]
+    )
+    manifest = semantic_manifest.copy(deep=True)
+    if filter_location == "metric":
+        next(metric for metric in manifest.metrics if metric.name == metric_name).filter = where_filter
+    else:
+        manifest.metrics.append(
+            PydanticMetric(
+                name="filtered_conversions",
+                type=MetricType.DERIVED,
+                type_params=PydanticMetricTypeParams(
+                    expr=metric_name, metrics=[PydanticMetricInput(name=metric_name, filter=where_filter)]
+                ),
+            )
+        )
+        metric_name = "filtered_conversions"
+    return MetricFlowEngine(SemanticManifestLookup(manifest), it_helpers.sql_client), metric_name
 
 
 @pytest.mark.duckdb_only
@@ -427,25 +457,10 @@ def test_metric_filter_selects_visits_to_match(
 
     The purchase on January 7 is matched with the January 6 visit because the visit on January 7 was to another page.
     """
-    metric_name = "visit_buy_conversions"
-    where_filter = PydanticWhereFilterIntersection(
-        where_filters=[PydanticWhereFilter(where_sql_template=f"{_REFERRER} = 'homepage_1'")]
+    engine, metric_name = _engine_with_filtered_metric(
+        it_helpers, simple_semantic_manifest, filter_location, f"{_REFERRER} = 'homepage_1'"
     )
-    manifest = simple_semantic_manifest.copy(deep=True)
-    if filter_location == "metric":
-        next(metric for metric in manifest.metrics if metric.name == metric_name).filter = where_filter
-    else:
-        manifest.metrics.append(
-            PydanticMetric(
-                name="home_page_conversions",
-                type=MetricType.DERIVED,
-                type_params=PydanticMetricTypeParams(
-                    expr=metric_name, metrics=[PydanticMetricInput(name=metric_name, filter=where_filter)]
-                ),
-            )
-        )
-        metric_name = "home_page_conversions"
-    result = MetricFlowEngine(SemanticManifestLookup(manifest), it_helpers.sql_client).query(
+    result = engine.query(
         MetricFlowQueryRequest.create(
             metric_names=(metric_name,),
             group_by_names=("metric_time__day",),
@@ -455,6 +470,42 @@ def test_metric_filter_selects_visits_to_match(
     )
     if result.result_df is None or (as_datetime("2020-01-06"), 1) not in result.result_df.rows:
         pytest.fail(f"Expected the purchase on January 6, got {result.result_df}")
+
+
+@pytest.mark.duckdb_only
+@pytest.mark.parametrize("filter_location", ["metric", "derived_metric_input"])
+def test_metric_date_filter_selects_visits_to_match(
+    it_helpers: IntegrationTestHelpers, simple_semantic_manifest: PydanticSemanticManifest, filter_location: str
+) -> None:
+    """A metric about visits up to January 6 ignores later visits, whichever filters the query has."""
+    date_filter = f"{_DAY} <= '2020-01-06'"
+    engine, metric_name = _engine_with_filtered_metric(
+        it_helpers, simple_semantic_manifest, filter_location, date_filter
+    )
+    for where_constraints in ((), (date_filter,), (f"{_REFERRER} = 'homepage_1'",)):
+        result = engine.query(
+            MetricFlowQueryRequest.create(
+                metric_names=(metric_name,),
+                group_by_names=("metric_time__day",),
+                order_by_names=("metric_time__day",),
+                where_constraints=where_constraints,
+            )
+        )
+        if result.result_df is None or (as_datetime("2020-01-06"), 1) not in result.result_df.rows:
+            pytest.fail(f"With {where_constraints=}, expected the purchase on January 6, got {result.result_df}")
+
+
+@pytest.mark.duckdb_only
+def test_monthly_conversions_use_the_last_visit_of_the_month(it_helpers: IntegrationTestHelpers) -> None:
+    """Purchases are matched by month, but visits have a day, so the last visit of the month is known.
+
+    e.g. a user visited `fb_ad_1` on January 1, `homepage_1` on January 6, and `fb_ad_2` on January 7.
+    """
+    rows = _query_rows(it_helpers, "visit_buy_conversion_rate_with_monthly_conversion", ("visit__referrer_id",))
+    expected = {"fb_ad_2": 1.0, "user_1": 1.0, "google_ad_1": pytest.approx(2 / 3), "homepage_1": pytest.approx(1 / 3)}
+    actual = {referrer: rate for referrer, rate in rows if referrer in expected}
+    if actual != expected:
+        pytest.fail(f"{actual=} {expected=}")
 
 
 @pytest.mark.duckdb_only

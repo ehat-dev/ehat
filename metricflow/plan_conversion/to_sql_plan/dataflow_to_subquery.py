@@ -2173,10 +2173,20 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             partition_by_columns += tuple(
                 conversion_column_name for _, conversion_column_name in constant_property_column_names
             )
-        # Opportunities can have the same time, e.g. two visits on the day of a purchase. Order them by the other columns so
-        # that queries with the same columns always use the same one. Dates based on the opportunity time are the same for
-        # all of them.
+        # Use the finest available time to find the latest opportunity. Opportunities can still have the same time, e.g. two
+        # visits on the day of a purchase. Order them by the other columns so that queries with the same columns always use
+        # the same one. Dates based on the opportunity time are the same for all of them.
         base_spec_set = base_data_set.instance_set.spec_set
+        finest_base_time_spec = min(
+            (
+                spec
+                for spec in base_spec_set.time_dimension_specs
+                if spec.reference == node.base_time_dimension_spec.reference
+                and spec.date_part is None
+                and not spec.has_custom_grain
+            ),
+            key=lambda spec: spec.base_granularity_sort_key,
+        )
         base_time_specs = {
             time_dimension_spec
             for input_spec in base_spec_set.simple_metric_input_specs
@@ -2197,7 +2207,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 descending=descending,
             )
             for column_name, descending in (
-                (base_time_dimension_column_name, True),
+                (self._column_association_resolver.resolve_spec(finest_base_time_spec).column_name, True),
                 *((column_name, None) for column_name in tie_breaker_column_names),
             )
         )

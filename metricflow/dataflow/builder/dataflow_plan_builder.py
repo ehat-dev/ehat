@@ -467,20 +467,14 @@ class DataflowPlanBuilder:
         # Keep the event predicates separate from filters used to fill dates after aggregation.
         base_filters = base_simple_metric_recipe.combined_filter_specs
         conversion_filters = conversion_simple_metric_recipe.pre_aggregation_filter_specs
-        # With an offset, `base_filters` leaves out the date filters that apply after the shift.
-        date_filter_specs = self._query_helper.split_filters_by_aggregation_time_dimension_references(
-            metric_reference=metric_spec.reference,
-            filter_specs=tuple(
-                filter_spec for filter_spec in metric_spec.where_filter_specs if filter_spec in base_filters
-            ),
-        ).filters_with_only_agg_time_dimension_references
-        # Filters in metric definitions select which opportunities can get a conversion. A filter that is listed twice is in
-        # both the query and a definition.
-        filter_specs_after_match = date_filter_specs + tuple(
+        # Filters in metric definitions select which opportunities can get a conversion. A filter that is listed more often
+        # than in the query is also in a definition. With an offset, the recipe leaves out the date filters because they
+        # apply after the shift.
+        event_filter_specs = base_simple_metric_recipe.pre_aggregation_filter_specs
+        filter_specs_after_match = tuple(
             filter_spec
             for filter_spec in option_set.query_filter_specs
-            if filter_spec not in date_filter_specs
-            and base_simple_metric_recipe.pre_aggregation_filter_specs.count(filter_spec) == 1
+            if 0 < event_filter_specs.count(filter_spec) <= option_set.query_filter_specs.count(filter_spec)
         )
         base_simple_metric_recipe, matched_aggregation_recipe = conversion_aggregation_recipes(
             recipe=conversion_simple_metric_recipe,
@@ -556,7 +550,14 @@ class DataflowPlanBuilder:
 
         # Filter the source nodes with only the required specs needed for the calculation
         constant_property_specs = []
-        required_local_specs = [base_spec, entity_spec, min_metric_time_spec] + list(
+        # The match uses a grain that both events have. The base event can have a finer one, which is needed to find the
+        # latest event. e.g. for hourly signups and daily purchases, the last signup of the day.
+        base_metric_time_spec = DataSet.metric_time_dimension_spec(
+            ExpandedTimeGranularity.from_time_granularity(
+                base_simple_metric_recipe.simple_metric_input.agg_time_dimension_grain
+            )
+        )
+        required_local_specs = [base_spec, entity_spec, min_metric_time_spec, base_metric_time_spec] + list(
             base_source_node_recipe.required_local_linkable_specs.as_tuple
         )
         for constant_property in constant_properties or []:
