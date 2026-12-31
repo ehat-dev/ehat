@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from typing import Literal, NoReturn
+from typing import Literal, NoReturn, Optional
 
 from typing_extensions import override
 
@@ -60,6 +60,13 @@ class ConvertCountMetricToSumRule(ProtocolHint[SemanticManifestTransformRule[Pyd
             # Just leave it as SUM(1) if we want to count all
             return expr
         return f"CASE WHEN {expr} IS NOT NULL THEN 1 ELSE 0 END"
+
+    @staticmethod
+    def is_count_expression(expr: Optional[str]) -> bool:
+        """Return whether a SUM of `expr` is a count, e.g. `1` or `CASE WHEN id IS NOT NULL THEN 1 ELSE 0 END`."""
+        return expr is not None and (
+            expr == ONE or (expr.startswith("CASE WHEN ") and expr.endswith(" IS NOT NULL THEN 1 ELSE 0 END"))
+        )
 
     @staticmethod
     def _throw_missing_expr_error(  # noqa: D102

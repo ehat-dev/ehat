@@ -23,6 +23,7 @@ from metricflow_semantic_interfaces.references import (
     MetricModelReference,
     MetricReference,
 )
+from metricflow_semantic_interfaces.transformations.convert_count import ConvertCountMetricToSumRule
 from metricflow_semantic_interfaces.type_enums import (
     AggregationType,
     MetricType,
@@ -628,7 +629,7 @@ class ConversionMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
         if (
             agg_type != AggregationType.COUNT
             and agg_type != AggregationType.COUNT_DISTINCT
-            and (agg_type != AggregationType.SUM or expr != "1")
+            and not (agg_type == AggregationType.SUM and ConvertCountMetricToSumRule.is_count_expression(expr))
         ):
             issues.append(
                 ValidationError(
@@ -672,13 +673,13 @@ class ConversionMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
             )
 
         conversion_type_params = PydanticMetric.get_checked_conversion_type_params(metric=metric)
-        if conversion_type_params.base_measure is not None:
+        if conversion_type_params.base_measure is not None and conversion_type_params.base_metric is None:
             # TODO SL-4116, SL-4188: mimic this validation for base_metric
             _validate_measure(
                 input_measure=conversion_type_params.base_measure,
                 semantic_model=base_semantic_model,
             )
-        if conversion_type_params.conversion_measure is not None:
+        if conversion_type_params.conversion_measure is not None and conversion_type_params.conversion_metric is None:
             # TODO SL-4116, SL-4188: mimic this validation for conversion_metric
             _validate_measure(
                 input_measure=conversion_type_params.conversion_measure,
@@ -852,7 +853,8 @@ class ConversionMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
                     f"or a {input_type} metric as an input. Please add one of them.",
                 )
             )
-        elif input_measure is not None:
+
+        if input_measure is not None and input_metric is None:
             model = ConversionMetricRule._get_semantic_model_from_measure(
                 measure_reference=input_measure.measure_reference,
                 semantic_manifest=semantic_manifest,
@@ -889,12 +891,6 @@ class ConversionMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
                         "not exist in your manifest.",
                     )
                 )
-        else:
-            # since this depends on two inputs, we can't really use assert_never,
-            # but we want to future proof this against mistakes in later maintenance.
-            assert (
-                False
-            ), f"Failed to parse {input_type} model for conversion metric '{metric_name}' for unknown reason."
         return model, issues
 
     @staticmethod
