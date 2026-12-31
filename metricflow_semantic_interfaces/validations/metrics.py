@@ -65,7 +65,8 @@ class CumulativeMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
     """Checks that cumulative metrics are configured properly."""
 
     @classmethod
-    def _validate_input_measure_xor_metric(cls, metric: Metric) -> Sequence[ValidationIssue]:
+    def _validate_input(cls, metric: Metric, semantic_manifest: SemanticManifest) -> Sequence[ValidationIssue]:
+        """Check that there is one input to accumulate, and that it is a simple metric."""
         issues: List[ValidationIssue] = []
         input_metric = (
             metric.type_params.cumulative_type_params.metric if metric.type_params.cumulative_type_params else None
@@ -83,7 +84,7 @@ class CumulativeMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
             )
         elif metric.type_params.measure is None and input_metric is None:
             issues.append(
-                ValidationWarning(
+                ValidationError(
                     context=MetricContext(
                         file_context=FileContext.from_metadata(metadata=metric.metadata),
                         metric=MetricModelReference(metric_name=metric.name),
@@ -92,6 +93,23 @@ class CumulativeMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
                     "Please add one of them.",
                 )
             )
+
+        if input_metric is not None:
+            referenced_metric = MetricValidationRuleHelpers.get_metric_from_manifest(
+                input_metric.name, semantic_manifest
+            )
+            if referenced_metric is None or referenced_metric.type != MetricType.SIMPLE:
+                problem = "does not exist" if referenced_metric is None else "is not a simple metric"
+                issues.append(
+                    ValidationError(
+                        context=MetricContext(
+                            file_context=FileContext.from_metadata(metadata=metric.metadata),
+                            metric=MetricModelReference(metric_name=metric.name),
+                        ),
+                        message=f"Metric '{input_metric.name}' {problem}, so it cannot be used as an input for "
+                        f"cumulative metric '{metric.name}'.",
+                    )
+                )
         return issues
 
     @classmethod
@@ -110,7 +128,7 @@ class CumulativeMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
             if metric.type != MetricType.CUMULATIVE:
                 continue
 
-            issues.extend(cls._validate_input_measure_xor_metric(metric=metric))
+            issues.extend(cls._validate_input(metric=metric, semantic_manifest=semantic_manifest))
 
             metric_context = MetricContext(
                 file_context=FileContext.from_metadata(metadata=metric.metadata),
@@ -181,13 +199,15 @@ class CumulativeMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
         return issues
 
     @classmethod
-    def validate_metric_time_window(  # noqa: D102
+    def validate_metric_time_window(
         cls,
         metric_context: MetricContext,
         window: MetricTimeWindow,
         custom_granularities: Set[str],
         allow_custom: bool = False,
+        is_offset: bool = False,
     ) -> Sequence[ValidationIssue]:
+        """Check the granularity and the length of the window. An offset can be 0 periods, but other windows can't."""
         issues: List[ValidationIssue] = []
 
         standard_granularities = {item.value.lower() for item in TimeGranularity}
@@ -210,6 +230,14 @@ class CumulativeMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
                 ValidationError(
                     context=metric_context,
                     message=msg + " " + TEMP_CUSTOM_GRAIN_MSG,
+                )
+            )
+
+        if not is_offset and window.count < 1:
+            issues.append(
+                ValidationError(
+                    context=metric_context,
+                    message=f"A window must cover at least one period, but got '{window.window_string}'.",
                 )
             )
 
@@ -371,6 +399,7 @@ class DerivedMetricRule(SemanticManifestValidationRule[SemanticManifestT], Gener
                     window=input_metric.offset_window,
                     custom_granularities=custom_granularities,
                     allow_custom=True,
+                    is_offset=True,
                 )
             if input_metric.offset_to_grain and input_metric.offset_to_grain not in standard_granularities:
                 issues.append(
