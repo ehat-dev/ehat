@@ -87,15 +87,21 @@ class MetricQueryHelper:
         # A hidden month can restrict a yearly total, but it must not replace the
         # daily lookups used when the visible groups cannot anchor the shift.
         visible_grain = cls.offset_join_grain(queried_specs, grains)
+        # Months have unequal lengths. In a total for a week or longer, shift each fact forward once. Looking
+        # back from March 28-31 would count February 28 four times. Daily output still shows one lookup per day.
+        shift_fact_date = grains[0] > TimeGranularity.WEEK and all(
+            TimeGranularity.MONTH in spec.date_part.compatible_granularities
+            if spec.date_part
+            else spec.base_granularity is not None and spec.base_granularity > TimeGranularity.DAY
+            for spec in queried_specs
+        )
         if visible_grain is None:
-            return OffsetInputAlignment(filter_time_specs=hidden)
+            return OffsetInputAlignment(filter_time_specs=hidden, shift_fact_date=shift_fact_date)
 
-        # A day filter can select part of a month. Shift each fact forward once so
-        # March 29, 30 and 31 cannot all count the same February 29 bookings.
         return OffsetInputAlignment(
             join_grain=cls.offset_join_grain((*queried_specs, *hidden), grains),
             filter_time_specs=hidden,
-            shift_fact_date=bool(hidden) and visible_grain > TimeGranularity.WEEK,
+            shift_fact_date=shift_fact_date,
         )
 
     def resolve_group_by_specs_for_time_offset_metric_input(

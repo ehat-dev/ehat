@@ -29,7 +29,7 @@ pytestmark = [
 def test_calendar_shift_by_week(
     it_helpers: IntegrationTestHelpers, optimizations: frozenset[DataflowPlanOptimization]
 ) -> None:
-    """Include partial weeks, even when the prior month has a different number of days."""
+    """Include partial weeks and count each booking once, on its date one month later."""
     actual = it_helpers.mf_engine.query(
         MetricFlowQueryRequest.create(
             metric_names=["bookings_1_month_ago"],
@@ -42,10 +42,33 @@ def test_calendar_shift_by_week(
     assert actual is not None
     expected = it_helpers.sql_client.query(
         f"""
-        SELECT date_trunc('week', spine.ds) AS metric_time__week, count(*) AS bookings_1_month_ago
-        FROM {it_helpers.source_schema}.mf_time_spine AS spine
-        JOIN {it_helpers.source_schema}.fct_bookings AS b ON spine.ds - INTERVAL 1 MONTH = b.ds
-        WHERE spine.ds BETWEEN '2019-12-30' AND '2020-04-05'
+        SELECT date_trunc('week', ds + INTERVAL 1 MONTH) AS metric_time__week, count(*) AS bookings_1_month_ago
+        FROM {it_helpers.source_schema}.fct_bookings
+        WHERE ds + INTERVAL 1 MONTH BETWEEN '2019-12-30' AND '2020-04-05'
+        GROUP BY 1
+        """
+    )
+    assert_data_tables_equal(actual, expected)
+
+
+@pytest.mark.parametrize("grain", ["week", "quarter", "year"])
+def test_calendar_shift_keeps_every_month_end(
+    it_helpers: IntegrationTestHelpers, optimizations: frozenset[DataflowPlanOptimization], grain: str
+) -> None:
+    """January 29-31 land in February, and February 29 is not repeated on March 30 and 31."""
+    actual = it_helpers.mf_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=["bookings_1_month_ago"],
+            group_by_names=[f"metric_time__{grain}"],
+            dataflow_plan_optimizations=optimizations,
+        )
+    ).result_df
+    if actual is None:
+        pytest.fail("Expected bookings one month later.")
+    expected = it_helpers.sql_client.query(
+        f"""
+        SELECT date_trunc('{grain}', ds + INTERVAL 1 MONTH) AS metric_time__{grain}, count(*) AS bookings_1_month_ago
+        FROM {it_helpers.source_schema}.fct_bookings
         GROUP BY 1
         """
     )
@@ -155,7 +178,7 @@ def test_filtered_month_end_shift(
 def test_hidden_month_preserves_yearly_offset(
     it_helpers: IntegrationTestHelpers, optimizations: frozenset[DataflowPlanOptimization], march_only: bool
 ) -> None:
-    """Filtering output months must preserve the daily lookups used for a yearly total."""
+    """Filtering output months must keep counting each booking once in a yearly total."""
     month = "{{ TimeDimension('metric_time', 'month') }}"
     predicate = f"{month} = '2020-03-01'" if march_only else f"({month} IS NULL OR {month} IS NOT NULL)"
     actual = it_helpers.mf_engine.query(
@@ -170,10 +193,9 @@ def test_hidden_month_preserves_yearly_offset(
         pytest.fail("Expected yearly bookings for the selected output months.")
     expected = it_helpers.sql_client.query(
         f"""
-        SELECT date_trunc('year', spine.ds) AS metric_time__year, count(*) AS bookings_1_month_ago
-        FROM {it_helpers.source_schema}.mf_time_spine AS spine
-        JOIN {it_helpers.source_schema}.fct_bookings AS b ON spine.ds - INTERVAL 1 MONTH = b.ds
-        {"WHERE spine.ds BETWEEN '2020-03-01' AND '2020-03-31'" if march_only else ""}
+        SELECT date_trunc('year', ds + INTERVAL 1 MONTH) AS metric_time__year, count(*) AS bookings_1_month_ago
+        FROM {it_helpers.source_schema}.fct_bookings
+        {"WHERE date_trunc('month', ds + INTERVAL 1 MONTH) = '2020-03-01'" if march_only else ""}
         GROUP BY 1
         """
     )
