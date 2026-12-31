@@ -30,7 +30,7 @@ class DerivedMetricsNodeConsolidator:
     This consolidation helps to reduce the number of queries / joins in the evaluation plan.
 
     There are some cases where consolidation is intentionally skipped even if sources match,
-    for example when a derived metric uses aliases.
+    for example when a derived metric uses aliases or a time offset.
     """
 
     def __init__(  # noqa: D107
@@ -108,8 +108,8 @@ class DerivedMetricsNodeConsolidator:
             grouped_nodes_by_key[self._node_consolidation_key(node)].append(node)
 
         for consolidation_key, grouped_nodes in grouped_nodes_by_key.items():
-            # Keep aliased metrics as a separate query.
-            if consolidation_key.aliased_metric_spec is not None:
+            # Keep aliased and offset metrics as separate queries.
+            if consolidation_key.separate_metric_spec is not None:
                 new_nodes.update(grouped_nodes)
                 new_edges.update(*(self._subplan.source_edges(node) for node in grouped_nodes))
                 continue
@@ -127,8 +127,10 @@ class DerivedMetricsNodeConsolidator:
         """Build the grouping key for a derived metric node."""
         # Constructor validation guarantees that each candidate node computes exactly one metric.
         computed_metric_spec = mf_first_item(node.computed_metric_specs)
+        # An offset moves the rows of a metric, so a query with several offset metrics would have rows from all of them.
+        is_separate = computed_metric_spec.alias is not None or computed_metric_spec.has_time_offset
         return NodeConsolidationKey(
-            aliased_metric_spec=computed_metric_spec if computed_metric_spec.alias is not None else None,
+            separate_metric_spec=computed_metric_spec if is_separate else None,
             source_nodes=self._subplan.source_nodes(node).as_frozen(),
             query_properties=node.query_properties,
         )
@@ -217,11 +219,10 @@ class NodeConsolidationKey:
     """A key to use for grouping nodes for consolidation.
 
     This key should produce groups where the queries in each group have the same source nodes and query properties.
-    In addition, each aliased metric should be in a separate group.
+    In addition, each metric with an alias or a time offset should be in a separate group.
     """
 
-    # `aliased_metric_spec` is only set for metrics with an alias. It ensures that each aliased metric maps to
-    # a separate node.
-    aliased_metric_spec: Optional[MetricSpec]
+    # Only set for metrics with an alias or a time offset. It ensures that each of those metrics maps to a separate node.
+    separate_metric_spec: Optional[MetricSpec]
     source_nodes: FrozenOrderedSet[MetricQueryNode]
     query_properties: MetricQueryPropertySet

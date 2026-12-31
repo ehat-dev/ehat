@@ -6,6 +6,7 @@ from collections.abc import Iterable, Sequence
 from typing import Optional
 
 from metricflow_semantics.errors.error_classes import MetricFlowInternalError
+from metricflow_semantics.model.semantics.simple_metric_input import SimpleMetricInputNonAdditiveDimension
 from metricflow_semantics.semantic_graph.lookups.manifest_object_lookup import ManifestObjectLookup
 from metricflow_semantics.semantic_graph.model_id import SemanticModelId
 from metricflow_semantics.specs.metric_spec import MetricSpec
@@ -40,6 +41,7 @@ class BaseMetricQueryNodeBuilder:
 
     * The query element's metric spec does not specify an alias.
     * The query properties / filters are the same.
+    * The metrics produce the same output rows, i.e. they use the same date, snapshot, and gap-filling settings.
     * The time-offsets are the same.
 
     Consolidating to a single query node reduces the number of full-outer joins required in the final query.
@@ -123,9 +125,15 @@ class BaseMetricQueryNodeBuilder:
 
         # Set model ID for simple metrics.
         model_id: Optional[SemanticModelId] = None
+        agg_time_dimension_name: Optional[str] = None
+        non_additive_dimension: Optional[SimpleMetricInputNonAdditiveDimension] = None
+        joins_to_time_spine = False
         simple_metric_input = self._manifest_object_lookup.simple_metric_name_to_input.get(metric_name)
         if simple_metric_input is not None:
             model_id = simple_metric_input.model_id
+            agg_time_dimension_name = simple_metric_input.agg_time_dimension_name
+            non_additive_dimension = simple_metric_input.non_additive_dimension
+            joins_to_time_spine = simple_metric_input.join_to_timespine
 
         # Set the filters defined in the metric.
         filters_from_metric_definition: AnyLengthTuple[str] = ()
@@ -137,6 +145,9 @@ class BaseMetricQueryNodeBuilder:
 
         return BaseMetricsQueryElementGroupKey(
             model_id=model_id,
+            agg_time_dimension_name=agg_time_dimension_name,
+            non_additive_dimension=non_additive_dimension,
+            joins_to_time_spine=joins_to_time_spine,
             metric_type=metric_type,
             non_simple_metric_spec=metric_query_spec if metric_type is not MetricType.SIMPLE else None,
             aliased_metric_spec=metric_query_spec if metric_query_spec.alias is not None else None,
@@ -177,6 +188,11 @@ class BaseMetricsQueryElementGroupKey:
     # `model_id` is only set for simple metrics.
     non_simple_metric_spec: Optional[MetricSpec]
     model_id: Optional[SemanticModelId]
+    # Simple metrics of the same model can still have values on different dates or for different groups. e.g. orders by
+    # order date and orders by ship date. Only set for simple metrics.
+    agg_time_dimension_name: Optional[str]
+    non_additive_dimension: Optional[SimpleMetricInputNonAdditiveDimension]
+    joins_to_time_spine: bool
     # Fields below ensure that elements with filters and other properties are the same in each group.
     filters_from_metric_definition: AnyLengthTuple[str]
     filters_from_metric_spec: AnyLengthTuple[WhereFilterSpec]

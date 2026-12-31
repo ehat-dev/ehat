@@ -393,6 +393,22 @@ class DataflowPlanBuilder:
                 )
             )
 
+        # A source query can also have metrics that are only inputs for other source queries.
+        requested_metric_specs = top_level_query_node.output_metric_specs
+        if any(
+            metric_spec not in requested_metric_specs
+            for source_query_node in me_plan_override.source_nodes(top_level_query_node)
+            for metric_spec in source_query_node.output_metric_specs
+        ):
+            output_spec_set = self._node_data_set_resolver.get_output_data_set(output_node).instance_set.spec_set
+            output_node = SelectorNode.create(
+                parent_node=output_node,
+                include_specs=replace(
+                    output_spec_set,
+                    metric_specs=tuple(spec for spec in output_spec_set.metric_specs if spec in requested_metric_specs),
+                ),
+            )
+
         return output_node
 
     def _optimize_plan(self, plan: DataflowPlan, option_set: DataflowPlanOptionSet) -> DataflowPlan:
