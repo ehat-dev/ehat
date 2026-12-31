@@ -5,31 +5,30 @@ docstring:
 sql_engine: ClickHouse
 ---
 SELECT
-  subq_13.user
+  subq_14.user
   , SUM(__current_account_balance_by_user) AS current_account_balance_by_user
 FROM (
   SELECT
-    ds__day
-    , subq_12.user
-    , __current_account_balance_by_user
-    , MAX(ds__day) OVER (PARTITION BY subq_12.user) AS ds__day__complete
+    current_account_balance_by_user AS __current_account_balance_by_user
+    , subq_13.user
   FROM (
     SELECT
-      current_account_balance_by_user AS __current_account_balance_by_user
-      , ds__day
-      , subq_11.user
+      subq_12.user
+      , account__account_type
+      , __current_account_balance_by_user AS current_account_balance_by_user
     FROM (
       SELECT
         toStartOfDay(ds) AS ds__day
         , user_id AS user
         , account_type AS account__account_type
-        , account_balance AS current_account_balance_by_user
+        , account_balance AS __current_account_balance_by_user
+        , MAX(toStartOfDay(ds)) OVER (PARTITION BY user_id) AS ds__day__complete
       FROM ***************************.fct_accounts accounts_source_src_28000
-    ) subq_11
-    WHERE account__account_type = 'savings'
-  ) subq_12
-) subq_13
-WHERE ds__day = ds__day__complete
+    ) subq_12
+    WHERE ds__day = ds__day__complete
+  ) subq_13
+  WHERE account__account_type = 'savings'
+) subq_14
 GROUP BY
-  subq_13.user
+  subq_14.user
 SETTINGS join_use_nulls = 1
