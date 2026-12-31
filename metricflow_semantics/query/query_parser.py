@@ -170,7 +170,7 @@ class MetricFlowQueryParser:
         grains = [spec.time_granularity for spec in time_specs if spec.time_granularity is not None]
         if grains:
             return min(grains, key=lambda grain: (grain.is_custom_granularity, grain.base_granularity)).base_granularity
-        if time_specs and query_spec.metric_specs:
+        if query_spec.metric_specs:
             # Date parts have no grain. Constrain their source dates before extracting the part,
             # even when the metric's default display grain is coarser (e.g. weekly bookings).
             source_grain = max(
