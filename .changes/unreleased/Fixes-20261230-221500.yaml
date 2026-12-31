@@ -1,0 +1,6 @@
+kind: Fixes
+body: Accept conversion metrics whose inputs count a column instead of reporting that the input is a SUM
+time: 2026-12-30T22:15:00.000000-08:00
+custom:
+    Author: nhandel
+    Issue: None

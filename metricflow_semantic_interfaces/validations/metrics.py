@@ -23,6 +23,7 @@ from metricflow_semantic_interfaces.references import (
     MetricModelReference,
     MetricReference,
 )
+from metricflow_semantic_interfaces.transformations.convert_count import ConvertCountMetricToSumRule
 from metricflow_semantic_interfaces.type_enums import (
     AggregationType,
     MetricType,
@@ -500,7 +501,7 @@ class ConversionMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
         if (
             agg_type != AggregationType.COUNT
             and agg_type != AggregationType.COUNT_DISTINCT
-            and (agg_type != AggregationType.SUM or expr != "1")
+            and not (agg_type == AggregationType.SUM and ConvertCountMetricToSumRule.is_count_expression(expr))
         ):
             issues.append(
                 ValidationError(

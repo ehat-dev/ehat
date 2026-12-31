@@ -31,6 +31,7 @@ from metricflow_semantic_interfaces.test_utils import (
     metric_with_guaranteed_meta,
     semantic_model_with_guaranteed_meta,
 )
+from metricflow_semantic_interfaces.transformations.convert_count import ConvertCountMetricToSumRule
 from metricflow_semantic_interfaces.type_enums import (
     AggregationType,
     DimensionType,
@@ -624,3 +625,51 @@ def test_conversion_metrics(  # noqa: D103
         check_error_in_issues(error_substrings=warning_substrings_if_warnings, issues=validation_results.warnings)
     if not error_substrings_if_errors and not warning_substrings_if_warnings:
         assert len(validation_results.all_issues) == 0, "expected this metric to pass validation, but it did not"
+
+
+@pytest.mark.parametrize(
+    "agg, expr, is_valid",
+    [
+        (AggregationType.COUNT, "1", True),
+        (AggregationType.COUNT, "order_id", True),
+        (AggregationType.COUNT, "raw_data:order_id::INT", True),
+        (AggregationType.SUM, "order_total", False),
+    ],
+)
+def test_count_input_after_transformation(agg: AggregationType, expr: str, is_valid: bool) -> None:
+    """Counts are rewritten as sums before validation, and should still be accepted as counts."""
+    base_metric, conversion_metric = (
+        metric_with_guaranteed_meta(
+            name=name,
+            type=MetricType.SIMPLE,
+            type_params=PydanticMetricTypeParams(
+                metric_aggregation_params=PydanticMetricAggregationParams(agg=agg, semantic_model=semantic_model),
+                expr=expr,
+            ),
+        )
+        for name, semantic_model in (("visits", "base"), ("orders", "conversion"))
+    )
+    metric = metric_with_guaranteed_meta(
+        name="visit_to_order_conversions",
+        type=MetricType.CONVERSION,
+        type_params=PydanticMetricTypeParams(
+            conversion_type_params=PydanticConversionTypeParams(
+                base_metric=PydanticMetricInput(name=base_metric.name),
+                conversion_metric=PydanticMetricInput(name=conversion_metric.name),
+                window=DEFAULT_WINDOW,
+                entity=ENTITY_NAME,
+            )
+        ),
+    )
+    manifest = ConvertCountMetricToSumRule.transform_model(
+        PydanticSemanticManifest(
+            semantic_models=SEMANTIC_MODELS,
+            metrics=[metric, base_metric, conversion_metric],
+            project_configuration=EXAMPLE_PROJECT_CONFIGURATION,
+        )
+    )
+    errors = VALIDATOR.validate_semantic_manifest(manifest).errors
+
+    expected_error_count = 0 if is_valid else 2
+    if len(errors) != expected_error_count:
+        pytest.fail(f"Expected {expected_error_count} errors, but got {errors}")
