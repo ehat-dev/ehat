@@ -7,9 +7,8 @@ import logging
 import typing
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import FrozenSet, Optional, Sequence, Set, Type, TypeVar
+from typing import FrozenSet, List, Optional, Sequence, Set, Type, TypeVar
 
-import more_itertools
 from metricflow_semantics.dag.id_prefix import StaticIdPrefix
 from metricflow_semantics.dag.mf_dag import DagId, DagNode, MetricFlowDag
 from metricflow_semantics.toolkit.comparison_helpers import ComparisonOtherType
@@ -115,16 +114,23 @@ class DataflowPlan(MetricFlowDag[DataflowPlanNode]):
 
     @staticmethod
     def __all_nodes_in_subgraph(node: DataflowPlanNode) -> Sequence[DataflowPlanNode]:
-        """Node accessor for retrieving a flattened sequence of all nodes in the subgraph upstream of the input node.
+        """Node accessor for retrieving a deduplicated sequence of all nodes in the subgraph upstream of `node`.
 
-        Useful for gathering nodes for subtype-agnostic operations, such as common property access or simple counts.
+        Memoizes visited nodes so diamond DAGs traverse in O(V + E) time rather than O(2^k).
         """
-        flattened_parent_subgraphs = tuple(
-            more_itertools.collapse(
-                DataflowPlan.__all_nodes_in_subgraph(parent_node) for parent_node in node.parent_nodes
-            )
-        )
-        return (node,) + flattened_parent_subgraphs
+        visited: Set[DataflowPlanNode] = set()
+        ordered_nodes: List[DataflowPlanNode] = []
+
+        def _visit(current: DataflowPlanNode) -> None:
+            if current in visited:
+                return
+            visited.add(current)
+            ordered_nodes.append(current)
+            for parent_node in current.parent_nodes:
+                _visit(parent_node)
+
+        _visit(node)
+        return tuple(ordered_nodes)
 
     @property
     def source_semantic_models(self) -> FrozenSet[SemanticModelReference]:

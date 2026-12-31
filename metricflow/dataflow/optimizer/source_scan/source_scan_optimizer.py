@@ -340,18 +340,21 @@ class SourceScanOptimizer(
     def optimize(self, dataflow_plan: DataflowPlan) -> DataflowPlan:  # noqa: D102
         optimized_result: OptimizeBranchResult = dataflow_plan.sink_node.accept(self)
 
-        logger.debug(
-            LazyFormat(
-                "Optimized dataflow plan",
-                original_plan=dataflow_plan.sink_node.structure_text,
-                optimized_plan=optimized_result.optimized_branch.structure_text,
-            )
-        )
-
-        return DataflowPlan(
+        optimized_plan = DataflowPlan(
             plan_id=DagId.from_id_prefix(StaticIdPrefix.OPTIMIZED_DATAFLOW_PLAN_PREFIX),
             sink_nodes=[optimized_result.optimized_branch],
         )
+
+        logger.debug(
+            LazyFormat(
+                "Optimized dataflow plan",
+                original_node_count=dataflow_plan.node_count,
+                optimized_node_count=optimized_plan.node_count,
+                sink_node_id=optimized_result.optimized_branch.node_id,
+            )
+        )
+
+        return optimized_plan
 
     def visit_join_to_time_spine_node(self, node: JoinToTimeSpineNode) -> OptimizeBranchResult:  # noqa: D102
         self._log_visit_node_type(node)

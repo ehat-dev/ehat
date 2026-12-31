@@ -27,6 +27,8 @@ class GroupByItemSet(BaseGroupByItemSet, SerializableDataclass):
     """Implementation of `BaseGroupByItemSet` based on `AnnotatedSpec`."""
 
     annotated_specs: Tuple[AnnotatedSpec, ...] = ()
+    # Specs that can't be queried because there are multiple join paths for the name.
+    ambiguous_specs: Tuple[AnnotatedSpec, ...] = ()
 
     @staticmethod
     def create(  # noqa: D102
@@ -55,7 +57,15 @@ class GroupByItemSet(BaseGroupByItemSet, SerializableDataclass):
                     for trie in dunder_name_tries
                     for indexed_dunder_name, descriptor in trie.name_items()
                 )
-            )
+            ),
+            ambiguous_specs=tuple(
+                annotated_spec
+                for annotated_spec in mf_flatten(
+                    AnnotatedSpec.create_from_indexed_dunder_name(indexed_dunder_name, descriptor)
+                    for trie in dunder_name_tries
+                    for indexed_dunder_name, descriptor in trie.ambiguous_name_items()
+                )
+            ),
         )
 
     @staticmethod
@@ -139,15 +149,30 @@ class GroupByItemSet(BaseGroupByItemSet, SerializableDataclass):
         if len(spec_patterns) == 0:
             return self
 
+        matching_specs = self._match_all(spec_patterns, self.annotated_specs)
+
+        # A pattern can match a name through a longer entity path. If the name itself is ambiguous, don't replace it with the
+        # longer one. e.g. when `ride__status` is ambiguous, it shouldn't be resolved to `rider__ride__status`.
+        ambiguous_specs = self._match_all(spec_patterns, self.ambiguous_specs)
+        if matching_specs and ambiguous_specs:
+            shortest_path_length = min(len(annotated_spec.entity_link_names) for annotated_spec in matching_specs)
+            if any(len(annotated_spec.entity_link_names) < shortest_path_length for annotated_spec in ambiguous_specs):
+                return GroupByItemSet()
+
+        return GroupByItemSet(annotated_specs=matching_specs)
+
+    @staticmethod
+    def _match_all(
+        spec_patterns: Sequence[SpecPattern], annotated_specs: Sequence[AnnotatedSpec]
+    ) -> AnyLengthTuple[AnnotatedSpec]:
+        """Return the items with specs that match all patterns. The patterns are applied in order."""
         spec_to_annotated_spec: dict[InstanceSpec, AnnotatedSpec] = {
-            annotated_spec.spec: annotated_spec for annotated_spec in self.annotated_specs
+            annotated_spec.spec: annotated_spec for annotated_spec in annotated_specs
         }
         specs = tuple(spec_to_annotated_spec.keys())
         for spec_pattern in spec_patterns:
-            matched_specs = tuple(spec_pattern.match(specs))
-            specs = matched_specs
-
-        return GroupByItemSet(annotated_specs=tuple(spec_to_annotated_spec[matched_spec] for matched_spec in specs))
+            specs = tuple(spec_pattern.match(specs))
+        return tuple(spec_to_annotated_spec[spec] for spec in specs)
 
     @override
     @cached_property

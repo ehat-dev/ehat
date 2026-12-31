@@ -74,11 +74,7 @@ class MetricQueryNode(MetricFlowGraphNode, Visitable, ABC):
 
     def _create_output_query_element(self, metric_spec: MetricSpec) -> MetricQueryElement:
         """Create a query element for one output metric from this node."""
-        return MetricQueryElement.create(
-            metric_spec=metric_spec,
-            group_by_item_specs=self.query_properties.group_by_item_specs,
-            predicate_pushdown_state=self.query_properties.predicate_pushdown_state,
-        )
+        return MetricQueryElement(metric_spec=metric_spec, query_properties=self.query_properties)
 
 
 class MetricQueryNodeVisitor(Generic[VisitorOutputT], ABC):

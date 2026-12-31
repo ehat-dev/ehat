@@ -1,0 +1,6 @@
+kind: Fixes
+body: Prevent double counting when a time spine fills missing values for overlapping time groups, such as weeks that span two months.
+time: 2026-12-30T08:55:30.252967-08:00
+custom:
+    Author: nhandel
+    Issue: None

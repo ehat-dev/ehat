@@ -181,18 +181,8 @@ FROM (
                     WITH cte_2 AS (
                       -- Get Custom Granularity Bounds
                       SELECT
-                        time_spine_src_28006.ds AS ds__day
-                        , DATE_TRUNC('week', time_spine_src_28006.ds) AS ds__week
-                        , DATE_TRUNC('month', time_spine_src_28006.ds) AS ds__month
-                        , DATE_TRUNC('quarter', time_spine_src_28006.ds) AS ds__quarter
-                        , DATE_TRUNC('year', time_spine_src_28006.ds) AS ds__year
-                        , EXTRACT(year FROM time_spine_src_28006.ds) AS ds__extract_year
-                        , EXTRACT(quarter FROM time_spine_src_28006.ds) AS ds__extract_quarter
-                        , EXTRACT(month FROM time_spine_src_28006.ds) AS ds__extract_month
-                        , EXTRACT(day FROM time_spine_src_28006.ds) AS ds__extract_day
-                        , EXTRACT(dayofweekiso FROM time_spine_src_28006.ds) AS ds__extract_dow
-                        , EXTRACT(doy FROM time_spine_src_28006.ds) AS ds__extract_doy
-                        , time_spine_src_28006.alien_day AS ds__alien_day
+                        subq_6.ds__day
+                        , subq_6.ds__alien_day
                         , FIRST_VALUE(subq_6.ds__day) OVER (
                           PARTITION BY subq_6.ds__alien_day
                           ORDER BY subq_6.ds__day
@@ -238,8 +228,8 @@ FROM (
                       -- Offset Custom Granularity Bounds
                       SELECT
                         subq_7.ds__alien_day
-                        , LEAD(subq_7.ds__alien_day__first_value, 1) OVER (ORDER BY subq_7.ds__alien_day) AS ds__alien_day__first_value__lead
-                        , LEAD(subq_7.ds__alien_day__last_value, 1) OVER (ORDER BY subq_7.ds__alien_day) AS ds__alien_day__last_value__lead
+                        , LEAD(subq_7.ds__alien_day__first_value, 1) OVER (ORDER BY subq_7.ds__alien_day__first_value) AS ds__alien_day__first_value__lead
+                        , LEAD(subq_7.ds__alien_day__last_value, 1) OVER (ORDER BY subq_7.ds__alien_day__first_value) AS ds__alien_day__last_value__lead
                       FROM (
                         -- Get Unique Rows for Custom Granularity Bounds
                         SELECT
@@ -255,6 +245,7 @@ FROM (
                     ) subq_8
                     ON
                       cte_2.ds__alien_day = subq_8.ds__alien_day
+                    WHERE ds__alien_day__first_value__lead IS NOT NULL
                   ) subq_9
                 ) subq_10
               ) subq_11

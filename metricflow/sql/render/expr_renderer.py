@@ -14,7 +14,6 @@ from metricflow_semantics.sql.sql_exprs import (
     SqlAddTimeExpression,
     SqlAggregateFunctionExpression,
     SqlArithmeticExpression,
-    SqlArithmeticOperator,
     SqlBetweenExpression,
     SqlCaseExpression,
     SqlCastToTimestampExpression,
@@ -37,6 +36,7 @@ from metricflow_semantics.sql.sql_exprs import (
     SqlStringExpression,
     SqlStringLiteralExpression,
     SqlSubtractTimeIntervalExpression,
+    SqlWindowFunction,
     SqlWindowFunctionExpression,
 )
 from metricflow_semantics.toolkit.string_helpers import mf_indent
@@ -173,12 +173,64 @@ class DefaultSqlExpressionRenderer(SqlExpressionRenderer):
         for arg_rendered in args_rendered:
             combined_params = combined_params.merge(arg_rendered.bind_parameter_set)
 
+        if node.sql_function is SqlFunction.CUSTOM_PERIOD_DATE:
+            return SqlExpressionRenderResult(
+                sql=self._custom_period_date(*(arg.sql for arg in args_rendered)), bind_parameter_set=combined_params
+            )
         distinct_prefix = "DISTINCT " if SqlFunction.is_distinct_aggregation(node.sql_function) else ""
         args_string = ", ".join([x.sql for x in args_rendered])
 
         return SqlExpressionRenderResult(
             sql=f"{node.sql_function.value}({distinct_prefix}{args_string})",
             bind_parameter_set=combined_params,
+        )
+
+    def _custom_period_date(
+        self, label: str, period_start: str, database: str, schema: str, table: str, column: str
+    ) -> str:
+        """Use temporal labels verbatim. String labels, even '2020-01-01', identify a physical period."""
+        from metricflow.protocols.sql_client import SqlEngine
+
+        # The manifest describes the base date's grain but has no SQL type for the label.
+        # Check the type, never its contents. Cast inside CASE so both arms bind as timestamps.
+        if self.sql_engine is SqlEngine.CLICKHOUSE:
+            # assumeNotNull removes Nullable, including inside LowCardinality(Nullable(Date)).
+            type_sql = f"toTypeName(assumeNotNull({label}))"
+            return (
+                f"if(startsWith({type_sql}, 'Date') OR startsWith({type_sql}, 'LowCardinality(Date'), "
+                f"accurateCastOrNull({label}, 'DateTime64(3)'), {period_start})"
+            )
+        if self.sql_engine in (SqlEngine.REDSHIFT, SqlEngine.VERTICA):
+            # These engines expose the column type through their catalogs, not TYPEOF.
+            if self.sql_engine is SqlEngine.REDSHIFT:
+                catalog, schema_key, type_key = "svv_columns", "table_schema", "data_type"
+                catalog_filter = f" AND LOWER(table_catalog) = LOWER({database})" if database != "''" else ""
+            else:
+                catalog, schema_key, type_key = "v_catalog.odbc_columns", "schema_name", "data_type_name"
+                catalog_filter = ""
+            schema_sql = "CURRENT_SCHEMA()" if schema == "''" else schema
+            temporal = (
+                f"EXISTS (SELECT 1 FROM {catalog} WHERE LOWER({schema_key}) = LOWER({schema_sql})"
+                f" AND LOWER(table_name) = LOWER({table}) AND LOWER(column_name) = LOWER({column})"
+                f"{catalog_filter} AND (UPPER({type_key}) = 'DATE' OR UPPER({type_key}) LIKE 'TIMESTAMP%'))"
+            )
+        else:
+            type_sql = f"TYPEOF({label})"
+            if self.sql_engine is SqlEngine.POSTGRES:
+                type_sql = f"CAST(pg_typeof({label}) AS TEXT)"
+            elif self.sql_engine is SqlEngine.SNOWFLAKE:
+                type_sql = f"SYSTEM$TYPEOF({label})"
+            temporal = f"UPPER({type_sql}) LIKE 'DATE%' OR UPPER({type_sql}) LIKE 'TIMESTAMP%'"
+        # Both CASE branches must bind. A numeric period ID like 202401 has no direct
+        # timestamp cast on PostgreSQL. Only a temporal label reaches the conversion.
+        text_type = "STRING" if self.sql_engine in (SqlEngine.BIGQUERY, SqlEngine.DATABRICKS) else "VARCHAR"
+        label_text = f"CAST({label} AS {text_type})"
+        if self.sql_engine is SqlEngine.BIGQUERY:
+            # Timestamp strings can include a UTC offset, which DATETIME cannot parse directly.
+            label_text = f"CAST({label_text} AS TIMESTAMP)"
+        return (
+            f"CASE WHEN {temporal} THEN CAST({label_text} AS {self.timestamp_data_type})"
+            f" ELSE CAST({period_start} AS {self.timestamp_data_type}) END"
         )
 
     def visit_percentile_expr(self, node: SqlPercentileExpression) -> SqlExpressionRenderResult:
@@ -326,23 +378,22 @@ class DefaultSqlExpressionRenderer(SqlExpressionRenderer):
             bind_parameter_set=arg_rendered.bind_parameter_set,
         )
 
-    def visit_add_time_expr(self, node: SqlAddTimeExpression) -> SqlExpressionRenderResult:  # noqa: D102
+    def _render_add_time_count(self, node: SqlAddTimeExpression) -> tuple[TimeGranularity, SqlExpressionRenderResult]:
+        """Convert quarters to months after grouping the count, e.g. (row_number - 1) * 3."""
+        count = node.count_expr.accept(self)
+        count_sql = f"({count.sql})" if node.count_expr.requires_parenthesis else count.sql
         granularity = node.granularity
-        count_expr = node.count_expr
         if granularity is TimeGranularity.QUARTER:
             granularity = TimeGranularity.MONTH
-            count_expr = SqlArithmeticExpression.create(
-                left_expr=node.count_expr,
-                operator=SqlArithmeticOperator.MULTIPLY,
-                right_expr=SqlIntegerExpression.create(3),
-            )
+            count_sql = f"({count_sql} * 3)"
+        return granularity, SqlExpressionRenderResult(sql=count_sql, bind_parameter_set=count.bind_parameter_set)
 
+    def visit_add_time_expr(self, node: SqlAddTimeExpression) -> SqlExpressionRenderResult:  # noqa: D102
         arg_rendered = node.arg.accept(self)
-        count_rendered = count_expr.accept(self)
-        count_sql = f"({count_rendered.sql})" if count_expr.requires_parenthesis else count_rendered.sql
+        granularity, count_rendered = self._render_add_time_count(node)
 
         return SqlExpressionRenderResult(
-            sql=f"DATEADD({granularity.value}, {count_sql}, {arg_rendered.sql})",
+            sql=f"DATEADD({granularity.value}, {count_rendered.sql}, {arg_rendered.sql})",
             bind_parameter_set=SqlBindParameterSet.merge_iterable(
                 (arg_rendered.bind_parameter_set, count_rendered.bind_parameter_set)
             ),
@@ -384,6 +435,10 @@ class DefaultSqlExpressionRenderer(SqlExpressionRenderer):
             bind_parameter_set=bind_parameter_set,
         )
 
+    def _render_window_call(self, function: SqlWindowFunction, args: tuple[str, ...]) -> tuple[str, bool]:
+        """Return the function call and whether an ordered window should span the whole partition."""
+        return f"{function.value}({', '.join(args)})", function.allows_frame_clause
+
     def visit_window_function_expr(self, node: SqlWindowFunctionExpression) -> SqlExpressionRenderResult:  # noqa: D102
         sql_function_args_rendered = [self.render_sql_expr(x) for x in node.sql_function_args]
         partition_by_args_rendered = [self.render_sql_expr(x) for x in node.partition_by_args]
@@ -400,7 +455,9 @@ class DefaultSqlExpressionRenderer(SqlExpressionRenderer):
         for arg_rendered in args_rendered:
             combined_params = combined_params.merge(arg_rendered.bind_parameter_set)
 
-        sql_function_args_string = ", ".join([x.sql for x in sql_function_args_rendered])
+        call, use_full_frame = self._render_window_call(
+            node.sql_function, tuple(x.sql for x in sql_function_args_rendered)
+        )
         window_string_lines: List[str] = []
         if len(partition_by_args_rendered) == 1:
             window_string_lines.append(f"PARTITION BY {partition_by_args_rendered[0].sql}")
@@ -431,20 +488,20 @@ class DefaultSqlExpressionRenderer(SqlExpressionRenderer):
                 )
             )
 
-        if len(order_by_args_rendered) > 0 and node.sql_function.allows_frame_clause:
+        if order_by_args_rendered and use_full_frame:
             window_string_lines.append("ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING")
 
         window_string = "\n".join(window_string_lines)
 
         if len(window_string_lines) <= 1:
             return SqlExpressionRenderResult(
-                sql=f"{node.sql_function.value}({sql_function_args_string}) OVER ({window_string})",
+                sql=f"{call} OVER ({window_string})",
                 bind_parameter_set=combined_params,
             )
         else:
             indented_window_string = mf_indent(window_string, indent_prefix=SqlRenderingConstants.INDENT)
             return SqlExpressionRenderResult(
-                sql=f"{node.sql_function.value}({sql_function_args_string}) OVER (\n{indented_window_string}\n)",
+                sql=f"{call} OVER (\n{indented_window_string}\n)",
                 bind_parameter_set=combined_params,
             )
 

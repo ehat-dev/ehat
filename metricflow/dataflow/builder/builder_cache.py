@@ -8,6 +8,7 @@ from metricflow_semantics.specs.instance_spec import LinkableInstanceSpec
 from metricflow_semantics.specs.linkable_spec_set import LinkableSpecSet
 from metricflow_semantics.specs.metric_spec import MetricSpec
 from metricflow_semantics.specs.simple_metric_input_spec import SimpleMetricInputSpec
+from metricflow_semantics.specs.where_filter.where_filter_spec import WhereFilterSpec
 from metricflow_semantics.toolkit.cache.lru_cache import LruCache
 from metricflow_semantics.toolkit.collections.ordered_set import FrozenOrderedSet
 from metricflow_semantics.toolkit.dataclass_helpers import fast_frozen_dataclass
@@ -27,12 +28,15 @@ class DataflowPlanOptionSet:
 
     optimizations: frozenset[DataflowPlanOptimization]
     output_group_by_metric_instances: bool
+    # Keep query predicates distinct from filters inherited from metric definitions.
+    query_filter_specs: AnyLengthTuple[WhereFilterSpec] = ()
 
     def with_output_group_by_metric_instances(self, output_group_by_metric_instances: bool) -> DataflowPlanOptionSet:
         """Return a copy with an updated `output_group_by_metric_instances` value."""
         return DataflowPlanOptionSet(
             optimizations=self.optimizations,
             output_group_by_metric_instances=output_group_by_metric_instances,
+            query_filter_specs=self.query_filter_specs,
         )
 
 

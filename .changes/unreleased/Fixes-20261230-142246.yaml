@@ -1,0 +1,6 @@
+kind: Fixes
+body: Apply combined time and dimension query filters to filled calendar rows even when the filtered time grain is absent from the results. Report unsupported mixed filters on ungrouped dimensions.
+time: 2026-12-30T14:22:46.232266-08:00
+custom:
+    Author: nhandel
+    Issue: "1489"

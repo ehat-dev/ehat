@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import datetime
+import logging
 from abc import ABC, abstractmethod
 from typing import Optional
 
 from metricflow_semantics.filters.time_constraint import TimeRangeConstraint
 
 from metricflow_semantic_interfaces.type_enums import TimeGranularity
+
+logger = logging.getLogger(__name__)
 
 
 class TimePeriodAdjuster(ABC):
@@ -39,8 +42,8 @@ class TimePeriodAdjuster(ABC):
     @abstractmethod
     def expand_time_constraint_for_cumulative_metric(
         self, time_constraint: TimeRangeConstraint, granularity: Optional[TimeGranularity], count: int
-    ) -> TimeRangeConstraint:
-        """Moves the start of the time constraint back by <time_unit_count> windows for cumulative metrics.
+    ) -> Optional[TimeRangeConstraint]:
+        """Return the input range for a cumulative window, or None when all prior facts are needed.
 
         e.g. if the metric is weekly-active-users (window = 1 week) it moves time_constraint.start one week earlier
         """

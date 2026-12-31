@@ -4,13 +4,17 @@ from dataclasses import dataclass
 from typing import List, Optional, Sequence, Tuple
 
 from metricflow_semantics.errors.custom_grain_not_supported import error_if_not_standard_grain
+from metricflow_semantics.instances import TimeDimensionInstance
 from metricflow_semantics.specs.time_window import TimeWindow
 from metricflow_semantics.sql.sql_exprs import (
+    SqlAddTimeExpression,
+    SqlCaseExpression,
     SqlColumnReference,
     SqlColumnReferenceExpression,
     SqlComparison,
     SqlComparisonExpression,
     SqlDateTruncExpression,
+    SqlIntegerExpression,
     SqlIsNullExpression,
     SqlLogicalExpression,
     SqlLogicalOperator,
@@ -23,6 +27,7 @@ from metricflow.dataflow.nodes.join_conversion_events import JoinConversionEvent
 from metricflow.dataflow.nodes.join_over_time import JoinOverTimeRangeNode
 from metricflow.dataflow.nodes.join_to_base import JoinDescription
 from metricflow.dataflow.nodes.join_to_time_spine import JoinToTimeSpineNode
+from metricflow.dataset.dataset_classes import DataSet
 from metricflow.dataset.sql_dataset import AnnotatedSqlDataSet
 from metricflow.plan_conversion.sql_expression_builders import make_coalesced_expr
 from metricflow.sql.sql_plan import SqlExpressionNode
@@ -209,6 +214,19 @@ class SqlPlanJoinBuilder:
         )
 
     @staticmethod
+    def select_metric_time_instance_for_validity_window_join(
+        data_set: DataSet,
+    ) -> Optional[TimeDimensionInstance]:
+        """Select the finest-grain, shortest-entity-path standard `metric_time` instance for an SCD join."""
+        candidates = sorted(
+            (instance for instance in data_set.metric_time_dimension_instances if not instance.spec.has_custom_grain),
+            key=lambda x: (x.spec.base_granularity_sort_key, len(x.spec.entity_links)),
+        )
+        if not candidates:
+            return None
+        return candidates[0]
+
+    @staticmethod
     def _make_validity_window_on_conditions(
         left_data_set: AnnotatedSqlDataSet,
         right_data_set: AnnotatedSqlDataSet,
@@ -232,21 +250,16 @@ class SqlPlanJoinBuilder:
         if join_description.validity_window is None:
             return tuple()
 
-        left_data_set_metric_time_dimension_instances = sorted(
-            [
-                instance
-                for instance in left_data_set.data_set.metric_time_dimension_instances
-                if not instance.spec.has_custom_grain
-            ],
-            key=lambda x: (x.spec.base_granularity_sort_key, len(x.spec.entity_links)),
+        selected_metric_time_instance = SqlPlanJoinBuilder.select_metric_time_instance_for_validity_window_join(
+            left_data_set.data_set
         )
-        assert left_data_set_metric_time_dimension_instances, (
+        assert selected_metric_time_instance is not None, (
             f"Cannot process join to data set with alias {right_data_set.alias} because it has a validity "
             f"window set: {join_description.validity_window}, but source data set with alias "
             f"{left_data_set.alias} does not have a metric time dimension we can use for the window join!"
         )
         left_data_set_time_dimension_name = left_data_set.data_set.column_association_for_time_dimension(
-            left_data_set_metric_time_dimension_instances[0].spec,
+            selected_metric_time_instance.spec,
         ).column_name
         window_start_dimension_name = right_data_set.data_set.column_association_for_time_dimension(
             join_description.validity_window.window_start_dimension
@@ -528,33 +541,65 @@ class SqlPlanJoinBuilder:
     def make_join_to_time_spine_join_description(
         node: JoinToTimeSpineNode,
         time_spine_alias: str,
-        time_spine_column_name: str,
-        parent_column_name: str,
+        join_columns: Sequence[ColumnEqualityDescription],
         parent_sql_select_node: SqlSelectStatementNode,
         parent_alias: str,
+        calendar_boundary: Optional[str] = None,
     ) -> SqlJoinDescription:
         """Build join expression used to join a metric to a time spine dataset."""
-        left_expr: SqlExpressionNode = SqlColumnReferenceExpression.create(
-            col_ref=SqlColumnReference(table_alias=time_spine_alias, column_name=time_spine_column_name)
-        )
-        if node.standard_offset_window:
-            left_expr = SqlSubtractTimeIntervalExpression.create(
-                arg=left_expr,
-                count=node.standard_offset_window.count,
-                granularity=error_if_not_standard_grain(input_granularity=node.standard_offset_window.granularity),
+        if not node.standard_offset_window and not node.offset_to_grain:
+            return SqlPlanJoinBuilder.make_column_equality_sql_join_description(
+                right_source_node=parent_sql_select_node,
+                left_source_alias=time_spine_alias,
+                right_source_alias=parent_alias,
+                column_equality_descriptions=join_columns,
+                join_type=node.join_type,
             )
+
+        anchor, *value_keys = join_columns
+        left_expr: SqlExpressionNode = SqlColumnReferenceExpression.create(
+            col_ref=SqlColumnReference(table_alias=time_spine_alias, column_name=anchor.left_column_alias)
+        )
+        right_expr: SqlExpressionNode = SqlColumnReferenceExpression.create(
+            col_ref=SqlColumnReference(table_alias=parent_alias, column_name=anchor.right_column_alias)
+        )
+        if calendar_boundary:
+            boundary = SqlColumnReferenceExpression.from_column_reference(
+                table_alias=time_spine_alias, column_name=calendar_boundary
+            )
+            later = SqlComparisonExpression.create(
+                left_expr=boundary, comparison=SqlComparison.GREATER_THAN, right_expr=left_expr
+            )
+            left_expr = SqlCaseExpression.create(when_to_then_exprs={later: boundary}, else_expr=left_expr)
+        if node.standard_offset_window:
+            grain = error_if_not_standard_grain(input_granularity=node.standard_offset_window.granularity)
+            count = node.standard_offset_window.count
+            if node.shift_fact_date:
+                # Map each fact to one calendar date. Subtracting a month from March
+                # 29, 30 and 31 could otherwise count the same February facts three times.
+                right_expr = SqlAddTimeExpression.create(
+                    arg=right_expr, count_expr=SqlIntegerExpression.create(count), granularity=grain
+                )
+            else:
+                left_expr = SqlSubtractTimeIntervalExpression.create(arg=left_expr, count=count, granularity=grain)
         elif node.offset_to_grain:
             left_expr = SqlDateTruncExpression.create(time_granularity=node.offset_to_grain, arg=left_expr)
 
+        on_time = SqlComparisonExpression.create(
+            left_expr=left_expr, comparison=SqlComparison.EQUALS, right_expr=right_expr
+        )
+        if value_keys:
+            return SqlPlanJoinBuilder.make_column_equality_sql_join_description(
+                right_source_node=parent_sql_select_node,
+                left_source_alias=time_spine_alias,
+                right_source_alias=parent_alias,
+                column_equality_descriptions=value_keys,
+                join_type=node.join_type,
+                additional_on_conditions=(on_time,),
+            )
         return SqlJoinDescription(
             right_source=parent_sql_select_node,
             right_source_alias=parent_alias,
-            on_condition=SqlComparisonExpression.create(
-                left_expr=left_expr,
-                comparison=SqlComparison.EQUALS,
-                right_expr=SqlColumnReferenceExpression.create(
-                    col_ref=SqlColumnReference(table_alias=parent_alias, column_name=parent_column_name)
-                ),
-            ),
+            on_condition=on_time,
             join_type=node.join_type,
         )

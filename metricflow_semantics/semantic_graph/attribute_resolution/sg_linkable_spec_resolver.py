@@ -92,7 +92,7 @@ class SemanticGraphGroupByItemSetResolver(GroupByItemSetResolver):
 
         Weight is 1 (key object) + 1 (value object) + count of group-by items.
         """
-        return 2 + len(group_by_item_set.annotated_specs)
+        return 2 + len(group_by_item_set.annotated_specs) + len(group_by_item_set.ambiguous_specs)
 
     @override
     def get_set_for_distinct_values_query(
