@@ -187,6 +187,7 @@ def calendar_engine(
     )
     for name, source, count, grain in (
         ("current_period", "bookings", 0, "alien_day"),
+        ("three_periods_ago", "bookings", 3, "alien_day"),
         ("filled_period", "bookings_fill_nulls_with_0", 1, "alien_day"),
         ("filled_quarter", "bookings_fill_nulls_with_0", 1, "fiscal_quarter"),
     ):
@@ -318,3 +319,26 @@ def test_zero_period_offset(calendar_engine: MetricFlowEngine, level: SqlOptimiz
     expected = ((dt.datetime(2020, 1, 2), 31), (dt.datetime(2020, 1, 3), 256))
     if result.result_df is None or result.result_df.rows != expected:
         pytest.fail(f"Expected {expected}, got {result.result_df}")
+
+
+@pytest.mark.parametrize("group_by_name", ("metric_time__alien_day", "metric_time__year"))
+def test_offset_past_last_period(
+    calendar_engine: MetricFlowEngine, level: SqlOptimizationLevel, group_by_name: str
+) -> None:
+    """Leave out the 256 bookings that move past the last period in the calendar.
+
+    The other 31 move into the last period. That period is shorter, so they have no matching day and no year.
+    """
+    result = calendar_engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=("three_periods_ago",),
+            group_by_names=(group_by_name,),
+            sql_optimization_level=level,
+        )
+    ).result_df
+    expected = {
+        "metric_time__alien_day": ((dt.datetime(2020, 1, 5), 31),),
+        "metric_time__year": ((None, 31),),
+    }[group_by_name]
+    if result is None or result.rows != expected:
+        pytest.fail(f"Expected {expected}, got {result}")

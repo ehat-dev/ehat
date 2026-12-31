@@ -68,6 +68,7 @@ FROM (
     ) subq_28
     ON
       cte_6.ds__alien_day = subq_28.ds__alien_day
+    WHERE ds__alien_day__first_value__lead IS NOT NULL
   ) subq_29
   INNER JOIN (
     SELECT

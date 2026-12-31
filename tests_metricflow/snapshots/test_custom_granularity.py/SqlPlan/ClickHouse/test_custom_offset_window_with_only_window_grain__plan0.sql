@@ -187,6 +187,7 @@ FROM (
                   ) subq_3
                   ON
                     cte_2.ds__alien_day = subq_3.ds__alien_day
+                  WHERE ds__alien_day__lead IS NOT NULL
                 ) subq_4
               ) subq_5
             ) subq_6

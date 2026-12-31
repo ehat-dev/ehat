@@ -2289,6 +2289,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             cte_sources=(cte,),
             from_source_alias=cte_alias,
             join_descs=(join_desc,),
+            where=self._period_exists(first_value_offset_column),
         )
         offset_base_grain_subquery_alias = self._next_unique_table_alias()
 
@@ -2318,6 +2319,12 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 from_source_alias=offset_base_grain_subquery_alias,
             ),
         )
+
+    @staticmethod
+    def _period_exists(shifted_column: SqlSelectColumn) -> SqlExpressionNode:
+        """Drop dates shifted past the last period in the calendar, as a standard offset does."""
+        column_name = shifted_column.column_alias
+        return SqlStringExpression.create(sql_expr=f"{column_name} IS NOT NULL", used_columns=(column_name,))
 
     @staticmethod
     def _custom_offset_expression(
@@ -2435,5 +2442,6 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 from_source_alias=cte_alias,
                 join_descs=(join_desc,),
                 cte_sources=(cte_node,),
+                where=self._period_exists(offset_column) if node.offset_window.count else None,
             ),
         )

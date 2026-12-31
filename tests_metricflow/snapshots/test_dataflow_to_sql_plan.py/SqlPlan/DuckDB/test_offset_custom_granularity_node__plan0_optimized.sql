@@ -26,3 +26,4 @@ INNER JOIN (
 ) subq_1
 ON
   cte_2.ds__alien_day = subq_1.ds__alien_day
+WHERE ds__alien_day__lead IS NOT NULL

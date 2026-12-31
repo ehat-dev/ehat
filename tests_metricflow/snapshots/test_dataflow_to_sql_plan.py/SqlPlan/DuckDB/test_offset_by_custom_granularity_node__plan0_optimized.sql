@@ -60,4 +60,5 @@ FROM (
   ) subq_6
   ON
     cte_2.ds__alien_day = subq_6.ds__alien_day
+  WHERE ds__alien_day__first_value__lead IS NOT NULL
 ) subq_7

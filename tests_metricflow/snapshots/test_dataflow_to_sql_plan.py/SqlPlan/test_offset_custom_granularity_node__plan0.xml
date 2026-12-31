@@ -16,7 +16,7 @@ test_filename: test_dataflow_to_sql_plan.py
         <!--     join_type=INNER,                                     -->
         <!--     on_condition=SqlComparisonExpression(node_id=cmp_0), -->
         <!--   )                                                      -->
-        <!-- where = None -->
+        <!-- where = SqlStringExpression(node_id=str_0 sql_expr=ds__alien_day__lead IS NOT NULL) -->
         <!-- distinct = False -->
         <SqlTableNode>
             <!-- description = 'Read from cte_0' -->
