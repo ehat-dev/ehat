@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from copy import deepcopy
 from typing import Optional
 
 import pytest
@@ -51,6 +52,7 @@ from metricflow_semantic_interfaces.validations.metrics import (
     MetricsNonAdditiveDimensionsRule,
     MetricsPercentileAggregationRule,
     MetricTimeGranularityRule,
+    RatioMetricRule,
 )
 from metricflow_semantic_interfaces.validations.semantic_manifest_validator import (
     SemanticManifestValidator,
@@ -953,6 +955,61 @@ def test_generated_metrics_only() -> None:  # noqa: D103
             project_configuration=EXAMPLE_PROJECT_CONFIGURATION,
         )
     )
+
+
+def test_ratio_alias_error_context(simple_semantic_manifest: PydanticSemanticManifest) -> None:
+    """Report the invalid denominator alias at the ratio's source location."""
+    manifest = deepcopy(simple_semantic_manifest)
+    ratio = next(metric for metric in manifest.metrics if metric.name == "bookings_per_view")
+    ratio.type_params.denominator = PydanticMetricInput(name="views", alias="two words")
+    validator = SemanticManifestValidator[PydanticSemanticManifest]([RatioMetricRule()])
+
+    with pytest.raises(
+        SemanticManifestValidationException,
+        match=r"with metric `bookings_per_view` in file .* on line #\d+.*denominator alias 'two words'",
+    ):
+        validator.checked_validations(manifest)
+
+
+@pytest.mark.parametrize(
+    "first, second, is_valid",
+    [
+        (PydanticMetricInput(name="bookings", alias="total"), PydanticMetricInput(name="views", alias="total"), False),
+        (
+            PydanticMetricInput(name="bookings", filter="{{ Dimension('booking__is_instant') }}"),
+            PydanticMetricInput(name="bookings"),
+            False,
+        ),
+        (PydanticMetricInput(name="bookings"), PydanticMetricInput(name="bookings", offset_to_grain="month"), False),
+        (
+            PydanticMetricInput(name="bookings", alias="total"),
+            PydanticMetricInput(name="views", alias="other_total"),
+            True,
+        ),
+        (PydanticMetricInput(name="bookings"), PydanticMetricInput(name="bookings"), True),
+    ],
+)
+def test_derived_inputs_with_the_same_name(
+    simple_semantic_manifest: PydanticSemanticManifest,
+    first: PydanticMetricInput,
+    second: PydanticMetricInput,
+    is_valid: bool,
+) -> None:
+    """Different inputs need different names, since `expr` can only refer to an input by its name."""
+    manifest = deepcopy(simple_semantic_manifest)
+    metric = next(metric for metric in manifest.metrics if metric.name == "non_referred_bookings_pct")
+    name = first.alias or first.name
+    metric.type_params = PydanticMetricTypeParams(
+        expr=f"{name} / {second.alias or second.name}", metrics=[first, second]
+    )
+    results = SemanticManifestValidator[PydanticSemanticManifest]([DerivedMetricRule()]).validate_semantic_manifest(
+        manifest
+    )
+
+    messages = [error.message for error in results.errors if "non_referred_bookings_pct" in error.message]
+    expected = [] if is_valid else [f"different inputs that are both named '{name}'"]
+    if len(messages) != len(expected) or not all(part in text for part, text in zip(expected, messages)):
+        pytest.fail(f"Expected errors containing {expected}, but got {messages}")
 
 
 def test_derived_metric() -> None:  # noqa: D103
