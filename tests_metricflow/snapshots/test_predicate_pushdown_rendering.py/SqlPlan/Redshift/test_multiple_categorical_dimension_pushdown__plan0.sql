@@ -97,7 +97,7 @@ FROM (
               , subq_1.metric_time__extract_dow AS metric_time__extract_dow
               , subq_1.metric_time__extract_doy AS metric_time__extract_doy
               , subq_1.listing AS listing
-              , subq_1.user AS user
+              , subq_1."user" AS "user"
               , subq_1.listing__user AS listing__user
               , subq_1.country_latest AS country_latest
               , subq_1.is_lux_latest AS is_lux_latest
@@ -169,7 +169,7 @@ FROM (
                 , subq_0.ds__extract_dow AS metric_time__extract_dow
                 , subq_0.ds__extract_doy AS metric_time__extract_doy
                 , subq_0.listing
-                , subq_0.user
+                , subq_0."user"
                 , subq_0.listing__user
                 , subq_0.country_latest
                 , subq_0.is_lux_latest
@@ -241,7 +241,7 @@ FROM (
                   , listings_latest_src_28000.is_lux AS listing__is_lux_latest
                   , listings_latest_src_28000.capacity AS listing__capacity_latest
                   , listings_latest_src_28000.listing_id AS listing
-                  , listings_latest_src_28000.user_id AS user
+                  , listings_latest_src_28000.user_id AS "user"
                   , listings_latest_src_28000.user_id AS listing__user
                 FROM ***************************.dim_listings_latest listings_latest_src_28000
               ) subq_0
@@ -249,7 +249,7 @@ FROM (
             LEFT OUTER JOIN (
               -- Select: ['home_state_latest', 'user']
               SELECT
-                subq_2.user
+                subq_2."user"
                 , subq_2.home_state_latest
               FROM (
                 -- Read Elements From Semantic Model 'users_latest'
@@ -278,12 +278,12 @@ FROM (
                   , CASE WHEN EXTRACT(dow FROM users_latest_src_28000.ds) = 0 THEN EXTRACT(dow FROM users_latest_src_28000.ds) + 7 ELSE EXTRACT(dow FROM users_latest_src_28000.ds) END AS user__ds_latest__extract_dow
                   , EXTRACT(doy FROM users_latest_src_28000.ds) AS user__ds_latest__extract_doy
                   , users_latest_src_28000.home_state_latest AS user__home_state_latest
-                  , users_latest_src_28000.user_id AS user
+                  , users_latest_src_28000.user_id AS "user"
                 FROM ***************************.dim_users_latest users_latest_src_28000
               ) subq_2
             ) subq_3
             ON
-              subq_1.user = subq_3.user
+              subq_1."user" = subq_3."user"
           ) subq_4
         ) subq_5
         WHERE listing__is_lux_latest OR listing__capacity_latest > 4

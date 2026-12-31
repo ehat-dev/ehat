@@ -24,7 +24,7 @@ FROM (
     -- Read Elements From Semantic Model 'listings_latest'
     -- Metric Time Dimension 'ds'
     SELECT
-      user_id AS user
+      user_id AS "user"
       , is_lux AS listing__is_lux_latest
       , capacity AS listing__capacity_latest
       , 1 AS __listings
@@ -33,7 +33,7 @@ FROM (
   LEFT OUTER JOIN
     ***************************.dim_users_latest users_latest_src_28000
   ON
-    subq_11.user = users_latest_src_28000.user_id
+    subq_11."user" = users_latest_src_28000.user_id
 ) subq_15
 WHERE listing__is_lux_latest OR listing__capacity_latest > 4
 GROUP BY

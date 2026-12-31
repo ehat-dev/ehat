@@ -11,7 +11,7 @@ WITH sma_28019_cte AS (
   -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
-    , user_id AS user
+    , user_id AS "user"
     , referrer_id AS visit__referrer_id
     , 1 AS __visits
   FROM ***************************.fct_visits visits_source_src_28000
@@ -21,7 +21,7 @@ WITH sma_28019_cte AS (
   -- Read Elements From Semantic Model 'users_latest'
   SELECT
     home_state_latest
-    , user_id AS user
+    , user_id AS "user"
   FROM ***************************.dim_users_latest users_latest_src_28000
 )
 
@@ -56,7 +56,7 @@ FROM (
       LEFT OUTER JOIN
         rss_28028_cte
       ON
-        sma_28019_cte.user = rss_28028_cte.user
+        sma_28019_cte."user" = rss_28028_cte."user"
     ) subq_31
     WHERE visit__referrer_id = '123456'
     GROUP BY
@@ -84,7 +84,7 @@ FROM (
         SELECT DISTINCT
           FIRST_VALUE(subq_40.__visits) OVER (
             PARTITION BY
-              subq_43.user
+              subq_43."user"
               , subq_43.metric_time__day
               , subq_43.mf_internal_uuid
             ORDER BY
@@ -95,7 +95,7 @@ FROM (
           ) AS __visits
           , FIRST_VALUE(subq_40.visit__referrer_id) OVER (
             PARTITION BY
-              subq_43.user
+              subq_43."user"
               , subq_43.metric_time__day
               , subq_43.mf_internal_uuid
             ORDER BY
@@ -106,7 +106,7 @@ FROM (
           ) AS visit__referrer_id
           , FIRST_VALUE(subq_40.user__home_state_latest) OVER (
             PARTITION BY
-              subq_43.user
+              subq_43."user"
               , subq_43.metric_time__day
               , subq_43.mf_internal_uuid
             ORDER BY
@@ -117,7 +117,7 @@ FROM (
           ) AS user__home_state_latest
           , FIRST_VALUE(subq_40.metric_time__day) OVER (
             PARTITION BY
-              subq_43.user
+              subq_43."user"
               , subq_43.metric_time__day
               , subq_43.mf_internal_uuid
             ORDER BY
@@ -126,9 +126,9 @@ FROM (
               , subq_40.visit__referrer_id
             ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
           ) AS metric_time__day
-          , FIRST_VALUE(subq_40.user) OVER (
+          , FIRST_VALUE(subq_40."user") OVER (
             PARTITION BY
-              subq_43.user
+              subq_43."user"
               , subq_43.metric_time__day
               , subq_43.mf_internal_uuid
             ORDER BY
@@ -136,7 +136,7 @@ FROM (
               , subq_40.user__home_state_latest
               , subq_40.visit__referrer_id
             ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-          ) AS user
+          ) AS "user"
           , subq_43.mf_internal_uuid AS mf_internal_uuid
           , subq_43.__buys AS __buys
         FROM (
@@ -145,7 +145,7 @@ FROM (
           -- Select: ['__visits', 'visit__referrer_id', 'user__home_state_latest', 'metric_time__day', 'user']
           SELECT
             sma_28019_cte.metric_time__day AS metric_time__day
-            , sma_28019_cte.user AS user
+            , sma_28019_cte."user" AS "user"
             , sma_28019_cte.visit__referrer_id AS visit__referrer_id
             , rss_28028_cte.home_state_latest AS user__home_state_latest
             , sma_28019_cte.__visits AS __visits
@@ -153,7 +153,7 @@ FROM (
           LEFT OUTER JOIN
             rss_28028_cte
           ON
-            sma_28019_cte.user = rss_28028_cte.user
+            sma_28019_cte."user" = rss_28028_cte."user"
         ) subq_40
         INNER JOIN (
           -- Read Elements From Semantic Model 'buys_source'
@@ -161,14 +161,14 @@ FROM (
           -- Add column with generated UUID
           SELECT
             DATE_TRUNC('day', ds) AS metric_time__day
-            , user_id AS user
+            , user_id AS "user"
             , 1 AS __buys
             , UUID_GENERATE() AS mf_internal_uuid
           FROM ***************************.fct_buys buys_source_src_28000
         ) subq_43
         ON
           (
-            subq_40.user = subq_43.user
+            subq_40."user" = subq_43."user"
           ) AND (
             (
               subq_40.metric_time__day <= subq_43.metric_time__day

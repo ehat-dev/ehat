@@ -1,14 +1,17 @@
 from __future__ import annotations
 
 import logging
+import re
 import textwrap
 from abc import ABC, abstractmethod
 from collections import namedtuple
+from collections.abc import Set
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Collection, List, Optional
 
 import jinja2
 from metricflow_semantics.errors.error_classes import UnsupportedEngineFeatureError
+from metricflow_semantics.sql.reserved_words import RESERVED_WORDS, mark_name_in_filter
 from metricflow_semantics.sql.sql_bind_parameters import SqlBindParameterSet
 from metricflow_semantics.sql.sql_exprs import (
     SqlAddTimeExpression,
@@ -78,6 +81,19 @@ class SqlExpressionRenderer(SqlExpressionNodeVisitor[SqlExpressionRenderResult],
         return self.render_sql_expr(sql_expr=group_by_column.expr)
 
     @property
+    def reserved_words(self) -> Set[str]:
+        """Column names that need quotes, in lowercase."""
+        return RESERVED_WORDS
+
+    def quote_name(self, name: str) -> str:
+        """Quote a column name so that it refers to the same column as the name without quotes."""
+        return f'"{name}"'
+
+    def render_column_name(self, name: str) -> str:
+        """Render a column name, with quotes if it's a reserved word, e.g. `order` -> `"order"`."""
+        return self.quote_name(name) if name.lower() in self.reserved_words else name
+
+    @property
     @abstractmethod
     def double_data_type(self) -> str:
         """Property for the double data type, for engine-specific type casting."""
@@ -124,23 +140,32 @@ class DefaultSqlExpressionRenderer(SqlExpressionRenderer):
 
     def visit_string_expr(self, node: SqlStringExpression) -> SqlExpressionRenderResult:
         """Renders an arbitrary string expression like 1+1=2."""
-        return SqlExpressionRenderResult(sql=node.sql_expr, bind_parameter_set=node.bind_parameter_set)
+        sql = node.sql_expr
+        for column_name in node.used_columns or ():
+            marked_name = mark_name_in_filter(column_name)
+            if marked_name != column_name:
+                # Filters can add quotes or change the case of the name. In both cases, replace the whole name, e.g.
+                # `"{{ Entity('order') | upper }}" = 1` -> `"(("ORDER"))" = 1` -> `"order" = 1`.
+                sql = re.sub(
+                    f'["`]?{re.escape(marked_name)}["`]?',
+                    self.render_column_name(column_name),
+                    sql,
+                    flags=re.IGNORECASE,
+                )
+        return SqlExpressionRenderResult(sql=sql, bind_parameter_set=node.bind_parameter_set)
 
     def visit_column_reference_expr(self, node: SqlColumnReferenceExpression) -> SqlExpressionRenderResult:
         """Render a reference to a column in a table like my_table.my_col."""
+        column_name = self.render_column_name(node.col_ref.column_name)
         return SqlExpressionRenderResult(
-            sql=(
-                f"{node.col_ref.table_alias}.{node.col_ref.column_name}"
-                if node.should_render_table_alias
-                else node.col_ref.column_name
-            ),
+            sql=f"{node.col_ref.table_alias}.{column_name}" if node.should_render_table_alias else column_name,
             bind_parameter_set=SqlBindParameterSet(),
         )
 
     def visit_column_alias_reference_expr(self, node: SqlColumnAliasReferenceExpression) -> SqlExpressionRenderResult:
         """Render a reference to a column without a known table alias. e.g. foo.bar vs bar."""
         return SqlExpressionRenderResult(
-            sql=node.column_alias,
+            sql=self.render_column_name(node.column_alias),
             bind_parameter_set=SqlBindParameterSet(),
         )
 

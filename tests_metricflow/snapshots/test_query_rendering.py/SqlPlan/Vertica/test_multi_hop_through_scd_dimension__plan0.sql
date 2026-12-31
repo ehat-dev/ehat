@@ -119,7 +119,7 @@ FROM (
             , subq_7.listing AS listing
             , subq_7.guest AS guest
             , subq_7.host AS host
-            , subq_7.user AS user
+            , subq_7."user" AS "user"
             , subq_7.booking__listing AS booking__listing
             , subq_7.booking__guest AS booking__guest
             , subq_7.booking__host AS booking__host
@@ -212,7 +212,7 @@ FROM (
               , subq_6.listing
               , subq_6.guest
               , subq_6.host
-              , subq_6.user
+              , subq_6."user"
               , subq_6.booking__listing
               , subq_6.booking__guest
               , subq_6.booking__host
@@ -299,7 +299,7 @@ FROM (
                 , bookings_source_src_26000.listing_id AS listing
                 , bookings_source_src_26000.guest_id AS guest
                 , bookings_source_src_26000.host_id AS host
-                , bookings_source_src_26000.guest_id AS user
+                , bookings_source_src_26000.guest_id AS "user"
                 , bookings_source_src_26000.listing_id AS booking__listing
                 , bookings_source_src_26000.guest_id AS booking__guest
                 , bookings_source_src_26000.host_id AS booking__host
@@ -374,7 +374,7 @@ FROM (
                 , subq_8.listing__window_end__extract_dow AS listing__window_end__extract_dow
                 , subq_8.listing__window_end__extract_doy AS listing__window_end__extract_doy
                 , subq_8.listing AS listing
-                , subq_8.user AS user
+                , subq_8."user" AS "user"
                 , subq_8.listing__user AS listing__user
                 , subq_8.country AS country
                 , subq_8.is_lux AS is_lux
@@ -436,7 +436,7 @@ FROM (
                   , listings_src_26000.is_lux AS listing__is_lux
                   , listings_src_26000.capacity AS listing__capacity
                   , listings_src_26000.listing_id AS listing
-                  , listings_src_26000.user_id AS user
+                  , listings_src_26000.user_id AS "user"
                   , listings_src_26000.user_id AS listing__user
                 FROM ***************************.dim_listings listings_src_26000
               ) subq_8
@@ -491,7 +491,7 @@ FROM (
                   , subq_9.user__ds__extract_day
                   , subq_9.user__ds__extract_dow
                   , subq_9.user__ds__extract_doy
-                  , subq_9.user
+                  , subq_9."user"
                   , subq_9.home_state_latest
                   , subq_9.user__home_state_latest
                 FROM (
@@ -521,12 +521,12 @@ FROM (
                     , EXTRACT(isodow FROM users_latest_src_26000.ds) AS user__ds__extract_dow
                     , EXTRACT(doy FROM users_latest_src_26000.ds) AS user__ds__extract_doy
                     , users_latest_src_26000.home_state_latest AS user__home_state_latest
-                    , users_latest_src_26000.user_id AS user
+                    , users_latest_src_26000.user_id AS "user"
                   FROM ***************************.dim_users_latest users_latest_src_26000
                 ) subq_9
               ) subq_10
               ON
-                subq_8.user = subq_10.user
+                subq_8."user" = subq_10."user"
             ) subq_11
           ) subq_12
           ON

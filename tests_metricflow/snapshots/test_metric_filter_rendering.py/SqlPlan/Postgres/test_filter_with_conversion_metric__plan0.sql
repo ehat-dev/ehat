@@ -87,7 +87,7 @@ FROM (
               , subq_16.metric_time__extract_dow AS metric_time__extract_dow
               , subq_16.metric_time__extract_doy AS metric_time__extract_doy
               , subq_16.listing AS listing
-              , subq_16.user AS user
+              , subq_16."user" AS "user"
               , subq_16.listing__user AS listing__user
               , subq_16.country_latest AS country_latest
               , subq_16.is_lux_latest AS is_lux_latest
@@ -159,7 +159,7 @@ FROM (
                 , subq_15.ds__extract_dow AS metric_time__extract_dow
                 , subq_15.ds__extract_doy AS metric_time__extract_doy
                 , subq_15.listing
-                , subq_15.user
+                , subq_15."user"
                 , subq_15.listing__user
                 , subq_15.country_latest
                 , subq_15.is_lux_latest
@@ -231,7 +231,7 @@ FROM (
                   , listings_latest_src_28000.is_lux AS listing__is_lux_latest
                   , listings_latest_src_28000.capacity AS listing__capacity_latest
                   , listings_latest_src_28000.listing_id AS listing
-                  , listings_latest_src_28000.user_id AS user
+                  , listings_latest_src_28000.user_id AS "user"
                   , listings_latest_src_28000.user_id AS listing__user
                 FROM ***************************.dim_listings_latest listings_latest_src_28000
               ) subq_15
@@ -239,33 +239,33 @@ FROM (
             LEFT OUTER JOIN (
               -- Select: ['user', 'user__visit_buy_conversion_rate']
               SELECT
-                subq_34.user
+                subq_34."user"
                 , subq_34.user__visit_buy_conversion_rate
               FROM (
                 -- Compute Metrics via Expressions
                 SELECT
-                  subq_33.user
+                  subq_33."user"
                   , CAST(subq_33.__buys AS DOUBLE PRECISION) / CAST(NULLIF(subq_33.__visits, 0) AS DOUBLE PRECISION) AS user__visit_buy_conversion_rate
                 FROM (
                   -- Combine Aggregated Outputs
                   SELECT
-                    COALESCE(subq_21.user, subq_32.user) AS user
+                    COALESCE(subq_21."user", subq_32."user") AS "user"
                     , MAX(subq_21.__visits) AS __visits
                     , MAX(subq_32.__buys) AS __buys
                   FROM (
                     -- Aggregate Inputs for Simple Metrics
                     SELECT
-                      subq_20.user
+                      subq_20."user"
                       , SUM(subq_20.__visits) AS __visits
                     FROM (
                       -- Select: ['__visits', 'user']
                       SELECT
-                        subq_19.user
+                        subq_19."user"
                         , subq_19.__visits
                       FROM (
                         -- Select: ['__visits', 'user']
                         SELECT
-                          subq_18.user
+                          subq_18."user"
                           , subq_18.__visits
                         FROM (
                           -- Metric Time Dimension 'ds'
@@ -303,7 +303,7 @@ FROM (
                             , subq_17.ds__extract_day AS metric_time__extract_day
                             , subq_17.ds__extract_dow AS metric_time__extract_dow
                             , subq_17.ds__extract_doy AS metric_time__extract_doy
-                            , subq_17.user
+                            , subq_17."user"
                             , subq_17.session
                             , subq_17.visit__user
                             , subq_17.visit__session
@@ -340,7 +340,7 @@ FROM (
                               , EXTRACT(isodow FROM visits_source_src_28000.ds) AS visit__ds__extract_dow
                               , EXTRACT(doy FROM visits_source_src_28000.ds) AS visit__ds__extract_doy
                               , visits_source_src_28000.referrer_id AS visit__referrer_id
-                              , visits_source_src_28000.user_id AS user
+                              , visits_source_src_28000.user_id AS "user"
                               , visits_source_src_28000.session_id AS session
                               , visits_source_src_28000.user_id AS visit__user
                               , visits_source_src_28000.session_id AS visit__session
@@ -350,28 +350,28 @@ FROM (
                       ) subq_19
                     ) subq_20
                     GROUP BY
-                      subq_20.user
+                      subq_20."user"
                   ) subq_21
                   FULL OUTER JOIN (
                     -- Aggregate Inputs for Simple Metrics
                     SELECT
-                      subq_31.user
+                      subq_31."user"
                       , SUM(subq_31.__buys) AS __buys
                     FROM (
                       -- Select: ['__buys', 'user']
                       SELECT
-                        subq_30.user
+                        subq_30."user"
                         , subq_30.__buys
                       FROM (
                         -- Select: ['__buys', 'user']
                         SELECT
-                          subq_29.user
+                          subq_29."user"
                           , subq_29.__buys
                         FROM (
                           -- Find conversions for user within the range of INF
                           SELECT
                             subq_28.metric_time__day
-                            , subq_28.user
+                            , subq_28."user"
                             , subq_28.__buys
                             , subq_28.__visits
                           FROM (
@@ -379,7 +379,7 @@ FROM (
                             SELECT DISTINCT
                               FIRST_VALUE(subq_24.__visits) OVER (
                                 PARTITION BY
-                                  subq_27.user
+                                  subq_27."user"
                                   , subq_27.metric_time__day
                                   , subq_27.mf_internal_uuid
                                 ORDER BY subq_24.metric_time__day DESC
@@ -387,33 +387,33 @@ FROM (
                               ) AS __visits
                               , FIRST_VALUE(subq_24.metric_time__day) OVER (
                                 PARTITION BY
-                                  subq_27.user
+                                  subq_27."user"
                                   , subq_27.metric_time__day
                                   , subq_27.mf_internal_uuid
                                 ORDER BY subq_24.metric_time__day DESC
                                 ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                               ) AS metric_time__day
-                              , FIRST_VALUE(subq_24.user) OVER (
+                              , FIRST_VALUE(subq_24."user") OVER (
                                 PARTITION BY
-                                  subq_27.user
+                                  subq_27."user"
                                   , subq_27.metric_time__day
                                   , subq_27.mf_internal_uuid
                                 ORDER BY subq_24.metric_time__day DESC
                                 ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                              ) AS user
+                              ) AS "user"
                               , subq_27.mf_internal_uuid AS mf_internal_uuid
                               , subq_27.__buys AS __buys
                             FROM (
                               -- Select: ['__visits', 'metric_time__day', 'user']
                               SELECT
                                 subq_23.metric_time__day
-                                , subq_23.user
+                                , subq_23."user"
                                 , subq_23.__visits
                               FROM (
                                 -- Select: ['__visits', 'metric_time__day', 'user']
                                 SELECT
                                   subq_22.metric_time__day
-                                  , subq_22.user
+                                  , subq_22."user"
                                   , subq_22.__visits
                                 FROM (
                                   -- Metric Time Dimension 'ds'
@@ -451,7 +451,7 @@ FROM (
                                     , subq_17.ds__extract_day AS metric_time__extract_day
                                     , subq_17.ds__extract_dow AS metric_time__extract_dow
                                     , subq_17.ds__extract_doy AS metric_time__extract_doy
-                                    , subq_17.user
+                                    , subq_17."user"
                                     , subq_17.session
                                     , subq_17.visit__user
                                     , subq_17.visit__session
@@ -488,7 +488,7 @@ FROM (
                                       , EXTRACT(isodow FROM visits_source_src_28000.ds) AS visit__ds__extract_dow
                                       , EXTRACT(doy FROM visits_source_src_28000.ds) AS visit__ds__extract_doy
                                       , visits_source_src_28000.referrer_id AS visit__referrer_id
-                                      , visits_source_src_28000.user_id AS user
+                                      , visits_source_src_28000.user_id AS "user"
                                       , visits_source_src_28000.session_id AS session
                                       , visits_source_src_28000.user_id AS visit__user
                                       , visits_source_src_28000.session_id AS visit__session
@@ -545,7 +545,7 @@ FROM (
                                 , subq_26.metric_time__extract_day
                                 , subq_26.metric_time__extract_dow
                                 , subq_26.metric_time__extract_doy
-                                , subq_26.user
+                                , subq_26."user"
                                 , subq_26.session_id
                                 , subq_26.buy__user
                                 , subq_26.buy__session_id
@@ -601,7 +601,7 @@ FROM (
                                   , subq_25.ds__extract_day AS metric_time__extract_day
                                   , subq_25.ds__extract_dow AS metric_time__extract_dow
                                   , subq_25.ds__extract_doy AS metric_time__extract_doy
-                                  , subq_25.user
+                                  , subq_25."user"
                                   , subq_25.session_id
                                   , subq_25.buy__user
                                   , subq_25.buy__session_id
@@ -649,7 +649,7 @@ FROM (
                                     , EXTRACT(year FROM buys_source_src_28000.ds_month) AS buy__ds_month__extract_year
                                     , EXTRACT(quarter FROM buys_source_src_28000.ds_month) AS buy__ds_month__extract_quarter
                                     , EXTRACT(month FROM buys_source_src_28000.ds_month) AS buy__ds_month__extract_month
-                                    , buys_source_src_28000.user_id AS user
+                                    , buys_source_src_28000.user_id AS "user"
                                     , buys_source_src_28000.session_id
                                     , buys_source_src_28000.user_id AS buy__user
                                     , buys_source_src_28000.session_id AS buy__session_id
@@ -659,7 +659,7 @@ FROM (
                             ) subq_27
                             ON
                               (
-                                subq_24.user = subq_27.user
+                                subq_24."user" = subq_27."user"
                               ) AND (
                                 (subq_24.metric_time__day <= subq_27.metric_time__day)
                               )
@@ -668,17 +668,17 @@ FROM (
                       ) subq_30
                     ) subq_31
                     GROUP BY
-                      subq_31.user
+                      subq_31."user"
                   ) subq_32
                   ON
-                    subq_21.user = subq_32.user
+                    subq_21."user" = subq_32."user"
                   GROUP BY
-                    COALESCE(subq_21.user, subq_32.user)
+                    COALESCE(subq_21."user", subq_32."user")
                 ) subq_33
               ) subq_34
             ) subq_35
             ON
-              subq_16.user = subq_35.user
+              subq_16."user" = subq_35."user"
           ) subq_36
         ) subq_37
         WHERE user__visit_buy_conversion_rate > 2

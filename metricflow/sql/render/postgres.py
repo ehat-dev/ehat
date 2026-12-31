@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from collections.abc import Set
 from typing import Collection
 
 from metricflow_semantics.errors.error_classes import UnsupportedEngineFeatureError
+from metricflow_semantics.sql.reserved_words import RESERVED_WORDS_AND_USER
 from metricflow_semantics.sql.sql_bind_parameters import SqlBindParameterSet
 from metricflow_semantics.sql.sql_exprs import (
     SqlAddTimeExpression,
@@ -28,6 +30,16 @@ class PostgresSqlExpressionRenderer(DefaultSqlExpressionRenderer):
     """Expression renderer for the PostgreSQL engine."""
 
     sql_engine = SqlEngine.POSTGRES
+
+    @property
+    @override
+    def reserved_words(self) -> Set[str]:
+        return RESERVED_WORDS_AND_USER
+
+    @override
+    def quote_name(self, name: str) -> str:
+        # PostgreSQL reads names without quotes as lowercase.
+        return super().quote_name(name.lower())
 
     @property
     @override

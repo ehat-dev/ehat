@@ -27,6 +27,11 @@ class SnowflakeSqlExpressionRenderer(DefaultSqlExpressionRenderer):
 
     sql_engine = SqlEngine.SNOWFLAKE
 
+    @override
+    def quote_name(self, name: str) -> str:
+        # Snowflake reads names without quotes as uppercase.
+        return super().quote_name(name.upper())
+
     @property
     @override
     def supported_percentile_function_types(self) -> Collection[SqlPercentileFunctionType]:

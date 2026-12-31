@@ -322,7 +322,7 @@ FROM (
                 , subq_6.ds__extract_dow AS metric_time__extract_dow
                 , subq_6.ds__extract_doy AS metric_time__extract_doy
                 , subq_6.listing
-                , subq_6.user
+                , subq_6."user"
                 , subq_6.listing__user
                 , subq_6.country_latest
                 , subq_6.is_lux_latest
@@ -394,7 +394,7 @@ FROM (
                   , listings_latest_src_28000.is_lux AS listing__is_lux_latest
                   , listings_latest_src_28000.capacity AS listing__capacity_latest
                   , listings_latest_src_28000.listing_id AS listing
-                  , listings_latest_src_28000.user_id AS user
+                  , listings_latest_src_28000.user_id AS "user"
                   , listings_latest_src_28000.user_id AS listing__user
                 FROM ***************************.dim_listings_latest listings_latest_src_28000
               ) subq_6

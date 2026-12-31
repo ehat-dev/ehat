@@ -12,7 +12,7 @@ WITH sma_28019_cte AS (
   -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
-    , user_id AS user
+    , user_id AS "user"
     , 1 AS __visits
   FROM ***************************.fct_visits visits_source_src_28000
 )
@@ -52,7 +52,7 @@ CROSS JOIN (
       SELECT DISTINCT
         FIRST_VALUE(sma_28019_cte.__visits) OVER (
           PARTITION BY
-            subq_31.user
+            subq_31."user"
             , subq_31.metric_time__day
             , subq_31.mf_internal_uuid
           ORDER BY sma_28019_cte.metric_time__day DESC
@@ -60,20 +60,20 @@ CROSS JOIN (
         ) AS __visits
         , FIRST_VALUE(sma_28019_cte.metric_time__day) OVER (
           PARTITION BY
-            subq_31.user
+            subq_31."user"
             , subq_31.metric_time__day
             , subq_31.mf_internal_uuid
           ORDER BY sma_28019_cte.metric_time__day DESC
           ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
         ) AS metric_time__day
-        , FIRST_VALUE(sma_28019_cte.user) OVER (
+        , FIRST_VALUE(sma_28019_cte."user") OVER (
           PARTITION BY
-            subq_31.user
+            subq_31."user"
             , subq_31.metric_time__day
             , subq_31.mf_internal_uuid
           ORDER BY sma_28019_cte.metric_time__day DESC
           ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-        ) AS user
+        ) AS "user"
         , subq_31.mf_internal_uuid AS mf_internal_uuid
         , subq_31.__buys AS __buys
       FROM sma_28019_cte
@@ -83,14 +83,14 @@ CROSS JOIN (
         -- Add column with generated UUID
         SELECT
           DATE_TRUNC('day', ds) AS metric_time__day
-          , user_id AS user
+          , user_id AS "user"
           , 1 AS __buys
           , GEN_RANDOM_UUID() AS mf_internal_uuid
         FROM ***************************.fct_buys buys_source_src_28000
       ) subq_31
       ON
         (
-          sma_28019_cte.user = subq_31.user
+          sma_28019_cte."user" = subq_31."user"
         ) AND (
           (sma_28019_cte.metric_time__day <= subq_31.metric_time__day)
         )

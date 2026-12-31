@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Set
 from typing import Collection
 
 from metricflow_semantics.errors.error_classes import UnsupportedEngineFeatureError
+from metricflow_semantics.sql.reserved_words import RESERVED_WORDS_AND_USER
 from metricflow_semantics.sql.sql_bind_parameters import SqlBindParameterSet
 from metricflow_semantics.sql.sql_exprs import (
     SqlAddTimeExpression,
@@ -32,6 +34,11 @@ class VerticaSqlExpressionRenderer(DefaultSqlExpressionRenderer):
     """Expression renderer for the Vertica engine."""
 
     sql_engine = SqlEngine.VERTICA
+
+    @property
+    @override
+    def reserved_words(self) -> Set[str]:
+        return RESERVED_WORDS_AND_USER
 
     @property
     @override

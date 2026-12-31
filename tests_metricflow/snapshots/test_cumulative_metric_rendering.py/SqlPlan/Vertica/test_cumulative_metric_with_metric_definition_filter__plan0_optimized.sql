@@ -24,7 +24,7 @@ FROM (
     -- Join Self Over Time Range
     SELECT
       subq_17.ds AS metric_time__day
-      , revenue_src_28000.user_id AS user
+      , revenue_src_28000.user_id AS "user"
       , revenue_src_28000.revenue AS __revenue
     FROM ***************************.mf_time_spine subq_17
     INNER JOIN
@@ -39,7 +39,7 @@ FROM (
   LEFT OUTER JOIN
     ***************************.dim_users_latest users_latest_src_28000
   ON
-    subq_18.user = users_latest_src_28000.user_id
+    subq_18."user" = users_latest_src_28000.user_id
 ) subq_22
 WHERE user__home_state_latest = 'CA'
 GROUP BY

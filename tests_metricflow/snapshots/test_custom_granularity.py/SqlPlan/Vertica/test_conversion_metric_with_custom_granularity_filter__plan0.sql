@@ -74,7 +74,7 @@ FROM (
                 , subq_0.ds__extract_day AS metric_time__extract_day
                 , subq_0.ds__extract_dow AS metric_time__extract_dow
                 , subq_0.ds__extract_doy AS metric_time__extract_doy
-                , subq_0.user AS user
+                , subq_0."user" AS "user"
                 , subq_0.session AS session
                 , subq_0.visit__user AS visit__user
                 , subq_0.visit__session AS visit__session
@@ -112,7 +112,7 @@ FROM (
                   , EXTRACT(isodow FROM visits_source_src_28000.ds) AS visit__ds__extract_dow
                   , EXTRACT(doy FROM visits_source_src_28000.ds) AS visit__ds__extract_doy
                   , visits_source_src_28000.referrer_id AS visit__referrer_id
-                  , visits_source_src_28000.user_id AS user
+                  , visits_source_src_28000.user_id AS "user"
                   , visits_source_src_28000.session_id AS session
                   , visits_source_src_28000.user_id AS visit__user
                   , visits_source_src_28000.session_id AS visit__session
@@ -152,13 +152,13 @@ FROM (
               , subq_15.visits AS __visits
               , subq_15.metric_time__alien_day
               , subq_15.metric_time__day
-              , subq_15.user
+              , subq_15."user"
             FROM (
               -- Find conversions for user within the range of 7 day
               SELECT
                 subq_14.metric_time__alien_day
                 , subq_14.metric_time__day
-                , subq_14.user
+                , subq_14."user"
                 , subq_14.__buys AS buys
                 , subq_14.__visits AS visits
               FROM (
@@ -166,7 +166,7 @@ FROM (
                 SELECT DISTINCT
                   FIRST_VALUE(subq_10.__visits) OVER (
                     PARTITION BY
-                      subq_13.user
+                      subq_13."user"
                       , subq_13.metric_time__day
                       , subq_13.mf_internal_uuid
                     ORDER BY subq_10.metric_time__day DESC
@@ -174,7 +174,7 @@ FROM (
                   ) AS __visits
                   , FIRST_VALUE(subq_10.metric_time__alien_day) OVER (
                     PARTITION BY
-                      subq_13.user
+                      subq_13."user"
                       , subq_13.metric_time__day
                       , subq_13.mf_internal_uuid
                     ORDER BY subq_10.metric_time__day DESC
@@ -182,20 +182,20 @@ FROM (
                   ) AS metric_time__alien_day
                   , FIRST_VALUE(subq_10.metric_time__day) OVER (
                     PARTITION BY
-                      subq_13.user
+                      subq_13."user"
                       , subq_13.metric_time__day
                       , subq_13.mf_internal_uuid
                     ORDER BY subq_10.metric_time__day DESC
                     ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                   ) AS metric_time__day
-                  , FIRST_VALUE(subq_10.user) OVER (
+                  , FIRST_VALUE(subq_10."user") OVER (
                     PARTITION BY
-                      subq_13.user
+                      subq_13."user"
                       , subq_13.metric_time__day
                       , subq_13.mf_internal_uuid
                     ORDER BY subq_10.metric_time__day DESC
                     ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                  ) AS user
+                  ) AS "user"
                   , subq_13.mf_internal_uuid AS mf_internal_uuid
                   , subq_13.__buys AS __buys
                 FROM (
@@ -203,14 +203,14 @@ FROM (
                   SELECT
                     subq_9.metric_time__alien_day
                     , subq_9.metric_time__day
-                    , subq_9.user
+                    , subq_9."user"
                     , subq_9.__visits
                   FROM (
                     -- Select: ['__visits', 'metric_time__day', 'metric_time__alien_day', 'user']
                     SELECT
                       subq_8.metric_time__alien_day
                       , subq_8.metric_time__day
-                      , subq_8.user
+                      , subq_8."user"
                       , subq_8.__visits
                     FROM (
                       -- Metric Time Dimension 'ds'
@@ -249,7 +249,7 @@ FROM (
                         , subq_0.ds__extract_day AS metric_time__extract_day
                         , subq_0.ds__extract_dow AS metric_time__extract_dow
                         , subq_0.ds__extract_doy AS metric_time__extract_doy
-                        , subq_0.user AS user
+                        , subq_0."user" AS "user"
                         , subq_0.session AS session
                         , subq_0.visit__user AS visit__user
                         , subq_0.visit__session AS visit__session
@@ -287,7 +287,7 @@ FROM (
                           , EXTRACT(isodow FROM visits_source_src_28000.ds) AS visit__ds__extract_dow
                           , EXTRACT(doy FROM visits_source_src_28000.ds) AS visit__ds__extract_doy
                           , visits_source_src_28000.referrer_id AS visit__referrer_id
-                          , visits_source_src_28000.user_id AS user
+                          , visits_source_src_28000.user_id AS "user"
                           , visits_source_src_28000.session_id AS session
                           , visits_source_src_28000.user_id AS visit__user
                           , visits_source_src_28000.session_id AS visit__session
@@ -348,7 +348,7 @@ FROM (
                     , subq_12.metric_time__extract_day
                     , subq_12.metric_time__extract_dow
                     , subq_12.metric_time__extract_doy
-                    , subq_12.user
+                    , subq_12."user"
                     , subq_12.session_id
                     , subq_12.buy__user
                     , subq_12.buy__session_id
@@ -404,7 +404,7 @@ FROM (
                       , subq_11.ds__extract_day AS metric_time__extract_day
                       , subq_11.ds__extract_dow AS metric_time__extract_dow
                       , subq_11.ds__extract_doy AS metric_time__extract_doy
-                      , subq_11.user
+                      , subq_11."user"
                       , subq_11.session_id
                       , subq_11.buy__user
                       , subq_11.buy__session_id
@@ -452,7 +452,7 @@ FROM (
                         , EXTRACT(year FROM buys_source_src_28000.ds_month) AS buy__ds_month__extract_year
                         , EXTRACT(quarter FROM buys_source_src_28000.ds_month) AS buy__ds_month__extract_quarter
                         , EXTRACT(month FROM buys_source_src_28000.ds_month) AS buy__ds_month__extract_month
-                        , buys_source_src_28000.user_id AS user
+                        , buys_source_src_28000.user_id AS "user"
                         , buys_source_src_28000.session_id
                         , buys_source_src_28000.user_id AS buy__user
                         , buys_source_src_28000.session_id AS buy__session_id
@@ -462,7 +462,7 @@ FROM (
                 ) subq_13
                 ON
                   (
-                    subq_10.user = subq_13.user
+                    subq_10."user" = subq_13."user"
                   ) AND (
                     (
                       subq_10.metric_time__day <= subq_13.metric_time__day

@@ -23,7 +23,7 @@ FROM (
     -- Read Elements From Semantic Model 'listings_latest'
     -- Metric Time Dimension 'ds'
     SELECT
-      user_id AS user
+      user_id AS "user"
       , 1 AS __listings
     FROM ***************************.dim_listings_latest listings_latest_src_28000
   ) subq_27
@@ -37,13 +37,13 @@ FROM (
     -- Compute Metrics via Expressions
     -- Select: ['user', 'user__revenue_all_time']
     SELECT
-      user_id AS user
+      user_id AS "user"
       , SUM(revenue) AS user__revenue_all_time
     FROM ***************************.fct_revenue revenue_src_28000
     GROUP BY
       user_id
   ) subq_35
   ON
-    subq_27.user = subq_35.user
+    subq_27."user" = subq_35."user"
 ) subq_37
 WHERE user__revenue_all_time > 1

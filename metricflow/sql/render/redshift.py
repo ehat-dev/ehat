@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from collections.abc import Set
 from typing import Collection
 
 from metricflow_semantics.errors.error_classes import UnsupportedEngineFeatureError
+from metricflow_semantics.sql.reserved_words import RESERVED_WORDS_AND_USER
 from metricflow_semantics.sql.sql_bind_parameters import SqlBindParameterSet
 from metricflow_semantics.sql.sql_exprs import (
     SqlExtractExpression,
@@ -27,6 +29,16 @@ class RedshiftSqlExpressionRenderer(DefaultSqlExpressionRenderer):
     """Expression renderer for the Redshift engine."""
 
     sql_engine = SqlEngine.REDSHIFT
+
+    @property
+    @override
+    def reserved_words(self) -> Set[str]:
+        return RESERVED_WORDS_AND_USER
+
+    @override
+    def quote_name(self, name: str) -> str:
+        # Redshift reads names without quotes as lowercase.
+        return super().quote_name(name.lower())
 
     @property
     @override

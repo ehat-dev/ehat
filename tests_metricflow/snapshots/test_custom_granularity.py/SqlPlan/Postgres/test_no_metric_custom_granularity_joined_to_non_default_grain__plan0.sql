@@ -202,7 +202,7 @@ FROM (
         , subq_0.user__archived_at__extract_dow AS user__archived_at__extract_dow
         , subq_0.user__archived_at__extract_doy AS user__archived_at__extract_doy
         , subq_3.metric_time__day AS metric_time__day
-        , subq_0.user AS user
+        , subq_0."user" AS "user"
         , subq_0.home_state AS home_state
         , subq_0.user__home_state AS user__home_state
         , subq_0.__subdaily_join_to_time_spine_metric AS __subdaily_join_to_time_spine_metric
@@ -398,7 +398,7 @@ FROM (
           , EXTRACT(day FROM users_ds_source_src_28000.archived_at) AS user__archived_at__extract_day
           , EXTRACT(isodow FROM users_ds_source_src_28000.archived_at) AS user__archived_at__extract_dow
           , EXTRACT(doy FROM users_ds_source_src_28000.archived_at) AS user__archived_at__extract_doy
-          , users_ds_source_src_28000.user_id AS user
+          , users_ds_source_src_28000.user_id AS "user"
         FROM ***************************.dim_users users_ds_source_src_28000
       ) subq_0
       CROSS JOIN (

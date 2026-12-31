@@ -75,7 +75,7 @@ FROM (
           , subq_5.listing__created_at__extract_doy AS listing__created_at__extract_doy
           , subq_8.metric_time__day AS metric_time__day
           , subq_5.listing AS listing
-          , subq_5.user AS user
+          , subq_5."user" AS "user"
           , subq_5.listing__user AS listing__user
           , subq_5.country_latest AS country_latest
           , subq_5.is_lux_latest AS is_lux_latest
@@ -147,7 +147,7 @@ FROM (
             , listings_latest_src_28000.is_lux AS listing__is_lux_latest
             , listings_latest_src_28000.capacity AS listing__capacity_latest
             , listings_latest_src_28000.listing_id AS listing
-            , listings_latest_src_28000.user_id AS user
+            , listings_latest_src_28000.user_id AS "user"
             , listings_latest_src_28000.user_id AS listing__user
           FROM ***************************.dim_listings_latest listings_latest_src_28000
         ) subq_5
@@ -204,7 +204,7 @@ FROM (
         FULL OUTER JOIN (
           -- Select: ['home_state_latest', 'user']
           SELECT
-            subq_9.user
+            subq_9."user"
             , subq_9.home_state_latest
           FROM (
             -- Read Elements From Semantic Model 'users_latest'
@@ -233,12 +233,12 @@ FROM (
               , CASE WHEN EXTRACT(dow FROM users_latest_src_28000.ds) = 0 THEN EXTRACT(dow FROM users_latest_src_28000.ds) + 7 ELSE EXTRACT(dow FROM users_latest_src_28000.ds) END AS user__ds_latest__extract_dow
               , EXTRACT(doy FROM users_latest_src_28000.ds) AS user__ds_latest__extract_doy
               , users_latest_src_28000.home_state_latest AS user__home_state_latest
-              , users_latest_src_28000.user_id AS user
+              , users_latest_src_28000.user_id AS "user"
             FROM ***************************.dim_users_latest users_latest_src_28000
           ) subq_9
         ) subq_10
         ON
-          subq_5.user = subq_10.user
+          subq_5."user" = subq_10."user"
       ) subq_11
     ) subq_12
     WHERE subq_12.metric_time__day BETWEEN '2020-01-01' AND '2020-01-03'

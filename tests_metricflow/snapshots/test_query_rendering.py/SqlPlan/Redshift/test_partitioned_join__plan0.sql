@@ -89,7 +89,7 @@ FROM (
             , subq_1.metric_time__extract_dow AS metric_time__extract_dow
             , subq_1.metric_time__extract_doy AS metric_time__extract_doy
             , subq_1.verification AS verification
-            , subq_1.user AS user
+            , subq_1."user" AS "user"
             , subq_1.verification__user AS verification__user
             , subq_1.verification_type AS verification_type
             , subq_1.verification__verification_type AS verification__verification_type
@@ -153,7 +153,7 @@ FROM (
               , subq_0.ds__extract_dow AS metric_time__extract_dow
               , subq_0.ds__extract_doy AS metric_time__extract_doy
               , subq_0.verification
-              , subq_0.user
+              , subq_0."user"
               , subq_0.verification__user
               , subq_0.verification_type
               , subq_0.verification__verification_type
@@ -209,7 +209,7 @@ FROM (
                 , EXTRACT(doy FROM id_verifications_src_28000.ds_partitioned) AS verification__ds_partitioned__extract_doy
                 , id_verifications_src_28000.verification_type AS verification__verification_type
                 , id_verifications_src_28000.verification_id AS verification
-                , id_verifications_src_28000.user_id AS user
+                , id_verifications_src_28000.user_id AS "user"
                 , id_verifications_src_28000.user_id AS verification__user
               FROM ***************************.fct_id_verifications id_verifications_src_28000
             ) subq_0
@@ -218,7 +218,7 @@ FROM (
             -- Select: ['home_state', 'ds_partitioned__day', 'user']
             SELECT
               subq_3.ds_partitioned__day
-              , subq_3.user
+              , subq_3."user"
               , subq_3.home_state
             FROM (
               -- Metric Time Dimension 'created_at'
@@ -408,7 +408,7 @@ FROM (
                 , subq_2.created_at__extract_day AS metric_time__extract_day
                 , subq_2.created_at__extract_dow AS metric_time__extract_dow
                 , subq_2.created_at__extract_doy AS metric_time__extract_doy
-                , subq_2.user
+                , subq_2."user"
                 , subq_2.home_state
                 , subq_2.user__home_state
                 , subq_2.__new_users
@@ -597,14 +597,14 @@ FROM (
                   , EXTRACT(day FROM users_ds_source_src_28000.archived_at) AS user__archived_at__extract_day
                   , CASE WHEN EXTRACT(dow FROM users_ds_source_src_28000.archived_at) = 0 THEN EXTRACT(dow FROM users_ds_source_src_28000.archived_at) + 7 ELSE EXTRACT(dow FROM users_ds_source_src_28000.archived_at) END AS user__archived_at__extract_dow
                   , EXTRACT(doy FROM users_ds_source_src_28000.archived_at) AS user__archived_at__extract_doy
-                  , users_ds_source_src_28000.user_id AS user
+                  , users_ds_source_src_28000.user_id AS "user"
                 FROM ***************************.dim_users users_ds_source_src_28000
               ) subq_2
             ) subq_3
           ) subq_4
           ON
             (
-              subq_1.user = subq_4.user
+              subq_1."user" = subq_4."user"
             ) AND (
               subq_1.ds_partitioned__day = subq_4.ds_partitioned__day
             )

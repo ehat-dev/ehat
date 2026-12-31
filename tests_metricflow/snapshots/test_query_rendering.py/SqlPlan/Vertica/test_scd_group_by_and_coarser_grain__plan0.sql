@@ -123,7 +123,7 @@ FROM (
               , subq_1.listing AS listing
               , subq_1.guest AS guest
               , subq_1.host AS host
-              , subq_1.user AS user
+              , subq_1."user" AS "user"
               , subq_1.booking__listing AS booking__listing
               , subq_1.booking__guest AS booking__guest
               , subq_1.booking__host AS booking__host
@@ -216,7 +216,7 @@ FROM (
                 , subq_0.listing
                 , subq_0.guest
                 , subq_0.host
-                , subq_0.user
+                , subq_0."user"
                 , subq_0.booking__listing
                 , subq_0.booking__guest
                 , subq_0.booking__host
@@ -303,7 +303,7 @@ FROM (
                   , bookings_source_src_26000.listing_id AS listing
                   , bookings_source_src_26000.guest_id AS guest
                   , bookings_source_src_26000.host_id AS host
-                  , bookings_source_src_26000.guest_id AS user
+                  , bookings_source_src_26000.guest_id AS "user"
                   , bookings_source_src_26000.listing_id AS booking__listing
                   , bookings_source_src_26000.guest_id AS booking__guest
                   , bookings_source_src_26000.host_id AS booking__host
@@ -372,7 +372,7 @@ FROM (
                   , listings_src_26000.is_lux AS listing__is_lux
                   , listings_src_26000.capacity AS listing__capacity
                   , listings_src_26000.listing_id AS listing
-                  , listings_src_26000.user_id AS user
+                  , listings_src_26000.user_id AS "user"
                   , listings_src_26000.user_id AS listing__user
                 FROM ***************************.dim_listings listings_src_26000
               ) subq_2

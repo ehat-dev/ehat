@@ -9,7 +9,7 @@ WITH sma_28019_cte AS (
   -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
-    , user_id AS user
+    , user_id AS "user"
     , 1 AS __visits
   FROM ***************************.fct_visits visits_source_src_28000
 )
@@ -65,7 +65,7 @@ FROM (
         SELECT DISTINCT
           FIRST_VALUE(subq_32.__visits) OVER (
             PARTITION BY
-              subq_35.user
+              subq_35."user"
               , subq_35.metric_time__day
               , subq_35.mf_internal_uuid
             ORDER BY subq_32.metric_time__day DESC
@@ -73,7 +73,7 @@ FROM (
           ) AS __visits
           , FIRST_VALUE(subq_32.metric_time__alien_day) OVER (
             PARTITION BY
-              subq_35.user
+              subq_35."user"
               , subq_35.metric_time__day
               , subq_35.mf_internal_uuid
             ORDER BY subq_32.metric_time__day DESC
@@ -81,20 +81,20 @@ FROM (
           ) AS metric_time__alien_day
           , FIRST_VALUE(subq_32.metric_time__day) OVER (
             PARTITION BY
-              subq_35.user
+              subq_35."user"
               , subq_35.metric_time__day
               , subq_35.mf_internal_uuid
             ORDER BY subq_32.metric_time__day DESC
             ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
           ) AS metric_time__day
-          , FIRST_VALUE(subq_32.user) OVER (
+          , FIRST_VALUE(subq_32."user") OVER (
             PARTITION BY
-              subq_35.user
+              subq_35."user"
               , subq_35.metric_time__day
               , subq_35.mf_internal_uuid
             ORDER BY subq_32.metric_time__day DESC
             ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-          ) AS user
+          ) AS "user"
           , subq_35.mf_internal_uuid AS mf_internal_uuid
           , subq_35.__buys AS __buys
         FROM (
@@ -105,7 +105,7 @@ FROM (
           SELECT
             subq_29.alien_day AS metric_time__alien_day
             , sma_28019_cte.metric_time__day AS metric_time__day
-            , sma_28019_cte.user AS user
+            , sma_28019_cte."user" AS "user"
             , sma_28019_cte.__visits AS __visits
           FROM sma_28019_cte
           LEFT OUTER JOIN
@@ -119,14 +119,14 @@ FROM (
           -- Add column with generated UUID
           SELECT
             DATE_TRUNC('day', ds) AS metric_time__day
-            , user_id AS user
+            , user_id AS "user"
             , 1 AS __buys
             , CONCAT(CAST(RANDOM()*100000000 AS INT)::VARCHAR,CAST(RANDOM()*100000000 AS INT)::VARCHAR) AS mf_internal_uuid
           FROM ***************************.fct_buys buys_source_src_28000
         ) subq_35
         ON
           (
-            subq_32.user = subq_35.user
+            subq_32."user" = subq_35."user"
           ) AND (
             (
               subq_32.metric_time__day <= subq_35.metric_time__day
