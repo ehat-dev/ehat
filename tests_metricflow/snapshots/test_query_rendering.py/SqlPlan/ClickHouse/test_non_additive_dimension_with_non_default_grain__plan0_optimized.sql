@@ -5,18 +5,13 @@ docstring:
 sql_engine: ClickHouse
 ---
 SELECT
-  SUM(subq_11.__total_account_balance_first_day_of_month) AS total_account_balance_first_day_of_month
+  SUM(__total_account_balance_first_day_of_month) AS total_account_balance_first_day_of_month
 FROM (
   SELECT
     toStartOfMonth(ds_month) AS ds_month__month
     , account_balance AS __total_account_balance_first_day_of_month
+    , MIN(toStartOfMonth(ds_month)) OVER () AS ds_month__month__complete
   FROM ***************************.fct_accounts accounts_source_src_28000
 ) subq_11
-INNER JOIN (
-  SELECT
-    MIN(toStartOfMonth(ds_month)) AS ds_month__month__complete
-  FROM ***************************.fct_accounts accounts_source_src_28000
-) subq_13
-ON
-  subq_11.ds_month__month = subq_13.ds_month__month__complete
+WHERE ds_month__month = ds_month__month__complete
 SETTINGS join_use_nulls = 1

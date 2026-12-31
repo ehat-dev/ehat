@@ -1067,7 +1067,7 @@ def test_rewriting_distinct_select_node_is_not_reduced(
         select_columns=(
             SqlSelectColumn(
                 expr=SqlColumnReferenceExpression.create(
-                    col_ref=SqlColumnReference(table_alias="a", column_name="booking_value")
+                    col_ref=SqlColumnReference(table_alias="b", column_name="booking_value")
                 ),
                 column_alias="booking_value",
             ),
@@ -1251,3 +1251,70 @@ def test_joined_sub_query_selecting_a_generated_uuid_is_not_reduced(
         sql_plan_node=sub_query_reducer.optimize(select_node),
         plan_id="after_reducing",
     )
+
+
+@pytest.mark.parametrize("use_constant", (True, False))
+def test_left_join_preserves_scalar_on_nullable_side(
+    join_select_statement: SqlSelectStatementNode,
+    use_constant: bool,
+) -> None:
+    """A missing right row must remain NULL for both constants and COALESCE."""
+    join = join_select_statement.join_descs[0]
+    right = join.right_source.as_select_node
+    assert right is not None and join.join_type == SqlJoinType.LEFT_OUTER
+    country, key = right.select_columns
+    filled_country = SqlAggregateFunctionExpression.create(
+        sql_function=SqlFunction.COALESCE, sql_function_args=(country.expr, SqlStringLiteralExpression.create("other"))
+    )
+    assert not filled_country.lineage.contains_aggregate_exprs
+    country_expr = SqlStringLiteralExpression.create("other") if use_constant else filled_country
+    projection = right.with_select_columns((SqlSelectColumn(expr=country_expr, column_alias=country.column_alias), key))
+    query = SqlSelectStatementNode.create(
+        description="Lookup country",
+        select_columns=(SqlSelectColumn.from_column_reference(join.right_source_alias, country.column_alias),),
+        from_source=join_select_statement.from_source,
+        from_source_alias=join_select_statement.from_source_alias,
+        join_descs=(join.with_right_source(projection),),
+    )
+    reduced = SqlRewritingSubQueryReducer().optimize(query).as_select_node
+    assert reduced is not None
+    assert reduced.join_descs[0].right_source.as_select_node is not None
+
+
+def test_distinct_join_sources_preserve_cardinality() -> None:
+    """Flattening either input would multiply matching rows or duplicate an unmatched row."""
+
+    def unique_ids(name: str) -> SqlSelectStatementNode:
+        return SqlSelectStatementNode.create(
+            description="Unique keys",
+            select_columns=(SqlSelectColumn.from_column_reference(name, "id"),),
+            from_source=SqlTableNode.create(sql_table=SqlTable(schema_name=None, table_name=name)),
+            from_source_alias=name,
+            distinct=True,
+        )
+
+    query = SqlSelectStatementNode.create(
+        description="Join distinct sources",
+        select_columns=(SqlSelectColumn.from_column_reference("l", "id"),),
+        from_source=unique_ids("visitors"),
+        from_source_alias="l",
+        join_descs=(
+            SqlJoinDescription(
+                right_source=unique_ids("buyers"),
+                right_source_alias="r",
+                join_type=SqlJoinType.LEFT_OUTER,
+                on_condition=SqlComparisonExpression.create(
+                    SqlColumnReferenceExpression.from_column_reference("l", "id"),
+                    SqlComparison.EQUALS,
+                    SqlColumnReferenceExpression.from_column_reference("r", "id"),
+                ),
+            ),
+        ),
+    )
+    renderer = DuckDbSqlPlanRenderer()
+    with duckdb.connect(":memory:") as connection:
+        connection.execute("CREATE TABLE visitors AS SELECT * FROM (VALUES (1), (1), (2), (2)) v(id)")
+        connection.execute("CREATE TABLE buyers AS SELECT * FROM (VALUES (1), (1)) b(id)")
+        for plan in (query, SqlRewritingSubQueryReducer().optimize(query)):
+            sql = renderer.render_sql_plan(SqlPlan(plan)).sql
+            assert connection.execute(sql + " ORDER BY ALL").fetchall() == [(1,), (2,)]

@@ -50,4 +50,16 @@ LEFT OUTER JOIN (
     , metric_time__hour
 ) subq_18
 ON
-  subq_23.metric_time__hour = subq_18.metric_time__hour
+  (
+    (
+      subq_23.metric_time__alien_day = subq_18.metric_time__alien_day
+    ) OR (
+      (
+        subq_23.metric_time__alien_day IS NULL
+      ) AND (
+        subq_18.metric_time__alien_day IS NULL
+      )
+    )
+  ) AND (
+    subq_23.metric_time__hour = subq_18.metric_time__hour
+  )

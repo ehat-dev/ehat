@@ -528,14 +528,23 @@ class SqlPlanJoinBuilder:
     def make_join_to_time_spine_join_description(
         node: JoinToTimeSpineNode,
         time_spine_alias: str,
-        time_spine_column_name: str,
-        parent_column_name: str,
+        join_columns: Sequence[ColumnEqualityDescription],
         parent_sql_select_node: SqlSelectStatementNode,
         parent_alias: str,
     ) -> SqlJoinDescription:
         """Build join expression used to join a metric to a time spine dataset."""
+        if not node.standard_offset_window and not node.offset_to_grain:
+            return SqlPlanJoinBuilder.make_column_equality_sql_join_description(
+                right_source_node=parent_sql_select_node,
+                left_source_alias=time_spine_alias,
+                right_source_alias=parent_alias,
+                column_equality_descriptions=join_columns,
+                join_type=node.join_type,
+            )
+
+        (anchor,) = join_columns
         left_expr: SqlExpressionNode = SqlColumnReferenceExpression.create(
-            col_ref=SqlColumnReference(table_alias=time_spine_alias, column_name=time_spine_column_name)
+            col_ref=SqlColumnReference(table_alias=time_spine_alias, column_name=anchor.left_column_alias)
         )
         if node.standard_offset_window:
             left_expr = SqlSubtractTimeIntervalExpression.create(
@@ -553,7 +562,7 @@ class SqlPlanJoinBuilder:
                 left_expr=left_expr,
                 comparison=SqlComparison.EQUALS,
                 right_expr=SqlColumnReferenceExpression.create(
-                    col_ref=SqlColumnReference(table_alias=parent_alias, column_name=parent_column_name)
+                    col_ref=SqlColumnReference(table_alias=parent_alias, column_name=anchor.right_column_alias)
                 ),
             ),
             join_type=node.join_type,

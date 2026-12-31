@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 from _pytest.fixtures import FixtureRequest
+from metricflow_semantics.errors.error_classes import InvalidQueryException
 from metricflow_semantics.specs.query_param_implementations import (
     DimensionOrEntityParameter,
     MetricParameter,
@@ -13,9 +14,11 @@ from metricflow_semantics.test_helpers.config_helpers import MetricFlowTestConfi
 from metricflow.engine.metricflow_engine import MetricFlowQueryRequest
 from metricflow.protocols.sql_client import SqlClient
 from metricflow.sql.optimizer.optimization_levels import SqlOptimizationLevel
+from metricflow_semantic_interfaces.implementations.semantic_manifest import PydanticSemanticManifest
+from tests_metricflow.fixtures.manifest_fixtures import MetricFlowEngineTestFixture
 from tests_metricflow.integration.conftest import IntegrationTestHelpers
 from tests_metricflow.snapshot_utils import assert_str_snapshot_equal
-from tests_metricflow.sql.compare_data_table import check_data_tables_are_equal
+from tests_metricflow.sql.compare_data_table import assert_data_tables_equal, check_data_tables_are_equal
 
 
 @pytest.mark.sql_engine_snapshot
@@ -381,6 +384,33 @@ def test_saved_query_override_order_by_and_limit(  # noqa: D103
         snapshot_str=query_result.result_df.text_format(),
         sql_engine=sql_client.sql_engine_type,
     )
+
+
+@pytest.mark.duckdb_only
+def test_saved_query_min_max_only(
+    it_helpers: IntegrationTestHelpers, simple_semantic_manifest: PydanticSemanticManifest
+) -> None:
+    """A saved query returns the same single row of bounds as the inline query."""
+    manifest = simple_semantic_manifest.copy(deep=True)
+    saved_query = next(query for query in manifest.saved_queries if query.name == "dimensions_only")
+    group_by_name = "Dimension('listing__capacity_latest')"
+    saved_query.query_params.group_by = [group_by_name]
+    engine = MetricFlowEngineTestFixture.from_parameters(it_helpers.sql_client, manifest).metricflow_engine
+
+    saved = engine.query(MetricFlowQueryRequest.create(saved_query_name=saved_query.name, min_max_only=True)).result_df
+    inline = engine.query(MetricFlowQueryRequest.create(group_by_names=[group_by_name], min_max_only=True)).result_df
+    if saved is None or inline is None:
+        pytest.fail("Expected the smallest and largest capacity.")
+    assert_data_tables_equal(saved, inline)
+    if saved.row_count != 1 or saved.column_count != 2:
+        pytest.fail(f"Expected one row with a minimum and a maximum, got {saved.text_format()}")
+
+
+@pytest.mark.duckdb_only
+def test_saved_query_with_metrics_rejects_min_max_only(it_helpers: IntegrationTestHelpers) -> None:
+    """The option is rejected for metrics, as it is in an inline query, instead of being ignored."""
+    with pytest.raises(InvalidQueryException, match="min_max_only"):
+        it_helpers.mf_engine.query(MetricFlowQueryRequest.create(saved_query_name="p0_booking", min_max_only=True))
 
 
 @pytest.mark.sql_engine_snapshot
