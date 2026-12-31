@@ -29,6 +29,7 @@ from metricflow_semantics.specs.instance_spec import InstanceSpec
 from metricflow_semantics.specs.metadata_spec import MetadataSpec
 from metricflow_semantics.specs.metric_spec import MetricSpec
 from metricflow_semantics.specs.spec_set import InstanceSpecSet
+from metricflow_semantics.specs.time_dimension_spec import TimeDimensionSpec
 from metricflow_semantics.specs.where_filter.where_filter_spec import WhereFilterSpec
 from metricflow_semantics.sql.sql_bind_parameters import SqlBindParameterSet
 from metricflow_semantics.sql.sql_exprs import (
@@ -442,6 +443,31 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         """Generates the query that realizes the behavior of the JoinOnEntitiesNode."""
         from_data_set = self.get_output_data_set(node.left_node)
         from_data_set_alias = self._next_unique_table_alias()
+
+        if node.join_targets and node.join_targets[0].join_type is SqlJoinType.SEMI:
+            # Existence is a filter. It preserves every left-hand column and its aggregation state.
+            (target,) = node.join_targets
+            return SqlDataSet(
+                instance_set=from_data_set.instance_set,
+                sql_select_node=SqlSelectStatementNode.create(
+                    description="Require a matching dimension row",
+                    select_columns=from_data_set.instance_set.transform(
+                        CreateSelectColumnsForInstances(
+                            from_data_set_alias, self._intermediate_column_resolver(from_data_set.instance_set)
+                        )
+                    ).get_columns(),
+                    from_source=from_data_set.checked_sql_select_node,
+                    from_source_alias=from_data_set_alias,
+                    join_descs=(
+                        SqlJoinDescription(
+                            right_source=self.get_output_data_set(target.join_node).checked_sql_select_node,
+                            right_source_alias=self._next_unique_table_alias(),
+                            join_type=target.join_type,
+                            on_condition=self._render_where_constraint_expr(target.existence_filters),
+                        ),
+                    ),
+                ),
+            )
 
         # Change the aggregation state for the simple-metric inputs to be partially aggregated if it was previously aggregated
         # since we removed the entities and added the dimensions. The dimensions could have the same value for
@@ -1371,13 +1397,17 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
 
         requested_agg_time_dimension_specs = FrozenOrderedSet(node.requested_agg_time_dimension_specs)
         time_dimension_specs_to_pass_from_time_spine = requested_agg_time_dimension_specs.union(
-            node.join_on_time_dimension_specs, node.filter_time_dimension_specs
+            (*node.join_on_time_dimension_specs, *node.filter_time_dimension_specs)
         )
 
         join_columns = tuple(
             ColumnEqualityDescription(
-                left_column_alias=time_spine_data_set.instance_from_time_dimension_grain_and_date_part(
-                    time_granularity_name=spec.time_granularity_name, date_part=spec.date_part
+                left_column_alias=(
+                    time_spine_data_set.instance_for_time_dimension(node.period_start_spec)
+                    if node.period_start_spec
+                    else time_spine_data_set.instance_from_time_dimension_grain_and_date_part(
+                        time_granularity_name=spec.time_granularity_name, date_part=spec.date_part
+                    )
                 ).associated_column.column_name,
                 right_column_alias=self._column_association_resolver.resolve_spec(spec).column_name,
                 # An hour can exist on both sides even when its daily calendar mapping is missing.
@@ -1385,10 +1415,28 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             )
             for spec in node.join_on_time_dimension_specs
         )
+        for value_spec in node.period_value_specs:
+            alias = self._column_association_resolver.resolve_spec(value_spec).column_name
+            join_columns += (
+                ColumnEqualityDescription(left_column_alias=alias, right_column_alias=alias, treat_nulls_as_equal=True),
+            )
+        # For a week split across calendar periods, use the start of the intersection.
+        # Jan 2 belongs to the week of Dec 30, but the January portion starts on Jan 1.
+        calendar_boundary = None
+        if node.period_start_spec and node.period_start_spec.base_granularity is TimeGranularity.WEEK:
+            calendar_specs = tuple(
+                spec
+                for spec in requested_agg_time_dimension_specs
+                if spec.base_granularity and spec.base_granularity > TimeGranularity.WEEK
+            )
+            if calendar_specs:
+                boundary = min(calendar_specs, key=lambda spec: spec.base_granularity_sort_key)
+                calendar_boundary = self._column_association_resolver.resolve_spec(boundary).column_name
         join_description = SqlPlanJoinBuilder.make_join_to_time_spine_join_description(
             node=node,
             time_spine_alias=time_spine_alias,
             join_columns=join_columns,
+            calendar_boundary=calendar_boundary,
             parent_sql_select_node=parent_data_set.checked_sql_select_node,
             parent_alias=parent_alias,
         )
@@ -1443,7 +1491,9 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         # Does not apply if one of the granularities selected matches the time spine column granularity.
         where_filter: Optional[SqlExpressionNode] = None
         need_where_filter = (
-            node.offset_to_grain and node.join_on_time_dimension_specs[0] not in requested_agg_time_dimension_specs
+            node.offset_to_grain
+            and not node.period_start_spec
+            and node.join_on_time_dimension_specs[0] not in requested_agg_time_dimension_specs
         )
 
         # Filter down to one row per granularity period requested in the group by. Any other granularities
@@ -1453,6 +1503,8 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 table_alias=time_spine_alias, column_name=join_columns[0].right_column_alias
             )
             for requested_spec in node.requested_agg_time_dimension_specs:
+                if requested_spec.date_part:
+                    continue
                 column_name = self._column_association_resolver.resolve_spec(requested_spec).column_name
                 column_to_filter_expr = SqlColumnReferenceExpression.from_column_reference(
                     table_alias=time_spine_alias, column_name=column_name
@@ -2138,7 +2190,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         )
 
         # Build a subquery that offsets the first and last value columns.
-        # Ex: LEAD(ds__fiscal_quarter__first_value, 1) OVER (ORDER BY ds__fiscal_quarter) AS ds__fiscal_quarter__first_value__offset
+        # Order by the first physical date. Fiscal labels need not sort chronologically.
         custom_grain_column = SqlSelectColumn.from_column_reference(
             column_name=custom_grain_column_name, table_alias=unique_rows_alias
         )
@@ -2160,7 +2212,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                             bounds_column.reference_from(unique_rows_alias),
                             SqlIntegerExpression.create(node.offset_window.count),
                         ),
-                        order_by_args=(SqlWindowOrderByArgument(custom_grain_column.expr),),
+                        order_by_args=(SqlWindowOrderByArgument(bounds_columns[0].reference_from(unique_rows_alias)),),
                     ),
                     column_alias=offset_bounds_instance.associated_column.column_name,
                 ),
@@ -2225,6 +2277,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             cte_sources=(cte,),
             from_source_alias=cte_alias,
             join_descs=(join_desc,),
+            where=self._period_exists(first_value_offset_column),
         )
         offset_base_grain_subquery_alias = self._next_unique_table_alias()
 
@@ -2236,20 +2289,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             new_instance = base_grain_instance.with_new_spec(
                 new_spec=spec, column_association_resolver=self._column_association_resolver
             )
-            if spec.date_part:
-                expr: SqlExpressionNode = SqlExtractExpression.create(
-                    date_part=spec.date_part, arg=offset_base_column_ref
-                )
-            else:
-                assert (
-                    spec.time_granularity is not None
-                ), "Got no time granularity or date part for required time spine spec."
-                if spec.time_granularity.base_granularity == base_grain.base_granularity:
-                    expr = offset_base_column_ref
-                else:
-                    expr = SqlDateTruncExpression.create(
-                        time_granularity=spec.time_granularity.base_granularity, arg=offset_base_column_ref
-                    )
+            expr = self._custom_offset_expression(spec, offset_base_column_ref, base_grain)
             requested_columns += (SqlSelectColumn(expr=expr, column_alias=new_instance.associated_column.column_name),)
             requested_instances += (new_instance,)
 
@@ -2268,24 +2308,26 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             ),
         )
 
+    @staticmethod
+    def _period_exists(shifted_column: SqlSelectColumn) -> SqlExpressionNode:
+        """Drop dates shifted past the last period in the calendar, as a standard offset does."""
+        column_name = shifted_column.column_alias
+        return SqlStringExpression.create(sql_expr=f"{column_name} IS NOT NULL", used_columns=(column_name,))
+
+    @staticmethod
+    def _custom_offset_expression(
+        spec: TimeDimensionSpec, shifted_date: SqlExpressionNode, base_grain: ExpandedTimeGranularity
+    ) -> SqlExpressionNode:
+        """Derive standard grains and date parts from a temporal key, never a display name."""
+        if spec.date_part:
+            return SqlExtractExpression.create(date_part=spec.date_part, arg=shifted_date)
+        if spec.time_granularity == base_grain:
+            return shifted_date
+        assert spec.base_granularity is not None
+        return SqlDateTruncExpression.create(time_granularity=spec.base_granularity, arg=shifted_date)
+
     def visit_offset_custom_granularity_node(self, node: OffsetCustomGranularityNode) -> SqlDataSet:  # noqa: D102
-        """Build a SQL query that offsets the given custom grain by the requested number of periods.
-
-        The base grain is also needed in the output query in order to join to the metric source.
-        To offset 1 fiscal_quarter, the SQL would look like this:
-
-        SELECT
-            date_day,
-            fiscal_quarter__lead AS metric_time__fiscal_quarter
-        FROM ANALYTICS_DEV.DBT_JSTEIN.ALL_DAYS a
-        INNER JOIN (
-            SELECT
-                fiscal_quarter,
-                LEAD(fiscal_quarter, 1) OVER (ORDER BY fiscal_quarter) AS fiscal_quarter__lead
-            FROM ANALYTICS_DEV.DBT_JSTEIN.ALL_DAYS
-            GROUP BY fiscal_quarter
-        ) b ON b.fiscal_quarter = a.fiscal_quarter
-        """
+        """Shift entire periods in physical calendar order, retaining the source date for the fact join."""
         cte_data_set = self.get_output_data_set(node.time_spine_node)
         cte_alias = self._next_unique_cte_alias()
         cte_node = SqlCteNode.create(select_statement=cte_data_set.checked_sql_select_node, cte_alias=cte_alias)
@@ -2294,25 +2336,41 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             time_granularity_name=custom_grain_name, date_part=None
         )
 
-        # Build subquery with LEAD column.
+        spine = self._get_time_spine_for_custom_granularity(custom_grain_name)
+        base_grain = ExpandedTimeGranularity.from_time_granularity(spine.base_granularity)
+        base_grain_instance = cte_data_set.instance_from_time_dimension_grain_and_date_part(
+            time_granularity_name=base_grain.name
+        )
+        base_grain_column = SqlSelectColumn.from_column_reference(
+            table_alias=cte_alias, column_name=base_grain_instance.associated_column.column_name
+        )
         custom_grain_column = SqlSelectColumn.from_column_reference(
             table_alias=cte_alias, column_name=custom_grain_instance.associated_column.column_name
         )
-        offset_instance = custom_grain_instance.with_new_spec(
-            new_spec=custom_grain_instance.spec.with_window_functions((SqlWindowFunction.LEAD,)),
-            column_association_resolver=self._column_association_resolver,
-        )
-        offset_column = SqlSelectColumn(
-            expr=SqlWindowFunctionExpression.create(
-                sql_function=SqlWindowFunction.LEAD,
-                sql_function_args=(custom_grain_column.expr, SqlIntegerExpression.create(node.offset_window.count)),
-                order_by_args=(SqlWindowOrderByArgument(custom_grain_column.expr),),
-            ),
-            column_alias=offset_instance.associated_column.column_name,
-        )
+        period_start = SqlAggregateFunctionExpression.create(SqlFunction.MIN, (base_grain_column.expr,))
+
+        def shift(instance: TimeDimensionInstance, value: SqlExpressionNode) -> SqlSelectColumn:
+            return SqlSelectColumn(
+                expr=SqlWindowFunctionExpression.create(
+                    sql_function=SqlWindowFunction.LEAD,
+                    sql_function_args=(value, SqlIntegerExpression.create(node.offset_window.count)),
+                    order_by_args=(SqlWindowOrderByArgument(period_start),),
+                )
+                if node.offset_window.count
+                else value,
+                column_alias=self._column_association_resolver.resolve_spec(
+                    instance.spec.with_window_functions((SqlWindowFunction.LEAD,))
+                ).column_name,
+            )
+
+        offset_column = shift(custom_grain_instance, custom_grain_column.expr)
+        offset_start = shift(base_grain_instance, period_start)
+        period_columns: tuple[SqlSelectColumn, ...] = (custom_grain_column, offset_column)
+        if any(not spec.has_custom_grain for spec in node.required_time_spine_specs):
+            period_columns += (offset_start,)
         subquery = SqlSelectStatementNode.create(
             description="Offset Custom Granularity",
-            select_columns=(custom_grain_column, offset_column),
+            select_columns=period_columns,
             from_source=SqlTableNode.create(sql_table=SqlTable(schema_name=None, table_name=cte_alias)),
             from_source_alias=cte_alias,
             group_bys=(custom_grain_column,),
@@ -2331,26 +2389,37 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             ),
         )
 
-        # Build outer query select columns.
-        base_grain = ExpandedTimeGranularity.from_time_granularity(
-            self._get_time_spine_for_custom_granularity(custom_grain_name).base_granularity
-        )
-        base_grain_instance = cte_data_set.instance_from_time_dimension_grain_and_date_part(
-            time_granularity_name=base_grain.name
-        )
-        base_grain_column = SqlSelectColumn.from_column_reference(
-            table_alias=cte_alias, column_name=base_grain_instance.associated_column.column_name
-        )
         offset_column_ref_expr = offset_column.reference_from(subquery_alias)
+        table = spine.sql_table
+        # Dialects without an expression type function need the source column's catalog identity.
+        source_names = (
+            table.db_name or "",
+            table.schema_name or "",
+            table.table_name,
+            self._get_custom_granularity_column_name(custom_grain_name),
+        )
+        period_date = SqlAggregateFunctionExpression.create(
+            SqlFunction.CUSTOM_PERIOD_DATE,
+            (
+                offset_column_ref_expr,
+                offset_start.reference_from(subquery_alias),
+                *(SqlStringLiteralExpression.create(name.strip('"').replace("'", "''")) for name in source_names),
+            ),
+        )
         requested_columns: Tuple[SqlSelectColumn, ...] = ()
         requested_instances: Tuple[TimeDimensionInstance, ...] = ()
         for required_spec in node.required_time_spine_specs:
-            new_instance = offset_instance.with_new_spec(
+            new_instance = custom_grain_instance.with_new_spec(
                 new_spec=required_spec, column_association_resolver=self._column_association_resolver
             )
             requested_instances += (new_instance,)
             requested_columns += (
-                SqlSelectColumn(expr=offset_column_ref_expr, column_alias=new_instance.associated_column.column_name),
+                SqlSelectColumn(
+                    expr=offset_column_ref_expr
+                    if required_spec.has_custom_grain
+                    else self._custom_offset_expression(required_spec, period_date, base_grain),
+                    column_alias=new_instance.associated_column.column_name,
+                ),
             )
         return SqlDataSet(
             instance_set=InstanceSet(time_dimension_instances=(base_grain_instance,) + requested_instances),
@@ -2361,5 +2430,6 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 from_source_alias=cte_alias,
                 join_descs=(join_desc,),
                 cte_sources=(cte_node,),
+                where=self._period_exists(offset_column) if node.offset_window.count else None,
             ),
         )

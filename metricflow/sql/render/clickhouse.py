@@ -14,6 +14,7 @@ from metricflow_semantics.sql.sql_exprs import (
     SqlPercentileExpression,
     SqlPercentileFunctionType,
     SqlSubtractTimeIntervalExpression,
+    SqlWindowFunction,
 )
 from typing_extensions import override
 
@@ -65,6 +66,15 @@ class ClickHouseSqlExpressionRenderer(DefaultSqlExpressionRenderer):
     """
 
     sql_engine = SqlEngine.CLICKHOUSE
+
+    @override
+    def _render_window_call(self, function: SqlWindowFunction, args: tuple[str, ...]) -> tuple[str, bool]:
+        if function is SqlWindowFunction.LEAD:
+            # ClickHouse 25.12 can return the type default for every row of uppercase LEAD.
+            # Look through the entire partition and return NULL past its end, even for non-nullable dates.
+            nullable_args = (f"toNullable({args[0]})", *args[1:])
+            return f"leadInFrame({', '.join(nullable_args)})", True
+        return super()._render_window_call(function, args)
 
     @property
     @override

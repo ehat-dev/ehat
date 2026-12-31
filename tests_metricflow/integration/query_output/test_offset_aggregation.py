@@ -6,10 +6,12 @@ import datetime
 import logging
 
 import pytest
+from metricflow_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 from metricflow_semantics.specs.query_param_implementations import TimeDimensionParameter
 
 from metricflow.dataflow.optimizer.dataflow_optimizer_factory import DataflowPlanOptimization
-from metricflow.engine.metricflow_engine import MetricFlowQueryRequest
+from metricflow.engine.metricflow_engine import MetricFlowEngine, MetricFlowQueryRequest
+from metricflow_semantic_interfaces.implementations.semantic_manifest import PydanticSemanticManifest
 from metricflow_semantic_interfaces.type_enums import DatePart
 from tests_metricflow.integration.conftest import IntegrationTestHelpers
 from tests_metricflow.sql.compare_data_table import assert_data_tables_equal
@@ -97,6 +99,47 @@ def test_bounded_weekly_calendar_shift(
         JOIN {it_helpers.source_schema}.fct_bookings AS b ON spine.ds - INTERVAL 1 MONTH = b.ds
         WHERE spine.ds BETWEEN '2019-12-30' AND '2020-01-05'
         GROUP BY 1
+        """
+    )
+    assert_data_tables_equal(actual, expected)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_filled_calendar_shift_across_month_boundary(
+    it_helpers: IntegrationTestHelpers,
+    simple_semantic_manifest: PydanticSemanticManifest,
+    optimizations: frozenset[DataflowPlanOptimization],
+    reverse: bool,
+) -> None:
+    """Fill the empty February part of one week and keep both populated parts of the March/April week."""
+    manifest = simple_semantic_manifest.copy(deep=True)
+    bookings = next(metric for metric in manifest.metrics if metric.name == "bookings")
+    bookings.type_params.join_to_timespine = True
+    bookings.type_params.fill_nulls_with = 0
+    engine = MetricFlowEngine(
+        semantic_manifest_lookup=SemanticManifestLookup(manifest), sql_client=it_helpers.sql_client
+    )
+    keys = ("metric_time__week", "metric_time__month")
+    actual = engine.query(
+        MetricFlowQueryRequest.create(
+            metric_names=["bookings_1_month_ago"],
+            group_by_names=keys[::-1] if reverse else keys,
+            time_constraint_start=datetime.datetime(2020, 2, 24),
+            time_constraint_end=datetime.datetime(2020, 4, 5),
+            dataflow_plan_optimizations=optimizations,
+        )
+    ).result_df
+    if actual is None:
+        pytest.fail("Expected the filled week and month groups.")
+    expected = it_helpers.sql_client.query(
+        f"""
+        SELECT date_trunc('week', spine.ds) AS metric_time__week,
+               date_trunc('month', spine.ds) AS metric_time__month,
+               count(b.ds) AS bookings_1_month_ago
+        FROM {it_helpers.source_schema}.mf_time_spine AS spine
+        LEFT JOIN {it_helpers.source_schema}.fct_bookings AS b ON spine.ds = b.ds + INTERVAL 1 MONTH
+        WHERE spine.ds BETWEEN '2020-02-24' AND '2020-04-05'
+        GROUP BY 1, 2
         """
     )
     assert_data_tables_equal(actual, expected)

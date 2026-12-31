@@ -19,10 +19,11 @@ INNER JOIN (
   -- Offset Custom Granularity
   SELECT
     ds__alien_day
-    , LEAD(ds__alien_day, 3) OVER (ORDER BY ds__alien_day) AS ds__alien_day__lead
+    , LEAD(ds__alien_day, 3) OVER (ORDER BY MIN(ds__day)) AS ds__alien_day__lead
   FROM cte_2
   GROUP BY
     ds__alien_day
 ) subq_1
 ON
   cte_2.ds__alien_day = subq_1.ds__alien_day
+WHERE ds__alien_day__lead IS NOT NULL
