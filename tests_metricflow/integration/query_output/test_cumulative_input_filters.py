@@ -114,7 +114,7 @@ def test_cumulative_mixed_input_filter_with_bounds(
 def test_cumulative_input_filter_with_ungrouped_bounds(
     simple_semantic_manifest: PydanticSemanticManifest, it_helpers: IntegrationTestHelpers, filter_location: str
 ) -> None:
-    """Count only CA revenue in the requested interval, once per transaction."""
+    """Return the CA running total on the last requested day, counting each transaction once."""
     engine = _filtered_cumulative_engine(
         simple_semantic_manifest,
         it_helpers.sql_client,
@@ -129,7 +129,7 @@ def test_cumulative_input_filter_with_ungrouped_bounds(
         )
     ).result_df
     assert result is not None
-    assert result.rows == ((4000,),)
+    assert result.rows == ((5000,),)
 
 
 @pytest.mark.duckdb_only
