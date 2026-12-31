@@ -11,6 +11,9 @@ from metricflow_semantics.specs.column_assoc import ColumnAssociationResolver
 from metricflow.dataflow.optimizer.common_subgraph.common_subgraph_deduplication_optimizer import (
     CommonSubgraphDeduplicationOptimizer,
 )
+from metricflow.dataflow.optimizer.conditional_aggregation.conditional_aggregation_optimizer import (
+    ConditionalAggregationOptimizer,
+)
 from metricflow.dataflow.optimizer.cumulative_pre_aggregation.cumulative_pre_aggregation_optimizer import (
     CumulativePreAggregationOptimizer,
 )
@@ -27,13 +30,14 @@ class DataflowPlanOptimization(Enum):
 
     Values indicate order of application. Passthrough metric evaluation is applied first as the metric evaluation plan
     is used to generate the initial dataflow plan. The resulting dataflow plan can be fed into the source scan
-    optimizer, followed by cumulative pre-aggregation and then common subgraph deduplication.
+    optimizer, followed by cumulative pre-aggregation, common subgraph deduplication and conditional aggregation.
     """
 
     SOURCE_SCAN = 0
     PASSTHROUGH_METRIC_EVALUATION = 1
     CUMULATIVE_PRE_AGGREGATION = 2
     COMMON_SUBGRAPH_DEDUPLICATION = 3
+    CONDITIONAL_AGGREGATION = 4
 
     @staticmethod
     def all_optimizations() -> FrozenSet[DataflowPlanOptimization]:
@@ -44,6 +48,7 @@ class DataflowPlanOptimization(Enum):
                 DataflowPlanOptimization.SOURCE_SCAN,
                 DataflowPlanOptimization.CUMULATIVE_PRE_AGGREGATION,
                 DataflowPlanOptimization.COMMON_SUBGRAPH_DEDUPLICATION,
+                DataflowPlanOptimization.CONDITIONAL_AGGREGATION,
             )
         )
 
@@ -96,6 +101,8 @@ class DataflowPlanOptimizerFactory:
                 )
             elif optimization is DataflowPlanOptimization.COMMON_SUBGRAPH_DEDUPLICATION:
                 optimizers.append(CommonSubgraphDeduplicationOptimizer())
+            elif optimization is DataflowPlanOptimization.CONDITIONAL_AGGREGATION:
+                optimizers.append(ConditionalAggregationOptimizer(self._node_data_set_resolver))
             else:
                 assert_values_exhausted(optimization)
 
