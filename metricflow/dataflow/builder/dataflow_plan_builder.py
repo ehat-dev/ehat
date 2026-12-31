@@ -871,6 +871,11 @@ class DataflowPlanBuilder:
         required_linkable_specs = self.__get_required_linkable_specs(
             queried_linkable_specs=group_by_item_specs_without_aliases, filter_specs=query_level_filter_specs
         )
+        if query_spec.time_range_constraint is not None and not required_linkable_specs.contains_metric_time:
+            raise UnableToSatisfyQueryError(
+                "The start and end times limit `metric_time`, but this query has no metrics and does not use "
+                "`metric_time`. To limit another time dimension, add a `where` filter on it."
+            )
         predicate_pushdown_state = PredicatePushdownState.create(
             time_range_constraint=query_spec.time_range_constraint,
             where_filter_specs=tuple(query_level_filter_specs),
