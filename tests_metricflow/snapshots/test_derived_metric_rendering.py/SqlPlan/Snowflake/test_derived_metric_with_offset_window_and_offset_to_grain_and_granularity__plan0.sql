@@ -804,7 +804,7 @@ FROM (
                 ) subq_0
               ) subq_11
               ON
-                DATEADD(month, -1, subq_15.metric_time__day) = subq_11.metric_time__day
+                subq_15.metric_time__day = DATEADD(month, 1, subq_11.metric_time__day)
             ) subq_16
           ) subq_17
         ) subq_18

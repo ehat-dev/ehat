@@ -779,7 +779,7 @@ FROM (
                 ) subq_0
               ) subq_11
               ON
-                addMonths(subq_15.metric_time__day, -1) = subq_11.metric_time__day
+                subq_15.metric_time__day = addMonths(subq_11.metric_time__day, 1)
             ) subq_16
           ) subq_17
         ) subq_18
