@@ -425,5 +425,5 @@ class DefaultSqlPlanRenderer(SqlPlanRenderer):
         )
 
     @property
-    def expr_renderer(self) -> SqlExpressionRenderer:  # noqa :D
+    def expr_renderer(self) -> SqlExpressionRenderer:  # noqa: D102
         return self.EXPR_RENDERER

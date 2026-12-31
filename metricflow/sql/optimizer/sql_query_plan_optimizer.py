@@ -12,5 +12,5 @@ class SqlPlanOptimizer(ABC):
     """
 
     @abstractmethod
-    def optimize(self, node: SqlPlanNode) -> SqlPlanNode:  # noqa :D
+    def optimize(self, node: SqlPlanNode) -> SqlPlanNode:  # noqa: D102
         pass

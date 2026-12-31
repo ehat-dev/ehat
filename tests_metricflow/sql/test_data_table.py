@@ -77,7 +77,7 @@ def test_column_name_index(example_table: MetricFlowDataTable) -> None:  # noqa:
         example_table.column_name_index("invalid_index")
 
 
-def test_sorted() -> None:  # noqa: D103:
+def test_sorted() -> None:  # noqa: D103
     expected_table = MetricFlowDataTable.create_from_rows(
         column_names=["a", "b"],
         rows=[(0, 1), (2, 3)],
@@ -94,7 +94,7 @@ def test_sorted() -> None:  # noqa: D103:
     )
 
 
-def test_mismatch() -> None:  # noqa: D103:
+def test_mismatch() -> None:  # noqa: D103
     expected_table = MetricFlowDataTable.create_from_rows(
         column_names=["a", "b"],
         rows=[(0, 1), (2, 3)],
