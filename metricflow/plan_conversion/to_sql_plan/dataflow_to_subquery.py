@@ -2141,7 +2141,11 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         cte = SqlCteNode.create(
             SqlSelectStatementNode.create(
                 description="Get Custom Granularity Bounds",
-                select_columns=time_spine_data_set.checked_sql_select_node.select_columns + new_select_columns,
+                select_columns=(
+                    SqlSelectColumn(expr=base_column_expr, column_alias=base_grain_column_name),
+                    SqlSelectColumn(expr=custom_column_expr, column_alias=custom_grain_column_name),
+                )
+                + new_select_columns,
                 from_source=time_spine_data_set.checked_sql_select_node,
                 from_source_alias=time_spine_alias,
             ),
