@@ -3,7 +3,7 @@ from __future__ import annotations
 import datetime as dt
 import logging
 from collections import OrderedDict, defaultdict
-from typing import Dict, List, Optional, Sequence, Set, Tuple
+from typing import Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
 from metricflow_semantics.aggregation_properties import AggregationState
 from metricflow_semantics.dag.id_prefix import StaticIdPrefix
@@ -21,7 +21,8 @@ from metricflow_semantics.instances import (
     group_instances_by_type,
 )
 from metricflow_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
-from metricflow_semantics.specs.column_assoc import ColumnAssociationResolver
+from metricflow_semantics.naming.linkable_spec_name import DUNDER
+from metricflow_semantics.specs.column_assoc import ColumnAssociation, ColumnAssociationResolver
 from metricflow_semantics.specs.entity_spec import EntitySpec
 from metricflow_semantics.specs.group_by_metric_spec import GroupByMetricSpec
 from metricflow_semantics.specs.instance_spec import InstanceSpec
@@ -124,6 +125,7 @@ from metricflow.plan_conversion.spec_transforms import (
     CreateSelectCoalescedColumnsForLinkableSpecs,
     SelectOnlyLinkableSpecs,
 )
+from metricflow.plan_conversion.to_sql_plan.intermediate_metric_column_resolver import IntermediateMetricColumnResolver
 from metricflow.plan_conversion.to_sql_plan.output_column_orderer import OutputColumnOrderer
 from metricflow.plan_conversion.to_sql_plan.sql_join_builder import ColumnEqualityDescription, SqlPlanJoinBuilder
 from metricflow.sql.column_alias_renamer import ColumnAliasRenamer
@@ -199,6 +201,9 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         self._max_cached_output_data_sets = max_cached_output_data_sets
         self._lru_output_data_set_cache = LruCache[DataflowPlanNode, SqlDataSet](max_cached_output_data_sets)
         self._output_column_orderer = output_column_orderer
+
+    def _intermediate_column_resolver(self, instance_set: InstanceSet) -> IntermediateMetricColumnResolver:
+        return IntermediateMetricColumnResolver(self._column_association_resolver, instance_set)
 
     def _next_unique_table_alias(self) -> str:
         """Return the next unique table alias to use in generating queries."""
@@ -607,8 +612,8 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         # The desired output instance set has no simple-metric inputs, so create a copy with those removed.
         output_instance_set: InstanceSet = from_data_set.instance_set.transform(RemoveSimpleMetricInputTransform())
 
-        # Also, the output columns should always follow the resolver format.
-        output_instance_set = output_instance_set.transform(ChangeAssociatedColumns(self._column_association_resolver))
+        resolver = self._intermediate_column_resolver(output_instance_set)
+        output_instance_set = output_instance_set.transform(ChangeAssociatedColumns(resolver))
         output_instance_set = output_instance_set.transform(
             RemoveMetrics(retained_metric_specs=node.passthrough_metric_specs)
         )
@@ -621,7 +626,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         non_metric_select_column_set: SelectColumnSet = output_instance_set.transform(
             CreateSelectColumnsForInstances(
                 table_alias=from_data_set_alias,
-                column_resolver=self._column_association_resolver,
+                column_resolver=resolver,
             )
         ).select_column_set
 
@@ -633,6 +638,10 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             instance.spec.element_name: instance
             for instance in from_data_set.instance_set.simple_metric_input_instances
         }
+        group_by_aliases = {
+            instance.associated_column.column_name for instance in output_instance_set.linkable_instances
+        }
+        swaps = resolver.metric_name_swaps()
         for metric_spec in node.computed_metric_specs:
             metric = self._metric_lookup.get_metric(metric_spec.reference)
 
@@ -769,6 +778,10 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 )
             else:
                 output_column_association = self._column_association_resolver.resolve_spec(metric_spec)
+                # Keep any colliding metric separate from its grouping key until the final alias
+                # projection, e.g. (geo, __geo) becomes (geo, total) for a derived metric as well.
+                if output_column_association.column_name in group_by_aliases:
+                    output_column_association = ColumnAssociation(DUNDER + output_column_association.column_name)
                 metric_instances.append(
                     MetricInstance(
                         associated_columns=(output_column_association,),
@@ -776,8 +789,11 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                         spec=metric_spec,
                     )
                 )
+            # Use the same temporary names for computed and retained columns. If the input alias,
+            # metric and key are all geo, the key already occupies __geo here, so the result uses geo.
+            output_name = output_column_association.column_name
             metric_select_columns.append(
-                SqlSelectColumn(expr=metric_expr, column_alias=output_column_association.column_name)
+                SqlSelectColumn(expr=metric_expr, column_alias=swaps.get(output_name, output_name))
             )
 
         transform_func: InstanceSetTransform = AddMetrics(metric_instances)
@@ -786,18 +802,46 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
 
         output_instance_set = output_instance_set.transform(transform_func)
 
-        combined_select_column_set = non_metric_select_column_set.merge(
-            SelectColumnSet.create(metric_columns=metric_select_columns)
+        # Metric expressions, including raw derived SQL, expect their inputs by metric name.
+        # Temporarily exchange the conflicting names (geo key, __geo metric) for this SELECT.
+        # Restore the key outside it so ClickHouse cannot capture a reference in the expression.
+        source = from_data_set.checked_sql_select_node
+        if swaps:
+            source = self._swap_column_names(source, swaps)
+            columns = tuple(
+                SqlSelectColumn.from_column_reference(from_data_set_alias, swaps[column.column_alias])
+                if column.column_alias in swaps
+                else column
+                for column in non_metric_select_column_set.columns_in_default_order
+            ) + tuple(metric_select_columns)
+        else:
+            columns = non_metric_select_column_set.merge(
+                SelectColumnSet.create(metric_columns=metric_select_columns)
+            ).columns_in_default_order
+        result = SqlSelectStatementNode.create(
+            description=node.description,
+            select_columns=columns,
+            from_source=source,
+            from_source_alias=from_data_set_alias,
         )
-
         return SqlDataSet(
             instance_set=output_instance_set,
-            sql_select_node=SqlSelectStatementNode.create(
-                description=node.description,
-                select_columns=combined_select_column_set.columns_in_default_order,
-                from_source=from_data_set.checked_sql_select_node,
-                from_source_alias=from_data_set_alias,
+            sql_select_node=self._swap_column_names(result, swaps) if swaps else result,
+        )
+
+    def _swap_column_names(self, source: SqlSelectStatementNode, swaps: Mapping[str, str]) -> SqlSelectStatementNode:
+        source_alias = self._next_unique_table_alias()
+        return SqlSelectStatementNode.create(
+            description="Disambiguate metric and group-by columns",
+            select_columns=tuple(
+                SqlSelectColumn(
+                    expr=column.reference_from(source_alias),
+                    column_alias=swaps.get(column.column_alias, column.column_alias),
+                )
+                for column in source.select_columns
             ),
+            from_source=source,
+            from_source_alias=source_alias,
         )
 
     def __make_col_reference_or_coalesce_expr(
@@ -820,8 +864,8 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         output_instance_set = from_data_set.instance_set
         from_data_set_alias = self._next_unique_table_alias()
 
-        # Also, the output columns should always follow the resolver format.
-        output_instance_set = output_instance_set.transform(ChangeAssociatedColumns(self._column_association_resolver))
+        resolver = self._intermediate_column_resolver(output_instance_set)
+        output_instance_set = output_instance_set.transform(ChangeAssociatedColumns(resolver))
 
         order_by_descriptions = []
         for order_by_spec in node.order_by_specs:
@@ -830,9 +874,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                     expr=SqlColumnReferenceExpression.create(
                         col_ref=SqlColumnReference(
                             table_alias=from_data_set_alias,
-                            column_name=self._column_association_resolver.resolve_spec(
-                                order_by_spec.instance_spec
-                            ).column_name,
+                            column_name=resolver.resolve_spec(order_by_spec.instance_spec).column_name,
                         )
                     ),
                     desc=order_by_spec.descending,
@@ -845,7 +887,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 description=node.description,
                 # This creates select expressions for all columns referenced in the instance set.
                 select_columns=output_instance_set.transform(
-                    CreateSelectColumnsForInstances(from_data_set_alias, self._column_association_resolver)
+                    CreateSelectColumnsForInstances(from_data_set_alias, resolver)
                 ).get_columns(),
                 from_source=from_data_set.checked_sql_select_node,
                 from_source_alias=from_data_set_alias,
@@ -906,12 +948,12 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         output_instance_set = from_data_set.instance_set.transform(SelectElementsTransform(node.include_specs))
         from_data_set_alias = self._next_unique_table_alias()
 
-        # Also, the output columns should always follow the resolver format.
-        output_instance_set = output_instance_set.transform(ChangeAssociatedColumns(self._column_association_resolver))
+        resolver = self._intermediate_column_resolver(output_instance_set)
+        output_instance_set = output_instance_set.transform(ChangeAssociatedColumns(resolver))
 
         # This creates select expressions for all columns referenced in the instance set.
         select_columns = output_instance_set.transform(
-            CreateSelectColumnsForInstances(from_data_set_alias, self._column_association_resolver)
+            CreateSelectColumnsForInstances(from_data_set_alias, resolver)
         ).get_columns()
 
         # If distinct values requested, group by all select columns.
@@ -931,108 +973,26 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         """Adds a `WHERE` clause to the SQL statement from parent / input node."""
         input_dataset: SqlDataSet = self.get_output_data_set(node.parent_node)
 
-        # For the migration, render simple-metric-inputs without the dunder.
-        modified_resolver = self._column_association_resolver.with_options(
-            dunder_prefix_simple_metric_inputs=False,
-        )
+        resolver = self._intermediate_column_resolver(input_dataset.instance_set)
+        output_instance_set = input_dataset.instance_set.transform(ChangeAssociatedColumns(resolver))
+        input_to_filter_alias, filter_to_output_alias = resolver.filter_aliases(output_instance_set)
 
-        # The input dataset has different column aliases, so create a mapping to an intermediate alias.
-        # In this case, the intermediate aliases are the simple-metric-input names without the dunder.
-        # e.g. for SimpleMetricInputInstance("bookings") -> "__bookings"
-        # input_column_alias_to_intermediate_column_alias = {"__bookings": "bookings"}
+        # Expose the filter names in a subquery so WHERE can use them before the outer SELECT restores
+        # the output names (e.g. SELECT subq.bookings AS __bookings FROM (...) subq WHERE bookings > 0).
         column_alias_renamer = ColumnAliasRenamer()
-        input_column_alias_to_intermediate_column_alias = {}
-        intermediate_column_alias_to_instance = {}
-
-        for instance in input_dataset.instance_set.as_tuple:
-            next_column_alias = modified_resolver.resolve_spec(instance.spec).column_name
-            input_column_alias_to_intermediate_column_alias[
-                instance.associated_column.column_name
-            ] = modified_resolver.resolve_spec(instance.spec).column_name
-            intermediate_column_alias_to_instance[next_column_alias] = instance
-
-        inner_query_alias = self._next_unique_table_alias()
-
-        # Generate SQL that uses a subquery to change column aliases to the intermediate aliases.
-        # See `rename_via_subquery` for why a subquery is needed.
-        #
-        # e.g.
-        #   From the parent SQL:
-        #
-        #   SELECT
-        #       col as __bookings
-        #       ...
-        #
-        #   ->
-        #   -- Outer query
-        #   SELECT
-        #       subq.bookings AS bookings
-        #       ...
-        #   FROM (
-        #       -- Inner query
-        #       SELECT col AS bookings
-        #       ...
-        #   ) subq
-
         outer_select_node = column_alias_renamer.rename_via_subquery(
             select_statement_node=input_dataset.checked_sql_select_node,
-            previous_column_name_to_next_column_name=input_column_alias_to_intermediate_column_alias,
+            previous_column_name_to_next_column_name=input_to_filter_alias,
             description="Constrain Output with WHERE",
-            inner_query_alias=inner_query_alias,
+            inner_query_alias=self._next_unique_table_alias(),
         )
-
-        # Add the `WHERE` clause now that the column identifier without the dunder is valid.
-        # e.g.
-        #   SELECT
-        #       subq.bookings AS bookings
-        #       ...
-        #   FROM (
-        #       SELECT col AS bookings
-        #       ...
-        #   ) subq
-        #   WHERE bookings IS NOT NULL
-
         outer_select_node = outer_select_node.with_where_clause(self._render_where_constraint_expr(node.filter_specs))
-
-        # Since the outer query sets the column aliases to the intermediate values, change them to the
-        # ones generated by the default resolver with the dunder prefix.
-        #
-        # e.g.
-        #
-        #   SELECT
-        #       subq.bookings AS __bookings
-        #       ...
-        #   FROM (
-        #       SELECT col AS bookings
-        #       ...
-        #   ) subq
-        #   WHERE bookings IS NOT NULL
-        intermediate_column_alias_to_output_column_alias = {}
-        for intermediate_column_alias, instance in intermediate_column_alias_to_instance.items():
-            intermediate_column_alias_to_output_column_alias[
-                intermediate_column_alias
-            ] = self._column_association_resolver.resolve_spec(instance.spec).column_name
-
-        outer_select_node = column_alias_renamer.rename(
-            select_statement_node=outer_select_node,
-            previous_column_alias_to_next_column_alias=intermediate_column_alias_to_output_column_alias,
-        )
-
-        # Create the output instance set by copying the input instance set since this does not add or remove
-        # instances.
-        #
-        # Since the input instances could have mapped them to different column aliases, use `ChangeAssociatedColumns`
-        # to change them to the ones generated above.
-        #
-        # e.g. while the input instances usually map SimpleMetricInputSpec("bookings") -> "__bookings",
-        # SimpleMetricInputInstance("bookings") -> "some_other_col" would have been a valid input too.
-        output_instance_set = input_dataset.instance_set.transform(
-            ChangeAssociatedColumns(self._column_association_resolver)
-        )
-
         return SqlDataSet(
             instance_set=output_instance_set,
-            sql_select_node=outer_select_node,
+            sql_select_node=column_alias_renamer.rename(
+                select_statement_node=outer_select_node,
+                previous_column_alias_to_next_column_alias=filter_to_output_alias,
+            ),
         )
 
     def _render_where_constraint_expr(self, filter_specs: Sequence[WhereFilterSpec]) -> Optional[SqlExpressionNode]:
@@ -1161,7 +1121,8 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
 
         # We can merge all parent instances since the common linkable instances will be de-duped.
         output_instance_set = InstanceSet.merge([x.data_set.instance_set for x in parent_data_sets])
-        output_instance_set = output_instance_set.transform(ChangeAssociatedColumns(self._column_association_resolver))
+        resolver = self._intermediate_column_resolver(output_instance_set)
+        output_instance_set = output_instance_set.transform(ChangeAssociatedColumns(resolver))
 
         aggregated_select_columns = SelectColumnSet.create()
         for table_alias, instance_set in table_alias_to_instance_set.items():
@@ -1169,7 +1130,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 instance_set.transform(
                     CreateSelectColumnForCombineOutputNode(
                         table_alias=table_alias,
-                        column_resolver=self._column_association_resolver,
+                        column_resolver=resolver,
                         metric_lookup=self._metric_lookup,
                     )
                 )
@@ -1221,8 +1182,8 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         )
 
         output_instance_set = from_data_set.instance_set
-        # Output columns should always follow the resolver format.
-        output_instance_set = output_instance_set.transform(ChangeAssociatedColumns(self._column_association_resolver))
+        resolver = self._intermediate_column_resolver(output_instance_set)
+        output_instance_set = output_instance_set.transform(ChangeAssociatedColumns(resolver))
 
         return SqlDataSet(
             instance_set=output_instance_set,
@@ -1230,7 +1191,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 description=node.description,
                 # This creates select expressions for all columns referenced in the instance set.
                 select_columns=output_instance_set.transform(
-                    CreateSelectColumnsForInstances(from_data_set_alias, self._column_association_resolver)
+                    CreateSelectColumnsForInstances(from_data_set_alias, resolver)
                 ).get_columns(),
                 from_source=from_data_set.checked_sql_select_node,
                 from_source_alias=from_data_set_alias,
@@ -1477,7 +1438,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             [output_parent_instance_set, InstanceSet(time_dimension_instances=output_time_spine_instances)]
         )
         select_columns = output_time_spine_columns + create_simple_select_columns_for_instance_sets(
-            self._column_association_resolver,
+            self._intermediate_column_resolver(output_parent_instance_set),
             OrderedDict({parent_alias: output_parent_instance_set}),
         )
 
@@ -1966,12 +1927,11 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             SelectElementsTransform(exclude_specs=InstanceSpecSet(time_dimension_specs=(order_by_instance.spec,)))
         )
 
+        resolver = self._intermediate_column_resolver(output_instance_set)
         # Can't include window function in a group by, so we use a subquery and apply group by in the outer query.
         subquery_select_columns = output_instance_set.transform(
             SelectElementsTransform(exclude_specs=InstanceSpecSet(metric_specs=(metric_instance.spec,)))
-        ).transform(
-            CreateSelectColumnsForInstances(parent_data_set_alias, self._column_association_resolver)
-        ).get_columns() + (
+        ).transform(CreateSelectColumnsForInstances(parent_data_set_alias, resolver)).get_columns() + (
             metric_select_column,
         )
         subquery = SqlSelectStatementNode.create(
@@ -1983,7 +1943,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         subquery_alias = self._next_unique_table_alias()
 
         outer_query_select_columns = output_instance_set.transform(
-            CreateSelectColumnsForInstances(subquery_alias, self._column_association_resolver)
+            CreateSelectColumnsForInstances(subquery_alias, resolver)
         ).get_columns()
         return SqlDataSet(
             instance_set=output_instance_set,
