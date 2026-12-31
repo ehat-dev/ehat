@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import datetime
+import logging
 from typing import Mapping
 
 import pytest
 from _pytest.fixtures import FixtureRequest
+from metricflow_semantics.filters.time_constraint import TimeRangeConstraint
 from metricflow_semantics.specs.metric_spec import MetricSpec
 from metricflow_semantics.specs.query_spec import MetricFlowQuerySpec
 from metricflow_semantics.test_helpers.config_helpers import MetricFlowTestConfiguration
@@ -12,10 +15,93 @@ from metricflow_semantics.test_helpers.metric_time_dimension import MTD_SPEC_DAY
 from metricflow.dataflow.builder.dataflow_plan_builder import DataflowPlanBuilder
 from metricflow.dataflow.nodes.metric_time_transform import MetricTimeDimensionTransformNode
 from metricflow.plan_conversion.to_sql_plan.dataflow_to_sql import DataflowToSqlPlanConverter
+from metricflow.plan_conversion.to_sql_plan.dataflow_to_subquery import DataflowNodeToSqlSubqueryVisitor
 from metricflow.protocols.sql_client import SqlClient
+from metricflow.sql.render.big_query import BigQuerySqlExpressionRenderer
+from metricflow.sql.render.clickhouse import ClickHouseSqlExpressionRenderer
+from metricflow.sql.render.expr_renderer import SqlExpressionRenderer
+from metricflow.sql.render.snowflake import SnowflakeSqlExpressionRenderer
 from metricflow_semantic_interfaces.references import TimeDimensionReference
+from metricflow_semantic_interfaces.type_enums import TimeGranularity
 from tests_metricflow.fixtures.manifest_fixtures import MetricFlowEngineTestFixture, SemanticManifestSetup
 from tests_metricflow.plan_conversion.test_dataflow_to_sql_plan import convert_and_check
+
+logger = logging.getLogger(__name__)
+
+
+@pytest.mark.parametrize(
+    ("source_grain", "start_hour", "bounds"),
+    (
+        (TimeGranularity.DAY, 0, "'2024-02-28' AND '2024-02-29'"),
+        (TimeGranularity.DAY, 6, "'2024-02-29' AND '2024-02-29'"),
+        (TimeGranularity.HOUR, 6, "'2024-02-28 06:00:00' AND '2024-02-29 23:59:59'"),
+    ),
+)
+def test_calendar_range_literals(source_grain: TimeGranularity, start_hour: int, bounds: str) -> None:
+    """ClickHouse Date32 accepts date literals only. Subdaily buckets still need the final hour."""
+    predicate = DataflowNodeToSqlSubqueryVisitor._make_time_range_comparison_expr(
+        table_alias="spine",
+        column_alias="bucket",
+        source_granularity=source_grain,
+        time_range_constraint=TimeRangeConstraint(
+            start_time=datetime.datetime(2024, 2, 28, start_hour),
+            end_time=datetime.datetime(2024, 2, 29, 23, 59, 59),
+        ),
+    )
+    assert ClickHouseSqlExpressionRenderer().render_sql_expr(predicate).sql == f"spine.bucket BETWEEN {bounds}"
+
+
+@pytest.mark.parametrize(
+    ("renderer", "source_grain", "last_fraction"),
+    (
+        (BigQuerySqlExpressionRenderer(), TimeGranularity.MILLISECOND, "999"),
+        (BigQuerySqlExpressionRenderer(), TimeGranularity.MICROSECOND, "999999"),
+        (SnowflakeSqlExpressionRenderer(), TimeGranularity.NANOSECOND, "999999999"),
+    ),
+)
+def test_subsecond_range_literals(
+    renderer: SqlExpressionRenderer, source_grain: TimeGranularity, last_fraction: str
+) -> None:
+    """BigQuery must infer TIMESTAMP or DATETIME from the column without a conflicting cast."""
+    predicate = DataflowNodeToSqlSubqueryVisitor._make_time_range_comparison_expr(
+        table_alias="events",
+        column_alias="ts",
+        source_granularity=source_grain,
+        time_range_constraint=TimeRangeConstraint(
+            start_time=datetime.datetime(2024, 2, 29),
+            end_time=datetime.datetime(2024, 2, 29, 23, 59, 59),
+        ),
+    )
+    assert renderer.render_sql_expr(predicate).sql == (
+        f"events.ts BETWEEN '2024-02-29 00:00:00' AND '2024-02-29 23:59:59.{last_fraction}'"
+    )
+
+
+@pytest.mark.duckdb_only
+@pytest.mark.parametrize("source_grain", (TimeGranularity.MILLISECOND, TimeGranularity.MICROSECOND))
+def test_subsecond_time_range(sql_client: SqlClient, source_grain: TimeGranularity) -> None:
+    """Keep the exact lower bound and include the entire final second, stopping before midnight."""
+    constraint = TimeRangeConstraint(
+        start_time=datetime.datetime(2024, 2, 29, 10, 0, 0, 500000),
+        end_time=datetime.datetime(2024, 2, 29, 23, 59, 59),
+    )
+    predicate = DataflowNodeToSqlSubqueryVisitor._make_time_range_comparison_expr(
+        table_alias="events", column_alias="ts", source_granularity=source_grain, time_range_constraint=constraint
+    )
+    rendered = sql_client.sql_plan_renderer.expr_renderer.render_sql_expr(predicate)
+    result = sql_client.query(
+        f"""
+        SELECT id FROM (VALUES
+            (1, TIMESTAMP '2024-02-29 10:00:00.499'),
+            (2, TIMESTAMP '2024-02-29 10:00:00.500'),
+            (3, TIMESTAMP '2024-02-29 23:59:59.999'),
+            (4, TIMESTAMP '2024-03-01 00:00:00')
+        ) AS events(id, ts)
+        WHERE {rendered.sql}
+        ORDER BY id
+        """
+    )
+    assert tuple(result.rows) == ((2,), (3,))
 
 
 @pytest.mark.sql_engine_snapshot

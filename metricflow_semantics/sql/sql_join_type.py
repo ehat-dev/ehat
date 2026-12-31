@@ -12,6 +12,7 @@ class SqlJoinType(Enum):
     LEFT_OUTER = "LEFT OUTER JOIN"
     FULL_OUTER = "FULL OUTER JOIN"
     INNER = "INNER JOIN"
+    SEMI = "SEMI JOIN"
     CROSS_JOIN = "CROSS JOIN"
 
     def __repr__(self) -> str:  # noqa: D105

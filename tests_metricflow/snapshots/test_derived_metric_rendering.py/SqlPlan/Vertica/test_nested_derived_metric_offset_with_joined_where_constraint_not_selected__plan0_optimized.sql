@@ -15,59 +15,48 @@ SELECT
   metric_time__day AS metric_time__day
   , 2 * bookings_offset_once AS bookings_offset_twice
 FROM (
-  -- Constrain Output with WHERE
-  -- Select: ['metric_time__day', 'bookings_offset_once']
+  -- Join to Time Spine Dataset
   SELECT
-    metric_time__day
-    , bookings_offset_once
-  FROM (
-    -- Join to Time Spine Dataset
+    rss_28018_cte.ds__day AS metric_time__day
+    , subq_31.bookings_offset_once AS bookings_offset_once
+  FROM rss_28018_cte
+  INNER JOIN (
+    -- Compute Metrics via Expressions
     SELECT
-      rss_28018_cte.ds__day AS metric_time__day
-      , subq_31.booking__is_instant AS booking__is_instant
-      , subq_31.bookings_offset_once AS bookings_offset_once
-    FROM rss_28018_cte
-    INNER JOIN (
+      metric_time__day
+      , 2 * bookings AS bookings_offset_once
+    FROM (
+      -- Join to Time Spine Dataset
       -- Compute Metrics via Expressions
       SELECT
-        metric_time__day
-        , booking__is_instant
-        , 2 * bookings AS bookings_offset_once
-      FROM (
-        -- Join to Time Spine Dataset
-        -- Compute Metrics via Expressions
+        rss_28018_cte.ds__day AS metric_time__day
+        , subq_24.__bookings AS bookings
+      FROM rss_28018_cte
+      INNER JOIN (
+        -- Constrain Output with WHERE
+        -- Select: ['__bookings', 'metric_time__day']
+        -- Aggregate Inputs for Simple Metrics
         SELECT
-          rss_28018_cte.ds__day AS metric_time__day
-          , subq_24.booking__is_instant AS booking__is_instant
-          , subq_24.__bookings AS bookings
-        FROM rss_28018_cte
-        INNER JOIN (
-          -- Aggregate Inputs for Simple Metrics
+          metric_time__day
+          , SUM(bookings) AS __bookings
+        FROM (
+          -- Read Elements From Semantic Model 'bookings_source'
+          -- Metric Time Dimension 'ds'
+          -- Select: ['__bookings', 'booking__is_instant', 'metric_time__day']
           SELECT
-            metric_time__day
-            , booking__is_instant
-            , SUM(__bookings) AS __bookings
-          FROM (
-            -- Read Elements From Semantic Model 'bookings_source'
-            -- Metric Time Dimension 'ds'
-            -- Select: ['__bookings', 'booking__is_instant', 'metric_time__day']
-            -- Select: ['__bookings', 'booking__is_instant', 'metric_time__day']
-            SELECT
-              DATE_TRUNC('day', ds) AS metric_time__day
-              , is_instant AS booking__is_instant
-              , 1 AS __bookings
-            FROM ***************************.fct_bookings bookings_source_src_28000
-          ) subq_23
-          GROUP BY
-            metric_time__day
-            , booking__is_instant
-        ) subq_24
-        ON
-          TIMESTAMPADD(day, -5, rss_28018_cte.ds__day) = subq_24.metric_time__day
-      ) subq_30
-    ) subq_31
-    ON
-      TIMESTAMPADD(day, -2, rss_28018_cte.ds__day) = subq_31.metric_time__day
-  ) subq_36
-  WHERE booking__is_instant
-) subq_38
+            DATE_TRUNC('day', ds) AS metric_time__day
+            , is_instant AS booking__is_instant
+            , 1 AS bookings
+          FROM ***************************.fct_bookings bookings_source_src_28000
+        ) subq_21
+        WHERE booking__is_instant
+        GROUP BY
+          metric_time__day
+      ) subq_24
+      ON
+        TIMESTAMPADD(day, -5, rss_28018_cte.ds__day) = subq_24.metric_time__day
+    ) subq_30
+  ) subq_31
+  ON
+    TIMESTAMPADD(day, -2, rss_28018_cte.ds__day) = subq_31.metric_time__day
+) subq_36

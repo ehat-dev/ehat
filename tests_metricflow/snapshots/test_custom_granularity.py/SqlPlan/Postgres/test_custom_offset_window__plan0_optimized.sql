@@ -53,8 +53,8 @@ FROM (
       -- Offset Custom Granularity Bounds
       SELECT
         ds__alien_day
-        , LEAD(ds__alien_day__first_value, 1) OVER (ORDER BY ds__alien_day) AS ds__alien_day__first_value__lead
-        , LEAD(ds__alien_day__last_value, 1) OVER (ORDER BY ds__alien_day) AS ds__alien_day__last_value__lead
+        , LEAD(ds__alien_day__first_value, 1) OVER (ORDER BY ds__alien_day__first_value) AS ds__alien_day__first_value__lead
+        , LEAD(ds__alien_day__last_value, 1) OVER (ORDER BY ds__alien_day__first_value) AS ds__alien_day__last_value__lead
       FROM (
         -- Get Unique Rows for Custom Granularity Bounds
         SELECT
@@ -70,6 +70,7 @@ FROM (
     ) subq_27
     ON
       cte_6.ds__alien_day = subq_27.ds__alien_day
+    WHERE ds__alien_day__first_value__lead IS NOT NULL
   ) subq_28
   INNER JOIN (
     -- Read Elements From Semantic Model 'bookings_source'

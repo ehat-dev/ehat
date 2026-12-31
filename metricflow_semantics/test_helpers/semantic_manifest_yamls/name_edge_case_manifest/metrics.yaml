@@ -14,3 +14,22 @@ metric:
   type: simple
   type_params:
     measure: booking_value
+---
+metric:
+  name: doubled_booking_value
+  description: Use a metric whose name can also be a grouping key in a raw expression.
+  type: derived
+  type_params:
+    expr: "2 * homonymous_metric_and_entity"
+    metrics:
+      - name: homonymous_metric_and_entity
+---
+metric:
+  name: relative_booking_value
+  description: Use the same metric as a structured ratio input.
+  type: ratio
+  type_params:
+    numerator:
+      name: homonymous_metric_and_entity
+    denominator:
+      name: homonymous_metric_and_dimension

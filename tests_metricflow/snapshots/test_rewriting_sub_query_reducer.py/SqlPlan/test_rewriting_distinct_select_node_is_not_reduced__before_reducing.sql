@@ -5,7 +5,7 @@ docstring:
 ---
 -- test0
 SELECT
-  a.booking_value
+  b.booking_value
 FROM (
   -- test1
   SELECT DISTINCT

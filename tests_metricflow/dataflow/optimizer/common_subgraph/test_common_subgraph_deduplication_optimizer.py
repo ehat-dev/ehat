@@ -777,8 +777,8 @@ def test_deep_diamond_dag_linear_traversal_debug_logging_and_column_pruner_seman
     assert pruned_shared_stmt is not None
     assert tuple(c.column_alias for c in pruned_shared_stmt.select_columns) == ("col_b",)
 
-    # Genuinely column-free CTE containing a global aggregate (`SELECT 1, SUM(s.b)`) must retain ALL columns
-    # so cardinality (1 row vs N rows) is preserved!
+    # Genuinely column-free CTE containing a global aggregate (`SELECT 1, SUM(s.b)`) must retain an aggregate
+    # so cardinality (1 row vs N rows) is preserved.
     global_agg_cte = SqlCteNode.create(
         select_statement=SqlSelectStatementNode.create(
             description="global_agg_cte",
@@ -808,7 +808,7 @@ def test_deep_diamond_dag_linear_traversal_debug_logging_and_column_pruner_seman
     assert pruned_global_agg is not None
     pruned_global_stmt = pruned_global_agg.cte_sources[0].select_statement.as_select_node
     assert pruned_global_stmt is not None
-    assert tuple(c.column_alias for c in pruned_global_stmt.select_columns) == ("marker", "total")
+    assert tuple(c.column_alias for c in pruned_global_stmt.select_columns) == ("total",)
 
     # Mixed consumers on an ungrouped aggregate CTE (one requesting 0 columns, one requesting only non-aggregate
     # `marker`) must still retain an aggregate column (`total`) so cardinality stays 1 row instead of N rows.

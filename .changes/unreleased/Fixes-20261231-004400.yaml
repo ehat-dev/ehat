@@ -1,0 +1,6 @@
+kind: Fixes
+body: Return an error for an ambiguous name instead of using a longer name that ends the same way
+time: 2026-12-31T00:44:00.000000-08:00
+custom:
+    Author: nhandel
+    Issue: None

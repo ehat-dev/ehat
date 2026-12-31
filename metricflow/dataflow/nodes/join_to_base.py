@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from typing import Optional, Sequence, Tuple
 
 from metricflow_semantics.dag.id_prefix import IdPrefix, StaticIdPrefix
 from metricflow_semantics.dag.mf_dag import DisplayedProperty
 from metricflow_semantics.specs.time_dimension_spec import TimeDimensionSpec
+from metricflow_semantics.specs.where_filter.where_filter_spec import WhereFilterSpec
 from metricflow_semantics.sql.sql_join_type import SqlJoinType
 from metricflow_semantics.toolkit.visitor import VisitorOutputT
 
@@ -41,9 +42,13 @@ class JoinDescription:
     join_on_partition_time_dimensions: Tuple[PartitionTimeDimensionJoinDescription, ...]
 
     validity_window: Optional[ValidityWindowJoinDescription] = None
+    # An existence join filters the left rows without projecting right-hand columns.
+    existence_filters: Tuple[WhereFilterSpec, ...] = field(default=(), repr=False)
 
     def __post_init__(self) -> None:  # noqa: D105
-        if self.join_on_entity is None and self.join_type != SqlJoinType.CROSS_JOIN:
+        if self.join_type is SqlJoinType.SEMI:
+            assert self.existence_filters and self.join_on_entity is None
+        elif self.join_on_entity is None and self.join_type != SqlJoinType.CROSS_JOIN:
             raise RuntimeError("`join_on_entity` is required unless using CROSS JOIN.")
 
 
@@ -95,8 +100,9 @@ class JoinOnEntitiesNode(DataflowPlanNode):
 
         for i in range(len(self.join_targets)):
             if (
-                self.join_targets[i].join_on_entity != other_node.join_targets[i].join_on_entity
-                or self.join_targets[i].join_type != other_node.join_targets[i].join_type
+                self.join_targets[i].join_type != other_node.join_targets[i].join_type
+                or self.join_targets[i].existence_filters != other_node.join_targets[i].existence_filters
+                or self.join_targets[i].join_on_entity != other_node.join_targets[i].join_on_entity
                 or self.join_targets[i].join_on_partition_dimensions
                 != other_node.join_targets[i].join_on_partition_dimensions
                 or self.join_targets[i].join_on_partition_time_dimensions
@@ -115,14 +121,7 @@ class JoinOnEntitiesNode(DataflowPlanNode):
         return JoinOnEntitiesNode.create(
             left_node=new_left_node,
             join_targets=[
-                JoinDescription(
-                    join_node=new_join_nodes[i],
-                    join_on_entity=old_join_target.join_on_entity,
-                    join_on_partition_dimensions=old_join_target.join_on_partition_dimensions,
-                    join_on_partition_time_dimensions=old_join_target.join_on_partition_time_dimensions,
-                    validity_window=old_join_target.validity_window,
-                    join_type=old_join_target.join_type,
-                )
+                replace(old_join_target, join_node=new_join_nodes[i])
                 for i, old_join_target in enumerate(self.join_targets)
             ],
         )

@@ -6,5 +6,5 @@ sql_engine: Redshift
 ---
 -- Test Add Time Expression
 SELECT
-  DATEADD(month, (1 * 3), '2020-01-01') AS add_time
+  DATEADD(month, ((1) * 3), '2020-01-01') AS add_time
 FROM foo.bar a

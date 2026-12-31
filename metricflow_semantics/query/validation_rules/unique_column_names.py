@@ -36,13 +36,15 @@ class UniqueOutputColumnValidationRule(PostResolutionQueryValidationRule):
     ) -> MetricFlowQueryResolutionIssueSet:
         column_association_resolver = DunderColumnAssociationResolver()
 
-        output_column_names: Set[str] = set()
+        folded_column_names: Set[str] = set()
         duplicate_column_names: List[str] = []
         for spec in self._resolve_metric_result.metric_specs + self._resolve_group_by_item_result.group_by_item_specs:
             output_column_name = column_association_resolver.resolve_spec(spec).column_name
-            if output_column_name in output_column_names:
+            # Unquoted SQL names like bookings and BOOKINGS can resolve to the same sort key.
+            folded_name = output_column_name.casefold()
+            if folded_name in folded_column_names:
                 duplicate_column_names.append(output_column_name)
-            output_column_names.add(output_column_name)
+            folded_column_names.add(folded_name)
 
         if duplicate_column_names:
             return MetricFlowQueryResolutionIssueSet.from_issue(
