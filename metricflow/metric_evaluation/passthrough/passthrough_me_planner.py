@@ -184,6 +184,11 @@ class PassThroughMetricEvaluationPlanner(MetricEvaluationPlanner):
             )
         )
         evaluation_plan.add_nodes(base_metric_query_nodes)
+        query_element_to_row_sources = self._map_row_sources(
+            base_metric_query_nodes=base_metric_query_nodes,
+            level_to_query_elements=level_to_query_elements,
+            query_element_lookup=query_element_lookup,
+        )
 
         candidate_query_nodes = list(base_metric_query_nodes)
         max_level = max(level_to_query_elements)
@@ -198,6 +203,7 @@ class PassThroughMetricEvaluationPlanner(MetricEvaluationPlanner):
                 candidate_input_query_nodes=candidate_query_nodes,
                 query_element_lookup=query_element_lookup,
                 query_element_to_level=query_element_to_level,
+                query_element_to_row_sources=query_element_to_row_sources,
             )
 
             # Since query nodes may have the same sources, consolidate them to reduce the node count.
@@ -420,6 +426,37 @@ class PassThroughMetricEvaluationPlanner(MetricEvaluationPlanner):
 
         return {node: retained_specs.as_frozen() for node, retained_specs in node_to_metric_specs_to_retain.items()}
 
+    def _map_row_sources(
+        self,
+        base_metric_query_nodes: Sequence[MetricQueryNode],
+        level_to_query_elements: Mapping[int, OrderedSet[MetricQueryElement]],
+        query_element_lookup: MetricQueryElementLookup,
+    ) -> Mapping[MetricQueryElement, Set[MetricQueryNode | MetricQueryElement]]:
+        """Map each query element to the sources that determine which rows (e.g. dates) it has.
+
+        A derived metric has a row wherever one of its inputs has a row. A time offset moves the rows, so a metric with an
+        offset is a source by itself.
+        """
+        row_sources: dict[MetricQueryElement, Set[MetricQueryNode | MetricQueryElement]] = {
+            query_element: frozenset((node,))
+            for node in base_metric_query_nodes
+            for query_element in node.output_query_elements
+        }
+        for level in sorted(level_to_query_elements):
+            for query_element in level_to_query_elements[level]:
+                if query_element in row_sources:
+                    continue
+                row_sources[query_element] = (
+                    frozenset((query_element,))
+                    if query_element.metric_spec.has_time_offset
+                    else frozenset(
+                        source
+                        for input_query_element in query_element_lookup.get_input_query_elements(query_element)
+                        for source in row_sources[input_query_element]
+                    )
+                )
+        return row_sources
+
     @staticmethod
     def _metric_spec_allows_passthrough(metric_spec: MetricSpec) -> bool:
         """Return whether a metric spec can be safely passed through by a derived metric query node."""
@@ -431,6 +468,7 @@ class PassThroughMetricEvaluationPlanner(MetricEvaluationPlanner):
         candidate_input_query_nodes: Sequence[MetricQueryNode],
         query_element_lookup: MetricQueryElementLookup,
         query_element_to_level: Mapping[MetricQueryElement, int],
+        query_element_to_row_sources: Mapping[MetricQueryElement, Set[MetricQueryNode | MetricQueryElement]],
     ) -> tuple[OrderedSet[DerivedMetricsQueryNode], OrderedSet[MetricQueryDependencyEdge]]:
         """For a given evaluation level, generate the nodes and edges to build `output_query_elements`.
 
@@ -453,9 +491,23 @@ class PassThroughMetricEvaluationPlanner(MetricEvaluationPlanner):
         for output_query_element in sorted_output_query_elements:
             input_query_elements = query_element_lookup.get_input_query_elements(output_query_element)
 
+            # Rows that come from other metrics would change the result of an expression like COALESCE(a, 0) - COALESCE(b, 0),
+            # as it gives 0 for a date where neither `a` nor `b` exists.
+            input_row_sources = frozenset(
+                source
+                for input_query_element in input_query_elements
+                for source in query_element_to_row_sources[input_query_element]
+            )
             find_best_query_set_result = query_set_selector.find_best_queries(
                 desired_query_elements=input_query_elements,
-                candidate_input_nodes=candidate_input_query_nodes,
+                candidate_input_nodes=tuple(
+                    node
+                    for node in candidate_input_query_nodes
+                    if all(
+                        query_element_to_row_sources[query_element] <= input_row_sources
+                        for query_element in node.output_query_elements
+                    )
+                ),
             )
 
             if find_best_query_set_result.remaining_desired_query_elements:
