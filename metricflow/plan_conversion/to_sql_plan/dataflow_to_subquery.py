@@ -897,8 +897,6 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         )
 
     def visit_write_to_result_data_table_node(self, node: WriteToResultDataTableNode) -> SqlDataSet:  # noqa: D102
-        # Currently, this is a SELECT statement that passes all columns through. This will be updated in a later PR
-        # to support specific column ordering.
         input_data_set: SqlDataSet = self.get_output_data_set(node.parent_node)
         input_data_set_alias = self._next_unique_table_alias()
         transform_result = input_data_set.instance_set.transform(
@@ -910,11 +908,10 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
 
         return SqlDataSet(
             instance_set=input_data_set.instance_set,
-            sql_select_node=SqlSelectStatementNode.create(
+            sql_select_node=input_data_set.checked_sql_select_node.project_output_columns(
                 description=node.description,
                 select_columns=transform_result.get_columns(self._output_column_orderer),
-                from_source=input_data_set.checked_sql_select_node,
-                from_source_alias=input_data_set_alias,
+                source_alias=input_data_set_alias,
             ),
         )
 
@@ -1543,11 +1540,10 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
 
         return SqlDataSet(
             instance_set=group_instances_by_type(output_instances),
-            sql_select_node=SqlSelectStatementNode.create(
+            sql_select_node=parent_data_set.checked_sql_select_node.project_output_columns(
                 description=node.description,
                 select_columns=output_select_columns,
-                from_source=parent_data_set.checked_sql_select_node,
-                from_source_alias=parent_alias,
+                source_alias=parent_alias,
             ),
         )
 
