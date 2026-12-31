@@ -16,11 +16,20 @@ SELECT
   , 2 * bookings_offset_once AS bookings_offset_twice
 FROM (
   -- Join to Time Spine Dataset
-  -- Constrain Time Range to [2020-01-12T00:00:00, 2020-01-13T00:00:00]
   SELECT
-    rss_28018_cte.ds__day AS metric_time__day
-    , subq_30.bookings_offset_once AS bookings_offset_once
-  FROM rss_28018_cte
+    subq_37.metric_time__day AS metric_time__day
+    , subq_32.bookings_offset_once AS bookings_offset_once
+  FROM (
+    -- Read From CTE For node_id=rss_28018
+    -- Change Column Aliases
+    -- Select: ['metric_time__day']
+    -- Constrain Time Range to [2020-01-12T00:00:00, 2020-01-13T00:00:00]
+    -- Select: ['metric_time__day']
+    SELECT
+      ds__day AS metric_time__day
+    FROM rss_28018_cte
+    WHERE ds__day BETWEEN '2020-01-12' AND '2020-01-13'
+  ) subq_37
   INNER JOIN (
     -- Compute Metrics via Expressions
     SELECT
@@ -31,7 +40,7 @@ FROM (
       -- Compute Metrics via Expressions
       SELECT
         rss_28018_cte.ds__day AS metric_time__day
-        , subq_23.__bookings AS bookings
+        , subq_25.__bookings AS bookings
       FROM rss_28018_cte
       INNER JOIN (
         -- Aggregate Inputs for Simple Metrics
@@ -47,15 +56,14 @@ FROM (
             DATE_TRUNC('day', ds) AS metric_time__day
             , 1 AS __bookings
           FROM ***************************.fct_bookings bookings_source_src_28000
-        ) subq_22
+        ) subq_24
         GROUP BY
           metric_time__day
-      ) subq_23
+      ) subq_25
       ON
-        TIMESTAMPADD(day, -5, rss_28018_cte.ds__day) = subq_23.metric_time__day
-    ) subq_29
-  ) subq_30
+        TIMESTAMPADD(day, -5, rss_28018_cte.ds__day) = subq_25.metric_time__day
+    ) subq_31
+  ) subq_32
   ON
-    TIMESTAMPADD(day, -2, rss_28018_cte.ds__day) = subq_30.metric_time__day
-  WHERE rss_28018_cte.ds__day BETWEEN '2020-01-12' AND '2020-01-13'
-) subq_36
+    TIMESTAMPADD(day, -2, subq_37.metric_time__day) = subq_32.metric_time__day
+) subq_38

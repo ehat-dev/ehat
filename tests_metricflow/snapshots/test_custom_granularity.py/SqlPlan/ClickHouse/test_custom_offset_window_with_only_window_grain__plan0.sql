@@ -33,8 +33,7 @@ FROM (
             , subq_7.__bookings
           FROM (
             SELECT
-              subq_6.metric_time__day AS metric_time__day
-              , subq_6.metric_time__alien_day AS metric_time__alien_day
+              subq_6.metric_time__alien_day AS metric_time__alien_day
               , subq_6.booking__ds__alien_day AS booking__ds__alien_day
               , subq_2.ds__day AS ds__day
               , subq_2.ds__week AS ds__week
@@ -145,13 +144,11 @@ FROM (
             FROM (
               SELECT
                 subq_5.ds__day
-                , subq_5.metric_time__day
                 , subq_5.metric_time__alien_day
                 , subq_5.booking__ds__alien_day
               FROM (
                 SELECT
                   subq_4.ds__day
-                  , subq_4.metric_time__day
                   , subq_4.metric_time__alien_day
                   , subq_4.booking__ds__alien_day
                 FROM (
@@ -174,20 +171,23 @@ FROM (
 
                   SELECT
                     cte_2.ds__day AS ds__day
-                    , subq_3.ds__alien_day__lead AS metric_time__day
                     , subq_3.ds__alien_day__lead AS metric_time__alien_day
                     , subq_3.ds__alien_day__lead AS booking__ds__alien_day
                   FROM cte_2
                   INNER JOIN (
                     SELECT
                       cte_2.ds__alien_day
-                      , LEAD(cte_2.ds__alien_day, 1) OVER (ORDER BY cte_2.ds__alien_day) AS ds__alien_day__lead
+                      , leadInFrame(toNullable(cte_2.ds__alien_day), 1) OVER (
+                        ORDER BY MIN(cte_2.ds__day)
+                        ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+                      ) AS ds__alien_day__lead
                     FROM cte_2
                     GROUP BY
                       cte_2.ds__alien_day
                   ) subq_3
                   ON
                     cte_2.ds__alien_day = subq_3.ds__alien_day
+                  WHERE ds__alien_day__lead IS NOT NULL
                 ) subq_4
               ) subq_5
             ) subq_6

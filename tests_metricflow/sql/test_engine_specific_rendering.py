@@ -1,14 +1,18 @@
 from __future__ import annotations
 
+import datetime
+import logging
 from typing import List
 
 import pytest
 from _pytest.fixtures import FixtureRequest
 from metricflow_semantics.sql.sql_exprs import (
     SqlAddTimeExpression,
+    SqlAggregateFunctionExpression,
     SqlCastToTimestampExpression,
     SqlColumnReference,
     SqlColumnReferenceExpression,
+    SqlFunction,
     SqlGenerateUuidExpression,
     SqlPercentileExpression,
     SqlPercentileExpressionArgument,
@@ -19,7 +23,7 @@ from metricflow_semantics.sql.sql_exprs import (
 from metricflow_semantics.sql.sql_table import SqlTable
 from metricflow_semantics.test_helpers.config_helpers import MetricFlowTestConfiguration
 
-from metricflow.protocols.sql_client import SqlClient
+from metricflow.protocols.sql_client import SqlClient, SqlEngine
 from metricflow.sql.sql_plan import (
     SqlSelectColumn,
 )
@@ -27,6 +31,35 @@ from metricflow.sql.sql_select_node import SqlJoinDescription, SqlOrderByDescrip
 from metricflow.sql.sql_table_node import SqlTableNode
 from metricflow_semantic_interfaces.type_enums.time_granularity import TimeGranularity
 from tests_metricflow.sql.compare_sql_plan import assert_rendered_sql_equal
+
+logger = logging.getLogger(__name__)
+
+
+def test_custom_period_label_type(sql_client: SqlClient) -> None:
+    """A calendar ID may look like a date. Only temporal types provide the group date."""
+    expression = SqlAggregateFunctionExpression.create(
+        SqlFunction.CUSTOM_PERIOD_DATE,
+        (
+            SqlColumnReferenceExpression.from_column_reference(table_alias="cal", column_name="period_label"),
+            SqlColumnReferenceExpression.from_column_reference(table_alias="cal", column_name="period_start"),
+            *(SqlStringLiteralExpression.create(name) for name in ("", "", "calendar", "period_label")),
+        ),
+    )
+    rendered = sql_client.sql_plan_renderer.expr_renderer.render_sql_expr(expression)
+    labels = {"202401": 2, "'2024-01-01'": 2}
+    if sql_client.sql_engine_type is SqlEngine.DUCKDB:
+        labels["CAST('2024-01-01' AS DATE)"] = 1
+        labels["CAST('2024-01-01' AS TIMESTAMP)"] = 1
+    elif sql_client.sql_engine_type is SqlEngine.CLICKHOUSE:
+        labels["toLowCardinality(toNullable(toDate('2024-01-01')))"] = 1
+    for label, month in labels.items():
+        result = sql_client.query(
+            f"SELECT {rendered.sql} AS period_date "
+            f"FROM (SELECT {label} AS period_label, CAST('2024-02-01' AS DATE) AS period_start) cal",
+            rendered.bind_parameter_set,
+        )
+        if result.rows != ((datetime.datetime(2024, month, 1),),):
+            pytest.fail(f"Expected month {month} for {label}, got {result.rows}")
 
 
 @pytest.mark.sql_engine_snapshot

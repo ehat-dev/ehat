@@ -13,9 +13,14 @@ SELECT
   , 2 * bookings_offset_once AS bookings_offset_twice
 FROM (
   SELECT
-    rss_28018_cte.ds__day AS metric_time__day
-    , subq_30.bookings_offset_once AS bookings_offset_once
-  FROM rss_28018_cte
+    subq_37.metric_time__day AS metric_time__day
+    , subq_32.bookings_offset_once AS bookings_offset_once
+  FROM (
+    SELECT
+      ds__day AS metric_time__day
+    FROM rss_28018_cte
+    WHERE ds__day BETWEEN '2020-01-12' AND '2020-01-13'
+  ) subq_37
   INNER JOIN (
     SELECT
       metric_time__day
@@ -23,7 +28,7 @@ FROM (
     FROM (
       SELECT
         rss_28018_cte.ds__day AS metric_time__day
-        , subq_23.__bookings AS bookings
+        , subq_25.__bookings AS bookings
       FROM rss_28018_cte
       INNER JOIN (
         SELECT
@@ -34,16 +39,15 @@ FROM (
             toStartOfDay(ds) AS metric_time__day
             , 1 AS __bookings
           FROM ***************************.fct_bookings bookings_source_src_28000
-        ) subq_22
+        ) subq_24
         GROUP BY
           metric_time__day
-      ) subq_23
+      ) subq_25
       ON
-        addDays(rss_28018_cte.ds__day, -5) = subq_23.metric_time__day
-    ) subq_29
-  ) subq_30
+        addDays(rss_28018_cte.ds__day, -5) = subq_25.metric_time__day
+    ) subq_31
+  ) subq_32
   ON
-    addDays(rss_28018_cte.ds__day, -2) = subq_30.metric_time__day
-  WHERE rss_28018_cte.ds__day BETWEEN '2020-01-12' AND '2020-01-13'
-) subq_36
+    addDays(subq_37.metric_time__day, -2) = subq_32.metric_time__day
+) subq_38
 SETTINGS join_use_nulls = 1

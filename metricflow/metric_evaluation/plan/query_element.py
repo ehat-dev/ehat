@@ -88,6 +88,8 @@ class MetricQueryPropertySet(MetricFlowPrettyFormattable):
 
     group_by_item_specs: FrozenOrderedSet[LinkableInstanceSpec]
     predicate_pushdown_state: PredicatePushdownState
+    # Inner to outer shifts that must happen before the inputs can be aggregated.
+    input_offsets: tuple[MetricSpec, ...] = ()
 
     @staticmethod
     def create(
@@ -106,6 +108,7 @@ class MetricQueryPropertySet(MetricFlowPrettyFormattable):
             field_mapping={
                 "group_by_item_specs": [spec.dunder_name for spec in self.group_by_item_specs],
                 "pushdown_enabled_types": self.predicate_pushdown_state.pushdown_enabled_types,
+                **({"input_offsets": self.input_offsets} if self.input_offsets else {}),
             },
         )
 

@@ -542,38 +542,8 @@ class PassThroughMetricEvaluationPlanner(MetricEvaluationPlanner):
         ):
             query_element_collector.add_query_element(query_element=query_element, input_query_elements=None)
         elif metric_type is MetricType.RATIO or metric_type is MetricType.DERIVED:
-            additional_filter_specs = metric_spec.where_filter_specs
-            group_by_item_specs_for_inputs: OrderedSet[LinkableInstanceSpec] = query_element.group_by_item_specs
-            predicate_pushdown_state_for_inputs = query_element.predicate_pushdown_state
-
-            if metric_spec.has_time_offset:
-                group_by_item_specs_for_inputs = self._query_helper.resolve_group_by_specs_for_time_offset_metric_input(
-                    queried_group_by_specs=query_element.group_by_item_specs,
-                    filter_specs=metric_spec.where_filter_specs,
-                )
-                predicate_pushdown_state_for_inputs = PredicatePushdownState.with_pushdown_disabled()
-                # If metric is offset, we'll apply where constraint after offset to avoid removing values
-                # unexpectedly. Time constraint will be applied by INNER JOINing to time spine.
-                # We may consider encapsulating this in pushdown state later, but as of this moment pushdown
-                # is about post-join to pre-join for dimension access, and relies on the builder to collect
-                # predicates from query and metric specs and make them available at simple-metric-input level.
-                additional_filter_specs = ()
-
-            input_metric_specs = self._build_input_metric_specs_for_derived_metric(
-                metric_name=metric_name,
-                filter_spec_factory=filter_spec_factory,
-                additional_filter_specs=additional_filter_specs,
-            )
-
-            input_query_elements: list[MetricQueryElement] = []
-            for input_metric_spec in input_metric_specs:
-                input_query_element = MetricQueryElement.create(
-                    metric_spec=input_metric_spec,
-                    group_by_item_specs=group_by_item_specs_for_inputs,
-                    predicate_pushdown_state=predicate_pushdown_state_for_inputs,
-                )
-                input_query_elements.append(input_query_element)
-
+            input_query_elements = self._input_query_elements(query_element, filter_spec_factory)
+            for input_query_element in input_query_elements:
                 self._recursively_collect_query_elements(
                     query_element=input_query_element,
                     query_element_collector=query_element_collector,

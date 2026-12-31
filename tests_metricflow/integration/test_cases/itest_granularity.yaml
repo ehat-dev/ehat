@@ -1005,8 +1005,9 @@ integration_test:
       INNER JOIN (
         SELECT
           ds__alien_day
-          , LEAD(ds__alien_day__first_value, 1) OVER (ORDER BY ds__alien_day) AS ds__alien_day__first_value__offset
-          , LEAD(ds__alien_day__last_value, 1) OVER (ORDER BY ds__alien_day) AS ds__alien_day__last_value__offset
+          -- Use the canonical function name. ClickHouse 25.12 misinterprets uppercase LEAD.
+          , lead(ds__alien_day__first_value, 1) OVER (ORDER BY ds__alien_day) AS ds__alien_day__first_value__offset
+          , lead(ds__alien_day__last_value, 1) OVER (ORDER BY ds__alien_day) AS ds__alien_day__last_value__offset
         FROM (
           SELECT
             ds__alien_day__first_value
@@ -1069,8 +1070,9 @@ integration_test:
       INNER JOIN (
         SELECT
           ds__alien_day
-          , LEAD(ds__alien_day__first_value, 1) OVER (ORDER BY ds__alien_day) AS ds__alien_day__first_value__offset
-          , LEAD(ds__alien_day__last_value, 1) OVER (ORDER BY ds__alien_day) AS ds__alien_day__last_value__offset
+          -- Use the canonical function name. ClickHouse 25.12 misinterprets uppercase LEAD.
+          , lead(ds__alien_day__first_value, 1) OVER (ORDER BY ds__alien_day) AS ds__alien_day__first_value__offset
+          , lead(ds__alien_day__last_value, 1) OVER (ORDER BY ds__alien_day) AS ds__alien_day__last_value__offset
         FROM (
           SELECT
             ds__alien_day__first_value

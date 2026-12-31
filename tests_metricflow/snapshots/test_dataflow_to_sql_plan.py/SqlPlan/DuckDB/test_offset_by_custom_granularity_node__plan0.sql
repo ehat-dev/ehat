@@ -58,8 +58,8 @@ FROM (
     -- Offset Custom Granularity Bounds
     SELECT
       subq_1.ds__alien_day
-      , LEAD(subq_1.ds__alien_day__first_value, 3) OVER (ORDER BY subq_1.ds__alien_day) AS ds__alien_day__first_value__lead
-      , LEAD(subq_1.ds__alien_day__last_value, 3) OVER (ORDER BY subq_1.ds__alien_day) AS ds__alien_day__last_value__lead
+      , LEAD(subq_1.ds__alien_day__first_value, 3) OVER (ORDER BY subq_1.ds__alien_day__first_value) AS ds__alien_day__first_value__lead
+      , LEAD(subq_1.ds__alien_day__last_value, 3) OVER (ORDER BY subq_1.ds__alien_day__first_value) AS ds__alien_day__last_value__lead
     FROM (
       -- Get Unique Rows for Custom Granularity Bounds
       SELECT
@@ -75,4 +75,5 @@ FROM (
   ) subq_2
   ON
     cte_0.ds__alien_day = subq_2.ds__alien_day
+  WHERE ds__alien_day__first_value__lead IS NOT NULL
 ) subq_3
