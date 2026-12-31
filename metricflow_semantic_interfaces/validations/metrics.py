@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import itertools
 from typing import Dict, Generic, List, Literal, Optional, Sequence, Set, Tuple, Union
 
 from metricflow_semantic_interfaces.implementations.metric import PydanticMetric
@@ -216,6 +217,74 @@ class CumulativeMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
         return issues
 
 
+def _differ_but_share_a_name(left: MetricInput, right: MetricInput) -> bool:
+    """Return whether two inputs hold different values but have the same column name after aggregation."""
+    # An alias such as TOTAL can collide with the unaliased metric total.
+    left_name = left.post_aggregation_reference.element_name
+    right_name = right.post_aggregation_reference.element_name
+    if left_name.casefold() != right_name.casefold():
+        return False
+
+    def filter_templates(item: MetricInput) -> tuple[str, ...]:
+        return tuple(f.where_sql_template for f in item.filter.where_filters) if item.filter else ()
+
+    def offset(item: MetricInput) -> Optional[tuple[int, str]]:
+        window = item.offset_window
+        return (window.count, window.granularity) if window else None
+
+    # The planner projects separate columns even for an explicit alias matching the other input's name.
+    return not (
+        left.name == right.name
+        and left.alias == right.alias
+        and filter_templates(left) == filter_templates(right)
+        and offset(left) == offset(right)
+        and left.offset_to_grain == right.offset_to_grain
+    )
+
+
+class RatioMetricRule(SemanticManifestValidationRule[SemanticManifestT], Generic[SemanticManifestT]):
+    """Require unambiguous column names for ratio inputs."""
+
+    @staticmethod
+    def input_alias_error(metric: Metric) -> Optional[ValidationError]:
+        """Check the names used to reference the two inputs after aggregation."""
+        if metric.type is not MetricType.RATIO:
+            return None
+        numerator = metric.type_params.numerator
+        denominator = metric.type_params.denominator
+        if numerator is None or denominator is None:
+            return None
+
+        def error(message: str) -> ValidationError:
+            return ValidationError(
+                context=MetricContext(
+                    file_context=FileContext.from_metadata(metric.metadata),
+                    metric=MetricModelReference(metric_name=metric.name),
+                ),
+                message=f"Ratio metric '{metric.name}' {message}",
+            )
+
+        for role, alias in (("numerator", numerator.alias), ("denominator", denominator.alias)):
+            # Check the whole Unicode identifier, allowing $ only after the first character (e.g. total$usd).
+            if alias is not None and (alias.startswith("$") or not alias.replace("$", "_").isidentifier()):
+                return error(f"has invalid {role} alias {alias!r}. Use an unquoted SQL identifier.")
+
+        if not _differ_but_share_a_name(numerator, denominator):
+            return None
+
+        return error(
+            f"has a numerator '{numerator.post_aggregation_reference.element_name}' and denominator "
+            f"'{denominator.post_aggregation_reference.element_name}' that resolve to the same column. "
+            "Give one input a distinct alias."
+        )
+
+    @classmethod
+    @validate_safely(whats_being_done="checking ratio input aliases")
+    def validate_manifest(cls, semantic_manifest: SemanticManifestT) -> Sequence[ValidationIssue]:  # noqa: D102
+        errors = (cls.input_alias_error(metric) for metric in semantic_manifest.metrics)
+        return [error for error in errors if error is not None]
+
+
 class DerivedMetricRule(SemanticManifestValidationRule[SemanticManifestT], Generic[SemanticManifestT]):
     """Checks that derived metrics are configured properly."""
 
@@ -242,7 +311,16 @@ class DerivedMetricRule(SemanticManifestValidationRule[SemanticManifestT], Gener
                                 "already being used. Please choose another alias.",
                             )
                         )
-                        used_names.add(input_metric.alias)
+            if not issues:
+                issues += [
+                    ValidationError(
+                        context=metric_context,
+                        message=f"Derived metric '{metric.name}' has different inputs that are both named "
+                        f"'{left.post_aggregation_reference.element_name}'. Give one input a distinct alias.",
+                    )
+                    for left, right in itertools.combinations(input_metrics, 2)
+                    if _differ_but_share_a_name(left, right)
+                ]
         return issues
 
     @staticmethod
