@@ -72,7 +72,7 @@ class SqlGenerationOptionSet:
                     has_ambiguous_alias_resolution=has_ambiguous_alias_resolution,
                 ),
                 alias_simplifier,
-                SqlReadableNameOptimizer(),
+                SqlReadableNameOptimizer(allow_cte=False),
             )
         elif level is SqlOptimizationLevel.O5:
             optimizers = (
@@ -82,7 +82,7 @@ class SqlGenerationOptionSet:
                     has_ambiguous_alias_resolution=has_ambiguous_alias_resolution,
                 ),
                 alias_simplifier,
-                SqlReadableNameOptimizer(),
+                SqlReadableNameOptimizer(allow_cte=True),
             )
             allow_cte = True
         else:

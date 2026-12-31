@@ -115,6 +115,10 @@ def _names_in_query(node: SqlPlanNode) -> Iterable[str]:
         yield from _names_in_query(parent_node)
 
 
+def _count_selects(node: SqlPlanNode) -> int:
+    return (node.as_select_node is not None) + sum(_count_selects(parent_node) for parent_node in node.parent_nodes)
+
+
 def _short_name(column_name: str) -> str:
     """Return the last part of a column name, e.g. `metric_time__day` -> `day`, `__trips` -> `trips`."""
     return column_name.strip("_").split("__")[-1]
@@ -193,14 +197,19 @@ def _describe_select(node: SqlSelectStatementNode, sources: Mapping[str, _Source
 class _ReadableNameVisitor(SqlPlanNodeVisitor[_NamedNode]):
     """Replaces the names of tables and CTEs. Names are given in the order that the SQL is read."""
 
-    def __init__(self, unavailable_names: Set[str]) -> None:
+    def __init__(self, unavailable_names: Set[str], move_subqueries_to_ctes: bool) -> None:
         """Initializer.
 
         Args:
             unavailable_names: Names in lowercase that can't be used for a CTE or a subquery.
+            move_subqueries_to_ctes: Whether to replace subqueries with CTEs in the outermost SELECT.
         """
         self._unavailable_names = set(unavailable_names)
         self._cte_alias_to_contents: dict[str, _SourceContents] = {}
+        self._move_subqueries_to_ctes = move_subqueries_to_ctes
+        # All CTEs, if subqueries are moved. A CTE is added after the ones that it reads from.
+        self._ctes: list[SqlCteNode] = []
+        self._is_in_outermost_select = True
 
     @staticmethod
     def _find_unused_name(name: str, unavailable_names: Set[str]) -> str:
@@ -224,7 +233,9 @@ class _ReadableNameVisitor(SqlPlanNodeVisitor[_NamedNode]):
         select = node.select_statement.accept(self)
         contents = self._name_step(select.contents)
         self._cte_alias_to_contents[node.cte_alias] = contents
-        return SqlCteNode.create(select.node, cte_alias=contents.name)
+        cte = SqlCteNode.create(select.node, cte_alias=contents.name)
+        self._ctes.append(cte)
+        return cte
 
     @override
     def visit_cte_node(self, node: SqlCteNode) -> _NamedNode:
@@ -251,6 +262,7 @@ class _ReadableNameVisitor(SqlPlanNodeVisitor[_NamedNode]):
 
     @override
     def visit_select_statement_node(self, node: SqlSelectStatementNode) -> _NamedNode:
+        is_outermost_select, self._is_in_outermost_select = self._is_in_outermost_select, False
         ctes = tuple(self._name_cte(cte) for cte in node.cte_sources)
         expressions = _expressions_in_select(node)
         # An alias for a table can't be the same as a column that this SELECT refers to, as `trips` or `trips.fare` could
@@ -268,15 +280,19 @@ class _ReadableNameVisitor(SqlPlanNodeVisitor[_NamedNode]):
             *((join.right_source_alias, join.right_source) for join in node.join_descs),
         ):
             source = source_node.accept(self)
+            new_source_node = source.node
             if source_node.as_sql_table_node is None:
                 contents = self._name_step(source.contents)
+                if self._move_subqueries_to_ctes:
+                    self._ctes.append(SqlCteNode.create(source.node, cte_alias=contents.name))
+                    new_source_node = SqlTableNode.create(SqlTable(schema_name=None, table_name=contents.name))
             else:
                 # Aliases for a table only need to be unique in this SELECT, so that each query can call it `trips`.
                 unavailable = unavailable_aliases | {other.name.lower() for other in sources.values()}
                 alias_name = self._find_unused_name(source.contents.name, unavailable | RESERVED_WORDS_AND_USER)
                 contents = dataclasses.replace(source.contents, name=alias_name)
             sources[alias] = contents
-            new_source_nodes.append(source.node)
+            new_source_nodes.append(new_source_node)
 
         def rename(expr: SqlExpressionNode) -> SqlExpressionNode:
             return expr.rewrite(
@@ -292,6 +308,9 @@ class _ReadableNameVisitor(SqlPlanNodeVisitor[_NamedNode]):
                     only_table_aliases=True,
                 )
             )
+
+        if self._move_subqueries_to_ctes:
+            ctes = tuple(self._ctes) if is_outermost_select else ()
 
         aliases = tuple(contents.name for contents in sources.values())
         return _NamedNode(
@@ -344,7 +363,17 @@ class SqlReadableNameOptimizer(SqlPlanOptimizer):
     GROUP BY trips_rows.day
     """
 
+    def __init__(self, allow_cte: bool) -> None:
+        """Initializer.
+
+        Args:
+            allow_cte: Whether to write a query with several subqueries as a list of CTEs, which reads from top to bottom.
+        """
+        self._allow_cte = allow_cte
+
     @override
     def optimize(self, node: SqlPlanNode) -> SqlPlanNode:
         unavailable_names = RESERVED_WORDS_AND_USER | {name.lower() for name in _names_in_query(node)}
-        return node.accept(_ReadableNameVisitor(unavailable_names)).node
+        # A single subquery is short enough to read in place.
+        move_subqueries_to_ctes = self._allow_cte and _count_selects(node) > 2
+        return node.accept(_ReadableNameVisitor(unavailable_names, move_subqueries_to_ctes)).node

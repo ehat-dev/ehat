@@ -52,13 +52,14 @@ def _column(table_alias: str, name: str) -> SqlColumnReferenceExpression:
     return SqlColumnReferenceExpression.from_column_reference(table_alias=table_alias, column_name=name)
 
 
-def _check_rows(sql_client: SqlClient, node: SqlPlanNode, expected: Sequence[Sequence[int]]) -> None:
-    """Check the rows of the query after names are replaced."""
-    renamed = SqlReadableNameOptimizer().optimize(node)
+def _check_rows(sql_client: SqlClient, node: SqlPlanNode, allow_cte: bool, expected: Sequence[Sequence[int]]) -> str:
+    """Check the rows of the query after names are replaced, and return the SQL."""
+    renamed = SqlReadableNameOptimizer(allow_cte=allow_cte).optimize(node)
     sql = sql_client.sql_plan_renderer.render_sql_plan(SqlPlan(render_node=renamed)).sql
     rows = sorted(tuple(row) for row in sql_client.query(sql).rows)
     if rows != [tuple(row) for row in expected]:
         pytest.fail(f"Expected {expected} but got {rows} from:\n{sql}")
+    return sql
 
 
 def test_table_name_that_is_also_a_column(sql_client: SqlClient, orders_table: SqlTableNode) -> None:
@@ -69,10 +70,11 @@ def test_table_name_that_is_also_a_column(sql_client: SqlClient, orders_table: S
         from_source=orders_table,
         from_source_alias="orders_src_1",
     )
-    _check_rows(sql_client, node, expected=[(700,), (800,)])
+    _check_rows(sql_client, node, allow_cte=True, expected=[(700,), (800,)])
 
 
-def test_sources_with_the_same_contents(sql_client: SqlClient, orders_table: SqlTableNode) -> None:
+@pytest.mark.parametrize("allow_cte", [True, False])
+def test_sources_with_the_same_contents(sql_client: SqlClient, orders_table: SqlTableNode, allow_cte: bool) -> None:
     """Two reads of a table and two similar subqueries in a SELECT get different names, also in the ON condition."""
 
     def total_by_customer(alias: str, sql_function: SqlFunction) -> SqlSelectStatementNode:
@@ -114,11 +116,13 @@ def test_sources_with_the_same_contents(sql_client: SqlClient, orders_table: Sql
         ),
     )
     expected = [(1, 5, 1, 5, 6)]
-    _check_rows(sql_client, node, expected=expected)
+    sql = _check_rows(sql_client, node, allow_cte=allow_cte, expected=expected)
+    if ("WITH total_by_customer AS (" in sql) != allow_cte:
+        pytest.fail(f"Expected CTEs only when they're allowed, but {allow_cte=}:\n{sql}")
 
     # CREATE TABLE has the same query inside.
     result_table = SqlTable(schema_name=orders_table.sql_table.schema_name, table_name="eh_test_order_results")
-    create_node = SqlReadableNameOptimizer().optimize(SqlCreateTableAsNode.create(result_table, node))
+    create_node = SqlReadableNameOptimizer(allow_cte).optimize(SqlCreateTableAsNode.create(result_table, node))
     sql_client.execute(sql_client.sql_plan_renderer.render_sql_plan(SqlPlan(render_node=create_node)).sql)
     rows = [tuple(row) for row in sql_client.query(f"SELECT * FROM {result_table.sql}").rows]
     sql_client.execute(f"DROP TABLE {result_table.sql}")
