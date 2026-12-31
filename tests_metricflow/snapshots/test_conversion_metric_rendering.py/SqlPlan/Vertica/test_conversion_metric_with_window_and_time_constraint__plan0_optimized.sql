@@ -9,7 +9,7 @@ sql_engine: Vertica
 WITH ctr_1_cte AS (
   -- Read Elements From Semantic Model 'visits_source'
   -- Metric Time Dimension 'ds'
-  -- Constrain Time Range to [2020-01-01T00:00:00, 2020-01-02T00:00:00]
+  -- Constrain Time Range to [2020-01-01T00:00:00, 2020-01-02T23:59:59]
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , user_id AS user
