@@ -5,7 +5,7 @@ import logging
 import time
 from collections import defaultdict
 from collections.abc import Set
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from ehat_semantics.errors.error_classes import InvalidManifestException
@@ -35,6 +35,10 @@ from ehat_semantics.query.issues.issues_base import (
 from ehat_semantics.query.issues.parsing.invalid_apply_group_by import InvalidApplyGroupByIssue
 from ehat_semantics.query.issues.parsing.invalid_limit import InvalidLimitIssue
 from ehat_semantics.query.issues.parsing.invalid_metric import InvalidMetricIssue
+from ehat_semantics.query.issues.parsing.invalid_metric_time_dimension import (
+    ConversionMetricTimeDimensionIssue,
+    InvalidMetricTimeDimensionIssue,
+)
 from ehat_semantics.query.issues.parsing.invalid_min_max_only import InvalidMinMaxOnlyIssue
 from ehat_semantics.query.issues.parsing.invalid_order import InvalidOrderByItemIssue
 from ehat_semantics.query.issues.parsing.no_metric_or_group_by import NoMetricOrGroupByIssue
@@ -55,6 +59,7 @@ from ehat_semantics.query.resolver_inputs.query_resolver_inputs import (
     ResolverInputForQueryLevelWhereFilterIntersection,
     ResolverInputForWhereFilterIntersection,
 )
+from ehat_semantics.query.similarity import top_fuzzy_matches
 from ehat_semantics.query.suggestion_generator import QueryItemSuggestionGenerator
 from ehat_semantics.query.validation_rules.duplicate_metric import DuplicateMetricValidationRule
 from ehat_semantics.query.validation_rules.metric_time_requirements import MetricTimeQueryValidationRule
@@ -69,13 +74,14 @@ from ehat_semantics.specs.order_by_spec import OrderBySpec
 from ehat_semantics.specs.patterns.spec_pattern import SpecPattern
 from ehat_semantics.specs.query_spec import EhatQuerySpec, InputSpecOrder
 from ehat_semantics.specs.spec_set import group_specs_by_type
-from ehat_semantics.toolkit.collections.ordered_set import MutableOrderedSet
+from ehat_semantics.toolkit.collections.ordered_set import FrozenOrderedSet, MutableOrderedSet
 from ehat_semantics.toolkit.ehat_logging.lazy_formattable import LazyFormat
 from ehat_semantics.toolkit.ehat_logging.pretty_print import ehat_pformat
 from ehat_semantics.toolkit.performance_helpers import ehat_log_duration
 from ehat_semantics.toolkit.syntactic_sugar import ehat_first_item
 
 from ehat_semantic_interfaces.references import MetricReference, SemanticModelReference
+from ehat_semantic_interfaces.type_enums import MetricType
 
 logger = logging.getLogger(__name__)
 
@@ -219,12 +225,27 @@ class EhatQueryResolver:
 
         # Find the metric that matches the metric pattern from the input.
         for metric_input in metric_inputs:
+            time_dimension = metric_input.time_dimension
             matching_specs = self._resolve_metric_input(
                 spec_pattern=metric_input.spec_pattern, available_metric_specs=available_metric_specs
             )
             if len(matching_specs) == 1:
                 matching_spec = matching_specs[0]
                 alias = metric_input.alias
+                if time_dimension is not None:
+                    matching_spec = replace(matching_spec, time_dimension=time_dimension)
+                    time_dimension_issue_set = self._validate_metric_time_dimension(
+                        metric_reference=matching_spec.reference,
+                        time_dimension=time_dimension,
+                        query_resolution_path=query_resolution_path,
+                    )
+                    if time_dimension_issue_set.has_issues:
+                        input_to_issue_set_mapping_items.append(
+                            InputToIssueSetMappingItem(resolver_input=metric_input, issue_set=time_dimension_issue_set)
+                        )
+                        continue
+                    # The column in the plan has the time dimension in its name. Set the name for the output.
+                    alias = alias or matching_spec.element_name
                 if alias:
                     matching_spec = matching_spec.with_alias(alias)
                 metric_specs.append(matching_spec)
@@ -252,6 +273,50 @@ class EhatQueryResolver:
         return ResolveMetricsResult(
             metric_specs=tuple(metric_specs),
             input_to_issue_set_mapping=InputToIssueSetMapping(items=tuple(input_to_issue_set_mapping_items)),
+        )
+
+    def _validate_metric_time_dimension(
+        self, metric_reference: MetricReference, time_dimension: str, query_resolution_path: EhatQueryResolutionPath
+    ) -> EhatQueryResolutionIssueSet:
+        """Check that all simple metrics that the metric is computed from can use the given time dimension."""
+        metric_lookup = self._manifest_lookup.metric_lookup
+        metric = metric_lookup.get_metric(metric_reference)
+        if metric.type is MetricType.CONVERSION:
+            return EhatQueryResolutionIssueSet.from_issue(
+                ConversionMetricTimeDimensionIssue.from_parameters(
+                    time_dimension=time_dimension,
+                    conversion_metric_name=metric.name,
+                    query_resolution_path=query_resolution_path,
+                )
+            )
+
+        metric_inputs = metric_lookup.metric_inputs(metric, include_conversion_metric_input=False)
+        if len(metric_inputs) > 0:
+            return EhatQueryResolutionIssueSet.merge_iterable(
+                self._validate_metric_time_dimension(
+                    metric_reference=metric_reference.input_reference(input_metric_name),
+                    time_dimension=time_dimension,
+                    query_resolution_path=query_resolution_path,
+                )
+                for input_metric_name in FrozenOrderedSet(metric_input.name for metric_input in metric_inputs)
+            )
+
+        available_names = tuple(sorted(metric_lookup.get_time_dimension_name_to_grain(metric_reference)))
+        if time_dimension in available_names:
+            return EhatQueryResolutionIssueSet.empty_instance()
+
+        semantic_model_reference = ehat_first_item(metric_lookup.get_derived_from_semantic_models(metric_reference))
+        return EhatQueryResolutionIssueSet.from_issue(
+            InvalidMetricTimeDimensionIssue.from_parameters(
+                time_dimension=time_dimension,
+                simple_metric_name=metric.name,
+                semantic_model_name=semantic_model_reference.semantic_model_name,
+                time_dimension_suggestions=tuple(
+                    scored_item.item_str
+                    for scored_item in top_fuzzy_matches(item=time_dimension, candidate_items=available_names)
+                ),
+                query_resolution_path=query_resolution_path,
+            )
         )
 
     def _resolve_group_by_items_result(
@@ -329,12 +394,12 @@ class EhatQueryResolver:
             for possible_input in resolver_input_for_order_by.possible_inputs:
                 # If the order-by does not specify an alias, the matching can be done with all specs in the query.
                 if possible_input.alias is None:
-                    specs_matching_order_by.update(possible_input.spec_pattern.match(order_by_helper.all_specs))
+                    specs_matching_order_by.update(possible_input.match_specs_in_query(order_by_helper.all_specs))
                 # If an order-by specifies an alias, the matching can only be done with specs in the query that
                 # have the same alias.
                 else:
                     specs_matching_order_by.update(
-                        possible_input.spec_pattern.match(order_by_helper.specs_with_alias(possible_input.alias))
+                        possible_input.match_specs_in_query(order_by_helper.specs_with_alias(possible_input.alias))
                     )
 
             if len(specs_matching_order_by) != 1:

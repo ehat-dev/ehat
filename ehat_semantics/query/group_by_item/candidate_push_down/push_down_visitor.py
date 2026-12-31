@@ -54,7 +54,6 @@ from ehat_semantics.toolkit.string_helpers import ehat_indent
 from typing_extensions import override
 
 from ehat_semantic_interfaces.enum_extension import assert_values_exhausted
-from ehat_semantic_interfaces.protocols import Metric
 from ehat_semantic_interfaces.references import MetricReference
 from ehat_semantic_interfaces.type_enums import MetricType
 from ehat_semantic_interfaces.type_enums.time_granularity import TimeGranularity
@@ -193,21 +192,17 @@ class _PushDownGroupByItemCandidatesVisitor(GroupByItemResolutionNodeVisitor[Pus
                 )
             )
 
-            metric_to_use_for_time_granularity_resolution = self._semantic_manifest_lookup.metric_lookup.get_metric(
-                node.metric_reference
-            )
+            metric_reference_for_time_granularity_resolution = node.metric_reference
             # If this is resolving a filter defined on an input metric, use the outer metric's time_granularity.
             if (
                 node.metric_input_location
                 and self._filter_location
                 and self._filter_location.location_type == WhereFilterLocationType.INPUT_METRIC
             ):
-                metric_to_use_for_time_granularity_resolution = self._semantic_manifest_lookup.metric_lookup.get_metric(
-                    node.metric_input_location.derived_metric_reference
-                )
+                metric_reference_for_time_granularity_resolution = node.metric_input_location.derived_metric_reference
 
             metric_default_time_granularity = self._get_metric_default_time_grain(
-                metric_to_use_for_time_granularity_resolution
+                metric_reference_for_time_granularity_resolution
             )
 
             if matching_items.is_empty:
@@ -303,7 +298,8 @@ class _PushDownGroupByItemCandidatesVisitor(GroupByItemResolutionNodeVisitor[Pus
             max_metric_default_time_granularity=max_metric_default_time_granularity,
         )
 
-    def _get_metric_default_time_grain(self, metric: Metric) -> TimeGranularity:
+    def _get_metric_default_time_grain(self, metric_reference: MetricReference) -> TimeGranularity:
+        metric = self._semantic_manifest_lookup.metric_lookup.get_metric(metric_reference)
         # If time granularity is not set for the metric, defaults to DAY if available, else the smallest available granularity.
         # Note: ignores any granularity set on input metrics.
         metric_time_granularity: Optional[TimeGranularity] = None
@@ -314,9 +310,7 @@ class _PushDownGroupByItemCandidatesVisitor(GroupByItemResolutionNodeVisitor[Pus
             )
         return metric_time_granularity or max(
             TimeGranularity.DAY,
-            self._semantic_manifest_lookup.metric_lookup.get_min_queryable_time_granularity(
-                MetricReference(metric.name)
-            ),
+            self._semantic_manifest_lookup.metric_lookup.get_min_queryable_time_granularity(metric_reference),
         )
 
     @override
@@ -386,19 +380,17 @@ class _PushDownGroupByItemCandidatesVisitor(GroupByItemResolutionNodeVisitor[Pus
                     )
                 )
 
-            metric_to_use_for_time_granularity_resolution = metric
+            metric_reference_for_time_granularity_resolution = node.metric_reference
             # If this is resolving a filter defined on an input metric, use the outer metric's time_granularity.
             if (
                 node.metric_input_location
                 and self._filter_location
                 and self._filter_location.location_type == WhereFilterLocationType.INPUT_METRIC
             ):
-                metric_to_use_for_time_granularity_resolution = self._semantic_manifest_lookup.metric_lookup.get_metric(
-                    node.metric_input_location.derived_metric_reference
-                )
+                metric_reference_for_time_granularity_resolution = node.metric_input_location.derived_metric_reference
 
             metric_default_time_granularity = self._get_metric_default_time_grain(
-                metric_to_use_for_time_granularity_resolution
+                metric_reference_for_time_granularity_resolution
             )
 
             if matching_items.is_empty:

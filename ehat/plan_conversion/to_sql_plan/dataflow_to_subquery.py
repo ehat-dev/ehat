@@ -1577,8 +1577,9 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
 
         This node will create an output data set that is similar to the input data set, but the simple metric instances it
         contains is a subset of the input data set. Only simple-metric instances that have an aggregation time dimension
-        matching the one defined in the node will be passed. In addition, an additional time dimension instance for
-        "metric time" will be included. See DataSet.metric_time_dimension_reference().
+        matching the one defined in the node will be passed, unless the query asked for that time dimension. In addition, an
+        additional time dimension instance for "metric time" will be included.
+        See DataSet.metric_time_dimension_reference().
         """
         input_data_set: SqlDataSet = self.get_output_data_set(node.parent_node)
 
@@ -1591,7 +1592,10 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             ]
             aggregation_time_dimension_for_measure = TimeDimensionReference(simple_metric_input.agg_time_dimension_name)
 
-            if aggregation_time_dimension_for_measure == node.aggregation_time_dimension_reference:
+            if (
+                node.is_set_in_query
+                or aggregation_time_dimension_for_measure == node.aggregation_time_dimension_reference
+            ):
                 output_simple_metric_input_instances.append(simple_metric_input_instance)
 
         # Find time dimension instances that refer to the same dimension as the one specified in the node.

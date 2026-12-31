@@ -67,6 +67,7 @@ from ehat.dataflow.builder.builder_cache import (
     DataflowPlanOptionSet,
     FindSourceNodeRecipeInput,
     FindSourceNodeRecipeResult,
+    MetricTimeSource,
 )
 from ehat.dataflow.builder.conversion import conversion_aggregation_recipes
 from ehat.dataflow.builder.custom_calendar import CustomOffsetProjection, build_period_offset, custom_mappings
@@ -144,7 +145,7 @@ from ehat_semantic_interfaces.protocols.metric import (
     ConversionTypeParams,
     MetricType,
 )
-from ehat_semantic_interfaces.references import MetricReference
+from ehat_semantic_interfaces.references import MetricReference, SemanticModelReference
 from ehat_semantic_interfaces.type_enums.aggregation_type import AggregationType
 from ehat_semantic_interfaces.type_enums.time_granularity import TimeGranularity
 from ehat_semantic_interfaces.validations.unique_valid_name import EhatReservedKeywords
@@ -272,6 +273,7 @@ class DataflowPlanBuilder:
             MetricSpec.create(
                 element_name=metric_spec.element_name,
                 where_filter_specs=query_level_filter_specs,
+                time_dimension=metric_spec.time_dimension,
             )
             for metric_spec in query_spec.metric_specs
         )
@@ -854,11 +856,13 @@ class DataflowPlanBuilder:
         # Legacy measure filters are also normalized to this input, separate from the simple metric's own filter.
         input_metric_filter_specs = filter_spec_factory.create_from_where_filter_intersection(
             filter_location=WhereFilterLocation.for_input_metric(
-                input_metric_reference=cumulative_metric_input.as_reference
+                input_metric_reference=metric_reference.input_reference(cumulative_metric_input.name)
             ),
             filter_intersection=cumulative_metric_input.filter,
         )
-        simple_metric_input = self._manifest_object_lookup.simple_metric_name_to_input[cumulative_metric_input.name]
+        simple_metric_input = self._metric_lookup.get_simple_metric_input(
+            metric_reference.input_reference(cumulative_metric_input.name)
+        )
         simple_metric_filters = self._simple_metric_definition_filters(simple_metric_input, filter_spec_factory)
 
         simple_metric_recipe = self._build_simple_metric_recipe(
@@ -931,7 +935,7 @@ class DataflowPlanBuilder:
 
         simple_metric_recipe = self._build_simple_metric_recipe(
             query_filter_specs=option_set.query_filter_specs,
-            simple_metric_input=self._manifest_object_lookup.simple_metric_name_to_input[metric.name],
+            simple_metric_input=self._metric_lookup.get_simple_metric_input(metric_reference),
             queried_linkable_specs=queried_linkable_specs,
             child_metric_offset_window=metric_spec.offset_window,
             child_metric_offset_to_grain=metric_spec.offset_to_grain,
@@ -1139,7 +1143,9 @@ class DataflowPlanBuilder:
         """
         # Recreate metric_specs to remove auxiliary fields that will interfere with `AliasSpecsNode`.
         desired_output_metric_specs = tuple(
-            MetricSpec.create(metric_spec.element_name, alias=metric_spec.alias)
+            MetricSpec.create(
+                metric_spec.element_name, alias=metric_spec.alias, time_dimension=metric_spec.time_dimension
+            )
             for metric_spec in desired_output_metric_specs
         )
 
@@ -1243,9 +1249,22 @@ class DataflowPlanBuilder:
         linkable_specs_to_satisfy_tuple = linkable_specs_to_satisfy.as_tuple
         if simple_metric_input_specs:
             candidate_nodes_for_right_side_of_join += self._source_node_set.source_nodes_for_metric_queries
-            candidate_nodes_for_left_side_of_join += self._select_source_nodes_with_simple_metric_inputs(
-                input_specs=set(simple_metric_input_specs),
-                source_nodes=self._source_node_set.source_nodes_for_metric_queries,
+            metric_time_source = find_source_node_recipe_input.metric_time_source
+            candidate_nodes_for_left_side_of_join += (
+                self._select_source_nodes_with_simple_metric_inputs(
+                    input_specs=set(simple_metric_input_specs),
+                    source_nodes=self._source_node_set.source_nodes_for_metric_queries,
+                )
+                if metric_time_source is None
+                else (
+                    MetricTimeDimensionTransformNode.create(
+                        parent_node=self._source_node_set.semantic_model_read_nodes[
+                            metric_time_source.semantic_model_reference
+                        ],
+                        aggregation_time_dimension_reference=metric_time_source.time_dimension_reference,
+                        is_set_in_query=True,
+                    ),
+                )
             )
             default_join_type = SqlJoinType.LEFT_OUTER
         else:
@@ -1570,7 +1589,7 @@ class DataflowPlanBuilder:
         """
         queried_agg_time_dimension_specs = FrozenOrderedSet(queried_linkable_specs.time_dimension_specs).intersection(
             self._metric_lookup.get_aggregation_time_dimension_specs(
-                metric_reference=MetricReference(simple_metric_input.name),
+                metric_reference=simple_metric_input.metric_reference,
             )
         )
 
@@ -1847,10 +1866,9 @@ class DataflowPlanBuilder:
         if spec_properties is not None:
             non_additive_dimension_spec = spec_properties.non_additive_dimension_spec if spec_properties else None
             if non_additive_dimension_spec is not None:
-                agg_time_dimension_grain = spec_properties.agg_time_dimension_grain
                 linkable_spec_sets_to_merge.append(
                     LinkableSpecSet.create_from_specs(
-                        non_additive_dimension_spec.linkable_specs(agg_time_dimension_grain)
+                        non_additive_dimension_spec.linkable_specs(spec_properties.non_additive_dimension_grain)
                     )
                 )
 
@@ -2394,6 +2412,12 @@ class DataflowPlanBuilder:
                         predicate_pushdown_state=simple_metric_input_ppd_state,
                         linkable_spec_set=source_linkable_specs,
                         optimizations=option_set.optimizations,
+                        metric_time_source=MetricTimeSource(
+                            semantic_model_reference=SemanticModelReference(spec_properties.semantic_model_name),
+                            time_dimension_reference=spec_properties.agg_time_dimension,
+                        )
+                        if spec_properties.time_dimension is not None
+                        else None,
                     )
                 )
 
@@ -2419,7 +2443,7 @@ class DataflowPlanBuilder:
         required_agg_time_dimension_specs = tuple(
             FrozenOrderedSet(required_linkable_specs.time_dimension_specs).intersection(
                 self._metric_lookup.get_aggregation_time_dimension_specs(
-                    metric_reference=MetricReference(simple_metric_input.name),
+                    metric_reference=simple_metric_input.metric_reference,
                 )
             )
         )
@@ -2796,9 +2820,7 @@ class DataflowPlanBuilder:
         if non_additive_dimension_spec is None:
             raise ValueError(LazyFormat("Expected a non-additive dimension", spec_properties=spec_properties))
         # Only local time dimensions partition snapshots. A joined model can have a date with the same name.
-        metric_references = tuple(
-            MetricReference(spec.element_name) for spec in spec_properties.simple_metric_input_specs
-        )
+        metric_references = spec_properties.metric_references
         if non_additive_dimension_spec.name == spec_properties.agg_time_dimension.element_name:
             # This includes both the model dimension and metric_time at every supported grain and date part.
             return self._metric_lookup.get_aggregation_time_dimension_specs(metric_references[0])
@@ -2826,9 +2848,7 @@ class DataflowPlanBuilder:
         """
         date_specs = {
             *self._get_snapshot_time_specs(spec_properties),
-            *self._metric_lookup.get_aggregation_time_dimension_specs(
-                MetricReference(spec_properties.simple_metric_input_specs[0].element_name)
-            ),
+            *self._metric_lookup.get_aggregation_time_dimension_specs(spec_properties.metric_references[0]),
         }
         return tuple(
             filter_spec

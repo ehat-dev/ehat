@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from functools import cached_property
 from typing import Optional
 
@@ -79,12 +80,21 @@ class SimpleMetricInput:
     non_additive_dimension: Optional[SimpleMetricInputNonAdditiveDimension]
     agg_time_dimension_name: str
     agg_time_dimension_grain: TimeGranularity
+    # The same as the grain of the aggregation time dimension in the metric definition, even if the query sets another one.
+    non_additive_dimension_grain: TimeGranularity
     model_id: SemanticModelId
     join_to_timespine: bool
     fill_nulls_with: Optional[int]
     # This is the filter in the definition of the simple metric.
     filter: WhereFilterIntersection
+    # If the query uses another time dimension for this metric, its name. `agg_time_dimension_name` and
+    # `agg_time_dimension_grain` are the ones of that time dimension.
+    time_dimension: Optional[str] = None
 
     @cached_property
     def metric_reference(self) -> MetricReference:  # noqa: D102
-        return MetricReference(self.name)
+        return MetricReference(self.name, time_dimension=self.time_dimension)
+
+    def with_time_dimension(self, name: str, grain: TimeGranularity) -> SimpleMetricInput:
+        """Return the input with another time dimension of the same semantic model as the aggregation time dimension."""
+        return replace(self, agg_time_dimension_name=name, agg_time_dimension_grain=grain, time_dimension=name)

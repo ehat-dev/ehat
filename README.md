@@ -36,6 +36,27 @@ pip install "ehat @ git+https://github.com/nhandel/ehat.git@<commit>"
 To see how a query is compiled, start with [`EhatEngine.explain`](ehat/engine/ehat_engine.py). It needs a
 [`SqlClient`](ehat/protocols/sql_client.py) to choose the SQL dialect. Only `EhatEngine.query` runs SQL.
 
+### Choose the date for each metric
+
+`metric_time` is a metric's `agg_time_dimension` unless the query names another time dimension from its semantic model:
+
+```python
+EhatQueryRequest.create(
+    metrics=(
+        MetricParameter("revenue", time_dimension="shipped_at"),
+        MetricParameter("refunds", time_dimension="refunded_at"),
+    ),
+    group_by_names=("metric_time__month",),
+)
+```
+
+The date applies to everything that uses `metric_time`: grouping, filters, time ranges, rolling windows and offsets.
+
+- A ratio, derived or cumulative metric passes it to all of its inputs, so each input's semantic model needs a time
+  dimension with that name.
+- To use a metric more than once with different dates, give each one an `alias`.
+- Conversion metrics can't use another date, because the date also decides which events match.
+
 ## Work on it
 
 [ARCHITECTURE.md](ARCHITECTURE.md) shows where a change belongs. [CONTRIBUTING.md](CONTRIBUTING.md) covers setup and

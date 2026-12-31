@@ -13,7 +13,7 @@ from ehat_semantics.specs.spec_set import InstanceSpecSet
 from ehat_semantics.specs.time_dimension_spec import TimeDimensionSpec
 from ehat_semantics.time.granularity import ExpandedTimeGranularity
 
-from ehat_semantic_interfaces.references import EntityReference
+from ehat_semantic_interfaces.references import EntityReference, MetricReference
 from ehat_semantic_interfaces.type_enums.time_granularity import TimeGranularity
 
 
@@ -199,3 +199,39 @@ def test_entity_from_reference() -> None:
 
     assert EntitySpec.create_from_reference(entity_reference) == entity_spec
     assert EntitySpec.create_from_element_name("user_id") == entity_spec
+
+
+def test_metric_spec_copies_keep_time_dimension() -> None:
+    """A copy without the time dimension would silently report the metric by its default date."""
+    metric_spec = MetricSpec.create(
+        element_name="revenue",
+        alias="shipped_revenue",
+        offset_to_grain=TimeGranularity.MONTH,
+        time_dimension="shipped_at",
+    )
+    copies = (
+        metric_spec.with_alias("other"),
+        metric_spec.without_offset(),
+        metric_spec.without_filter_specs(),
+        metric_spec.with_where_filter_specs(()),
+        MetricSpec.from_reference(metric_spec.reference),
+    )
+    assert [copy.time_dimension for copy in copies] == ["shipped_at"] * len(copies)
+    assert metric_spec.metric_modifier.time_dimension == "shipped_at"
+    assert metric_spec.reference.input_reference("refunds").time_dimension == "shipped_at"
+
+
+def test_metric_reference_order_includes_time_dimension() -> None:
+    """All comparisons use the same order. The one without a time dimension is first."""
+    ordered_references = (
+        MetricReference("refunds", time_dimension="shipped_at"),
+        MetricReference("revenue"),
+        MetricReference("revenue", time_dimension="refunded_at"),
+        MetricReference("revenue", time_dimension="shipped_at"),
+    )
+    for i, left in enumerate(ordered_references):
+        for j, right in enumerate(ordered_references):
+            assert (left < right, left <= right, left > right, left >= right) == (i < j, i <= j, i > j, i >= j), (
+                left,
+                right,
+            )

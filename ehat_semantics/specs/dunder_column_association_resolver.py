@@ -52,6 +52,9 @@ class DunderColumnAssociationResolverVisitor(InstanceSpecVisitor[ColumnAssociati
         self._dunder_prefix_simple_metric_inputs = dunder_prefix_simple_metric_inputs
 
     def visit_metric_spec(self, metric_spec: MetricSpec) -> ColumnAssociation:  # noqa: D102
+        if metric_spec.alias is None and metric_spec.time_dimension is not None:
+            # The same metric can be in a query with different time dimensions, e.g. `revenue__at__shipped_at`.
+            return ColumnAssociation(DUNDER.join((metric_spec.element_name, "at", metric_spec.time_dimension)))
         return ColumnAssociation(metric_spec.alias or metric_spec.element_name)
 
     def visit_simple_metric_input_spec(self, spec: SimpleMetricInputSpec) -> ColumnAssociation:  # noqa: D102

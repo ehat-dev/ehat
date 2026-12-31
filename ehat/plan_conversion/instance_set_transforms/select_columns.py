@@ -106,7 +106,9 @@ class CreateSelectColumnsForInstances(InstanceSetTransform[CreateSelectColumnsRe
                 # the metric spec provided in the query spec (e.g. includes filters), so the mapping should use the
                 # simplified form.
                 simplified_metric_spec = MetricSpec.create(
-                    element_name=metric_spec.element_name, alias=metric_spec.alias
+                    element_name=metric_spec.element_name,
+                    alias=metric_spec.alias,
+                    time_dimension=metric_spec.time_dimension,
                 )
                 spec_to_associated_columns[simplified_metric_spec] = columns
 

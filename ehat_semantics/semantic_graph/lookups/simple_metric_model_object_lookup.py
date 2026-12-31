@@ -79,7 +79,7 @@ class SimpleMetricModelObjectLookup(ModelObjectLookup):
                 self._semantic_model.defaults.agg_time_dimension if self._semantic_model.defaults is not None else None
             )
             agg_time_dimension_grain = (
-                self._time_dimension_name_to_grain.get(agg_time_dimension_name)
+                self.time_dimension_name_to_grain.get(agg_time_dimension_name)
                 if agg_time_dimension_name is not None
                 else None
             )
@@ -104,6 +104,7 @@ class SimpleMetricModelObjectLookup(ModelObjectLookup):
                 ),
                 agg_time_dimension_name=agg_time_dimension_name,
                 agg_time_dimension_grain=agg_time_dimension_grain,
+                non_additive_dimension_grain=agg_time_dimension_grain,
                 model_id=self.model_id,
                 filter=metric.filter or PydanticWhereFilterIntersection(where_filters=[]),
             )
@@ -147,7 +148,8 @@ class SimpleMetricModelObjectLookup(ModelObjectLookup):
         return current_aggregation_configuration_to_simple_metric_inputs
 
     @cached_property
-    def _time_dimension_name_to_grain(self) -> Mapping[str, TimeGranularity]:
+    def time_dimension_name_to_grain(self) -> Mapping[str, TimeGranularity]:
+        """Mapping from the name of each time dimension in this model to its grain."""
         return {
             dimension.name: (
                 dimension.type_params.time_granularity

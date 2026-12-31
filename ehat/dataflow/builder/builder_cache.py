@@ -18,6 +18,7 @@ from ehat.dataflow.builder.source_node_recipe import SourceNodeRecipe
 from ehat.dataflow.dataflow_plan import DataflowPlanNode
 from ehat.dataflow.optimizer.dataflow_optimizer_factory import DataflowPlanOptimization
 from ehat.plan_conversion.node_processor import PredicatePushdownState
+from ehat_semantic_interfaces.references import SemanticModelReference, TimeDimensionReference
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +41,14 @@ class DataflowPlanOptionSet:
         )
 
 
+@fast_frozen_dataclass()
+class MetricTimeSource:
+    """The time dimension to use as `metric_time` for a metric, if the query sets one. See `MetricReference`."""
+
+    semantic_model_reference: SemanticModelReference
+    time_dimension_reference: TimeDimensionReference
+
+
 @dataclass(frozen=True)
 class FindSourceNodeRecipeInput:
     """Parameters for `DataflowPlanBuilder._find_source_node_recipe()`."""
@@ -48,6 +57,8 @@ class FindSourceNodeRecipeInput:
     linkable_spec_set: LinkableSpecSet
     predicate_pushdown_state: PredicatePushdownState
     optimizations: frozenset[DataflowPlanOptimization]
+    # If not set, `metric_time` is the `agg_time_dimension` of the simple metrics.
+    metric_time_source: Optional[MetricTimeSource] = None
 
 
 @dataclass(frozen=True)

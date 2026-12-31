@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cached_property
 from typing import Optional, Tuple
 
@@ -26,6 +26,8 @@ class MetricSpec(InstanceSpec):  # noqa: D101
     alias: Optional[str]
     offset_window: Optional[TimeWindow]
     offset_to_grain: Optional[TimeGranularity]
+    # The time dimension to use as `metric_time` for this metric. See `MetricReference`.
+    time_dimension: Optional[str] = None
 
     @staticmethod
     def create(  # noqa: D102
@@ -34,6 +36,7 @@ class MetricSpec(InstanceSpec):  # noqa: D101
         alias: Optional[str] = None,
         offset_window: Optional[TimeWindow] = None,
         offset_to_grain: Optional[TimeGranularity] = None,
+        time_dimension: Optional[str] = None,
     ) -> MetricSpec:
         return MetricSpec(
             element_name=element_name,
@@ -41,6 +44,7 @@ class MetricSpec(InstanceSpec):  # noqa: D101
             alias=alias,
             offset_window=offset_window,
             offset_to_grain=offset_to_grain,
+            time_dimension=time_dimension,
         )
 
     @staticmethod
@@ -52,13 +56,14 @@ class MetricSpec(InstanceSpec):  # noqa: D101
         metric_input: MetricInput,
         filter_spec_factory: WhereFilterSpecFactory,
         additional_filter_specs: Optional[Iterable[WhereFilterSpec]] = None,
+        time_dimension: Optional[str] = None,
     ) -> MetricSpec:
         filter_specs: list[WhereFilterSpec] = []
         if metric_input.filter is not None:
             filter_specs.extend(
                 filter_spec_factory.create_from_where_filter_intersection(
                     filter_location=WhereFilterLocation.for_input_metric(
-                        metric_input.as_reference,
+                        MetricReference(element_name=metric_input.name, time_dimension=time_dimension),
                     ),
                     filter_intersection=metric_input.filter,
                 )
@@ -78,6 +83,7 @@ class MetricSpec(InstanceSpec):  # noqa: D101
             offset_to_grain=TimeGranularity(metric_input.offset_to_grain)
             if metric_input.offset_to_grain is not None
             else None,
+            time_dimension=time_dimension,
         )
 
     @property
@@ -87,7 +93,7 @@ class MetricSpec(InstanceSpec):  # noqa: D101
     @staticmethod
     def from_reference(reference: MetricReference) -> MetricSpec:
         """Initialize from a metric reference instance."""
-        return MetricSpec.create(element_name=reference.element_name)
+        return MetricSpec.create(element_name=reference.element_name, time_dimension=reference.time_dimension)
 
     def accept(self, visitor: InstanceSpecVisitor[VisitorOutputT]) -> VisitorOutputT:  # noqa: D102
         return visitor.visit_metric_spec(self)
@@ -95,7 +101,7 @@ class MetricSpec(InstanceSpec):  # noqa: D101
     @property
     def reference(self) -> MetricReference:
         """Return the reference object that is used for referencing the associated metric in the manifest."""
-        return MetricReference(element_name=self.element_name)
+        return MetricReference(element_name=self.element_name, time_dimension=self.time_dimension)
 
     @property
     def has_time_offset(self) -> bool:  # noqa: D102
@@ -103,27 +109,14 @@ class MetricSpec(InstanceSpec):  # noqa: D101
 
     def without_offset(self) -> MetricSpec:
         """Represents the metric spec with any time offsets removed."""
-        return MetricSpec.create(
-            element_name=self.element_name, where_filter_specs=self.where_filter_specs, alias=self.alias
-        )
+        return replace(self, offset_window=None, offset_to_grain=None)
 
     def with_alias(self, alias: Optional[str]) -> MetricSpec:
         """Add the alias to the metric spec."""
-        return MetricSpec.create(
-            element_name=self.element_name,
-            where_filter_specs=self.where_filter_specs,
-            alias=alias,
-            offset_window=self.offset_window,
-            offset_to_grain=self.offset_to_grain,
-        )
+        return replace(self, alias=alias)
 
     def without_filter_specs(self) -> MetricSpec:  # noqa: D102
-        return MetricSpec.create(
-            element_name=self.element_name,
-            alias=self.alias,
-            offset_window=self.offset_window,
-            offset_to_grain=self.offset_to_grain,
-        )
+        return replace(self, where_filter_specs=())
 
     @property
     def standard_offset_window(self) -> Optional[TimeWindow]:
@@ -140,13 +133,7 @@ class MetricSpec(InstanceSpec):  # noqa: D101
         return None
 
     def with_where_filter_specs(self, where_filter_specs: Iterable[WhereFilterSpec]) -> MetricSpec:  # noqa: D102
-        return MetricSpec(
-            element_name=self.element_name,
-            where_filter_specs=tuple(where_filter_specs),
-            alias=self.alias,
-            offset_window=self.offset_window,
-            offset_to_grain=self.offset_to_grain,
-        )
+        return replace(self, where_filter_specs=tuple(where_filter_specs))
 
     @cached_property
     def metric_modifier(self) -> MetricModifier:  # noqa: D102
@@ -155,6 +142,7 @@ class MetricSpec(InstanceSpec):  # noqa: D101
             alias=self.alias,
             offset_window=self.offset_window,
             offset_to_grain=self.offset_to_grain,
+            time_dimension=self.time_dimension,
         )
 
 
@@ -170,3 +158,4 @@ class MetricModifier:
     alias: Optional[str]
     offset_window: Optional[TimeWindow]
     offset_to_grain: Optional[TimeGranularity]
+    time_dimension: Optional[str]

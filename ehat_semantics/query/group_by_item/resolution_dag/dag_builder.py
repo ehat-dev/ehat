@@ -48,7 +48,7 @@ class GroupByItemResolutionDagBuilder:
 
         parent_nodes: list[Union[SimpleMetricGroupByItemSourceNode, ComplexMetricGroupByItemResolutionNode]] = []
         for i, metric_input in enumerate(metric_inputs):
-            metric_input_reference = MetricReference(metric_input.name)
+            metric_input_reference = metric_reference.input_reference(metric_input.name)
             parent_nodes.append(
                 self._build_dag_component_for_metric(
                     metric_reference=metric_input_reference,

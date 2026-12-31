@@ -25,9 +25,12 @@ class MetricTimeDimensionTransformNode(DataflowPlanNode):
 
     Attributes:
         aggregation_time_dimension_reference: The time dimension that simple-metric inputs in the input should be aggregated to.
+        is_set_in_query: Whether the query asked for this time dimension instead of the one in the metric definitions. If
+        so, the output contains all simple-metric inputs.
     """
 
     aggregation_time_dimension_reference: TimeDimensionReference
+    is_set_in_query: bool = False
 
     def __post_init__(self) -> None:  # noqa: D105
         super().__post_init__()
@@ -37,10 +40,12 @@ class MetricTimeDimensionTransformNode(DataflowPlanNode):
     def create(  # noqa: D102
         parent_node: DataflowPlanNode,
         aggregation_time_dimension_reference: TimeDimensionReference,
+        is_set_in_query: bool = False,
     ) -> MetricTimeDimensionTransformNode:
         return MetricTimeDimensionTransformNode(
             parent_nodes=(parent_node,),
             aggregation_time_dimension_reference=aggregation_time_dimension_reference,
+            is_set_in_query=is_set_in_query,
         )
 
     @classmethod
@@ -62,12 +67,14 @@ class MetricTimeDimensionTransformNode(DataflowPlanNode):
     def displayed_properties(self) -> Sequence[DisplayedProperty]:  # noqa: D102
         return tuple(super().displayed_properties) + (
             DisplayedProperty("aggregation_time_dimension", self.aggregation_time_dimension_reference.element_name),
+            *((DisplayedProperty("is_set_in_query", True),) if self.is_set_in_query else ()),
         )
 
     def functionally_identical(self, other_node: DataflowPlanNode) -> bool:  # noqa: D102
         return (
             isinstance(other_node, self.__class__)
             and other_node.aggregation_time_dimension_reference == self.aggregation_time_dimension_reference
+            and other_node.is_set_in_query == self.is_set_in_query
         )
 
     def with_new_parents(  # noqa: D102
@@ -77,4 +84,5 @@ class MetricTimeDimensionTransformNode(DataflowPlanNode):
         return MetricTimeDimensionTransformNode.create(
             parent_node=new_parent_nodes[0],
             aggregation_time_dimension_reference=self.aggregation_time_dimension_reference,
+            is_set_in_query=self.is_set_in_query,
         )

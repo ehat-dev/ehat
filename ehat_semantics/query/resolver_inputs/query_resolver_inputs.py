@@ -7,7 +7,7 @@ some confusing names like "ResolverInputForQuery" -> "QueryResolverInput". Impro
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional, Tuple, Union
+from typing import Iterable, Optional, Sequence, Tuple, Union
 
 from ehat_semantics.naming.naming_scheme import QueryItemNamingScheme
 from ehat_semantics.protocols.query_parameter import (
@@ -20,7 +20,9 @@ from ehat_semantics.query.resolver_inputs.base_resolver_inputs import (
     EhatQueryResolverInput,
     InputPatternDescription,
 )
+from ehat_semantics.specs.instance_spec import InstanceSpec
 from ehat_semantics.specs.patterns.spec_pattern import SpecPattern
+from ehat_semantics.specs.spec_set import group_specs_by_type
 from ehat_semantics.toolkit.ehat_logging.pretty_print import ehat_pformat
 from ehat_semantics.toolkit.string_helpers import ehat_indent
 from typing_extensions import override
@@ -48,6 +50,8 @@ class ResolverInputForMetric(EhatQueryResolverInput):
     naming_scheme: QueryItemNamingScheme
     spec_pattern: SpecPattern
     alias: Optional[str] = None
+    # The time dimension to use as `metric_time` for this metric instead of its `agg_time_dimension`.
+    time_dimension: Optional[str] = None
 
     @property
     @override
@@ -61,6 +65,20 @@ class ResolverInputForMetric(EhatQueryResolverInput):
             naming_scheme=self.naming_scheme,
             spec_pattern=self.spec_pattern,
         )
+
+    def match_specs_in_query(self, query_specs: Iterable[InstanceSpec]) -> Sequence[InstanceSpec]:
+        """Return the specs in the query that an order-by with this input refers to.
+
+        `revenue` by `shipped_at` only matches that. `revenue` matches the one without a time dimension if there is one, or
+        else `revenue` with any time dimension.
+        """
+        matching_specs = self.spec_pattern.match(query_specs)
+        exact_matches = tuple(
+            metric_spec
+            for metric_spec in group_specs_by_type(matching_specs).metric_specs
+            if metric_spec.time_dimension == self.time_dimension
+        )
+        return exact_matches if exact_matches or self.time_dimension is not None else matching_specs
 
 
 @dataclass(frozen=True)
@@ -84,6 +102,10 @@ class ResolverInputForGroupByItem(EhatQueryResolverInput):
             naming_scheme=self.input_obj_naming_scheme,
             spec_pattern=self.spec_pattern,
         )
+
+    def match_specs_in_query(self, query_specs: Iterable[InstanceSpec]) -> Sequence[InstanceSpec]:
+        """Return the specs in the query that an order-by with this input refers to."""
+        return self.spec_pattern.match(query_specs)
 
 
 @dataclass(frozen=True)

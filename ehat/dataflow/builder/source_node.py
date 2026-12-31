@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import List, Mapping, Sequence, Tuple
+from typing import Dict, List, Mapping, Sequence, Tuple
 
 from ehat_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 from ehat_semantics.query.query_parser import EhatQueryParser
@@ -15,7 +15,7 @@ from ehat.dataflow.nodes.metric_time_transform import MetricTimeDimensionTransfo
 from ehat.dataflow.nodes.read_sql_source import ReadSqlSourceNode
 from ehat.dataset.convert_semantic_model import SemanticModelToDataSetConverter
 from ehat.dataset.semantic_model_adapter import SemanticModelDataSet
-from ehat_semantic_interfaces.references import TimeDimensionReference
+from ehat_semantic_interfaces.references import SemanticModelReference, TimeDimensionReference
 from ehat_semantic_interfaces.type_enums import TimeGranularity
 
 
@@ -41,6 +41,9 @@ class SourceNodeSet:
 
     # Provides time spines that can be used to satisfy metric_time without metrics.
     time_spine_metric_time_nodes: Mapping[TimeGranularity, MetricTimeDimensionTransformNode]
+
+    # The nodes in `source_nodes_for_group_by_item_queries` by semantic model.
+    semantic_model_read_nodes: Mapping[SemanticModelReference, ReadSqlSourceNode]
 
     @property
     def all_nodes(self) -> Sequence[DataflowPlanNode]:  # noqa: D102
@@ -86,6 +89,7 @@ class SourceNodeBuilder:
         """Creates a `SourceNodeSet` from SemanticModelDataSets."""
         group_by_item_source_nodes: List[DataflowPlanNode] = []
         source_nodes_for_metric_queries: List[DataflowPlanNode] = []
+        semantic_model_read_nodes: Dict[SemanticModelReference, ReadSqlSourceNode] = {}
 
         lookup = self._semantic_manifest_lookup.manifest_object_lookup
         model_reference_to_simple_metric_model_lookup = {
@@ -96,6 +100,7 @@ class SourceNodeBuilder:
             group_by_item_source_nodes.append(read_node)
 
             model_reference = data_set.semantic_model_reference
+            semantic_model_read_nodes[model_reference] = read_node
             simple_metric_model_lookup = model_reference_to_simple_metric_model_lookup.get(model_reference)
 
             if simple_metric_model_lookup is None:
@@ -117,6 +122,7 @@ class SourceNodeBuilder:
             time_spine_read_nodes=self._time_spine_read_nodes,
             source_nodes_for_group_by_item_queries=tuple(group_by_item_source_nodes),
             source_nodes_for_metric_queries=tuple(source_nodes_for_metric_queries),
+            semantic_model_read_nodes=semantic_model_read_nodes,
         )
 
     def build_source_node_inputs_for_group_by_metric(self, group_by_metric_spec: GroupByMetricSpec) -> EhatQuerySpec:

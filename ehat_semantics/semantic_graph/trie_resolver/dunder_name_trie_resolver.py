@@ -41,6 +41,8 @@ from ehat_semantics.toolkit.ehat_graph.path_finding.pathfinder_result import Gra
 from ehat_semantics.toolkit.ehat_type_aliases import AnyLengthTuple
 from ehat_semantics.toolkit.time_helpers import PrettyDuration
 
+from ehat_semantic_interfaces.type_enums import TimeGranularity
+
 logger = logging.getLogger(__name__)
 
 
@@ -91,6 +93,7 @@ class TrieCacheKey:
 
     key_nodes: AnyLengthTuple[SemanticGraphNode]
     element_filter: Optional[GroupByItemSetFilter]
+    metric_time_grain: Optional[TimeGranularity] = None
 
 
 @dataclass

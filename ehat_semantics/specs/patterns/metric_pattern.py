@@ -14,7 +14,7 @@ from ehat_semantic_interfaces.references import MetricReference
 
 @dataclass(frozen=True)
 class MetricSpecPattern(SpecPattern):
-    """Matches MetricSpecs that have the given metric_reference."""
+    """Matches MetricSpecs that have the name in the given metric_reference, with any time dimension."""
 
     metric_reference: MetricReference
     descending: Optional[bool] = None
@@ -23,5 +23,7 @@ class MetricSpecPattern(SpecPattern):
     def match(self, candidate_specs: Iterable[InstanceSpec]) -> Sequence[MetricSpec]:
         spec_set = group_specs_by_type(candidate_specs)
         return tuple(
-            metric_name for metric_name in spec_set.metric_specs if metric_name.reference == self.metric_reference
+            metric_spec
+            for metric_spec in spec_set.metric_specs
+            if metric_spec.element_name == self.metric_reference.element_name
         )

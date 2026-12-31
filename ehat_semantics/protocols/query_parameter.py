@@ -27,6 +27,14 @@ class MetricQueryParameter(Protocol):
         """What to name the metric's output column."""
         raise NotImplementedError
 
+    @property
+    def time_dimension(self) -> Optional[str]:
+        """The time dimension to use as `metric_time` for this metric instead of its `agg_time_dimension`.
+
+        This is the name of a time dimension in the semantic model where the metric is defined, e.g. `shipped_at`.
+        """
+        raise NotImplementedError
+
     def query_resolver_input(  # noqa: D102
         self, semantic_manifest_lookup: SemanticManifestLookup
     ) -> ResolverInputForMetric:

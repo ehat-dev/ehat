@@ -47,6 +47,7 @@ from ehat_semantics.toolkit.syntactic_sugar import ehat_first_item
 from typing_extensions import override
 
 from ehat_semantic_interfaces.references import ElementReference, MetricReference
+from ehat_semantic_interfaces.type_enums import TimeGranularity
 
 logger = logging.getLogger(__name__)
 
@@ -151,6 +152,7 @@ class SemanticGraphGroupByItemSetResolver(GroupByItemSetResolver):
         metric_references: Iterable[MetricReference] = (),
         set_filter: Optional[GroupByItemSetFilter] = None,
         joins_disallowed: bool = False,
+        metric_time_grain: Optional[TimeGranularity] = None,
     ) -> BaseGroupByItemSet:
         """Get the group-by items common to all metrics.
 
@@ -174,7 +176,10 @@ class SemanticGraphGroupByItemSetResolver(GroupByItemSetResolver):
 
         node_labels: FrozenOrderedSet[MetricLabel] = FrozenOrderedSet(sorted(label_to_references))
         cache_key = _CommonSetCacheKey(
-            node_labels=node_labels, set_filter=set_filter, joins_disallowed=joins_disallowed
+            node_labels=node_labels,
+            set_filter=set_filter,
+            joins_disallowed=joins_disallowed,
+            metric_time_grain=metric_time_grain,
         )
         cached_result = self._result_cache_for_common_set.get(cache_key)
         if cached_result:
@@ -206,13 +211,15 @@ class SemanticGraphGroupByItemSetResolver(GroupByItemSetResolver):
             raise UnknownMetricError(invalid_metric_names)
 
         if joins_disallowed:
-            simple_trie = self._simple_resolver_limit_one_model.resolve_trie(source_nodes, set_filter).dunder_name_trie
+            simple_trie = self._simple_resolver_limit_one_model.resolve_trie(
+                source_nodes, set_filter, metric_time_grain
+            ).dunder_name_trie
             result = GroupByItemSet.create_from_trie(simple_trie)
             return self._result_cache_for_common_set.set_and_get(
                 cache_key, result, weight=self._result_cache_weight(result)
             )
 
-        simple_trie = self._simple_resolver.resolve_trie(source_nodes, set_filter).dunder_name_trie
+        simple_trie = self._simple_resolver.resolve_trie(source_nodes, set_filter, metric_time_grain).dunder_name_trie
         group_by_metric_trie = self._group_by_metric_resolver.resolve_trie(source_nodes, set_filter).dunder_name_trie
 
         result = GroupByItemSet.create_from_trie(simple_trie, group_by_metric_trie)
@@ -226,3 +233,4 @@ class _CommonSetCacheKey:
     node_labels: FrozenOrderedSet[EhatGraphLabel]
     set_filter: Optional[GroupByItemSetFilter]
     joins_disallowed: bool
+    metric_time_grain: Optional[TimeGranularity]

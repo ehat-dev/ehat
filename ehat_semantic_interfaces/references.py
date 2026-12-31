@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Optional, Tuple
 
 from ehat_semantic_interfaces.dataclass_serialization import SerializableDataclass
 
@@ -52,9 +53,51 @@ class TimeDimensionReference(DimensionReference):  # noqa: D101
         return DimensionReference(element_name=self.element_name)
 
 
-@dataclass(frozen=True, order=True)
-class MetricReference(ElementReference):  # noqa: D101
-    pass
+@dataclass(frozen=True)
+class MetricReference(ElementReference):
+    """Refers to a metric, and to the time dimension that a query uses for it.
+
+    `revenue` by `shipped_at` and `revenue` by `ordered_at` are different metrics in a query, so the time dimension is
+    a part of the reference.
+    """
+
+    # The name of the time dimension to use as `metric_time`. If not set, it's the metric's `agg_time_dimension`.
+    time_dimension: Optional[str] = None
+
+    def input_reference(self, input_metric_name: str) -> MetricReference:
+        """Refer to an input of this metric. An input uses the same time dimension as the metric that it's for."""
+        return MetricReference(element_name=input_metric_name, time_dimension=self.time_dimension)
+
+    @property
+    def _ordering_key(self) -> Tuple[str, bool, str]:
+        """Allows for a missing time dimension, which sorts first. `None` and strings can't be compared."""
+        return (self.element_name, self.time_dimension is not None, self.time_dimension or "")
+
+    # The parent class defines all four of these, but those only compare the name.
+    def __lt__(self, other: MetricReference) -> bool:  # type: ignore[override]  # noqa: D105
+        if other.__class__ is not self.__class__:
+            return NotImplemented
+        return self._ordering_key < other._ordering_key
+
+    def __le__(self, other: MetricReference) -> bool:  # type: ignore[override]  # noqa: D105
+        if other.__class__ is not self.__class__:
+            return NotImplemented
+        return self._ordering_key <= other._ordering_key
+
+    def __gt__(self, other: MetricReference) -> bool:  # type: ignore[override]  # noqa: D105
+        if other.__class__ is not self.__class__:
+            return NotImplemented
+        return self._ordering_key > other._ordering_key
+
+    def __ge__(self, other: MetricReference) -> bool:  # type: ignore[override]  # noqa: D105
+        if other.__class__ is not self.__class__:
+            return NotImplemented
+        return self._ordering_key >= other._ordering_key
+
+    def __repr__(self) -> str:
+        """Leave out the time dimension if it's not set."""
+        time_dimension = f", time_dimension={self.time_dimension!r}" if self.time_dimension is not None else ""
+        return f"{self.__class__.__name__}(element_name={self.element_name!r}{time_dimension})"
 
 
 @dataclass(frozen=True)

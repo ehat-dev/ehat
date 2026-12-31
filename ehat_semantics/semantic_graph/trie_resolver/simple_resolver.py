@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from typing import Optional
 
 from ehat_semantics.errors.error_classes import EhatInternalError
@@ -14,6 +15,7 @@ from ehat_semantics.semantic_graph.attribute_resolution.recipe_writer_path impor
 from ehat_semantics.semantic_graph.attribute_resolution.recipe_writer_weight import (
     AttributeRecipeWriterWeightFunction,
 )
+from ehat_semantics.semantic_graph.edges.sg_edges import EntityRelationshipEdge
 from ehat_semantics.semantic_graph.sg_interfaces import (
     SemanticGraph,
     SemanticGraphEdge,
@@ -36,6 +38,8 @@ from ehat_semantics.toolkit.ehat_graph.path_finding.traversal_profile_differ imp
 from ehat_semantics.toolkit.ehat_logging.lazy_formattable import LazyFormat
 from ehat_semantics.toolkit.performance_helpers import ExecutionTimer
 from typing_extensions import override
+
+from ehat_semantic_interfaces.type_enums import TimeGranularity
 
 logger = logging.getLogger(__name__)
 
@@ -67,12 +71,21 @@ class SimpleTrieResolver(DunderNameTrieResolver):
 
     @override
     def resolve_trie(
-        self, source_nodes: OrderedSet[SemanticGraphNode], element_filter: Optional[GroupByItemSetFilter]
+        self,
+        source_nodes: OrderedSet[SemanticGraphNode],
+        element_filter: Optional[GroupByItemSetFilter],
+        metric_time_grain: Optional[TimeGranularity] = None,
     ) -> TrieResolutionResult:
+        """See parent.
+
+        If `metric_time_grain` is set, use it as the grain of `metric_time` for the simple metrics.
+        """
         execution_timer = ExecutionTimer()
         traversal_stat_differ = TraversalProfileDiffer(self._path_finder)
         with execution_timer, traversal_stat_differ:
-            result_trie = self._resolve_trie_for_source_nodes(source_nodes=source_nodes, element_filter=element_filter)
+            result_trie = self._resolve_trie_for_source_nodes(
+                source_nodes=source_nodes, element_filter=element_filter, metric_time_grain=metric_time_grain
+            )
 
         return TrieResolutionResult(
             duration=execution_timer.total_duration,
@@ -84,6 +97,7 @@ class SimpleTrieResolver(DunderNameTrieResolver):
         self,
         source_nodes: OrderedSet[SemanticGraphNode],
         element_filter: Optional[GroupByItemSetFilter],
+        metric_time_grain: Optional[TimeGranularity],
     ) -> DunderNameTrie:
         """Resolve the available group-by items for the given source nodes.
 
@@ -134,7 +148,7 @@ class SimpleTrieResolver(DunderNameTrieResolver):
 
         result_trie = MutableDunderNameTrie.intersection_merge_common(
             tuple(
-                self._resolve_trie_from_node(intersection_source_node, element_filter)
+                self._resolve_trie_from_node(intersection_source_node, element_filter, metric_time_grain)
                 for intersection_source_node in result_intersection_source_nodes
             )
         )
@@ -152,6 +166,7 @@ class SimpleTrieResolver(DunderNameTrieResolver):
         self,
         source_node: SemanticGraphNode,
         element_filter: Optional[GroupByItemSetFilter],
+        metric_time_grain: Optional[TimeGranularity],
     ) -> DunderNameTrie:
         source_node_labels = source_node.labels
         if self._local_model_label in source_node_labels or self._metric_time_label in source_node_labels:
@@ -191,9 +206,18 @@ class SimpleTrieResolver(DunderNameTrieResolver):
                 element_filter=element_filter,
             )
 
+            if metric_time_grain is not None:
+                metric_time_edge = EntityRelationshipEdge.create(
+                    tail_node=metric_time_edge.tail_node,
+                    head_node=metric_time_edge.head_node,
+                    recipe_update=replace(
+                        metric_time_edge.recipe_step_to_append, set_source_time_grain=metric_time_grain
+                    ),
+                )
             result_from_metric_time = self._resolve_trie_from_initial_path(
                 initial_path=AttributeRecipeWriterPath.create_from_edge(metric_time_edge, 0),
                 element_filter=element_filter,
+                metric_time_grain=metric_time_grain,
             )
             union_result = MutableDunderNameTrie.union_exclude_common(
                 (result_from_local_model_node, result_from_metric_time)
@@ -222,9 +246,15 @@ class SimpleTrieResolver(DunderNameTrieResolver):
         self,
         initial_path: AttributeRecipeWriterPath,
         element_filter: Optional[GroupByItemSetFilter],
+        metric_time_grain: Optional[TimeGranularity] = None,
     ) -> DunderNameTrie:
-        """Resolve the available group-by items using the given initial path."""
-        cache_key = TrieCacheKey(key_nodes=tuple(initial_path.nodes), element_filter=element_filter)
+        """Resolve the available group-by items using the given initial path.
+
+        `metric_time_grain` is the grain that was set in the edge of the initial path. The path's nodes don't show it.
+        """
+        cache_key = TrieCacheKey(
+            key_nodes=tuple(initial_path.nodes), element_filter=element_filter, metric_time_grain=metric_time_grain
+        )
         result = self._result_cache.get(cache_key)
         if result:
             return result.value

@@ -30,6 +30,8 @@ Names in the generated SQL are the same as in MetricFlow, including `mf_internal
 
 - Optional optimizers that add up each day once in rolling metrics, reuse identical parts of a query, and compute
   share-of-total metrics in one pass
+- Choose the date for each metric in a query with `MetricParameter("revenue", time_dimension="shipped_at")`. For example,
+  show revenue by ship date and refunds by refund date on the same `metric_time__month`
 
 ### Fixed
 

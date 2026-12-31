@@ -58,7 +58,7 @@ class MetricEvaluationPlanner(ABC):
         """Expand a derived metric identically in both evaluation planners."""
         properties, filters = self._query_helper.input_properties_and_filters(query_element)
         input_specs = self._build_input_metric_specs_for_derived_metric(
-            metric_name=query_element.metric_name,
+            metric_reference=query_element.metric_spec.reference,
             additional_filter_specs=filters,
             filter_spec_factory=filter_spec_factory,
         )
@@ -66,16 +66,16 @@ class MetricEvaluationPlanner(ABC):
 
     def _build_input_metric_specs_for_derived_metric(
         self,
-        metric_name: str,
+        metric_reference: MetricReference,
         additional_filter_specs: Iterable[WhereFilterSpec],
         filter_spec_factory: WhereFilterSpecFactory,
     ) -> Sequence[MetricSpec]:
         """For a metric that has input metrics (e.g. derived), return the metric specs for the input."""
-        metric = self._manifest_object_lookup.get_metric(metric_name)
+        metric = self._manifest_object_lookup.get_metric(metric_reference.element_name)
 
         # This is the filter that's defined for the metric in the configs.
         metric_definition_filter_specs = filter_spec_factory.create_from_where_filter_intersection(
-            filter_location=WhereFilterLocation.for_metric(MetricReference(element_name=metric_name)),
+            filter_location=WhereFilterLocation.for_metric(metric_reference),
             filter_intersection=metric.filter,
         )
 
@@ -85,7 +85,7 @@ class MetricEvaluationPlanner(ABC):
             where_filter_specs = list(
                 filter_spec_factory.create_from_where_filter_intersection(
                     filter_location=WhereFilterLocation.for_input_metric(
-                        input_metric_reference=input_metric.as_reference
+                        input_metric_reference=metric_reference.input_reference(input_metric.name)
                     ),
                     filter_intersection=input_metric.filter,
                 )
@@ -103,7 +103,9 @@ class MetricEvaluationPlanner(ABC):
             spec = MetricSpec.create(
                 element_name=input_metric.name,
                 where_filter_specs=where_filter_specs,
-                alias=input_metric.alias,
+                # With a time dimension, the column would have another name than the one in the metric's expression.
+                alias=input_metric.alias
+                or (input_metric.name if metric_reference.time_dimension is not None else None),
                 offset_window=(
                     TimeWindow(
                         count=input_metric.offset_window.count,
@@ -113,6 +115,7 @@ class MetricEvaluationPlanner(ABC):
                     else None
                 ),
                 offset_to_grain=input_metric_offset_to_grain,
+                time_dimension=metric_reference.time_dimension,
             )
             input_metric_specs.append(spec)
         return input_metric_specs

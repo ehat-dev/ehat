@@ -131,7 +131,7 @@ class BaseMetricQueryNodeBuilder:
         simple_metric_input = self._manifest_object_lookup.simple_metric_name_to_input.get(metric_name)
         if simple_metric_input is not None:
             model_id = simple_metric_input.model_id
-            agg_time_dimension_name = simple_metric_input.agg_time_dimension_name
+            agg_time_dimension_name = metric_query_spec.time_dimension or simple_metric_input.agg_time_dimension_name
             non_additive_dimension = simple_metric_input.non_additive_dimension
             joins_to_time_spine = simple_metric_input.join_to_timespine
 
@@ -155,6 +155,7 @@ class BaseMetricQueryNodeBuilder:
             filters_from_metric_spec=metric_query_spec.where_filter_specs,
             offset_window_from_metric_spec=metric_query_spec.offset_window,
             offset_to_grain_from_metric_spec=metric_query_spec.offset_to_grain,
+            time_dimension_from_metric_spec=metric_query_spec.time_dimension,
             query_properties=query_element.query_properties,
         )
 
@@ -198,6 +199,7 @@ class BaseMetricsQueryElementGroupKey:
     filters_from_metric_spec: AnyLengthTuple[WhereFilterSpec]
     offset_window_from_metric_spec: Optional[TimeWindow]
     offset_to_grain_from_metric_spec: Optional[TimeGranularity]
+    time_dimension_from_metric_spec: Optional[str]
     query_properties: MetricQueryPropertySet
 
     # Not needed as `non_simple_metric_spec` will prevent grouping of simple metrics with non-simple metrics, but

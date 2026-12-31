@@ -23,12 +23,12 @@ logger = logging.getLogger(__file__)
 NonAdditiveWindowChoiceType = Literal[AggregationType.MIN, AggregationType.MAX]
 
 
-class _HasAggregationTimeGrain(Protocol):
+class _HasNonAdditiveDimensionGrain(Protocol):
     """The only property the spec needs from its caller in the dataflow builder."""
 
     @property
-    def agg_time_dimension_grain(self) -> TimeGranularity:
-        """The grain of the input's aggregation time dimension."""
+    def non_additive_dimension_grain(self) -> TimeGranularity:
+        """The grain of the input's non-additive dimension."""
         ...
 
 
@@ -106,10 +106,12 @@ class NonAdditiveDimensionSpec(SerializableDataclass):
     def window_grouping_references(self) -> Tuple[EntityReference, ...]:  # noqa: D102
         return tuple(EntityReference(element_name=entity_name) for entity_name in self.window_groupings)
 
-    def name_as_time_dimension_spec(self, spec_properties: _HasAggregationTimeGrain) -> TimeDimensionSpec:
-        """Reference the non-additive dimension at the input's aggregation time grain."""
+    def name_as_time_dimension_spec(self, spec_properties: _HasNonAdditiveDimensionGrain) -> TimeDimensionSpec:
+        """Reference the non-additive dimension at its own grain."""
         return TimeDimensionSpec(
             element_name=self.name,
             entity_links=(),
-            time_granularity=ExpandedTimeGranularity.from_time_granularity(spec_properties.agg_time_dimension_grain),
+            time_granularity=ExpandedTimeGranularity.from_time_granularity(
+                spec_properties.non_additive_dimension_grain
+            ),
         )

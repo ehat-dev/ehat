@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Optional, Union
 
 from ehat_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
@@ -134,6 +134,8 @@ class MetricParameter(ProtocolHint[MetricQueryParameter]):
 
     name: str
     alias: Optional[str] = None
+    # The time dimension to use as `metric_time` for this metric instead of its `agg_time_dimension`.
+    time_dimension: Optional[str] = None
 
     @override
     def _implements_protocol(self) -> MetricQueryParameter:
@@ -148,11 +150,13 @@ class MetricParameter(ProtocolHint[MetricQueryParameter]):
             naming_scheme=naming_scheme,
             spec_pattern=naming_scheme.spec_pattern(self.name, semantic_manifest_lookup=semantic_manifest_lookup),
             alias=self.alias,
+            # Element names are lowercase in the manifest.
+            time_dimension=self.time_dimension.lower() if self.time_dimension is not None else None,
         )
 
     def with_alias(self, alias: Optional[str]) -> MetricParameter:
         """Returns a new MetricParameter with the alias replaced."""
-        return MetricParameter(name=self.name, alias=alias)
+        return replace(self, alias=alias)
 
 
 InputOrderByParameter = Union[MetricParameter, DimensionOrEntityParameter, TimeDimensionParameter]

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from functools import cached_property
-from typing import Dict, Final, Iterable, Sequence
+from typing import Dict, Final, Iterable, Mapping, Sequence
 
 from ehat_semantics.errors.error_classes import (
     DuplicateMetricError,
@@ -17,6 +17,7 @@ from ehat_semantics.model.semantics.linkable_element_set_base import BaseGroupBy
 from ehat_semantics.model.semantics.linkable_spec_resolver import (
     GroupByItemSetResolver,
 )
+from ehat_semantics.model.semantics.simple_metric_input import SimpleMetricInput
 from ehat_semantics.semantic_graph.attribute_resolution.group_by_item_set import (
     GroupByItemSet,
 )
@@ -81,7 +82,7 @@ class MetricLookup:
             MetricReference, TimeGranularity
         ] = ResultCache()
         self._result_cache_for_aggregation_time_dimension_specs: ResultCache[
-            str, FrozenOrderedSet[TimeDimensionSpec]
+            MetricReference, FrozenOrderedSet[TimeDimensionSpec]
         ] = ResultCache()
         self._result_cache_for_derived_from_semantic_models: ResultCache[
             MetricReference, FrozenOrderedSet[SemanticModelReference]
@@ -130,34 +131,53 @@ class MetricLookup:
         set_filter: GroupByItemSetFilter = DEFAULT_COMMON_SET_FILTER,
         joins_disallowed: bool = False,
     ) -> BaseGroupByItemSet:
-        """Gets the set of the valid group-by items common to all inputs."""
-        if set_filter.element_name_allowlist is None:
-            return self._group_by_item_set_resolver.get_common_set(
-                metric_references=metric_references,
-                set_filter=set_filter,
-                joins_disallowed=joins_disallowed,
-            )
+        """Gets the set of the valid group-by items common to all inputs.
 
+        Only references to simple metrics can have a time dimension.
+        """
         # If the filter specifies element names, make the call to the resolver without element names to get better
         # cache hit rates.
-        filter_without_element_name_condition = set_filter.without_element_name_allowlist()
+        element_name_allowlist = set_filter.element_name_allowlist
+        resolver_filter = set_filter if element_name_allowlist is None else set_filter.without_element_name_allowlist()
 
-        result_superset = self._group_by_item_set_resolver.get_common_set(
-            metric_references=metric_references,
-            set_filter=filter_without_element_name_condition,
-            joins_disallowed=joins_disallowed,
+        metric_references = tuple(metric_references)
+        references_with_time_dimension = tuple(
+            reference for reference in metric_references if reference.time_dimension is not None
         )
+        other_references = tuple(reference for reference in metric_references if reference.time_dimension is None)
+
+        # The available `metric_time` items depend on the grain of the time dimension, so resolve those one by one.
+        item_sets = [
+            self._group_by_item_set_resolver.get_common_set(
+                metric_references=(reference,),
+                set_filter=resolver_filter,
+                joins_disallowed=joins_disallowed,
+                metric_time_grain=self.get_simple_metric_input(reference).agg_time_dimension_grain,
+            )
+            for reference in references_with_time_dimension
+        ]
+        if other_references or not references_with_time_dimension:
+            item_sets.append(
+                self._group_by_item_set_resolver.get_common_set(
+                    metric_references=other_references,
+                    set_filter=resolver_filter,
+                    joins_disallowed=joins_disallowed,
+                )
+            )
+        result_superset = item_sets[0].intersection(*item_sets[1:])
+        if element_name_allowlist is None:
+            return result_superset
 
         return GroupByItemSet(
             annotated_specs=tuple(
                 annotated_spec
                 for annotated_spec in result_superset.annotated_specs
-                if annotated_spec.element_name in set_filter.element_name_allowlist
+                if annotated_spec.element_name in element_name_allowlist
             ),
             ambiguous_specs=tuple(
                 annotated_spec
                 for annotated_spec in result_superset.ambiguous_specs
-                if annotated_spec.element_name in set_filter.element_name_allowlist
+                if annotated_spec.element_name in element_name_allowlist
             ),
         )
 
@@ -169,10 +189,40 @@ class MetricLookup:
         return FrozenOrderedSet(sorted(self._metrics.keys()))
 
     def get_metric(self, metric_reference: MetricReference) -> Metric:  # noqa: D102
-        metric = self._metrics.get(metric_reference)
+        metric = self._metrics.get(MetricReference(metric_reference.element_name))
         if metric is None:
             raise MetricNotFoundError(LazyFormat("The given metric is not known", metric_reference=metric_reference))
         return metric
+
+    def get_time_dimension_name_to_grain(
+        self, simple_metric_reference: MetricReference
+    ) -> Mapping[str, TimeGranularity]:
+        """Return the time dimensions in the semantic model where the simple metric is defined."""
+        simple_metric_input = self.get_simple_metric_input(MetricReference(simple_metric_reference.element_name))
+        return self._manifest_object_lookup.model_id_to_simple_metric_model_lookup[
+            simple_metric_input.model_id
+        ].time_dimension_name_to_grain
+
+    def get_simple_metric_input(self, simple_metric_reference: MetricReference) -> SimpleMetricInput:
+        """Return the input for the simple metric, using the time dimension in the reference if there is one."""
+        metric_name = simple_metric_reference.element_name
+        simple_metric_input = self._manifest_object_lookup.simple_metric_name_to_input.get(metric_name)
+        if simple_metric_input is None:
+            raise UnknownMetricError((metric_name,))
+        time_dimension = simple_metric_reference.time_dimension
+        if time_dimension is None:
+            return simple_metric_input
+
+        time_dimension_grain = self.get_time_dimension_name_to_grain(simple_metric_reference).get(time_dimension)
+        if time_dimension_grain is None:
+            raise EhatInternalError(
+                LazyFormat(
+                    "The time dimension is not in the semantic model of the metric. This should have been caught when"
+                    " resolving the query.",
+                    simple_metric_reference=simple_metric_reference,
+                )
+            )
+        return simple_metric_input.with_time_dimension(time_dimension, time_dimension_grain)
 
     @staticmethod
     def metric_inputs(metric: Metric, include_conversion_metric_input: bool) -> Sequence[MetricInput]:
@@ -262,8 +312,7 @@ class MetricLookup:
 
     def get_aggregation_time_dimension_specs(self, metric_reference: MetricReference) -> OrderedSet[TimeDimensionSpec]:
         """Return the time dimension specs that are used for aggregating the simple metric."""
-        metric_name = metric_reference.element_name
-        cache_key = metric_name
+        cache_key = metric_reference
         result = self._result_cache_for_aggregation_time_dimension_specs.get(cache_key)
         if result:
             return result.value
@@ -273,22 +322,14 @@ class MetricLookup:
         )
         if len(metric_inputs) > 0:
             intersection_result = MutableOrderedSet(
-                self.get_aggregation_time_dimension_specs(MetricReference(metric_inputs[0].name))
+                self.get_aggregation_time_dimension_specs(metric_reference.input_reference(metric_inputs[0].name))
             )
             for metric_input in metric_inputs[1:]:
                 intersection_result.intersection_update(
-                    self.get_aggregation_time_dimension_specs(MetricReference(metric_input.name))
+                    self.get_aggregation_time_dimension_specs(metric_reference.input_reference(metric_input.name))
                 )
         else:
-            simple_metric_input = self._manifest_object_lookup.simple_metric_name_to_input.get(metric_name)
-            if simple_metric_input is None:
-                raise ValueError(
-                    LazyFormat(
-                        "Unable to find a simple metric with the given name",
-                        metric_name=metric_name,
-                    )
-                )
-
+            simple_metric_input = self.get_simple_metric_input(metric_reference)
             group_by_item_set = self.get_common_group_by_items(
                 metric_references=(metric_reference,),
                 set_filter=GroupByItemSetFilter.create(
@@ -320,11 +361,7 @@ class MetricLookup:
         agg_time_dimension_grains: set[TimeGranularity] = set()
 
         if metric_type is MetricType.SIMPLE:
-            metric_name = metric_reference.element_name
-            simple_metric_input = self._manifest_object_lookup.simple_metric_name_to_input.get(metric_name)
-            if simple_metric_input is None:
-                raise UnknownMetricError((metric_name,))
-            agg_time_dimension_grains.add(simple_metric_input.agg_time_dimension_grain)
+            agg_time_dimension_grains.add(self.get_simple_metric_input(metric_reference).agg_time_dimension_grain)
         elif (
             metric_type is MetricType.CONVERSION
             or metric_type is MetricType.DERIVED
@@ -338,7 +375,7 @@ class MetricLookup:
                 )
             agg_time_dimension_grains.update(
                 (
-                    self.get_min_queryable_time_granularity(MetricReference(metric_input.name))
+                    self.get_min_queryable_time_granularity(metric_reference.input_reference(metric_input.name))
                     for metric_input in metric_inputs
                 )
             )

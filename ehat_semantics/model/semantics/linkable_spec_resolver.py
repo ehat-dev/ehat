@@ -10,6 +10,7 @@ from ehat_semantics.model.semantics.linkable_element_set_base import BaseGroupBy
 from ehat_semantic_interfaces.references import (
     MetricReference,
 )
+from ehat_semantic_interfaces.type_enums import TimeGranularity
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +35,11 @@ class GroupByItemSetResolver(ABC):
         metric_references: Iterable[MetricReference] = (),
         set_filter: Optional[GroupByItemSetFilter] = None,
         joins_disallowed: bool = False,
+        metric_time_grain: Optional[TimeGranularity] = None,
     ) -> BaseGroupByItemSet:
-        """Gets the set of the valid group-by items common to all inputs."""
+        """Gets the set of the valid group-by items common to all inputs.
+
+        If `metric_time_grain` is set, `metric_time` has that grain instead of the one of each metric's own aggregation
+        time dimension.
+        """
         raise NotImplementedError
