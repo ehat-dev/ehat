@@ -59,6 +59,7 @@ from metricflow_semantics.toolkit.performance_helpers import ExecutionTimer, mf_
 from metricflow_semantics.toolkit.string_helpers import mf_indent
 from typing_extensions import override
 
+from metricflow.dataflow.builder import conversion_offset
 from metricflow.dataflow.builder.aggregation_helper import NullFillValueMapping
 from metricflow.dataflow.builder.builder_cache import (
     BuildAnyMetricOutputNodeInput,
@@ -630,8 +631,8 @@ class DataflowPlanBuilder:
         filter_spec_factory: WhereFilterSpecFactory,
         predicate_pushdown_state: PredicatePushdownState,
         option_set: DataflowPlanOptionSet,
-    ) -> ComputeMetricsNode:
-        """Builds a compute metric node for a conversion metric."""
+    ) -> DataflowPlanNode:
+        """Compute the conversion before applying any offset and output constraints."""
         metric_reference = metric_spec.reference
         metric = self._metric_lookup.get_metric(metric_reference)
         conversion_type_params = metric.type_params.conversion_type_params
@@ -642,13 +643,21 @@ class DataflowPlanBuilder:
             filter_location=WhereFilterLocation.for_metric(metric_spec.reference),
             filter_intersection=metric.filter,
         )
-        conversion_metric_filter_specs = tuple(metric_definition_filter_specs) + metric_spec.where_filter_specs
-
+        filters = self._query_helper.split_filters_by_aggregation_time_dimension_references(
+            metric_reference=metric_reference, filter_specs=metric_spec.where_filter_specs
+        )
+        # With an offset, dates are filtered after the shift. Other filters select the opportunities, so that the
+        # shifted rate has the same value as the rate without an offset.
+        base_filters = (
+            filters.filters_without_agg_time_dimension_references
+            if metric_spec.has_time_offset
+            else metric_spec.where_filter_specs
+        )
         base_metric_recipe, conversion_metric_recipe = self._build_input_recipes_for_conversion_metric(
             metric_reference=metric_spec.reference,
             conversion_type_params=conversion_type_params,
             filter_spec_factory=filter_spec_factory,
-            descendant_filter_specs=conversion_metric_filter_specs,
+            descendant_filter_specs=tuple(metric_definition_filter_specs) + base_filters,
             queried_linkable_specs=queried_linkable_specs,
         )
         # TODO: [custom granularity] change this to an assertion once we're sure there aren't exceptions
@@ -679,7 +688,11 @@ class DataflowPlanBuilder:
             calculation=conversion_type_params.calculation,
             option_set=option_set,
             queried_linkable_specs=queried_linkable_specs,
-            predicate_pushdown_state=predicate_pushdown_state,
+            predicate_pushdown_state=(
+                PredicatePushdownState.with_pushdown_disabled()
+                if metric_spec.has_time_offset
+                else predicate_pushdown_state
+            ),
             entity_spec=entity_spec,
             window=TimeWindow.create_from_dsi_time_window(conversion_type_params.window)
             if conversion_type_params.window is not None
@@ -687,11 +700,32 @@ class DataflowPlanBuilder:
             constant_properties=conversion_type_params.constant_properties,
         )
 
-        return self.build_computed_metrics_node(
+        computed_node = self.build_computed_metrics_node(
             metric_spec=metric_spec,
             aggregated_node=aggregated_conversion_node,
             option_set=option_set,
             aggregated_to_elements=set(queried_linkable_specs.as_tuple),
+        )
+        if not metric_spec.has_time_offset:
+            return computed_node
+
+        time_specs = tuple(base_metric_recipe.queried_agg_time_dimension_specs)
+        conversion_offset.validate_conversion_offset(
+            metric_spec=metric_spec,
+            time_specs=time_specs,
+            time_range_constraint=predicate_pushdown_state.time_range_constraint,
+            filters=filters,
+        )
+        return self._build_time_spine_join_node_for_after_aggregation(
+            join_description=JoinToTimeSpineDescription(
+                join_type=SqlJoinType.INNER,
+                offset_window=metric_spec.offset_window,
+                offset_to_grain=metric_spec.offset_to_grain,
+                time_spine_filter_specs=filters.filters_with_only_agg_time_dimension_references,
+            ),
+            source_node=computed_node,
+            queried_agg_time_dimension_specs=time_specs,
+            time_range_constraint=predicate_pushdown_state.time_range_constraint,
         )
 
     def _build_cumulative_metric_output_node(
