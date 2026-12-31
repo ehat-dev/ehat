@@ -69,6 +69,16 @@ class SqlColumnPrunerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
             for select_column in node.select_columns
             if select_column.column_alias in required_column_aliases
         )
+        if len(retained_select_columns) == 0:
+            logger.error(
+                LazyFormat(
+                    "Got no matching required column aliases for the given node. Returning the original version "
+                    "as it should be valid SQL, but this is a bug and should be investigated.",
+                    node_id=node.node_id,
+                    required_column_aliases=required_column_aliases,
+                )
+            )
+            return node
 
         return SqlSelectStatementNode.create(
             description=node.description,

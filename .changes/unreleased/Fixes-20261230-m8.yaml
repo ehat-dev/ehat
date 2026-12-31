@@ -1,0 +1,6 @@
+kind: Fixes
+body: Preserve configured cumulative and input metric null fills on groups introduced when combining metrics
+time: 2026-12-30T12:00:00.000000Z
+custom:
+    Author: nhandel
+    Issue: "6"

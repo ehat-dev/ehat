@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from abc import ABC
 from dataclasses import dataclass
-from typing import Optional, Sequence
+from typing import Optional, Sequence, Tuple
 
 from metricflow_semantics.dag.id_prefix import IdPrefix, StaticIdPrefix
 from metricflow_semantics.dag.mf_dag import DisplayedProperty
@@ -23,7 +23,7 @@ class JoinToTimeSpineNode(DataflowPlanNode, ABC):
     Attributes:
         requested_agg_time_dimension_specs: Time dimensions requested in the query.
         join_type: Join type to use when joining to time spine.
-        join_on_time_dimension_spec: The time dimension to use in the join ON condition.
+        join_on_time_dimension_specs: The full unshifted time key, or a single anchor for an offset.
         standard_offset_window: Time window to offset the parent dataset by when joining to time spine.
             Only standard granularities are accepted for standard_offset_window in this node.
         offset_to_grain: Granularity period to offset the parent dataset to when joining to time spine.
@@ -32,7 +32,7 @@ class JoinToTimeSpineNode(DataflowPlanNode, ABC):
     time_spine_node: DataflowPlanNode
     metric_source_node: DataflowPlanNode
     requested_agg_time_dimension_specs: Sequence[TimeDimensionSpec]
-    join_on_time_dimension_spec: TimeDimensionSpec
+    join_on_time_dimension_specs: Tuple[TimeDimensionSpec, ...]
     join_type: SqlJoinType
     standard_offset_window: Optional[TimeWindow]
     offset_to_grain: Optional[TimeGranularity]
@@ -48,6 +48,9 @@ class JoinToTimeSpineNode(DataflowPlanNode, ABC):
         assert (
             len(self.requested_agg_time_dimension_specs) > 0
         ), "Must have at least one value in requested_agg_time_dimension_specs for JoinToTimeSpineNode."
+        assert self.join_on_time_dimension_specs, "A time spine join requires at least one time key."
+        if self.standard_offset_window or self.offset_to_grain:
+            assert len(self.join_on_time_dimension_specs) == 1, "Shifted time spine joins require a single anchor."
         if self.standard_offset_window and not self.standard_offset_window.is_standard_granularity:
             raise RuntimeError(
                 f"JoinToTimeSpineNode should not accept a custom standard_offset_window. Got: {self.standard_offset_window}"
@@ -58,7 +61,7 @@ class JoinToTimeSpineNode(DataflowPlanNode, ABC):
         metric_source_node: DataflowPlanNode,
         time_spine_node: DataflowPlanNode,
         requested_agg_time_dimension_specs: Sequence[TimeDimensionSpec],
-        join_on_time_dimension_spec: TimeDimensionSpec,
+        join_on_time_dimension_specs: Sequence[TimeDimensionSpec],
         join_type: SqlJoinType,
         standard_offset_window: Optional[TimeWindow] = None,
         offset_to_grain: Optional[TimeGranularity] = None,
@@ -69,7 +72,7 @@ class JoinToTimeSpineNode(DataflowPlanNode, ABC):
             metric_source_node=metric_source_node,
             time_spine_node=time_spine_node,
             requested_agg_time_dimension_specs=tuple(requested_agg_time_dimension_specs),
-            join_on_time_dimension_spec=join_on_time_dimension_spec,
+            join_on_time_dimension_specs=tuple(join_on_time_dimension_specs),
             join_type=join_type,
             standard_offset_window=standard_offset_window,
             offset_to_grain=offset_to_grain,
@@ -91,7 +94,7 @@ class JoinToTimeSpineNode(DataflowPlanNode, ABC):
     def displayed_properties(self) -> Sequence[DisplayedProperty]:  # noqa: D102
         props = tuple(super().displayed_properties) + (
             DisplayedProperty("requested_agg_time_dimension_specs", self.requested_agg_time_dimension_specs),
-            DisplayedProperty("join_on_time_dimension_spec", self.join_on_time_dimension_spec),
+            *(DisplayedProperty("join_on_time_dimension_spec", spec) for spec in self.join_on_time_dimension_specs),
             DisplayedProperty("join_type", self.join_type),
         )
         if self.standard_offset_window:
@@ -109,7 +112,7 @@ class JoinToTimeSpineNode(DataflowPlanNode, ABC):
             and other_node.offset_to_grain == self.offset_to_grain
             and other_node.shift_fact_date == self.shift_fact_date
             and other_node.requested_agg_time_dimension_specs == self.requested_agg_time_dimension_specs
-            and other_node.join_on_time_dimension_spec == self.join_on_time_dimension_spec
+            and other_node.join_on_time_dimension_specs == self.join_on_time_dimension_specs
             and other_node.join_type == self.join_type
         )
 
@@ -125,5 +128,5 @@ class JoinToTimeSpineNode(DataflowPlanNode, ABC):
             offset_to_grain=self.offset_to_grain,
             shift_fact_date=self.shift_fact_date,
             join_type=self.join_type,
-            join_on_time_dimension_spec=self.join_on_time_dimension_spec,
+            join_on_time_dimension_specs=self.join_on_time_dimension_specs,
         )

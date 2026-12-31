@@ -40,6 +40,24 @@ class PostgresSqlExpressionRenderer(DefaultSqlExpressionRenderer):
     def supported_percentile_function_types(self) -> Collection[SqlPercentileFunctionType]:
         return {SqlPercentileFunctionType.CONTINUOUS, SqlPercentileFunctionType.DISCRETE}
 
+    @staticmethod
+    def _render_interval(granularity: TimeGranularity, count_sql: str) -> str:
+        """Render a `MAKE_INTERVAL` call, e.g. 5 milliseconds -> MAKE_INTERVAL(secs => 5 * 0.001).
+
+        PostgreSQL abbreviates `mins` and `secs`, and expresses smaller units as fractions of a second.
+        """
+        if granularity is TimeGranularity.MINUTE:
+            argument = f"mins => {count_sql}"
+        elif granularity is TimeGranularity.SECOND:
+            argument = f"secs => {count_sql}"
+        elif granularity is TimeGranularity.MILLISECOND:
+            argument = f"secs => {count_sql} * 0.001"
+        elif granularity is TimeGranularity.MICROSECOND:
+            argument = f"secs => {count_sql} * 0.000001"
+        else:
+            argument = f"{granularity.value}s => {count_sql}"
+        return f"MAKE_INTERVAL({argument})"
+
     @override
     def visit_subtract_time_interval_expr(self, node: SqlSubtractTimeIntervalExpression) -> SqlExpressionRenderResult:
         """Render time delta operations for PostgreSQL, which needs custom support for quarterly granularity."""
@@ -51,7 +69,7 @@ class PostgresSqlExpressionRenderer(DefaultSqlExpressionRenderer):
             granularity = TimeGranularity.MONTH
             count *= 3
         return SqlExpressionRenderResult(
-            sql=f"{arg_rendered.sql} - MAKE_INTERVAL({granularity.value}s => {count})",
+            sql=f"{arg_rendered.sql} - {self._render_interval(granularity, str(count))}",
             bind_parameter_set=arg_rendered.bind_parameter_set,
         )
 
@@ -62,7 +80,7 @@ class PostgresSqlExpressionRenderer(DefaultSqlExpressionRenderer):
         granularity, count_rendered = self._render_add_time_count(node)
 
         return SqlExpressionRenderResult(
-            sql=f"{arg_rendered.sql} + MAKE_INTERVAL({granularity.value}s => CAST ({count_rendered.sql} AS INTEGER))",
+            sql=f"{arg_rendered.sql} + {self._render_interval(granularity, f'CAST ({count_rendered.sql} AS INTEGER)')}",
             bind_parameter_set=SqlBindParameterSet.merge_iterable(
                 (arg_rendered.bind_parameter_set, count_rendered.bind_parameter_set)
             ),
