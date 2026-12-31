@@ -1059,6 +1059,8 @@ class SqlWindowFunction(Enum):
     FIRST_VALUE = "FIRST_VALUE"
     LAST_VALUE = "LAST_VALUE"
     AVERAGE = "AVG"
+    MIN = "MIN"
+    MAX = "MAX"
     ROW_NUMBER = "ROW_NUMBER"
     LEAD = "LEAD"
 
@@ -1072,7 +1074,7 @@ class SqlWindowFunction(Enum):
             or self is SqlWindowFunction.LEAD
         ):
             return True
-        elif self is SqlWindowFunction.AVERAGE:
+        elif self is SqlWindowFunction.AVERAGE or self is SqlWindowFunction.MIN or self is SqlWindowFunction.MAX:
             return False
         else:
             assert_values_exhausted(self)
@@ -1084,12 +1086,23 @@ class SqlWindowFunction(Enum):
             self is SqlWindowFunction.FIRST_VALUE
             or self is SqlWindowFunction.LAST_VALUE
             or self is SqlWindowFunction.AVERAGE
+            or self is SqlWindowFunction.MIN
+            or self is SqlWindowFunction.MAX
         ):
             return True
         if self is SqlWindowFunction.ROW_NUMBER or self is SqlWindowFunction.LEAD:
             return False
         else:
             assert_values_exhausted(self)
+
+    @classmethod
+    def get_window_function_for_window_choice(cls, window_choice: AggregationType) -> SqlWindowFunction:
+        """Get the function that finds the date a non-additive metric reads its values from."""
+        if window_choice is AggregationType.MIN:
+            return cls.MIN
+        elif window_choice is AggregationType.MAX:
+            return cls.MAX
+        raise ValueError(f"A non-additive metric reads its first or last date. Got: {window_choice}")
 
     @classmethod
     def get_window_function_for_period_agg(cls, period_agg: PeriodAggregation) -> SqlWindowFunction:

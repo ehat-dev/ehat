@@ -334,6 +334,9 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
                 from_source_node_as_select_node.select_columns
             )
         }
+        # WHERE is evaluated before window functions, so a filter on one has to stay outside the subquery.
+        if node.where and parent_column_aliases_with_window_functions:
+            return False
         if len(node.group_bys) > 0 and [
             group_by
             for group_by in node.group_bys
