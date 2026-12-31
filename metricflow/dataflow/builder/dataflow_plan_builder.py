@@ -2807,8 +2807,9 @@ class DataflowPlanBuilder:
         return tuple(
             filter_spec
             for filter_spec in query_filter_specs
-            # A filter that is listed twice is also in a metric definition.
-            if filter_specs.count(filter_spec) == 1 and date_specs.isdisjoint(filter_spec.linkable_specs)
+            # A filter that is listed more often than in the query is also in a metric definition.
+            if 0 < filter_specs.count(filter_spec) <= query_filter_specs.count(filter_spec)
+            and date_specs.isdisjoint(filter_spec.linkable_specs)
         )
 
     def _build_semi_additive_join_node(

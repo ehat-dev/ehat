@@ -78,6 +78,10 @@ def test_filter_matches_grouped_rows(
     "where_constraints, expected",
     [
         pytest.param((_IS_SAVINGS,), (("u0005414", 5582), ("u0005432", 234)), id="column"),
+        # e.g. the filter is in a saved query and also added by the user.
+        pytest.param(
+            (_IS_SAVINGS, _IS_SAVINGS), (("u0005414", 5582), ("u0005432", 234)), id="same_column_filter_twice"
+        ),
         # As of January 6, the savings balance is the latest one for `u0004114`.
         pytest.param(
             (_IS_SAVINGS, f"{_DAY} <= '2020-01-06'"),
