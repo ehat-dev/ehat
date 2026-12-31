@@ -31,7 +31,7 @@ query_32dd6c5c:
     Candidate bindings: "metric_time__day"
 
     LINE 18: WHERE invalid_column > 1
-                   ^
+                   ^^^^^^^^^^^^^^
     [SQL: EXPLAIN -- Constrain Output with WHERE
     -- Select: ['__bookings', 'metric_time__day']
     -- Aggregate Inputs for Simple Metrics
