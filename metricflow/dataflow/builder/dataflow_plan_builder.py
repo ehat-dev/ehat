@@ -981,7 +981,7 @@ class DataflowPlanBuilder:
         """
         sink_node = parent_node
 
-        if order_by_specs or limit:
+        if order_by_specs or limit is not None:
             sink_node = OrderByLimitNode.create(order_by_specs=list(order_by_specs), limit=limit, parent_node=sink_node)
 
         output_specs = tuple(desired_output_metric_specs) + tuple(desired_output_group_by_item_specs)
