@@ -966,18 +966,12 @@ integration_test:
       COALESCE(a.metric_time__year, b.metric_time__year) AS metric_time__year
       , month_start_bookings - bookings_1_month_ago AS bookings_month_start_compared_to_1_month_prior
     FROM (
+      -- Each booking counts once, on the date one month later.
       SELECT
-        {{ render_date_trunc("g.ds", TimeGranularity.YEAR) }} AS metric_time__year
-        , SUM(f.bookings) AS bookings_1_month_ago
-      FROM {{ mf_time_spine_source }} g
-      INNER JOIN (
-        SELECT
-          ds AS metric_time__day
-          , 1 AS bookings
-        FROM {{ source_schema }}.fct_bookings
-      ) f
-      ON {{ render_date_sub("g", "ds", 1, TimeGranularity.MONTH) }} = f.metric_time__day
-      GROUP BY {{ render_date_trunc("g.ds", TimeGranularity.YEAR) }}
+        {{ render_date_trunc(render_date_add("ds", "1", TimeGranularity.MONTH), TimeGranularity.YEAR) }} AS metric_time__year
+        , COUNT(*) AS bookings_1_month_ago
+      FROM {{ source_schema }}.fct_bookings
+      GROUP BY {{ render_date_trunc(render_date_add("ds", "1", TimeGranularity.MONTH), TimeGranularity.YEAR) }}
     ) a
     FULL OUTER JOIN (
       SELECT
