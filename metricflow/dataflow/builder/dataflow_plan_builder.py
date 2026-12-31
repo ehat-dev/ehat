@@ -2059,11 +2059,12 @@ class DataflowPlanBuilder:
             if (not use_offset_custom_granularity_node)
             and (spec not in source_node_recipe.all_linkable_specs_required_for_source_nodes.as_tuple)
         ]
-        # Apply original time constraint if it wasn't applied to the source node recipe. For cumulative metrics, the constraint
-        # may have been expanded and needs to be narrowed here. For offsets, the constraint was deferred to after the offset.
-        # TODO - Pushdown: Encapsulate all of this window sliding bookkeeping in the pushdown params object
+        # Only unshifted, grouped balances are bounded on the cumulative time spine. With a named
+        # date such as booking__ds, filtering metric_time again would discard earlier facts in the window.
         time_range_constraint_to_apply = None
-        if cumulative_metric_adjusted_time_constraint or before_aggregation_time_spine_join_description:
+        if before_aggregation_time_spine_join_description or (
+            cumulative_metric_adjusted_time_constraint and (uses_offset or not queried_agg_time_dimension_specs)
+        ):
             time_range_constraint_to_apply = predicate_pushdown_state.time_range_constraint
         specs_to_keep_for_aggregation = InstanceSpecSet(simple_metric_input_specs=(simple_metric_input_spec,)).merge(
             InstanceSpecSet.create_from_specs(queried_linkable_specs.as_tuple)
