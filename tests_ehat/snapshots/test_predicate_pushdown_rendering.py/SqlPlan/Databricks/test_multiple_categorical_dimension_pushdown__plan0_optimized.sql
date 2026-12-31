@@ -4,17 +4,7 @@ docstring:
   Tests rendering a query where we expect predicate pushdown for more than one categorical dimension.
 sql_engine: Databricks
 ---
--- Join Standard Outputs
--- Select: ['__listings', 'user__home_state_latest', 'listing__is_lux_latest', 'listing__capacity_latest']
--- Constrain Output with WHERE
--- Select: ['__listings', 'user__home_state_latest']
--- Aggregate Inputs for Simple Metrics
--- Compute Metrics via Expressions
--- Write to DataTable
-SELECT
-  users_latest_src_28000.home_state_latest AS user__home_state_latest
-  , SUM(subq_11.__listings) AS listings
-FROM (
+WITH dim_listings_latest_rows AS (
   -- Read Elements From Semantic Model 'listings_latest'
   -- Metric Time Dimension 'ds'
   SELECT
@@ -22,12 +12,26 @@ FROM (
     , is_lux AS listing__is_lux_latest
     , capacity AS listing__capacity_latest
     , 1 AS __listings
-  FROM ***************************.dim_listings_latest listings_latest_src_28000
-) subq_11
-LEFT OUTER JOIN
-  ***************************.dim_users_latest users_latest_src_28000
-ON
-  subq_11.user = users_latest_src_28000.user_id
-WHERE subq_11.listing__is_lux_latest OR subq_11.listing__capacity_latest > 4
+  FROM ***************************.dim_listings_latest
+)
+
+, dim_listings_latest_with_dim_users_latest AS (
+  SELECT
+    dim_listings_latest_rows.listing__is_lux_latest AS listing__is_lux_latest
+    , dim_listings_latest_rows.listing__capacity_latest AS listing__capacity_latest
+    , dim_users_latest.home_state_latest AS user__home_state_latest
+    , dim_listings_latest_rows.__listings AS listings
+  FROM dim_listings_latest_rows
+  LEFT OUTER JOIN
+    ***************************.dim_users_latest
+  ON
+    dim_listings_latest_rows.user = dim_users_latest.user_id
+)
+
+SELECT
+  user__home_state_latest
+  , SUM(listings) AS listings
+FROM dim_listings_latest_with_dim_users_latest
+WHERE listing__is_lux_latest OR listing__capacity_latest > 4
 GROUP BY
-  users_latest_src_28000.home_state_latest
+  user__home_state_latest

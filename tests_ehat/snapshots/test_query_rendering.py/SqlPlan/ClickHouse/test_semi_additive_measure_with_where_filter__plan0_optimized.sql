@@ -4,23 +4,37 @@ docstring:
   Tests querying a semi-additive measure with a where filter.
 sql_engine: ClickHouse
 ---
-SELECT
-  subq_12.user
-  , SUM(__current_account_balance_by_user) AS current_account_balance_by_user
-FROM (
+WITH fct_accounts_rows AS (
   SELECT
     toStartOfDay(ds) AS ds__day
     , user_id AS user
     , account_type AS account__account_type
     , account_balance AS __current_account_balance_by_user
     , MAX(toStartOfDay(ds)) OVER (PARTITION BY user_id) AS ds__day__complete
-  FROM ***************************.fct_accounts accounts_source_src_28000
-) subq_12
-WHERE (
-  account__account_type = 'savings'
-) AND (
-  ds__day = ds__day__complete
+  FROM ***************************.fct_accounts
 )
+
+, filtered_fct_accounts AS (
+  SELECT
+    fct_accounts_rows.user
+    , account__account_type
+    , __current_account_balance_by_user AS current_account_balance_by_user
+  FROM fct_accounts_rows
+  WHERE ds__day = ds__day__complete
+)
+
+, filtered_fct_accounts_2 AS (
+  SELECT
+    current_account_balance_by_user AS __current_account_balance_by_user
+    , filtered_fct_accounts.user
+  FROM filtered_fct_accounts
+  WHERE account__account_type = 'savings'
+)
+
+SELECT
+  filtered_fct_accounts_2.user
+  , SUM(__current_account_balance_by_user) AS current_account_balance_by_user
+FROM filtered_fct_accounts_2
 GROUP BY
-  subq_12.user
+  filtered_fct_accounts_2.user
 SETTINGS join_use_nulls = 1

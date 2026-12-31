@@ -4,93 +4,91 @@ docstring:
   Test a nested offset-to-grain metric with metric time at a custom grain.
 sql_engine: DuckDB
 ---
--- Compute Metrics via Expressions
--- Write to DataTable
-WITH jcg_2_cte AS (
+WITH mf_time_spine_with_fct_bookings AS (
   -- Metric Time Dimension 'ds'
   -- Join to Custom Granularity Dataset
   SELECT
-    DATE_TRUNC('day', bookings_source_src_28000.ds) AS metric_time__day
-    , bookings_source_src_28000.booking_value AS __booking_value
-    , subq_24.alien_day AS metric_time__alien_day
-  FROM ***************************.fct_bookings bookings_source_src_28000
+    DATE_TRUNC('day', fct_bookings.ds) AS metric_time__day
+    , fct_bookings.booking_value AS __booking_value
+    , mf_time_spine.alien_day AS metric_time__alien_day
+  FROM ***************************.fct_bookings
   LEFT OUTER JOIN
-    ***************************.mf_time_spine subq_24
+    ***************************.mf_time_spine
   ON
-    DATE_TRUNC('day', bookings_source_src_28000.ds) = subq_24.ds
+    DATE_TRUNC('day', fct_bookings.ds) = mf_time_spine.ds
+)
+
+, booking_value_by_alien_day AS (
+  SELECT
+    metric_time__alien_day
+    , SUM(__booking_value) AS booking_value
+  FROM mf_time_spine_with_fct_bookings
+  GROUP BY
+    metric_time__alien_day
+)
+
+, booking_fees_by_alien_day AS (
+  SELECT
+    metric_time__alien_day
+    , booking_value * 0.05 AS booking_fees
+  FROM booking_value_by_alien_day
+)
+
+, distinct_alien_day AS (
+  -- Read From Time Spine 'mf_time_spine'
+  SELECT
+    alien_day AS metric_time__alien_day
+  FROM ***************************.mf_time_spine
+  GROUP BY
+    alien_day
+)
+
+, booking_value_by_alien_day_and_day AS (
+  SELECT
+    metric_time__alien_day
+    , metric_time__day
+    , SUM(__booking_value) AS booking_value
+  FROM mf_time_spine_with_fct_bookings
+  GROUP BY
+    metric_time__alien_day
+    , metric_time__day
+)
+
+, booking_fees_start_of_month_by_alien_day AS (
+  SELECT
+    metric_time__alien_day
+    , booking_value * 0.05 AS booking_fees_start_of_month
+  FROM booking_value_by_alien_day_and_day
+)
+
+, booking_fees_start_of_month_by_alien_day_2 AS (
+  -- Join to Time Spine Dataset
+  SELECT
+    distinct_alien_day.metric_time__alien_day AS metric_time__alien_day
+    , booking_fees_start_of_month_by_alien_day.booking_fees_start_of_month AS booking_fees_start_of_month
+  FROM distinct_alien_day
+  INNER JOIN
+    booking_fees_start_of_month_by_alien_day
+  ON
+    DATE_TRUNC('month', distinct_alien_day.metric_time__alien_day) = booking_fees_start_of_month_by_alien_day.metric_time__alien_day
+)
+
+, combined AS (
+  -- Combine Aggregated Outputs
+  SELECT
+    COALESCE(booking_fees_by_alien_day.metric_time__alien_day, booking_fees_start_of_month_by_alien_day_2.metric_time__alien_day) AS metric_time__alien_day
+    , MAX(booking_fees_by_alien_day.booking_fees) AS booking_fees
+    , MAX(booking_fees_start_of_month_by_alien_day_2.booking_fees_start_of_month) AS booking_fees_start_of_month
+  FROM booking_fees_by_alien_day
+  FULL OUTER JOIN
+    booking_fees_start_of_month_by_alien_day_2
+  ON
+    booking_fees_by_alien_day.metric_time__alien_day = booking_fees_start_of_month_by_alien_day_2.metric_time__alien_day
+  GROUP BY
+    COALESCE(booking_fees_by_alien_day.metric_time__alien_day, booking_fees_start_of_month_by_alien_day_2.metric_time__alien_day)
 )
 
 SELECT
-  metric_time__alien_day AS metric_time__alien_day
+  metric_time__alien_day
   , booking_fees - booking_fees_start_of_month AS booking_fees_since_start_of_month
-FROM (
-  -- Combine Aggregated Outputs
-  SELECT
-    COALESCE(subq_30.metric_time__alien_day, subq_42.metric_time__alien_day) AS metric_time__alien_day
-    , MAX(subq_30.booking_fees) AS booking_fees
-    , MAX(subq_42.booking_fees_start_of_month) AS booking_fees_start_of_month
-  FROM (
-    -- Compute Metrics via Expressions
-    SELECT
-      metric_time__alien_day
-      , booking_value * 0.05 AS booking_fees
-    FROM (
-      -- Read From CTE For node_id=jcg_2
-      -- Select: ['__booking_value', 'metric_time__alien_day']
-      -- Select: ['__booking_value', 'metric_time__alien_day']
-      -- Aggregate Inputs for Simple Metrics
-      -- Compute Metrics via Expressions
-      SELECT
-        metric_time__alien_day
-        , SUM(__booking_value) AS booking_value
-      FROM jcg_2_cte
-      GROUP BY
-        metric_time__alien_day
-    ) subq_29
-  ) subq_30
-  FULL OUTER JOIN (
-    -- Join to Time Spine Dataset
-    -- Select: ['metric_time__alien_day', 'booking_fees_start_of_month']
-    SELECT
-      subq_40.metric_time__alien_day AS metric_time__alien_day
-      , subq_36.booking_fees_start_of_month AS booking_fees_start_of_month
-    FROM (
-      -- Read From Time Spine 'mf_time_spine'
-      -- Change Column Aliases
-      -- Select: ['metric_time__alien_day']
-      -- Select: ['metric_time__alien_day']
-      SELECT
-        alien_day AS metric_time__alien_day
-      FROM ***************************.mf_time_spine time_spine_src_28006
-      GROUP BY
-        alien_day
-    ) subq_40
-    INNER JOIN (
-      -- Compute Metrics via Expressions
-      SELECT
-        metric_time__alien_day
-        , booking_value * 0.05 AS booking_fees_start_of_month
-      FROM (
-        -- Read From CTE For node_id=jcg_2
-        -- Select: ['__booking_value', 'metric_time__alien_day', 'metric_time__day']
-        -- Select: ['__booking_value', 'metric_time__alien_day', 'metric_time__day']
-        -- Aggregate Inputs for Simple Metrics
-        -- Compute Metrics via Expressions
-        SELECT
-          metric_time__alien_day
-          , metric_time__day
-          , SUM(__booking_value) AS booking_value
-        FROM jcg_2_cte
-        GROUP BY
-          metric_time__alien_day
-          , metric_time__day
-      ) subq_35
-    ) subq_36
-    ON
-      DATE_TRUNC('month', subq_40.metric_time__alien_day) = subq_36.metric_time__alien_day
-  ) subq_42
-  ON
-    subq_30.metric_time__alien_day = subq_42.metric_time__alien_day
-  GROUP BY
-    COALESCE(subq_30.metric_time__alien_day, subq_42.metric_time__alien_day)
-) subq_43
+FROM combined

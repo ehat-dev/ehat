@@ -4,9 +4,7 @@ docstring:
   Tests derived metric rendering for a nested derived metric with filters on the outer metric spec.
 sql_engine: DuckDB
 ---
--- Compute Metrics via Expressions
--- Write to DataTable
-WITH sma_28009_cte AS (
+WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
@@ -15,53 +13,61 @@ WITH sma_28009_cte AS (
     , 1 AS __bookings
     , booking_value AS __average_booking_value
     , booking_value AS __booking_value
-  FROM ***************************.fct_bookings bookings_source_src_28000
+  FROM ***************************.fct_bookings
+)
+
+, fct_bookings_with_dim_listings_latest AS (
+  SELECT
+    fct_bookings_rows.booking__is_instant AS booking__is_instant
+    , dim_listings_latest.is_lux AS listing__is_lux_latest
+    , fct_bookings_rows.__bookings AS bookings
+    , fct_bookings_rows.__average_booking_value AS average_booking_value
+  FROM fct_bookings_rows
+  LEFT OUTER JOIN
+    ***************************.dim_listings_latest
+  ON
+    fct_bookings_rows.listing = dim_listings_latest.listing_id
+)
+
+, overall_fct_bookings AS (
+  SELECT
+    AVG(average_booking_value) AS average_booking_value
+    , SUM(bookings) AS bookings
+  FROM fct_bookings_with_dim_listings_latest
+  WHERE (listing__is_lux_latest) AND (booking__is_instant)
+)
+
+, fct_bookings_rows_2 AS (
+  SELECT
+    booking__is_instant
+    , __booking_value AS booking_value
+  FROM fct_bookings_rows
+)
+
+, overall_booking_value AS (
+  SELECT
+    SUM(booking_value) AS booking_value
+  FROM fct_bookings_rows_2
+  WHERE booking__is_instant
+)
+
+, combined AS (
+  -- Combine Aggregated Outputs
+  SELECT
+    MAX(overall_fct_bookings.average_booking_value) AS average_booking_value
+    , MAX(overall_fct_bookings.bookings) AS bookings
+    , MAX(overall_booking_value.booking_value) AS booking_value
+  FROM overall_fct_bookings
+  CROSS JOIN
+    overall_booking_value
+)
+
+, overall_instant_lux_booking_value_rate AS (
+  SELECT
+    average_booking_value * bookings / NULLIF(booking_value, 0) AS instant_lux_booking_value_rate
+  FROM combined
 )
 
 SELECT
   instant_lux_booking_value_rate AS instant_lux_booking_value_rate
-FROM (
-  -- Compute Metrics via Expressions
-  SELECT
-    average_booking_value * bookings / NULLIF(booking_value, 0) AS instant_lux_booking_value_rate
-  FROM (
-    -- Combine Aggregated Outputs
-    SELECT
-      MAX(subq_42.average_booking_value) AS average_booking_value
-      , MAX(subq_42.bookings) AS bookings
-      , MAX(subq_48.booking_value) AS booking_value
-    FROM (
-      -- Join Standard Outputs
-      -- Select: ['__average_booking_value', '__bookings', 'listing__is_lux_latest', 'booking__is_instant']
-      -- Constrain Output with WHERE
-      -- Select: ['__average_booking_value', '__bookings']
-      -- Aggregate Inputs for Simple Metrics
-      -- Compute Metrics via Expressions
-      SELECT
-        AVG(sma_28009_cte.__average_booking_value) AS average_booking_value
-        , SUM(sma_28009_cte.__bookings) AS bookings
-      FROM sma_28009_cte
-      LEFT OUTER JOIN
-        ***************************.dim_listings_latest listings_latest_src_28000
-      ON
-        sma_28009_cte.listing = listings_latest_src_28000.listing_id
-      WHERE (
-        listings_latest_src_28000.is_lux
-      ) AND (
-        sma_28009_cte.booking__is_instant
-      )
-    ) subq_42
-    CROSS JOIN (
-      -- Read From CTE For node_id=sma_28009
-      -- Select: ['__booking_value', 'booking__is_instant']
-      -- Constrain Output with WHERE
-      -- Select: ['__booking_value']
-      -- Aggregate Inputs for Simple Metrics
-      -- Compute Metrics via Expressions
-      SELECT
-        SUM(__booking_value) AS booking_value
-      FROM sma_28009_cte
-      WHERE booking__is_instant
-    ) subq_48
-  ) subq_49
-) subq_50
+FROM overall_instant_lux_booking_value_rate

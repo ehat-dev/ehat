@@ -2,59 +2,55 @@ test_name: test_derived_metric_with_offset_window_and_granularity
 test_filename: test_derived_metric_rendering.py
 sql_engine: Databricks
 ---
--- Compute Metrics via Expressions
--- Write to DataTable
-WITH sma_28009_cte AS (
+WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , DATE_TRUNC('quarter', ds) AS metric_time__quarter
     , 1 AS __bookings
-  FROM ***************************.fct_bookings bookings_source_src_28000
+  FROM ***************************.fct_bookings
+)
+
+, bookings_by_quarter AS (
+  SELECT
+    metric_time__quarter
+    , SUM(__bookings) AS bookings
+  FROM fct_bookings_rows
+  GROUP BY
+    metric_time__quarter
+)
+
+, bookings_2_weeks_ago_by_quarter AS (
+  -- Join to Time Spine Dataset
+  SELECT
+    DATE_TRUNC('quarter', mf_time_spine.ds) AS metric_time__quarter
+    , SUM(fct_bookings_rows.__bookings) AS bookings_2_weeks_ago
+  FROM ***************************.mf_time_spine
+  INNER JOIN
+    fct_bookings_rows
+  ON
+    DATEADD(day, -14, mf_time_spine.ds) = fct_bookings_rows.metric_time__day
+  GROUP BY
+    DATE_TRUNC('quarter', mf_time_spine.ds)
+)
+
+, combined AS (
+  -- Combine Aggregated Outputs
+  SELECT
+    COALESCE(bookings_by_quarter.metric_time__quarter, bookings_2_weeks_ago_by_quarter.metric_time__quarter) AS metric_time__quarter
+    , MAX(bookings_by_quarter.bookings) AS bookings
+    , MAX(bookings_2_weeks_ago_by_quarter.bookings_2_weeks_ago) AS bookings_2_weeks_ago
+  FROM bookings_by_quarter
+  FULL OUTER JOIN
+    bookings_2_weeks_ago_by_quarter
+  ON
+    bookings_by_quarter.metric_time__quarter = bookings_2_weeks_ago_by_quarter.metric_time__quarter
+  GROUP BY
+    COALESCE(bookings_by_quarter.metric_time__quarter, bookings_2_weeks_ago_by_quarter.metric_time__quarter)
 )
 
 SELECT
-  metric_time__quarter AS metric_time__quarter
+  metric_time__quarter
   , bookings - bookings_2_weeks_ago AS bookings_growth_2_weeks
-FROM (
-  -- Combine Aggregated Outputs
-  SELECT
-    COALESCE(subq_28.metric_time__quarter, subq_38.metric_time__quarter) AS metric_time__quarter
-    , MAX(subq_28.bookings) AS bookings
-    , MAX(subq_38.bookings_2_weeks_ago) AS bookings_2_weeks_ago
-  FROM (
-    -- Read From CTE For node_id=sma_28009
-    -- Select: ['__bookings', 'metric_time__quarter']
-    -- Select: ['__bookings', 'metric_time__quarter']
-    -- Aggregate Inputs for Simple Metrics
-    -- Compute Metrics via Expressions
-    SELECT
-      metric_time__quarter
-      , SUM(__bookings) AS bookings
-    FROM sma_28009_cte
-    GROUP BY
-      metric_time__quarter
-  ) subq_28
-  FULL OUTER JOIN (
-    -- Join to Time Spine Dataset
-    -- Select: ['__bookings', 'metric_time__quarter']
-    -- Select: ['__bookings', 'metric_time__quarter']
-    -- Aggregate Inputs for Simple Metrics
-    -- Compute Metrics via Expressions
-    SELECT
-      DATE_TRUNC('quarter', time_spine_src_28006.ds) AS metric_time__quarter
-      , SUM(sma_28009_cte.__bookings) AS bookings_2_weeks_ago
-    FROM ***************************.mf_time_spine time_spine_src_28006
-    INNER JOIN
-      sma_28009_cte
-    ON
-      DATEADD(day, -14, time_spine_src_28006.ds) = sma_28009_cte.metric_time__day
-    GROUP BY
-      DATE_TRUNC('quarter', time_spine_src_28006.ds)
-  ) subq_38
-  ON
-    subq_28.metric_time__quarter = subq_38.metric_time__quarter
-  GROUP BY
-    COALESCE(subq_28.metric_time__quarter, subq_38.metric_time__quarter)
-) subq_39
+FROM combined

@@ -6,52 +6,43 @@ docstring:
   TODO: support metric time filters
 sql_engine: Databricks
 ---
--- Join Self Over Time Range
--- Select: ['__bookers', 'listing__country_latest', 'metric_time__day']
--- Aggregate Inputs for Simple Metrics
--- Compute Metrics via Expressions
--- Compute Metrics via Expressions
--- Write to DataTable
-WITH wcc_3_cte AS (
-  -- Join Standard Outputs
-  -- Select: ['__bookers', 'listing__country_latest', 'booking__is_instant', 'metric_time__day']
-  -- Constrain Output with WHERE
+WITH fct_bookings_with_mf_time_spine AS (
+  -- Join Self Over Time Range
   SELECT
-    bookings_source_src_28000.guest_id AS __bookers
-    , listings_latest_src_28000.country AS listing__country_latest
-    , DATE_TRUNC('day', bookings_source_src_28000.ds) AS metric_time__day
-  FROM ***************************.fct_bookings bookings_source_src_28000
-  LEFT OUTER JOIN
-    ***************************.dim_listings_latest listings_latest_src_28000
+    mf_time_spine.ds AS metric_time__day
+    , fct_bookings.listing_id AS listing
+    , fct_bookings.is_instant AS booking__is_instant
+    , fct_bookings.guest_id AS __bookers
+  FROM ***************************.mf_time_spine
+  INNER JOIN
+    ***************************.fct_bookings
   ON
-    bookings_source_src_28000.listing_id = listings_latest_src_28000.listing_id
-  WHERE bookings_source_src_28000.is_instant
+    (
+      DATE_TRUNC('day', fct_bookings.ds) <= mf_time_spine.ds
+    ) AND (
+      DATE_TRUNC('day', fct_bookings.ds) > DATEADD(day, -2, mf_time_spine.ds)
+    )
+)
+
+, fct_bookings_with_dim_listings_latest AS (
+  SELECT
+    fct_bookings_with_mf_time_spine.metric_time__day AS metric_time__day
+    , fct_bookings_with_mf_time_spine.booking__is_instant AS booking__is_instant
+    , dim_listings_latest.country AS listing__country_latest
+    , fct_bookings_with_mf_time_spine.__bookers AS bookers
+  FROM fct_bookings_with_mf_time_spine
+  LEFT OUTER JOIN
+    ***************************.dim_listings_latest
+  ON
+    fct_bookings_with_mf_time_spine.listing = dim_listings_latest.listing_id
 )
 
 SELECT
-  subq_27.ds AS metric_time__day
-  , wcc_3_cte.listing__country_latest AS listing__country_latest
-  , COUNT(DISTINCT wcc_3_cte.__bookers) AS every_two_days_bookers
-FROM ***************************.mf_time_spine subq_27
-INNER JOIN (
-  -- Read From CTE For node_id=wcc_3
-  -- Select: ['metric_time__day']
-  SELECT
-    metric_time__day
-  FROM wcc_3_cte
-  GROUP BY
-    metric_time__day
-) subq_29
-ON
-  (
-    subq_29.metric_time__day <= subq_27.ds
-  ) AND (
-    subq_29.metric_time__day > DATEADD(day, -2, subq_27.ds)
-  )
-INNER JOIN
-  wcc_3_cte
-ON
-  subq_29.metric_time__day = wcc_3_cte.metric_time__day
+  metric_time__day
+  , listing__country_latest
+  , COUNT(DISTINCT bookers) AS every_two_days_bookers
+FROM fct_bookings_with_dim_listings_latest
+WHERE booking__is_instant
 GROUP BY
-  subq_27.ds
-  , wcc_3_cte.listing__country_latest
+  metric_time__day
+  , listing__country_latest

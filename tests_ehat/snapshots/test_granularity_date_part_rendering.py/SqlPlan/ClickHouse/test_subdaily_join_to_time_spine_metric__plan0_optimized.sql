@@ -2,18 +2,28 @@ test_name: test_subdaily_join_to_time_spine_metric
 test_filename: test_granularity_date_part_rendering.py
 sql_engine: ClickHouse
 ---
-SELECT
-  time_spine_src_28005.ts AS metric_time__hour
-  , subq_15.__subdaily_join_to_time_spine_metric AS subdaily_join_to_time_spine_metric
-FROM ***************************.mf_time_spine_hour time_spine_src_28005
-LEFT OUTER JOIN (
+WITH dim_users_rows AS (
   SELECT
     toStartOfHour(archived_at) AS metric_time__hour
-    , SUM(1) AS __subdaily_join_to_time_spine_metric
-  FROM ***************************.dim_users users_ds_source_src_28000
+    , 1 AS __subdaily_join_to_time_spine_metric
+  FROM ***************************.dim_users
+)
+
+, subdaily_join_to_time_spine_metric_by_hour AS (
+  SELECT
+    metric_time__hour
+    , SUM(__subdaily_join_to_time_spine_metric) AS __subdaily_join_to_time_spine_metric
+  FROM dim_users_rows
   GROUP BY
-    toStartOfHour(archived_at)
-) subq_15
+    metric_time__hour
+)
+
+SELECT
+  mf_time_spine_hour.ts AS metric_time__hour
+  , subdaily_join_to_time_spine_metric_by_hour.__subdaily_join_to_time_spine_metric AS subdaily_join_to_time_spine_metric
+FROM ***************************.mf_time_spine_hour
+LEFT OUTER JOIN
+  subdaily_join_to_time_spine_metric_by_hour
 ON
-  time_spine_src_28005.ts = subq_15.metric_time__hour
+  mf_time_spine_hour.ts = subdaily_join_to_time_spine_metric_by_hour.metric_time__hour
 SETTINGS join_use_nulls = 1

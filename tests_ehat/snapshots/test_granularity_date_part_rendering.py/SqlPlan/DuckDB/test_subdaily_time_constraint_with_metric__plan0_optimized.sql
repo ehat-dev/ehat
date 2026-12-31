@@ -2,39 +2,39 @@ test_name: test_subdaily_time_constraint_with_metric
 test_filename: test_granularity_date_part_rendering.py
 sql_engine: DuckDB
 ---
--- Join to Time Spine Dataset
--- Constrain Time Range to [2020-01-01T02:00:00, 2020-01-01T05:00:00]
--- Compute Metrics via Expressions
--- Write to DataTable
-SELECT
-  subq_28.metric_time__hour AS metric_time__hour
-  , subq_23.__subdaily_join_to_time_spine_metric AS subdaily_join_to_time_spine_metric
-FROM (
+WITH filtered_mf_time_spine_hour AS (
   -- Read From Time Spine 'mf_time_spine_hour'
-  -- Change Column Aliases
-  -- Select: ['metric_time__hour']
-  -- Constrain Time Range to [2020-01-01T02:00:00, 2020-01-01T05:00:00]
-  -- Select: ['metric_time__hour']
   SELECT
     ts AS metric_time__hour
-  FROM ***************************.mf_time_spine_hour time_spine_src_28005
+  FROM ***************************.mf_time_spine_hour
   WHERE ts BETWEEN '2020-01-01 02:00:00' AND '2020-01-01 05:00:00'
-) subq_28
-LEFT OUTER JOIN (
+)
+
+, filtered_dim_users AS (
   -- Read Elements From Semantic Model 'users_ds_source'
   -- Metric Time Dimension 'archived_at'
-  -- Constrain Time Range to [2020-01-01T02:00:00, 2020-01-01T05:00:00]
-  -- Select: ['__subdaily_join_to_time_spine_metric', 'metric_time__hour']
-  -- Select: ['__subdaily_join_to_time_spine_metric', 'metric_time__hour']
-  -- Aggregate Inputs for Simple Metrics
   SELECT
     DATE_TRUNC('hour', archived_at) AS metric_time__hour
-    , SUM(1) AS __subdaily_join_to_time_spine_metric
-  FROM ***************************.dim_users users_ds_source_src_28000
+    , 1 AS __subdaily_join_to_time_spine_metric
+  FROM ***************************.dim_users
   WHERE DATE_TRUNC('hour', archived_at) BETWEEN '2020-01-01 02:00:00' AND '2020-01-01 05:00:00'
+)
+
+, subdaily_join_to_time_spine_metric_by_hour AS (
+  SELECT
+    metric_time__hour
+    , SUM(__subdaily_join_to_time_spine_metric) AS __subdaily_join_to_time_spine_metric
+  FROM filtered_dim_users
   GROUP BY
-    DATE_TRUNC('hour', archived_at)
-) subq_23
+    metric_time__hour
+)
+
+SELECT
+  filtered_mf_time_spine_hour.metric_time__hour AS metric_time__hour
+  , subdaily_join_to_time_spine_metric_by_hour.__subdaily_join_to_time_spine_metric AS subdaily_join_to_time_spine_metric
+FROM filtered_mf_time_spine_hour
+LEFT OUTER JOIN
+  subdaily_join_to_time_spine_metric_by_hour
 ON
-  subq_28.metric_time__hour = subq_23.metric_time__hour
-WHERE subq_28.metric_time__hour BETWEEN '2020-01-01 02:00:00' AND '2020-01-01 05:00:00'
+  filtered_mf_time_spine_hour.metric_time__hour = subdaily_join_to_time_spine_metric_by_hour.metric_time__hour
+WHERE filtered_mf_time_spine_hour.metric_time__hour BETWEEN '2020-01-01 02:00:00' AND '2020-01-01 05:00:00'

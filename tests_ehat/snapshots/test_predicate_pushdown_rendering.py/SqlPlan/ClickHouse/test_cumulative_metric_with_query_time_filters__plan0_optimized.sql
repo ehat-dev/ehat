@@ -6,42 +6,51 @@ docstring:
   TODO: support metric time filters
 sql_engine: ClickHouse
 ---
-WITH wcc_3_cte AS (
+WITH fct_bookings_with_mf_time_spine AS (
   SELECT
-    bookings_source_src_28000.guest_id AS __bookers
-    , listings_latest_src_28000.country AS listing__country_latest
-    , toStartOfDay(bookings_source_src_28000.ds) AS metric_time__day
-  FROM ***************************.fct_bookings bookings_source_src_28000
-  LEFT OUTER JOIN
-    ***************************.dim_listings_latest listings_latest_src_28000
+    mf_time_spine.ds AS metric_time__day
+    , fct_bookings.listing_id AS listing
+    , fct_bookings.is_instant AS booking__is_instant
+    , fct_bookings.guest_id AS __bookers
+  FROM ***************************.mf_time_spine
+  INNER JOIN
+    ***************************.fct_bookings
   ON
-    bookings_source_src_28000.listing_id = listings_latest_src_28000.listing_id
-  WHERE bookings_source_src_28000.is_instant
+    (
+      toStartOfDay(fct_bookings.ds) <= mf_time_spine.ds
+    ) AND (
+      toStartOfDay(fct_bookings.ds) > addDays(mf_time_spine.ds, -2)
+    )
+)
+
+, fct_bookings_with_dim_listings_latest AS (
+  SELECT
+    fct_bookings_with_mf_time_spine.metric_time__day AS metric_time__day
+    , fct_bookings_with_mf_time_spine.booking__is_instant AS booking__is_instant
+    , dim_listings_latest.country AS listing__country_latest
+    , fct_bookings_with_mf_time_spine.__bookers AS bookers
+  FROM fct_bookings_with_mf_time_spine
+  LEFT OUTER JOIN
+    ***************************.dim_listings_latest
+  ON
+    fct_bookings_with_mf_time_spine.listing = dim_listings_latest.listing_id
+)
+
+, filtered_fct_bookings AS (
+  SELECT
+    bookers AS __bookers
+    , listing__country_latest
+    , metric_time__day
+  FROM fct_bookings_with_dim_listings_latest
+  WHERE booking__is_instant
 )
 
 SELECT
-  subq_27.ds AS metric_time__day
-  , wcc_3_cte.listing__country_latest AS listing__country_latest
-  , COUNT(DISTINCT wcc_3_cte.__bookers) AS every_two_days_bookers
-FROM ***************************.mf_time_spine subq_27
-INNER JOIN (
-  SELECT
-    metric_time__day
-  FROM wcc_3_cte
-  GROUP BY
-    metric_time__day
-) subq_29
-ON
-  (
-    subq_29.metric_time__day <= subq_27.ds
-  ) AND (
-    subq_29.metric_time__day > addDays(subq_27.ds, -2)
-  )
-INNER JOIN
-  wcc_3_cte
-ON
-  subq_29.metric_time__day = wcc_3_cte.metric_time__day
+  metric_time__day
+  , listing__country_latest
+  , COUNT(DISTINCT __bookers) AS every_two_days_bookers
+FROM filtered_fct_bookings
 GROUP BY
-  subq_27.ds
-  , wcc_3_cte.listing__country_latest
+  metric_time__day
+  , listing__country_latest
 SETTINGS join_use_nulls = 1

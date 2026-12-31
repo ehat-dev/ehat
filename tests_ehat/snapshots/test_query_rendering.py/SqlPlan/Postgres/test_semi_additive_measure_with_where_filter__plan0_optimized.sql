@@ -4,19 +4,9 @@ docstring:
   Tests querying a semi-additive measure with a where filter.
 sql_engine: Postgres
 ---
--- Join on MAX(ds) and ['user'] grouping by None
--- Constrain Output with WHERE
--- Select: ['__current_account_balance_by_user', 'user']
--- Aggregate Inputs for Simple Metrics
--- Compute Metrics via Expressions
--- Write to DataTable
-SELECT
-  subq_12."user"
-  , SUM(__current_account_balance_by_user) AS current_account_balance_by_user
-FROM (
+WITH fct_accounts_rows AS (
   -- Read Elements From Semantic Model 'accounts_source'
   -- Metric Time Dimension 'ds'
-  -- Select: ['__current_account_balance_by_user', 'account__account_type', 'ds__day', 'user']
   -- Find MAX(ds__day) in each partition
   SELECT
     DATE_TRUNC('day', ds) AS ds__day
@@ -24,12 +14,22 @@ FROM (
     , account_type AS account__account_type
     , account_balance AS __current_account_balance_by_user
     , MAX(DATE_TRUNC('day', ds)) OVER (PARTITION BY user_id) AS ds__day__complete
-  FROM ***************************.fct_accounts accounts_source_src_28000
-) subq_12
-WHERE (
-  account__account_type = 'savings'
-) AND (
-  ds__day = ds__day__complete
+  FROM ***************************.fct_accounts
 )
+
+, filtered_fct_accounts AS (
+  SELECT
+    fct_accounts_rows."user"
+    , account__account_type
+    , __current_account_balance_by_user AS current_account_balance_by_user
+  FROM fct_accounts_rows
+  WHERE ds__day = ds__day__complete
+)
+
+SELECT
+  filtered_fct_accounts."user"
+  , SUM(current_account_balance_by_user) AS current_account_balance_by_user
+FROM filtered_fct_accounts
+WHERE account__account_type = 'savings'
 GROUP BY
-  subq_12."user"
+  filtered_fct_accounts."user"

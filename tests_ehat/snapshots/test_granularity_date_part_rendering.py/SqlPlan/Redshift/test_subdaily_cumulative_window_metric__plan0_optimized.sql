@@ -2,33 +2,35 @@ test_name: test_subdaily_cumulative_window_metric
 test_filename: test_granularity_date_part_rendering.py
 sql_engine: Redshift
 ---
--- Join Self Over Time Range
--- Select: ['__simple_subdaily_metric_default_day', 'metric_time__hour']
--- Aggregate Inputs for Simple Metrics
--- Compute Metrics via Expressions
--- Compute Metrics via Expressions
--- Write to DataTable
-SELECT
-  subq_15.ts AS metric_time__hour
-  , SUM(subq_13.__simple_subdaily_metric_default_day) AS subdaily_cumulative_window_metric
-FROM ***************************.mf_time_spine_hour subq_15
-INNER JOIN (
+WITH dim_users_rows AS (
   -- Read Elements From Semantic Model 'users_ds_source'
   -- Metric Time Dimension 'archived_at'
-  -- Select: ['__simple_subdaily_metric_default_day', 'metric_time__hour']
-  -- Aggregate Inputs for Simple Metrics
   SELECT
     DATE_TRUNC('hour', archived_at) AS metric_time__hour
-    , SUM(1) AS __simple_subdaily_metric_default_day
-  FROM ***************************.dim_users users_ds_source_src_28000
+    , 1 AS __simple_subdaily_metric_default_day
+  FROM ***************************.dim_users
+)
+
+, simple_subdaily_metric_default_day_by_hour AS (
+  SELECT
+    metric_time__hour
+    , SUM(__simple_subdaily_metric_default_day) AS __simple_subdaily_metric_default_day
+  FROM dim_users_rows
   GROUP BY
-    DATE_TRUNC('hour', archived_at)
-) subq_13
+    metric_time__hour
+)
+
+SELECT
+  mf_time_spine_hour.ts AS metric_time__hour
+  , SUM(simple_subdaily_metric_default_day_by_hour.__simple_subdaily_metric_default_day) AS subdaily_cumulative_window_metric
+FROM ***************************.mf_time_spine_hour
+INNER JOIN
+  simple_subdaily_metric_default_day_by_hour
 ON
   (
-    subq_13.metric_time__hour <= subq_15.ts
+    simple_subdaily_metric_default_day_by_hour.metric_time__hour <= mf_time_spine_hour.ts
   ) AND (
-    subq_13.metric_time__hour > DATEADD(hour, -3, subq_15.ts)
+    simple_subdaily_metric_default_day_by_hour.metric_time__hour > DATEADD(hour, -3, mf_time_spine_hour.ts)
   )
 GROUP BY
-  subq_15.ts
+  mf_time_spine_hour.ts

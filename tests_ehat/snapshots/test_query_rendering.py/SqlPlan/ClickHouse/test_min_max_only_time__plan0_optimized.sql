@@ -10,8 +10,8 @@ SELECT
 FROM (
   SELECT
     toStartOfDay(paid_at) AS booking__paid_at__day
-  FROM ***************************.fct_bookings bookings_source_src_28000
+  FROM ***************************.fct_bookings
   GROUP BY
     toStartOfDay(paid_at)
-) subq_6
+) distinct_day
 SETTINGS join_use_nulls = 1

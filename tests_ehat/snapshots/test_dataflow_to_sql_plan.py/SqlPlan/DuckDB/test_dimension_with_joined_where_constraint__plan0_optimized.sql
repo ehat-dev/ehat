@@ -4,18 +4,18 @@ docstring:
   Tests querying 2 dimensions that require a join.
 sql_engine: DuckDB
 ---
--- Join Standard Outputs
--- Select: ['user__home_state_latest', 'listing__country_latest']
--- Constrain Output with WHERE
--- Select: ['user__home_state_latest']
--- Write to DataTable
 SELECT
-  users_latest_src_28000.home_state_latest AS user__home_state_latest
-FROM ***************************.dim_listings_latest listings_latest_src_28000
-FULL OUTER JOIN
-  ***************************.dim_users_latest users_latest_src_28000
-ON
-  listings_latest_src_28000.user_id = users_latest_src_28000.user_id
-WHERE listings_latest_src_28000.country = 'us'
+  user__home_state_latest
+FROM (
+  SELECT
+    dim_listings_latest.country AS listing__country_latest
+    , dim_users_latest.home_state_latest AS user__home_state_latest
+  FROM ***************************.dim_listings_latest
+  FULL OUTER JOIN
+    ***************************.dim_users_latest
+  ON
+    dim_listings_latest.user_id = dim_users_latest.user_id
+) dim_users_latest_with_dim_listings_latest
+WHERE listing__country_latest = 'us'
 GROUP BY
-  users_latest_src_28000.home_state_latest
+  user__home_state_latest

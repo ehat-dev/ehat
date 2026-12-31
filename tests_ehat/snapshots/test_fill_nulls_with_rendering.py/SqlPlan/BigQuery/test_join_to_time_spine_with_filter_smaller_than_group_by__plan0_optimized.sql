@@ -2,47 +2,56 @@ test_name: test_join_to_time_spine_with_filter_smaller_than_group_by
 test_filename: test_fill_nulls_with_rendering.py
 sql_engine: BigQuery
 ---
--- Join to Time Spine Dataset
--- Compute Metrics via Expressions
--- Write to DataTable
-SELECT
-  subq_23.metric_time__day AS metric_time__day
-  , subq_18.__archived_users_join_to_time_spine AS archived_users_join_to_time_spine
-FROM (
+WITH mf_time_spine_hour_rows AS (
   -- Read From Time Spine 'mf_time_spine_hour'
-  -- Change Column Aliases
-  -- Select: ['metric_time__day', 'metric_time__hour']
-  -- Constrain Output with WHERE
-  -- Select: ['metric_time__day']
   SELECT
-    TIMESTAMP_TRUNC(ts, day) AS metric_time__day
-  FROM ***************************.mf_time_spine_hour time_spine_src_28005
+    ts AS metric_time__hour
+    , TIMESTAMP_TRUNC(ts, day) AS metric_time__day
+  FROM ***************************.mf_time_spine_hour
+)
+
+, distinct_day AS (
+  SELECT
+    metric_time__day
+  FROM mf_time_spine_hour_rows
   WHERE (
-    ts > '2020-01-01 00:09:00'
+    metric_time__hour > '2020-01-01 00:09:00'
   ) AND (
-    TIMESTAMP_TRUNC(ts, day) = '2020-01-01'
+    metric_time__day = '2020-01-01'
   )
   GROUP BY
     metric_time__day
-) subq_23
-LEFT OUTER JOIN (
+)
+
+, dim_users_rows AS (
   -- Read Elements From Semantic Model 'users_ds_source'
   -- Metric Time Dimension 'archived_at'
-  -- Select: ['__archived_users_join_to_time_spine', 'metric_time__day', 'metric_time__hour']
-  -- Constrain Output with WHERE
-  -- Select: ['__archived_users_join_to_time_spine', 'metric_time__day']
-  -- Aggregate Inputs for Simple Metrics
   SELECT
-    TIMESTAMP_TRUNC(archived_at, day) AS metric_time__day
-    , SUM(1) AS __archived_users_join_to_time_spine
-  FROM ***************************.dim_users users_ds_source_src_28000
+    TIMESTAMP_TRUNC(archived_at, hour) AS metric_time__hour
+    , TIMESTAMP_TRUNC(archived_at, day) AS metric_time__day
+    , 1 AS archived_users_join_to_time_spine
+  FROM ***************************.dim_users
+)
+
+, archived_users_join_to_time_spine_by_day AS (
+  SELECT
+    metric_time__day
+    , SUM(archived_users_join_to_time_spine) AS __archived_users_join_to_time_spine
+  FROM dim_users_rows
   WHERE (
-    TIMESTAMP_TRUNC(archived_at, hour) > '2020-01-01 00:09:00'
+    metric_time__hour > '2020-01-01 00:09:00'
   ) AND (
-    TIMESTAMP_TRUNC(archived_at, day) = '2020-01-01'
+    metric_time__day = '2020-01-01'
   )
   GROUP BY
     metric_time__day
-) subq_18
+)
+
+SELECT
+  distinct_day.metric_time__day AS metric_time__day
+  , archived_users_join_to_time_spine_by_day.__archived_users_join_to_time_spine AS archived_users_join_to_time_spine
+FROM distinct_day
+LEFT OUTER JOIN
+  archived_users_join_to_time_spine_by_day
 ON
-  subq_23.metric_time__day = subq_18.metric_time__day
+  distinct_day.metric_time__day = archived_users_join_to_time_spine_by_day.metric_time__day

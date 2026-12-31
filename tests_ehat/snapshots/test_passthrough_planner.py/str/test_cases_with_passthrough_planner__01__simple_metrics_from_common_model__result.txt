@@ -42,9 +42,15 @@ Query for 2 simple metrics that are from the same model.
     └───────┴──────────────────────────────────────────┴─────────────────────────────────────────────┘
   SQL:
     SELECT
-      DATE_TRUNC('day', ds) AS metric_time__day
-      , SUM(booking_value) AS booking_value
-      , SUM(1) AS bookings
-    FROM ***************************.fct_bookings bookings_source_src_28000
+      metric_time__day
+      , SUM(__booking_value) AS booking_value
+      , SUM(__bookings) AS bookings
+    FROM (
+      SELECT
+        DATE_TRUNC('day', ds) AS metric_time__day
+        , 1 AS __bookings
+        , booking_value AS __booking_value
+      FROM ***************************.fct_bookings
+    ) fct_bookings_rows
     GROUP BY
-      DATE_TRUNC('day', ds)
+      metric_time__day

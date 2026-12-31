@@ -7,29 +7,32 @@ docstring:
   TODO: support metric time pushdown
 sql_engine: Snowflake
 ---
--- Join Standard Outputs
--- Select: ['__bookings', 'listing__country_latest', 'metric_time__day']
--- Constrain Output with WHERE
--- Select: ['__bookings', 'listing__country_latest']
--- Aggregate Inputs for Simple Metrics
--- Compute Metrics via Expressions
--- Write to DataTable
-SELECT
-  listings_latest_src_28000.country AS listing__country_latest
-  , SUM(subq_12.__bookings) AS bookings
-FROM (
+WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , listing_id AS listing
     , 1 AS __bookings
-  FROM ***************************.fct_bookings bookings_source_src_28000
-) subq_12
-LEFT OUTER JOIN
-  ***************************.dim_listings_latest listings_latest_src_28000
-ON
-  subq_12.listing = listings_latest_src_28000.listing_id
-WHERE subq_12.metric_time__day = '2024-01-01'
+  FROM ***************************.fct_bookings
+)
+
+, fct_bookings_with_dim_listings_latest AS (
+  SELECT
+    fct_bookings_rows.metric_time__day AS metric_time__day
+    , dim_listings_latest.country AS listing__country_latest
+    , fct_bookings_rows.__bookings AS bookings
+  FROM fct_bookings_rows
+  LEFT OUTER JOIN
+    ***************************.dim_listings_latest
+  ON
+    fct_bookings_rows.listing = dim_listings_latest.listing_id
+)
+
+SELECT
+  listing__country_latest
+  , SUM(bookings) AS bookings
+FROM fct_bookings_with_dim_listings_latest
+WHERE metric_time__day = '2024-01-01'
 GROUP BY
-  listings_latest_src_28000.country
+  listing__country_latest

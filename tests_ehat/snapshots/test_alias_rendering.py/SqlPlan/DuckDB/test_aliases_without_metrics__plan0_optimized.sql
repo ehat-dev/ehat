@@ -4,19 +4,18 @@ docstring:
   Tests a plan with an aliased dimension.
 sql_engine: DuckDB
 ---
--- Read Elements From Semantic Model 'listings_latest'
--- Select: ['listing__capacity_latest', 'listing']
--- Constrain Output with WHERE
--- Select: ['listing__capacity_latest', 'listing']
--- Order By ['listing__capacity_latest', 'listing']
--- Change Column Aliases
--- Write to DataTable
 SELECT
-  listing_id
-  , capacity AS listing_capacity
-FROM ***************************.dim_listings_latest listings_latest_src_28000
-WHERE capacity > 2
+  listing AS listing_id
+  , listing__capacity_latest AS listing_capacity
+FROM (
+  -- Read Elements From Semantic Model 'listings_latest'
+  SELECT
+    listing_id AS listing
+    , capacity AS listing__capacity_latest
+  FROM ***************************.dim_listings_latest
+) dim_listings_latest_rows
+WHERE listing__capacity_latest > 2
 GROUP BY
-  listing_id
-  , capacity
+  listing
+  , listing__capacity_latest
 ORDER BY listing_capacity, listing_id

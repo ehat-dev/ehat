@@ -4,24 +4,21 @@ docstring:
   Tests the compute metrics node for expr type metrics sourced from a single simple-metric input.
 sql_engine: DuckDB
 ---
--- Compute Metrics via Expressions
 SELECT
   listing
   , listing__country_latest
   , booking_value * 0.05 AS booking_fees
 FROM (
-  -- Join Standard Outputs
-  -- Aggregate Inputs for Simple Metrics
   SELECT
-    bookings_source_src_28000.listing_id AS listing
-    , listings_latest_src_28000.country AS listing__country_latest
-    , SUM(bookings_source_src_28000.booking_value) AS __booking_value
-  FROM ***************************.fct_bookings bookings_source_src_28000
+    fct_bookings.listing_id AS listing
+    , dim_listings_latest.country AS listing__country_latest
+    , SUM(fct_bookings.booking_value) AS __booking_value
+  FROM ***************************.fct_bookings
   LEFT OUTER JOIN
-    ***************************.dim_listings_latest listings_latest_src_28000
+    ***************************.dim_listings_latest
   ON
-    bookings_source_src_28000.listing_id = listings_latest_src_28000.listing_id
+    fct_bookings.listing_id = dim_listings_latest.listing_id
   GROUP BY
-    bookings_source_src_28000.listing_id
-    , listings_latest_src_28000.country
-) subq_11
+    fct_bookings.listing_id
+    , dim_listings_latest.country
+) booking_value_by_listing_and_country_latest

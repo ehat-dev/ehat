@@ -4,7 +4,6 @@ docstring:
   Tests converting a dataflow plan to a SQL query plan using a SemiAdditiveJoinNode.
 sql_engine: DuckDB
 ---
--- Join on MIN(ds) and [] grouping by ds__week
 SELECT
   ds__day
   , ds__week
@@ -40,7 +39,7 @@ SELECT
   , account__ds_month__extract_year
   , account__ds_month__extract_quarter
   , account__ds_month__extract_month
-  , subq_3.user
+  , fct_accounts_rows.user
   , account__user
   , account_type
   , account__account_type
@@ -95,6 +94,6 @@ FROM (
     , account_balance AS __current_account_balance_by_user
     , account_balance AS __total_account_balance_first_day_of_month
     , MIN(DATE_TRUNC('day', ds)) OVER (PARTITION BY DATE_TRUNC('week', ds)) AS ds__day__complete
-  FROM ***************************.fct_accounts accounts_source_src_28000
-) subq_3
+  FROM ***************************.fct_accounts
+) fct_accounts_rows
 WHERE ds__day = ds__day__complete

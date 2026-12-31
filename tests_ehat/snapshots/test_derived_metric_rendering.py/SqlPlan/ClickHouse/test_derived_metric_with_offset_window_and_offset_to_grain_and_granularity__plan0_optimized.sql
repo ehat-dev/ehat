@@ -2,56 +2,63 @@ test_name: test_derived_metric_with_offset_window_and_offset_to_grain_and_granul
 test_filename: test_derived_metric_rendering.py
 sql_engine: ClickHouse
 ---
-WITH sma_28009_cte AS (
+WITH fct_bookings_rows AS (
   SELECT
     toStartOfDay(ds) AS metric_time__day
     , 1 AS __bookings
-  FROM ***************************.fct_bookings bookings_source_src_28000
+  FROM ***************************.fct_bookings
 )
 
-, pfe_9_cte AS (
+, mf_time_spine_rows AS (
   SELECT
     ds AS metric_time__day
     , toStartOfYear(ds) AS metric_time__year
-  FROM ***************************.mf_time_spine time_spine_src_28006
+  FROM ***************************.mf_time_spine
+)
+
+, month_start_bookings_by_year AS (
+  SELECT
+    mf_time_spine_rows.metric_time__year AS metric_time__year
+    , SUM(fct_bookings_rows.__bookings) AS month_start_bookings
+  FROM mf_time_spine_rows
+  INNER JOIN
+    fct_bookings_rows
+  ON
+    toStartOfMonth(mf_time_spine_rows.metric_time__day) = fct_bookings_rows.metric_time__day
+  WHERE mf_time_spine_rows.metric_time__year = mf_time_spine_rows.metric_time__day
+  GROUP BY
+    mf_time_spine_rows.metric_time__year
+)
+
+, bookings_1_month_ago_by_year AS (
+  SELECT
+    mf_time_spine_rows.metric_time__year AS metric_time__year
+    , SUM(fct_bookings_rows.__bookings) AS bookings_1_month_ago
+  FROM mf_time_spine_rows
+  INNER JOIN
+    fct_bookings_rows
+  ON
+    mf_time_spine_rows.metric_time__day = addMonths(fct_bookings_rows.metric_time__day, 1)
+  GROUP BY
+    mf_time_spine_rows.metric_time__year
+)
+
+, combined AS (
+  SELECT
+    COALESCE(month_start_bookings_by_year.metric_time__year, bookings_1_month_ago_by_year.metric_time__year) AS metric_time__year
+    , MAX(month_start_bookings_by_year.month_start_bookings) AS month_start_bookings
+    , MAX(bookings_1_month_ago_by_year.bookings_1_month_ago) AS bookings_1_month_ago
+  FROM month_start_bookings_by_year
+  FULL OUTER JOIN
+    bookings_1_month_ago_by_year
+  ON
+    month_start_bookings_by_year.metric_time__year = bookings_1_month_ago_by_year.metric_time__year
+  GROUP BY
+    COALESCE(month_start_bookings_by_year.metric_time__year, bookings_1_month_ago_by_year.metric_time__year)
 )
 
 SELECT
-  metric_time__year AS metric_time__year
+  metric_time__year
   , month_start_bookings - bookings_1_month_ago AS bookings_month_start_compared_to_1_month_prior
-FROM (
-  SELECT
-    COALESCE(subq_40.metric_time__year, subq_47.metric_time__year) AS metric_time__year
-    , MAX(subq_40.month_start_bookings) AS month_start_bookings
-    , MAX(subq_47.bookings_1_month_ago) AS bookings_1_month_ago
-  FROM (
-    SELECT
-      pfe_9_cte.metric_time__year AS metric_time__year
-      , SUM(sma_28009_cte.__bookings) AS month_start_bookings
-    FROM pfe_9_cte
-    INNER JOIN
-      sma_28009_cte
-    ON
-      toStartOfMonth(pfe_9_cte.metric_time__day) = sma_28009_cte.metric_time__day
-    WHERE pfe_9_cte.metric_time__year = pfe_9_cte.metric_time__day
-    GROUP BY
-      pfe_9_cte.metric_time__year
-  ) subq_40
-  FULL OUTER JOIN (
-    SELECT
-      pfe_9_cte.metric_time__year AS metric_time__year
-      , SUM(sma_28009_cte.__bookings) AS bookings_1_month_ago
-    FROM pfe_9_cte
-    INNER JOIN
-      sma_28009_cte
-    ON
-      pfe_9_cte.metric_time__day = (addMonths(sma_28009_cte.metric_time__day, 1))
-    GROUP BY
-      pfe_9_cte.metric_time__year
-  ) subq_47
-  ON
-    subq_40.metric_time__year = subq_47.metric_time__year
-  GROUP BY
-    COALESCE(subq_40.metric_time__year, subq_47.metric_time__year)
-) subq_48
+FROM combined
 SETTINGS join_use_nulls = 1

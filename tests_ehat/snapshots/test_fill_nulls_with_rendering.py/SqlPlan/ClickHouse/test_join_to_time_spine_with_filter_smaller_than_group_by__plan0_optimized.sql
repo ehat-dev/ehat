@@ -2,30 +2,67 @@ test_name: test_join_to_time_spine_with_filter_smaller_than_group_by
 test_filename: test_fill_nulls_with_rendering.py
 sql_engine: ClickHouse
 ---
-SELECT
-  subq_23.metric_time__day AS metric_time__day
-  , subq_18.__archived_users_join_to_time_spine AS archived_users_join_to_time_spine
-FROM (
+WITH mf_time_spine_hour_rows AS (
   SELECT
-    toStartOfDay(ts) AS metric_time__day
-  FROM ***************************.mf_time_spine_hour time_spine_src_28005
-  WHERE (ts > '2020-01-01 00:09:00') AND (toStartOfDay(ts) = '2020-01-01')
-  GROUP BY
-    toStartOfDay(ts)
-) subq_23
-LEFT OUTER JOIN (
+    ts AS metric_time__hour
+    , toStartOfDay(ts) AS metric_time__day
+  FROM ***************************.mf_time_spine_hour
+)
+
+, filtered_mf_time_spine_hour AS (
   SELECT
-    toStartOfDay(archived_at) AS metric_time__day
-    , SUM(1) AS __archived_users_join_to_time_spine
-  FROM ***************************.dim_users users_ds_source_src_28000
+    metric_time__day
+  FROM mf_time_spine_hour_rows
   WHERE (
-    toStartOfHour(archived_at) > '2020-01-01 00:09:00'
+    metric_time__hour > '2020-01-01 00:09:00'
   ) AND (
-    toStartOfDay(archived_at) = '2020-01-01'
+    metric_time__day = '2020-01-01'
   )
+)
+
+, distinct_day AS (
+  SELECT
+    metric_time__day
+  FROM filtered_mf_time_spine_hour
   GROUP BY
-    toStartOfDay(archived_at)
-) subq_18
+    metric_time__day
+)
+
+, dim_users_rows AS (
+  SELECT
+    toStartOfHour(archived_at) AS metric_time__hour
+    , toStartOfDay(archived_at) AS metric_time__day
+    , 1 AS archived_users_join_to_time_spine
+  FROM ***************************.dim_users
+)
+
+, filtered_dim_users AS (
+  SELECT
+    archived_users_join_to_time_spine AS __archived_users_join_to_time_spine
+    , metric_time__day
+  FROM dim_users_rows
+  WHERE (
+    metric_time__hour > '2020-01-01 00:09:00'
+  ) AND (
+    metric_time__day = '2020-01-01'
+  )
+)
+
+, archived_users_join_to_time_spine_by_day AS (
+  SELECT
+    metric_time__day
+    , SUM(__archived_users_join_to_time_spine) AS __archived_users_join_to_time_spine
+  FROM filtered_dim_users
+  GROUP BY
+    metric_time__day
+)
+
+SELECT
+  distinct_day.metric_time__day AS metric_time__day
+  , archived_users_join_to_time_spine_by_day.__archived_users_join_to_time_spine AS archived_users_join_to_time_spine
+FROM distinct_day
+LEFT OUTER JOIN
+  archived_users_join_to_time_spine_by_day
 ON
-  subq_23.metric_time__day = subq_18.metric_time__day
+  distinct_day.metric_time__day = archived_users_join_to_time_spine_by_day.metric_time__day
 SETTINGS join_use_nulls = 1

@@ -114,4 +114,4 @@ SELECT
   , 1 AS __instant_bookings_with_measure_filter
   , 1 AS __bookings_join_to_time_spine_with_tiered_filters
   , guest_id AS __bookers_fill_nulls_with_0_join_to_timespine
-FROM ***************************.fct_bookings bookings_source_src_28000
+FROM ***************************.fct_bookings

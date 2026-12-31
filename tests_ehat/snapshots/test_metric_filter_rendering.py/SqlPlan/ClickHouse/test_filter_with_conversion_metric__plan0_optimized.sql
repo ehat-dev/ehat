@@ -2,92 +2,122 @@ test_name: test_filter_with_conversion_metric
 test_filename: test_metric_filter_rendering.py
 sql_engine: ClickHouse
 ---
-WITH sma_28019_cte AS (
+WITH fct_visits_rows AS (
   SELECT
     toStartOfDay(ds) AS metric_time__day
     , user_id AS user
     , 1 AS __visits
-  FROM ***************************.fct_visits visits_source_src_28000
+  FROM ***************************.fct_visits
 )
 
-SELECT
-  SUM(subq_58.__listings) AS listings
-FROM (
+, dim_listings_latest_rows AS (
   SELECT
     user_id AS user
     , 1 AS __listings
-  FROM ***************************.dim_listings_latest listings_latest_src_28000
-) subq_58
-LEFT OUTER JOIN (
+  FROM ***************************.dim_listings_latest
+)
+
+, visits_by_user AS (
   SELECT
-    COALESCE(subq_63.user, subq_74.user) AS user
-    , MAX(subq_63.__visits) AS __visits
-    , MAX(subq_74.__buys) AS __buys
-  FROM (
-    SELECT
-      sma_28019_cte.user
-      , SUM(__visits) AS __visits
-    FROM sma_28019_cte
-    GROUP BY
-      sma_28019_cte.user
-  ) subq_63
-  FULL OUTER JOIN (
-    SELECT
-      subq_70.user
-      , SUM(__buys) AS __buys
-    FROM (
-      SELECT DISTINCT
-        FIRST_VALUE(sma_28019_cte.__visits) OVER (
-          PARTITION BY
-            subq_69.user
-            , subq_69.metric_time__day
-            , subq_69.mf_internal_uuid
-          ORDER BY sma_28019_cte.metric_time__day DESC
-          ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-        ) AS __visits
-        , FIRST_VALUE(sma_28019_cte.metric_time__day) OVER (
-          PARTITION BY
-            subq_69.user
-            , subq_69.metric_time__day
-            , subq_69.mf_internal_uuid
-          ORDER BY sma_28019_cte.metric_time__day DESC
-          ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-        ) AS metric_time__day
-        , FIRST_VALUE(sma_28019_cte.user) OVER (
-          PARTITION BY
-            subq_69.user
-            , subq_69.metric_time__day
-            , subq_69.mf_internal_uuid
-          ORDER BY sma_28019_cte.metric_time__day DESC
-          ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-        ) AS user
-        , subq_69.mf_internal_uuid AS mf_internal_uuid
-        , subq_69.__buys AS __buys
-      FROM sma_28019_cte
-      INNER JOIN (
-        SELECT
-          toStartOfDay(ds) AS metric_time__day
-          , user_id AS user
-          , 1 AS __buys
-          , generateUUIDv4() AS mf_internal_uuid
-        FROM ***************************.fct_buys buys_source_src_28000
-      ) subq_69
-      ON
-        (
-          sma_28019_cte.user = subq_69.user
-        ) AND (
-          (sma_28019_cte.metric_time__day <= subq_69.metric_time__day)
-        )
-    ) subq_70
-    GROUP BY
-      subq_70.user
-  ) subq_74
-  ON
-    subq_63.user = subq_74.user
+    fct_visits_rows.user
+    , SUM(__visits) AS __visits
+  FROM fct_visits_rows
   GROUP BY
-    COALESCE(subq_63.user, subq_74.user)
-) subq_75
-ON
-  subq_58.user = subq_75.user
-WHERE (CAST(subq_75.__buys AS Nullable(Float64)) / CAST(NULLIF(subq_75.__visits, 0) AS Nullable(Float64))) > 2
+    fct_visits_rows.user
+)
+
+, fct_buys_rows AS (
+  SELECT
+    toStartOfDay(ds) AS metric_time__day
+    , user_id AS user
+    , 1 AS __buys
+    , generateUUIDv4() AS mf_internal_uuid
+  FROM ***************************.fct_buys
+)
+
+, fct_buys_with_fct_visits AS (
+  SELECT DISTINCT
+    FIRST_VALUE(fct_visits_rows.__visits) OVER (
+      PARTITION BY
+        fct_buys_rows.user
+        , fct_buys_rows.metric_time__day
+        , fct_buys_rows.mf_internal_uuid
+      ORDER BY fct_visits_rows.metric_time__day DESC
+      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+    ) AS __visits
+    , FIRST_VALUE(fct_visits_rows.metric_time__day) OVER (
+      PARTITION BY
+        fct_buys_rows.user
+        , fct_buys_rows.metric_time__day
+        , fct_buys_rows.mf_internal_uuid
+      ORDER BY fct_visits_rows.metric_time__day DESC
+      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+    ) AS metric_time__day
+    , FIRST_VALUE(fct_visits_rows.user) OVER (
+      PARTITION BY
+        fct_buys_rows.user
+        , fct_buys_rows.metric_time__day
+        , fct_buys_rows.mf_internal_uuid
+      ORDER BY fct_visits_rows.metric_time__day DESC
+      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+    ) AS user
+    , fct_buys_rows.mf_internal_uuid AS mf_internal_uuid
+    , fct_buys_rows.__buys AS __buys
+  FROM fct_visits_rows
+  INNER JOIN
+    fct_buys_rows
+  ON
+    (
+      fct_visits_rows.user = fct_buys_rows.user
+    ) AND (
+      (
+        fct_visits_rows.metric_time__day <= fct_buys_rows.metric_time__day
+      )
+    )
+)
+
+, buys_by_user AS (
+  SELECT
+    fct_buys_with_fct_visits.user
+    , SUM(__buys) AS __buys
+  FROM fct_buys_with_fct_visits
+  GROUP BY
+    fct_buys_with_fct_visits.user
+)
+
+, combined AS (
+  SELECT
+    COALESCE(visits_by_user.user, buys_by_user.user) AS user
+    , MAX(visits_by_user.__visits) AS __visits
+    , MAX(buys_by_user.__buys) AS __buys
+  FROM visits_by_user
+  FULL OUTER JOIN
+    buys_by_user
+  ON
+    visits_by_user.user = buys_by_user.user
+  GROUP BY
+    COALESCE(visits_by_user.user, buys_by_user.user)
+)
+
+, dim_listings_latest_with_combined AS (
+  SELECT
+    CAST(combined.__buys AS Nullable(Float64)) / CAST(NULLIF(combined.__visits, 0) AS Nullable(Float64)) AS user__visit_buy_conversion_rate
+    , dim_listings_latest_rows.__listings AS listings
+  FROM dim_listings_latest_rows
+  LEFT OUTER JOIN
+    combined
+  ON
+    dim_listings_latest_rows.user = combined.user
+)
+
+, filtered_dim_listings_latest AS (
+  SELECT
+    listings AS __listings
+  FROM dim_listings_latest_with_combined
+  WHERE user__visit_buy_conversion_rate > 2
+)
+
+SELECT
+  SUM(__listings) AS listings
+FROM filtered_dim_listings_latest
 SETTINGS join_use_nulls = 1

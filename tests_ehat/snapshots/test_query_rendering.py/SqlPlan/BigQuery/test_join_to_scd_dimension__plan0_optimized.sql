@@ -4,41 +4,44 @@ docstring:
   Tests conversion of a plan using a dimension with a validity window inside a simple-metric input constraint.
 sql_engine: BigQuery
 ---
--- Join Standard Outputs
--- Select: ['__family_bookings', 'listing__capacity', 'metric_time__day']
--- Constrain Output with WHERE
--- Select: ['__family_bookings', 'metric_time__day']
--- Aggregate Inputs for Simple Metrics
--- Compute Metrics via Expressions
--- Write to DataTable
-SELECT
-  subq_11.metric_time__day AS metric_time__day
-  , SUM(subq_11.__family_bookings) AS family_bookings
-FROM (
+WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , listing_id AS listing
     , 1 AS __family_bookings
-  FROM ***************************.fct_bookings bookings_source_src_26000
-) subq_11
-LEFT OUTER JOIN
-  ***************************.dim_listings listings_src_26000
-ON
-  (
-    subq_11.listing = listings_src_26000.listing_id
-  ) AND (
+  FROM ***************************.fct_bookings
+)
+
+, fct_bookings_with_dim_listings AS (
+  SELECT
+    fct_bookings_rows.metric_time__day AS metric_time__day
+    , dim_listings.capacity AS listing__capacity
+    , fct_bookings_rows.__family_bookings AS family_bookings
+  FROM fct_bookings_rows
+  LEFT OUTER JOIN
+    ***************************.dim_listings
+  ON
     (
-      subq_11.metric_time__day >= listings_src_26000.active_from
+      fct_bookings_rows.listing = dim_listings.listing_id
     ) AND (
       (
-        subq_11.metric_time__day < listings_src_26000.active_to
-      ) OR (
-        listings_src_26000.active_to IS NULL
+        fct_bookings_rows.metric_time__day >= dim_listings.active_from
+      ) AND (
+        (
+          fct_bookings_rows.metric_time__day < dim_listings.active_to
+        ) OR (
+          dim_listings.active_to IS NULL
+        )
       )
     )
-  )
-WHERE listings_src_26000.capacity > 2
+)
+
+SELECT
+  metric_time__day
+  , SUM(family_bookings) AS family_bookings
+FROM fct_bookings_with_dim_listings
+WHERE listing__capacity > 2
 GROUP BY
   metric_time__day

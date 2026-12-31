@@ -5,30 +5,30 @@ docstring:
 sql_engine: ClickHouse
 ---
 SELECT
-  subq_28.customer_id__customer_name AS account_id__customer_id__customer_name
-  , SUM(account_month_txns_src_22000.txn_count) AS txn_count
-FROM ***************************.account_month_txns account_month_txns_src_22000
+  customer_table_with_bridge_table.customer_id__customer_name AS account_id__customer_id__customer_name
+  , SUM(account_month_txns.txn_count) AS txn_count
+FROM ***************************.account_month_txns
 LEFT OUTER JOIN (
   SELECT
-    toStartOfDay(bridge_table_src_22000.ds_partitioned) AS ds_partitioned__day
-    , bridge_table_src_22000.account_id AS account_id
-    , customer_table_src_22000.customer_name AS customer_id__customer_name
-  FROM ***************************.bridge_table bridge_table_src_22000
+    toStartOfDay(bridge_table.ds_partitioned) AS ds_partitioned__day
+    , bridge_table.account_id AS account_id
+    , customer_table.customer_name AS customer_id__customer_name
+  FROM ***************************.bridge_table
   LEFT OUTER JOIN
-    ***************************.customer_table customer_table_src_22000
+    ***************************.customer_table
   ON
     (
-      bridge_table_src_22000.customer_id = customer_table_src_22000.customer_id
+      bridge_table.customer_id = customer_table.customer_id
     ) AND (
-      toStartOfDay(bridge_table_src_22000.ds_partitioned) = toStartOfDay(customer_table_src_22000.ds_partitioned)
+      toStartOfDay(bridge_table.ds_partitioned) = toStartOfDay(customer_table.ds_partitioned)
     )
-) subq_28
+) customer_table_with_bridge_table
 ON
   (
-    account_month_txns_src_22000.account_id = subq_28.account_id
+    account_month_txns.account_id = customer_table_with_bridge_table.account_id
   ) AND (
-    toStartOfDay(account_month_txns_src_22000.ds_partitioned) = subq_28.ds_partitioned__day
+    toStartOfDay(account_month_txns.ds_partitioned) = customer_table_with_bridge_table.ds_partitioned__day
   )
 GROUP BY
-  subq_28.customer_id__customer_name
+  customer_table_with_bridge_table.customer_id__customer_name
 SETTINGS join_use_nulls = 1

@@ -6,32 +6,44 @@ docstring:
   This should produce a SQL query that applies the filter outside of the time spine join.
 sql_engine: Redshift
 ---
--- Join to Time Spine Dataset
--- Constrain Output with WHERE
--- Compute Metrics via Expressions
--- Write to DataTable
-SELECT
-  time_spine_src_28006.ds AS metric_time__day
-  , subq_18.booking__is_instant AS booking__is_instant
-  , subq_18.__bookings_join_to_time_spine AS bookings_join_to_time_spine
-FROM ***************************.mf_time_spine time_spine_src_28006
-LEFT OUTER JOIN (
+WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
-  -- Select: ['__bookings_join_to_time_spine', 'booking__is_instant', 'metric_time__day']
-  -- Constrain Output with WHERE
-  -- Select: ['__bookings_join_to_time_spine', 'booking__is_instant', 'metric_time__day']
-  -- Aggregate Inputs for Simple Metrics
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , is_instant AS booking__is_instant
-    , SUM(1) AS __bookings_join_to_time_spine
-  FROM ***************************.fct_bookings bookings_source_src_28000
-  WHERE is_instant
+    , 1 AS bookings_join_to_time_spine
+  FROM ***************************.fct_bookings
+)
+
+, bookings_join_to_time_spine_by_day_and_more AS (
+  SELECT
+    metric_time__day
+    , booking__is_instant
+    , SUM(bookings_join_to_time_spine) AS __bookings_join_to_time_spine
+  FROM fct_bookings_rows
+  WHERE booking__is_instant
   GROUP BY
-    DATE_TRUNC('day', ds)
-    , is_instant
-) subq_18
-ON
-  time_spine_src_28006.ds = subq_18.metric_time__day
-WHERE subq_18.booking__is_instant
+    metric_time__day
+    , booking__is_instant
+)
+
+, bookings_join_to_time_spine_by_day_and_more_2 AS (
+  -- Join to Time Spine Dataset
+  SELECT
+    mf_time_spine.ds AS metric_time__day
+    , bookings_join_to_time_spine_by_day_and_more.booking__is_instant AS booking__is_instant
+    , bookings_join_to_time_spine_by_day_and_more.__bookings_join_to_time_spine AS bookings_join_to_time_spine
+  FROM ***************************.mf_time_spine
+  LEFT OUTER JOIN
+    bookings_join_to_time_spine_by_day_and_more
+  ON
+    mf_time_spine.ds = bookings_join_to_time_spine_by_day_and_more.metric_time__day
+)
+
+SELECT
+  metric_time__day
+  , booking__is_instant
+  , bookings_join_to_time_spine
+FROM bookings_join_to_time_spine_by_day_and_more_2
+WHERE booking__is_instant

@@ -4,19 +4,20 @@ docstring:
   Group by items only queried with a filter on a custom grain, where that grain is not used in the group by.
 sql_engine: BigQuery
 ---
--- Read Elements From Semantic Model 'listings_latest'
--- Join to Custom Granularity Dataset
--- Select: ['listing__ds__day', 'listing__ds__alien_day']
--- Constrain Output with WHERE
--- Select: ['listing__ds__day']
--- Write to DataTable
 SELECT
-  TIMESTAMP_TRUNC(listings_latest_src_28000.created_at, day) AS listing__ds__day
-FROM ***************************.dim_listings_latest listings_latest_src_28000
-LEFT OUTER JOIN
-  ***************************.mf_time_spine subq_5
-ON
-  TIMESTAMP_TRUNC(listings_latest_src_28000.created_at, day) = subq_5.ds
-WHERE subq_5.alien_day = '2020-01-01'
+  listing__ds__day
+FROM (
+  -- Read Elements From Semantic Model 'listings_latest'
+  -- Join to Custom Granularity Dataset
+  SELECT
+    mf_time_spine.alien_day AS listing__ds__alien_day
+    , TIMESTAMP_TRUNC(dim_listings_latest.created_at, day) AS listing__ds__day
+  FROM ***************************.dim_listings_latest
+  LEFT OUTER JOIN
+    ***************************.mf_time_spine
+  ON
+    TIMESTAMP_TRUNC(dim_listings_latest.created_at, day) = mf_time_spine.ds
+) mf_time_spine_with_dim_listings_latest
+WHERE listing__ds__alien_day = '2020-01-01'
 GROUP BY
   listing__ds__day

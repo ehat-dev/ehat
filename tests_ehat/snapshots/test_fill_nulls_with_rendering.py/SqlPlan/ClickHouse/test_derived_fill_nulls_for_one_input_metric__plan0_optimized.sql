@@ -2,68 +2,83 @@ test_name: test_derived_fill_nulls_for_one_input_metric
 test_filename: test_fill_nulls_with_rendering.py
 sql_engine: ClickHouse
 ---
-WITH sma_28009_cte AS (
+WITH fct_bookings_rows AS (
   SELECT
     toStartOfDay(ds) AS metric_time__day
     , 1 AS __bookings
     , 1 AS __bookings_fill_nulls_with_0
-  FROM ***************************.fct_bookings bookings_source_src_28000
+  FROM ***************************.fct_bookings
 )
 
-, pfe_11_cte AS (
+, mf_time_spine_rows AS (
   SELECT
     ds AS metric_time__day
-  FROM ***************************.mf_time_spine time_spine_src_28006
+  FROM ***************************.mf_time_spine
+)
+
+, bookings_fill_nulls_with_0_by_day AS (
+  SELECT
+    metric_time__day
+    , SUM(__bookings_fill_nulls_with_0) AS __bookings_fill_nulls_with_0
+  FROM fct_bookings_rows
+  GROUP BY
+    metric_time__day
+)
+
+, bookings_fill_nulls_with_0_by_day_2 AS (
+  SELECT
+    mf_time_spine_rows.metric_time__day AS metric_time__day
+    , bookings_fill_nulls_with_0_by_day.__bookings_fill_nulls_with_0 AS __bookings_fill_nulls_with_0
+  FROM mf_time_spine_rows
+  LEFT OUTER JOIN
+    bookings_fill_nulls_with_0_by_day
+  ON
+    mf_time_spine_rows.metric_time__day = bookings_fill_nulls_with_0_by_day.metric_time__day
+)
+
+, bookings_fill_nulls_with_0_by_day_3 AS (
+  SELECT
+    metric_time__day
+    , COALESCE(__bookings_fill_nulls_with_0, 0) AS bookings_fill_nulls_with_0
+  FROM bookings_fill_nulls_with_0_by_day_2
+)
+
+, bookings_by_day AS (
+  SELECT
+    metric_time__day
+    , SUM(__bookings) AS __bookings
+  FROM fct_bookings_rows
+  GROUP BY
+    metric_time__day
+)
+
+, bookings_2_weeks_ago_by_day AS (
+  SELECT
+    mf_time_spine_rows.metric_time__day AS metric_time__day
+    , bookings_by_day.__bookings AS bookings_2_weeks_ago
+  FROM mf_time_spine_rows
+  INNER JOIN
+    bookings_by_day
+  ON
+    addDays(mf_time_spine_rows.metric_time__day, -14) = bookings_by_day.metric_time__day
+)
+
+, combined AS (
+  SELECT
+    COALESCE(bookings_fill_nulls_with_0_by_day_3.metric_time__day, bookings_2_weeks_ago_by_day.metric_time__day) AS metric_time__day
+    , COALESCE(MAX(bookings_fill_nulls_with_0_by_day_3.bookings_fill_nulls_with_0), 0) AS bookings_fill_nulls_with_0
+    , MAX(bookings_2_weeks_ago_by_day.bookings_2_weeks_ago) AS bookings_2_weeks_ago
+  FROM bookings_fill_nulls_with_0_by_day_3
+  FULL OUTER JOIN
+    bookings_2_weeks_ago_by_day
+  ON
+    bookings_fill_nulls_with_0_by_day_3.metric_time__day = bookings_2_weeks_ago_by_day.metric_time__day
+  GROUP BY
+    COALESCE(bookings_fill_nulls_with_0_by_day_3.metric_time__day, bookings_2_weeks_ago_by_day.metric_time__day)
 )
 
 SELECT
-  metric_time__day AS metric_time__day
+  metric_time__day
   , bookings_fill_nulls_with_0 - bookings_2_weeks_ago AS bookings_growth_2_weeks_fill_nulls_with_0_for_non_offset
-FROM (
-  SELECT
-    COALESCE(subq_33.metric_time__day, subq_40.metric_time__day) AS metric_time__day
-    , COALESCE(MAX(subq_33.bookings_fill_nulls_with_0), 0) AS bookings_fill_nulls_with_0
-    , MAX(subq_40.bookings_2_weeks_ago) AS bookings_2_weeks_ago
-  FROM (
-    SELECT
-      metric_time__day
-      , COALESCE(__bookings_fill_nulls_with_0, 0) AS bookings_fill_nulls_with_0
-    FROM (
-      SELECT
-        pfe_11_cte.metric_time__day AS metric_time__day
-        , subq_27.__bookings_fill_nulls_with_0 AS __bookings_fill_nulls_with_0
-      FROM pfe_11_cte
-      LEFT OUTER JOIN (
-        SELECT
-          metric_time__day
-          , SUM(__bookings_fill_nulls_with_0) AS __bookings_fill_nulls_with_0
-        FROM sma_28009_cte
-        GROUP BY
-          metric_time__day
-      ) subq_27
-      ON
-        pfe_11_cte.metric_time__day = subq_27.metric_time__day
-    ) subq_32
-  ) subq_33
-  FULL OUTER JOIN (
-    SELECT
-      pfe_11_cte.metric_time__day AS metric_time__day
-      , subq_37.__bookings AS bookings_2_weeks_ago
-    FROM pfe_11_cte
-    INNER JOIN (
-      SELECT
-        metric_time__day
-        , SUM(__bookings) AS __bookings
-      FROM sma_28009_cte
-      GROUP BY
-        metric_time__day
-    ) subq_37
-    ON
-      addDays(pfe_11_cte.metric_time__day, -14) = subq_37.metric_time__day
-  ) subq_40
-  ON
-    subq_33.metric_time__day = subq_40.metric_time__day
-  GROUP BY
-    COALESCE(subq_33.metric_time__day, subq_40.metric_time__day)
-) subq_41
+FROM combined
 SETTINGS join_use_nulls = 1

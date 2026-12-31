@@ -3,9 +3,14 @@ test_filename: test_granularity_date_part_rendering.py
 sql_engine: ClickHouse
 ---
 SELECT
-  toStartOfHour(archived_at) AS user__archived_at__hour
-  , SUM(1) AS new_users
-FROM ***************************.dim_users users_ds_source_src_28000
+  user__archived_at__hour
+  , SUM(__new_users) AS new_users
+FROM (
+  SELECT
+    toStartOfHour(archived_at) AS user__archived_at__hour
+    , 1 AS __new_users
+  FROM ***************************.dim_users
+) dim_users_rows
 GROUP BY
-  toStartOfHour(archived_at)
+  user__archived_at__hour
 SETTINGS join_use_nulls = 1

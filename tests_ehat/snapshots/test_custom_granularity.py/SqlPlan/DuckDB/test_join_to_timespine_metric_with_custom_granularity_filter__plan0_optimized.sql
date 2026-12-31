@@ -2,49 +2,58 @@ test_name: test_join_to_timespine_metric_with_custom_granularity_filter
 test_filename: test_custom_granularity.py
 sql_engine: DuckDB
 ---
--- Join to Time Spine Dataset
--- Compute Metrics via Expressions
--- Write to DataTable
-SELECT
-  subq_25.metric_time__alien_day AS metric_time__alien_day
-  , subq_20.__bookings_join_to_time_spine AS bookings_join_to_time_spine
-FROM (
+WITH mf_time_spine_rows AS (
   -- Read From Time Spine 'mf_time_spine'
-  -- Change Column Aliases
-  -- Select: ['metric_time__alien_day']
-  -- Constrain Output with WHERE
-  -- Select: ['metric_time__alien_day']
   SELECT
     alien_day AS metric_time__alien_day
-  FROM ***************************.mf_time_spine time_spine_src_28006
-  WHERE alien_day = '2020-01-01'
+  FROM ***************************.mf_time_spine
+)
+
+, distinct_alien_day AS (
+  SELECT
+    metric_time__alien_day
+  FROM mf_time_spine_rows
+  WHERE metric_time__alien_day = '2020-01-01'
   GROUP BY
-    alien_day
-) subq_25
-LEFT OUTER JOIN (
+    metric_time__alien_day
+)
+
+, fct_bookings_rows AS (
+  -- Read Elements From Semantic Model 'bookings_source'
+  SELECT
+    1 AS __bookings_join_to_time_spine
+    , DATE_TRUNC('day', ds) AS ds__day
+  FROM ***************************.fct_bookings
+)
+
+, fct_bookings_with_mf_time_spine AS (
   -- Metric Time Dimension 'ds'
   -- Join to Custom Granularity Dataset
-  -- Select: ['__bookings_join_to_time_spine', 'metric_time__alien_day']
-  -- Constrain Output with WHERE
-  -- Select: ['__bookings_join_to_time_spine', 'metric_time__alien_day']
-  -- Aggregate Inputs for Simple Metrics
   SELECT
-    subq_15.alien_day AS metric_time__alien_day
-    , SUM(subq_14.__bookings_join_to_time_spine) AS __bookings_join_to_time_spine
-  FROM (
-    -- Read Elements From Semantic Model 'bookings_source'
-    SELECT
-      1 AS __bookings_join_to_time_spine
-      , DATE_TRUNC('day', ds) AS ds__day
-    FROM ***************************.fct_bookings bookings_source_src_28000
-  ) subq_14
+    mf_time_spine.alien_day AS metric_time__alien_day
+    , fct_bookings_rows.__bookings_join_to_time_spine AS bookings_join_to_time_spine
+  FROM fct_bookings_rows
   LEFT OUTER JOIN
-    ***************************.mf_time_spine subq_15
+    ***************************.mf_time_spine
   ON
-    subq_14.ds__day = subq_15.ds
-  WHERE subq_15.alien_day = '2020-01-01'
+    fct_bookings_rows.ds__day = mf_time_spine.ds
+)
+
+, bookings_join_to_time_spine_by_alien_day AS (
+  SELECT
+    metric_time__alien_day
+    , SUM(bookings_join_to_time_spine) AS __bookings_join_to_time_spine
+  FROM fct_bookings_with_mf_time_spine
+  WHERE metric_time__alien_day = '2020-01-01'
   GROUP BY
-    subq_15.alien_day
-) subq_20
+    metric_time__alien_day
+)
+
+SELECT
+  distinct_alien_day.metric_time__alien_day AS metric_time__alien_day
+  , bookings_join_to_time_spine_by_alien_day.__bookings_join_to_time_spine AS bookings_join_to_time_spine
+FROM distinct_alien_day
+LEFT OUTER JOIN
+  bookings_join_to_time_spine_by_alien_day
 ON
-  subq_25.metric_time__alien_day = subq_20.metric_time__alien_day
+  distinct_alien_day.metric_time__alien_day = bookings_join_to_time_spine_by_alien_day.metric_time__alien_day

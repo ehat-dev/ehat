@@ -2,46 +2,53 @@ test_name: test_derived_metric_with_offset_to_grain_and_granularity
 test_filename: test_derived_metric_rendering.py
 sql_engine: ClickHouse
 ---
-WITH sma_28009_cte AS (
+WITH fct_bookings_rows AS (
   SELECT
     toStartOfDay(ds) AS metric_time__day
     , toStartOfWeek(ds, 1) AS metric_time__week
     , 1 AS __bookings
-  FROM ***************************.fct_bookings bookings_source_src_28000
+  FROM ***************************.fct_bookings
+)
+
+, bookings_by_week AS (
+  SELECT
+    metric_time__week
+    , SUM(__bookings) AS bookings
+  FROM fct_bookings_rows
+  GROUP BY
+    metric_time__week
+)
+
+, bookings_at_start_of_month_by_week AS (
+  SELECT
+    toStartOfWeek(mf_time_spine.ds, 1) AS metric_time__week
+    , SUM(fct_bookings_rows.__bookings) AS bookings_at_start_of_month
+  FROM ***************************.mf_time_spine
+  INNER JOIN
+    fct_bookings_rows
+  ON
+    toStartOfMonth(mf_time_spine.ds) = fct_bookings_rows.metric_time__day
+  WHERE toStartOfWeek(mf_time_spine.ds, 1) = mf_time_spine.ds
+  GROUP BY
+    toStartOfWeek(mf_time_spine.ds, 1)
+)
+
+, combined AS (
+  SELECT
+    COALESCE(bookings_by_week.metric_time__week, bookings_at_start_of_month_by_week.metric_time__week) AS metric_time__week
+    , MAX(bookings_by_week.bookings) AS bookings
+    , MAX(bookings_at_start_of_month_by_week.bookings_at_start_of_month) AS bookings_at_start_of_month
+  FROM bookings_by_week
+  FULL OUTER JOIN
+    bookings_at_start_of_month_by_week
+  ON
+    bookings_by_week.metric_time__week = bookings_at_start_of_month_by_week.metric_time__week
+  GROUP BY
+    COALESCE(bookings_by_week.metric_time__week, bookings_at_start_of_month_by_week.metric_time__week)
 )
 
 SELECT
-  metric_time__week AS metric_time__week
+  metric_time__week
   , bookings - bookings_at_start_of_month AS bookings_growth_since_start_of_month
-FROM (
-  SELECT
-    COALESCE(subq_28.metric_time__week, subq_38.metric_time__week) AS metric_time__week
-    , MAX(subq_28.bookings) AS bookings
-    , MAX(subq_38.bookings_at_start_of_month) AS bookings_at_start_of_month
-  FROM (
-    SELECT
-      metric_time__week
-      , SUM(__bookings) AS bookings
-    FROM sma_28009_cte
-    GROUP BY
-      metric_time__week
-  ) subq_28
-  FULL OUTER JOIN (
-    SELECT
-      toStartOfWeek(time_spine_src_28006.ds, 1) AS metric_time__week
-      , SUM(sma_28009_cte.__bookings) AS bookings_at_start_of_month
-    FROM ***************************.mf_time_spine time_spine_src_28006
-    INNER JOIN
-      sma_28009_cte
-    ON
-      toStartOfMonth(time_spine_src_28006.ds) = sma_28009_cte.metric_time__day
-    WHERE toStartOfWeek(time_spine_src_28006.ds, 1) = time_spine_src_28006.ds
-    GROUP BY
-      toStartOfWeek(time_spine_src_28006.ds, 1)
-  ) subq_38
-  ON
-    subq_28.metric_time__week = subq_38.metric_time__week
-  GROUP BY
-    COALESCE(subq_28.metric_time__week, subq_38.metric_time__week)
-) subq_39
+FROM combined
 SETTINGS join_use_nulls = 1

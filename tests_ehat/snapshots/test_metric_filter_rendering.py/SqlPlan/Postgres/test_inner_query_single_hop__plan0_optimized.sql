@@ -4,33 +4,38 @@ docstring:
   Tests rendering for a metric filter using a one-hop join in the inner query.
 sql_engine: Postgres
 ---
--- Join Standard Outputs
--- Select: ['__third_hop_count', 'customer_third_hop_id__customer_id__customer_third_hop_id__paraguayan_customers']
--- Constrain Output with WHERE
--- Select: ['__third_hop_count']
--- Aggregate Inputs for Simple Metrics
--- Compute Metrics via Expressions
--- Write to DataTable
-SELECT
-  COUNT(DISTINCT third_hop_table_src_22000.customer_third_hop_id) AS third_hop_count
-FROM ***************************.third_hop_table third_hop_table_src_22000
-LEFT OUTER JOIN (
+WITH customer_other_data_rows AS (
   -- Read Elements From Semantic Model 'customer_other_data'
   -- Metric Time Dimension 'acquired_ds'
-  -- Select: ['__paraguayan_customers', 'customer_id__country', 'customer_id__customer_third_hop_id']
-  -- Constrain Output with WHERE
-  -- Select: ['__paraguayan_customers', 'customer_id__customer_third_hop_id']
-  -- Aggregate Inputs for Simple Metrics
-  -- Compute Metrics via Expressions
-  -- Select: ['customer_id__customer_third_hop_id', 'customer_id__customer_third_hop_id__paraguayan_customers']
   SELECT
     customer_third_hop_id AS customer_id__customer_third_hop_id
-    , SUM(1) AS customer_id__customer_third_hop_id__paraguayan_customers
-  FROM ***************************.customer_other_data customer_other_data_src_22000
-  WHERE country = 'paraguay'
+    , country AS customer_id__country
+    , 1 AS paraguayan_customers
+  FROM ***************************.customer_other_data
+)
+
+, paraguayan_customers_by_customer_third_hop_id AS (
+  SELECT
+    customer_id__customer_third_hop_id
+    , SUM(paraguayan_customers) AS customer_id__customer_third_hop_id__paraguayan_customers
+  FROM customer_other_data_rows
+  WHERE customer_id__country = 'paraguay'
   GROUP BY
-    customer_third_hop_id
-) subq_35
-ON
-  third_hop_table_src_22000.customer_third_hop_id = subq_35.customer_id__customer_third_hop_id
-WHERE subq_35.customer_id__customer_third_hop_id__paraguayan_customers > 0
+    customer_id__customer_third_hop_id
+)
+
+, paraguayan_customers_by_third_hop_count AS (
+  SELECT
+    paraguayan_customers_by_customer_third_hop_id.customer_id__customer_third_hop_id__paraguayan_customers AS customer_third_hop_id__customer_id__customer_third_hop_id__paraguayan_customers
+    , third_hop_table.customer_third_hop_id AS third_hop_count
+  FROM ***************************.third_hop_table
+  LEFT OUTER JOIN
+    paraguayan_customers_by_customer_third_hop_id
+  ON
+    third_hop_table.customer_third_hop_id = paraguayan_customers_by_customer_third_hop_id.customer_id__customer_third_hop_id
+)
+
+SELECT
+  COUNT(DISTINCT third_hop_count) AS third_hop_count
+FROM paraguayan_customers_by_third_hop_count
+WHERE customer_third_hop_id__customer_id__customer_third_hop_id__paraguayan_customers > 0

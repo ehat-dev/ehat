@@ -2,60 +2,56 @@ test_name: test_derived_metric_with_offset_to_grain_and_granularity
 test_filename: test_derived_metric_rendering.py
 sql_engine: Snowflake
 ---
--- Compute Metrics via Expressions
--- Write to DataTable
-WITH sma_28009_cte AS (
+WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , DATE_TRUNC('week', ds) AS metric_time__week
     , 1 AS __bookings
-  FROM ***************************.fct_bookings bookings_source_src_28000
+  FROM ***************************.fct_bookings
+)
+
+, bookings_by_week AS (
+  SELECT
+    metric_time__week
+    , SUM(__bookings) AS bookings
+  FROM fct_bookings_rows
+  GROUP BY
+    metric_time__week
+)
+
+, bookings_at_start_of_month_by_week AS (
+  -- Join to Time Spine Dataset
+  SELECT
+    DATE_TRUNC('week', mf_time_spine.ds) AS metric_time__week
+    , SUM(fct_bookings_rows.__bookings) AS bookings_at_start_of_month
+  FROM ***************************.mf_time_spine
+  INNER JOIN
+    fct_bookings_rows
+  ON
+    DATE_TRUNC('month', mf_time_spine.ds) = fct_bookings_rows.metric_time__day
+  WHERE DATE_TRUNC('week', mf_time_spine.ds) = mf_time_spine.ds
+  GROUP BY
+    DATE_TRUNC('week', mf_time_spine.ds)
+)
+
+, combined AS (
+  -- Combine Aggregated Outputs
+  SELECT
+    COALESCE(bookings_by_week.metric_time__week, bookings_at_start_of_month_by_week.metric_time__week) AS metric_time__week
+    , MAX(bookings_by_week.bookings) AS bookings
+    , MAX(bookings_at_start_of_month_by_week.bookings_at_start_of_month) AS bookings_at_start_of_month
+  FROM bookings_by_week
+  FULL OUTER JOIN
+    bookings_at_start_of_month_by_week
+  ON
+    bookings_by_week.metric_time__week = bookings_at_start_of_month_by_week.metric_time__week
+  GROUP BY
+    COALESCE(bookings_by_week.metric_time__week, bookings_at_start_of_month_by_week.metric_time__week)
 )
 
 SELECT
-  metric_time__week AS metric_time__week
+  metric_time__week
   , bookings - bookings_at_start_of_month AS bookings_growth_since_start_of_month
-FROM (
-  -- Combine Aggregated Outputs
-  SELECT
-    COALESCE(subq_28.metric_time__week, subq_38.metric_time__week) AS metric_time__week
-    , MAX(subq_28.bookings) AS bookings
-    , MAX(subq_38.bookings_at_start_of_month) AS bookings_at_start_of_month
-  FROM (
-    -- Read From CTE For node_id=sma_28009
-    -- Select: ['__bookings', 'metric_time__week']
-    -- Select: ['__bookings', 'metric_time__week']
-    -- Aggregate Inputs for Simple Metrics
-    -- Compute Metrics via Expressions
-    SELECT
-      metric_time__week
-      , SUM(__bookings) AS bookings
-    FROM sma_28009_cte
-    GROUP BY
-      metric_time__week
-  ) subq_28
-  FULL OUTER JOIN (
-    -- Join to Time Spine Dataset
-    -- Select: ['__bookings', 'metric_time__week']
-    -- Select: ['__bookings', 'metric_time__week']
-    -- Aggregate Inputs for Simple Metrics
-    -- Compute Metrics via Expressions
-    SELECT
-      DATE_TRUNC('week', time_spine_src_28006.ds) AS metric_time__week
-      , SUM(sma_28009_cte.__bookings) AS bookings_at_start_of_month
-    FROM ***************************.mf_time_spine time_spine_src_28006
-    INNER JOIN
-      sma_28009_cte
-    ON
-      DATE_TRUNC('month', time_spine_src_28006.ds) = sma_28009_cte.metric_time__day
-    WHERE DATE_TRUNC('week', time_spine_src_28006.ds) = time_spine_src_28006.ds
-    GROUP BY
-      DATE_TRUNC('week', time_spine_src_28006.ds)
-  ) subq_38
-  ON
-    subq_28.metric_time__week = subq_38.metric_time__week
-  GROUP BY
-    COALESCE(subq_28.metric_time__week, subq_38.metric_time__week)
-) subq_39
+FROM combined

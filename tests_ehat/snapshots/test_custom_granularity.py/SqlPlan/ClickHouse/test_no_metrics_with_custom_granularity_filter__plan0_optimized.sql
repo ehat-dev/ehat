@@ -4,14 +4,27 @@ docstring:
   Group by items only queried with a filter on a custom grain, where that grain is not used in the group by.
 sql_engine: ClickHouse
 ---
+WITH mf_time_spine_with_dim_listings_latest AS (
+  SELECT
+    mf_time_spine.alien_day AS listing__ds__alien_day
+    , toStartOfDay(dim_listings_latest.created_at) AS listing__ds__day
+  FROM ***************************.dim_listings_latest
+  LEFT OUTER JOIN
+    ***************************.mf_time_spine
+  ON
+    toStartOfDay(dim_listings_latest.created_at) = mf_time_spine.ds
+)
+
+, filtered_mf_time_spine AS (
+  SELECT
+    listing__ds__day
+  FROM mf_time_spine_with_dim_listings_latest
+  WHERE listing__ds__alien_day = '2020-01-01'
+)
+
 SELECT
-  toStartOfDay(listings_latest_src_28000.created_at) AS listing__ds__day
-FROM ***************************.dim_listings_latest listings_latest_src_28000
-LEFT OUTER JOIN
-  ***************************.mf_time_spine subq_5
-ON
-  toStartOfDay(listings_latest_src_28000.created_at) = subq_5.ds
-WHERE subq_5.alien_day = '2020-01-01'
+  listing__ds__day
+FROM filtered_mf_time_spine
 GROUP BY
-  toStartOfDay(listings_latest_src_28000.created_at)
+  listing__ds__day
 SETTINGS join_use_nulls = 1

@@ -2,59 +2,59 @@ test_name: test_cumulative_time_offset_metric_with_time_constraint
 test_filename: test_derived_metric_rendering.py
 sql_engine: ClickHouse
 ---
-WITH ctr_3_cte AS (
+WITH filtered_mf_time_spine AS (
+  SELECT
+    ds AS metric_time__day
+  FROM ***************************.mf_time_spine
+  WHERE ds BETWEEN '2019-12-19' AND '2020-01-02'
+)
+
+, filtered_mf_time_spine_2 AS (
+  SELECT
+    ds AS metric_time__day
+  FROM ***************************.mf_time_spine
+  WHERE ds BETWEEN '2019-12-17' AND '2020-01-02'
+)
+
+, filtered_fct_bookings AS (
   SELECT
     toStartOfDay(ds) AS metric_time__day
     , guest_id AS __bookers
-  FROM ***************************.fct_bookings bookings_source_src_28000
+  FROM ***************************.fct_bookings
   WHERE toStartOfDay(ds) BETWEEN '2019-12-15' AND '2020-01-02'
 )
 
-SELECT
-  metric_time__day AS metric_time__day
-  , every_2_days_bookers_2_days_ago AS every_2_days_bookers_2_days_ago
-FROM (
+, bookers_by_day AS (
   SELECT
-    subq_39.metric_time__day AS metric_time__day
-    , subq_34.__bookers AS every_2_days_bookers_2_days_ago
-  FROM (
-    SELECT
-      ds AS metric_time__day
-    FROM ***************************.mf_time_spine time_spine_src_28006
-    WHERE ds BETWEEN '2019-12-19' AND '2020-01-02'
-  ) subq_39
-  INNER JOIN (
-    SELECT
-      subq_27.metric_time__day AS metric_time__day
-      , COUNT(DISTINCT ctr_3_cte.__bookers) AS __bookers
-    FROM (
-      SELECT
-        ds AS metric_time__day
-      FROM ***************************.mf_time_spine subq_28
-      WHERE ds BETWEEN '2019-12-17' AND '2020-01-02'
-    ) subq_27
-    INNER JOIN (
-      SELECT
-        metric_time__day
-      FROM ctr_3_cte
-      GROUP BY
-        metric_time__day
-    ) subq_30
-    ON
-      (
-        subq_30.metric_time__day <= subq_27.metric_time__day
-      ) AND (
-        subq_30.metric_time__day > addDays(subq_27.metric_time__day, -2)
-      )
-    INNER JOIN
-      ctr_3_cte
-    ON
-      subq_30.metric_time__day = ctr_3_cte.metric_time__day
-    GROUP BY
-      subq_27.metric_time__day
-  ) subq_34
+    filtered_mf_time_spine_2.metric_time__day AS metric_time__day
+    , COUNT(DISTINCT filtered_fct_bookings.__bookers) AS __bookers
+  FROM filtered_mf_time_spine_2
+  INNER JOIN
+    filtered_fct_bookings
   ON
-    addDays(subq_39.metric_time__day, -2) = subq_34.metric_time__day
-  WHERE subq_39.metric_time__day BETWEEN '2019-12-19' AND '2020-01-02'
-) subq_43
+    (
+      filtered_fct_bookings.metric_time__day <= filtered_mf_time_spine_2.metric_time__day
+    ) AND (
+      filtered_fct_bookings.metric_time__day > addDays(filtered_mf_time_spine_2.metric_time__day, -2)
+    )
+  GROUP BY
+    filtered_mf_time_spine_2.metric_time__day
+)
+
+, every_2_days_bookers_2_days_ago_by_day AS (
+  SELECT
+    filtered_mf_time_spine.metric_time__day AS metric_time__day
+    , bookers_by_day.__bookers AS every_2_days_bookers_2_days_ago
+  FROM filtered_mf_time_spine
+  INNER JOIN
+    bookers_by_day
+  ON
+    addDays(filtered_mf_time_spine.metric_time__day, -2) = bookers_by_day.metric_time__day
+  WHERE filtered_mf_time_spine.metric_time__day BETWEEN '2019-12-19' AND '2020-01-02'
+)
+
+SELECT
+  metric_time__day
+  , every_2_days_bookers_2_days_ago AS every_2_days_bookers_2_days_ago
+FROM every_2_days_bookers_2_days_ago_by_day
 SETTINGS join_use_nulls = 1

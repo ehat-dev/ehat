@@ -4,47 +4,43 @@ docstring:
   Test simple metric with a multi hop dimension and custom grain.
 sql_engine: DuckDB
 ---
--- Join Standard Outputs
--- Join to Custom Granularity Dataset
--- Select: ['__bookings', 'listing__user__ds__alien_day']
--- Select: ['__bookings', 'listing__user__ds__alien_day']
--- Aggregate Inputs for Simple Metrics
--- Compute Metrics via Expressions
--- Write to DataTable
-SELECT
-  subq_72.alien_day AS listing__user__ds__alien_day
-  , SUM(subq_64.__bookings) AS bookings
-FROM (
+WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds_partitioned) AS ds_partitioned__day
     , listing_id AS listing
     , 1 AS __bookings
-  FROM ***************************.fct_bookings bookings_source_src_28000
-) subq_64
-LEFT OUTER JOIN (
-  -- Join Standard Outputs
-  -- Select: ['user__ds_partitioned__day', 'user__ds__day', 'listing']
+  FROM ***************************.fct_bookings
+)
+
+, dim_listings_latest_with_dim_users AS (
   SELECT
-    DATE_TRUNC('day', users_ds_source_src_28000.ds) AS user__ds__day
-    , DATE_TRUNC('day', users_ds_source_src_28000.ds_partitioned) AS user__ds_partitioned__day
-    , listings_latest_src_28000.listing_id AS listing
-  FROM ***************************.dim_listings_latest listings_latest_src_28000
+    DATE_TRUNC('day', dim_users.ds) AS user__ds__day
+    , DATE_TRUNC('day', dim_users.ds_partitioned) AS user__ds_partitioned__day
+    , dim_listings_latest.listing_id AS listing
+  FROM ***************************.dim_listings_latest
   LEFT OUTER JOIN
-    ***************************.dim_users users_ds_source_src_28000
+    ***************************.dim_users
   ON
-    listings_latest_src_28000.user_id = users_ds_source_src_28000.user_id
-) subq_71
+    dim_listings_latest.user_id = dim_users.user_id
+)
+
+SELECT
+  mf_time_spine.alien_day AS listing__user__ds__alien_day
+  , SUM(fct_bookings_rows.__bookings) AS bookings
+FROM fct_bookings_rows
+LEFT OUTER JOIN
+  dim_listings_latest_with_dim_users
 ON
   (
-    subq_64.listing = subq_71.listing
+    fct_bookings_rows.listing = dim_listings_latest_with_dim_users.listing
   ) AND (
-    subq_64.ds_partitioned__day = subq_71.user__ds_partitioned__day
+    fct_bookings_rows.ds_partitioned__day = dim_listings_latest_with_dim_users.user__ds_partitioned__day
   )
 LEFT OUTER JOIN
-  ***************************.mf_time_spine subq_72
+  ***************************.mf_time_spine
 ON
-  subq_71.user__ds__day = subq_72.ds
+  dim_listings_latest_with_dim_users.user__ds__day = mf_time_spine.ds
 GROUP BY
-  subq_72.alien_day
+  mf_time_spine.alien_day

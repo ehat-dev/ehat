@@ -5,10 +5,15 @@ docstring:
 sql_engine: ClickHouse
 ---
 SELECT
-  toStartOfDay(ds) AS ds__day
-  , SUM(1) AS bookings
-FROM ***************************.fct_bookings bookings_source_src_28000
+  ds__day
+  , SUM(__bookings) AS bookings
+FROM (
+  SELECT
+    toStartOfDay(ds) AS ds__day
+    , 1 AS __bookings
+  FROM ***************************.fct_bookings
+) fct_bookings_rows
 GROUP BY
-  toStartOfDay(ds)
+  ds__day
 LIMIT 1
 SETTINGS join_use_nulls = 1

@@ -119,27 +119,47 @@ Query for a time offset metric with a `metric_time` filter
     │       │ )                                                       │                                             │
     └───────┴─────────────────────────────────────────────────────────┴─────────────────────────────────────────────┘
   SQL:
+    WITH mf_time_spine_rows AS (
+      SELECT
+        ds AS metric_time__day
+      FROM ***************************.mf_time_spine
+    )
+
+    , filtered_mf_time_spine AS (
+      SELECT
+        metric_time__day
+      FROM mf_time_spine_rows
+      WHERE metric_time__day = '2020-01-01' 
+    )
+
+    , fct_bookings_rows AS (
+      SELECT
+        DATE_TRUNC('day', ds) AS metric_time__day
+        , 1 AS __bookings
+      FROM ***************************.fct_bookings
+    )
+
+    , bookings_by_day AS (
+      SELECT
+        metric_time__day
+        , SUM(__bookings) AS __bookings
+      FROM fct_bookings_rows
+      GROUP BY
+        metric_time__day
+    )
+
+    , bookings_by_day_2 AS (
+      SELECT
+        filtered_mf_time_spine.metric_time__day AS metric_time__day
+        , bookings_by_day.__bookings AS bookings
+      FROM filtered_mf_time_spine
+      INNER JOIN
+        bookings_by_day
+      ON
+        filtered_mf_time_spine.metric_time__day - INTERVAL 5 day = bookings_by_day.metric_time__day
+    )
+
     SELECT
       metric_time__day
       , 2 * bookings AS bookings_offset_once
-    FROM (
-      SELECT
-        subq_9.metric_time__day AS metric_time__day
-        , subq_4.__bookings AS bookings
-      FROM (
-        SELECT
-          ds AS metric_time__day
-        FROM ***************************.mf_time_spine time_spine_src_28006
-        WHERE ds = '2020-01-01' 
-      ) subq_9
-      INNER JOIN (
-        SELECT
-          DATE_TRUNC('day', ds) AS metric_time__day
-          , SUM(1) AS __bookings
-        FROM ***************************.fct_bookings bookings_source_src_28000
-        GROUP BY
-          DATE_TRUNC('day', ds)
-      ) subq_4
-      ON
-        subq_9.metric_time__day - INTERVAL 5 day = subq_4.metric_time__day
-    ) subq_11
+    FROM bookings_by_day_2

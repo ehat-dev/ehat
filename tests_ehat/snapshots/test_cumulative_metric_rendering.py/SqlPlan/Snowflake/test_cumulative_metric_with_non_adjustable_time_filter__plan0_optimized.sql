@@ -8,46 +8,24 @@ docstring:
   input data in order to ensure the cumulative metric is correct.
 sql_engine: Snowflake
 ---
--- Join Self Over Time Range
--- Select: ['__bookers', 'metric_time__day']
--- Constrain Output with WHERE
--- Select: ['__bookers', 'metric_time__day']
--- Aggregate Inputs for Simple Metrics
--- Compute Metrics via Expressions
--- Compute Metrics via Expressions
--- Write to DataTable
-WITH sma_28009_cte AS (
-  -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
-  SELECT
-    DATE_TRUNC('day', ds) AS metric_time__day
-    , guest_id AS __bookers
-  FROM ***************************.fct_bookings bookings_source_src_28000
-)
-
 SELECT
-  subq_14.ds AS metric_time__day
-  , COUNT(DISTINCT sma_28009_cte.__bookers) AS every_two_days_bookers
-FROM ***************************.mf_time_spine subq_14
-INNER JOIN (
-  -- Read From CTE For node_id=sma_28009
-  -- Select: ['metric_time__day']
+  metric_time__day
+  , COUNT(DISTINCT bookers) AS every_two_days_bookers
+FROM (
+  -- Join Self Over Time Range
   SELECT
-    metric_time__day
-  FROM sma_28009_cte
-  GROUP BY
-    metric_time__day
-) subq_16
-ON
-  (
-    subq_16.metric_time__day <= subq_14.ds
-  ) AND (
-    subq_16.metric_time__day > DATEADD(day, -2, subq_14.ds)
-  )
-INNER JOIN
-  sma_28009_cte
-ON
-  subq_16.metric_time__day = sma_28009_cte.metric_time__day
-WHERE subq_14.ds = '2020-01-03' or subq_14.ds = '2020-01-07'
+    mf_time_spine.ds AS metric_time__day
+    , fct_bookings.guest_id AS bookers
+  FROM ***************************.mf_time_spine
+  INNER JOIN
+    ***************************.fct_bookings
+  ON
+    (
+      DATE_TRUNC('day', fct_bookings.ds) <= mf_time_spine.ds
+    ) AND (
+      DATE_TRUNC('day', fct_bookings.ds) > DATEADD(day, -2, mf_time_spine.ds)
+    )
+) fct_bookings_with_mf_time_spine
+WHERE metric_time__day = '2020-01-03' or metric_time__day = '2020-01-07'
 GROUP BY
-  subq_14.ds
+  metric_time__day

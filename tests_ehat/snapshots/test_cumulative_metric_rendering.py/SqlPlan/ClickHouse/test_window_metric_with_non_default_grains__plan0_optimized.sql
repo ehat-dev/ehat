@@ -6,18 +6,47 @@ docstring:
   Uses both metric_time and agg_time_dimension. Excludes default grain.
 sql_engine: ClickHouse
 ---
-WITH sma_28009_cte AS (
+WITH bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m AS (
   SELECT
-    toStartOfDay(ds) AS metric_time__day
-    , guest_id AS __bookers_fill_nulls_with_0_join_to_timespine
-  FROM ***************************.fct_bookings bookings_source_src_28000
+    toStartOfMonth(mf_time_spine.ds) AS booking__ds__month
+    , mf_time_spine.ds AS metric_time__day
+    , toStartOfWeek(mf_time_spine.ds, 1) AS metric_time__week
+    , COUNT(DISTINCT fct_bookings.guest_id) AS __bookers_fill_nulls_with_0_join_to_timespine
+  FROM ***************************.mf_time_spine
+  INNER JOIN
+    ***************************.fct_bookings
+  ON
+    (
+      toStartOfDay(fct_bookings.ds) <= mf_time_spine.ds
+    ) AND (
+      toStartOfDay(fct_bookings.ds) > addDays(mf_time_spine.ds, -2)
+    )
+  GROUP BY
+    toStartOfMonth(mf_time_spine.ds)
+    , mf_time_spine.ds
+    , toStartOfWeek(mf_time_spine.ds, 1)
 )
 
-SELECT
-  metric_time__week AS metric_time__week
-  , booking__ds__month AS booking__ds__month
-  , every_two_days_bookers_fill_nulls_with_0 AS every_two_days_bookers_fill_nulls_with_0
-FROM (
+, bookers_fill_nulls_with_0_join_to_timespine_by_day_and_mor AS (
+  SELECT
+    mf_time_spine.ds AS metric_time__day
+    , toStartOfWeek(mf_time_spine.ds, 1) AS metric_time__week
+    , toStartOfMonth(mf_time_spine.ds) AS booking__ds__month
+    , bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m.__bookers_fill_nulls_with_0_join_to_timespine AS __bookers_fill_nulls_with_0_join_to_timespine
+  FROM ***************************.mf_time_spine
+  LEFT OUTER JOIN
+    bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m
+  ON
+    (
+      toStartOfWeek(mf_time_spine.ds, 1) = bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m.metric_time__week
+    ) AND (
+      toStartOfMonth(mf_time_spine.ds) = bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m.booking__ds__month
+    ) AND (
+      mf_time_spine.ds = bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m.metric_time__day
+    )
+)
+
+, every_two_days_bookers_fill_nulls_with_0_by_week_and_more AS (
   SELECT
     metric_time__week
     , booking__ds__month
@@ -28,52 +57,14 @@ FROM (
       ORDER BY metric_time__day
       ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
     ) AS every_two_days_bookers_fill_nulls_with_0
-  FROM (
-    SELECT
-      time_spine_src_28006.ds AS metric_time__day
-      , toStartOfWeek(time_spine_src_28006.ds, 1) AS metric_time__week
-      , toStartOfMonth(time_spine_src_28006.ds) AS booking__ds__month
-      , subq_26.__bookers_fill_nulls_with_0_join_to_timespine AS __bookers_fill_nulls_with_0_join_to_timespine
-    FROM ***************************.mf_time_spine time_spine_src_28006
-    LEFT OUTER JOIN (
-      SELECT
-        toStartOfMonth(subq_20.ds) AS booking__ds__month
-        , subq_20.ds AS metric_time__day
-        , toStartOfWeek(subq_20.ds, 1) AS metric_time__week
-        , COUNT(DISTINCT sma_28009_cte.__bookers_fill_nulls_with_0_join_to_timespine) AS __bookers_fill_nulls_with_0_join_to_timespine
-      FROM ***************************.mf_time_spine subq_20
-      INNER JOIN (
-        SELECT
-          metric_time__day
-        FROM sma_28009_cte
-        GROUP BY
-          metric_time__day
-      ) subq_22
-      ON
-        (
-          subq_22.metric_time__day <= subq_20.ds
-        ) AND (
-          subq_22.metric_time__day > addDays(subq_20.ds, -2)
-        )
-      INNER JOIN
-        sma_28009_cte
-      ON
-        subq_22.metric_time__day = sma_28009_cte.metric_time__day
-      GROUP BY
-        toStartOfMonth(subq_20.ds)
-        , subq_20.ds
-        , toStartOfWeek(subq_20.ds, 1)
-    ) subq_26
-    ON
-      (
-        toStartOfWeek(time_spine_src_28006.ds, 1) = subq_26.metric_time__week
-      ) AND (
-        toStartOfMonth(time_spine_src_28006.ds) = subq_26.booking__ds__month
-      ) AND (
-        time_spine_src_28006.ds = subq_26.metric_time__day
-      )
-  ) subq_31
-) subq_34
+  FROM bookers_fill_nulls_with_0_join_to_timespine_by_day_and_mor
+)
+
+SELECT
+  metric_time__week
+  , booking__ds__month
+  , every_two_days_bookers_fill_nulls_with_0
+FROM every_two_days_bookers_fill_nulls_with_0_by_week_and_more
 GROUP BY
   metric_time__week
   , booking__ds__month

@@ -6,11 +6,39 @@ docstring:
   Uses only metric_time. Excludes default grain.
 sql_engine: ClickHouse
 ---
-SELECT
-  metric_time__week
-  , metric_time__quarter
-  , revenue_all_time
-FROM (
+WITH revenue_by_day_week_and_quarter AS (
+  SELECT
+    toStartOfDay(created_at) AS metric_time__day
+    , toStartOfWeek(created_at, 1) AS metric_time__week
+    , toStartOfQuarter(created_at) AS metric_time__quarter
+    , SUM(revenue) AS __revenue
+  FROM ***************************.fct_revenue
+  GROUP BY
+    toStartOfDay(created_at)
+    , toStartOfWeek(created_at, 1)
+    , toStartOfQuarter(created_at)
+)
+
+, revenue_all_time_by_day_week_and_quarter AS (
+  SELECT
+    mf_time_spine.ds AS metric_time__day
+    , toStartOfWeek(mf_time_spine.ds, 1) AS metric_time__week
+    , toStartOfQuarter(mf_time_spine.ds) AS metric_time__quarter
+    , SUM(revenue_by_day_week_and_quarter.__revenue) AS revenue_all_time
+  FROM ***************************.mf_time_spine
+  INNER JOIN
+    revenue_by_day_week_and_quarter
+  ON
+    (
+      revenue_by_day_week_and_quarter.metric_time__day <= mf_time_spine.ds
+    )
+  GROUP BY
+    mf_time_spine.ds
+    , toStartOfWeek(mf_time_spine.ds, 1)
+    , toStartOfQuarter(mf_time_spine.ds)
+)
+
+, revenue_all_time_by_week_and_quarter AS (
   SELECT
     metric_time__week
     , metric_time__quarter
@@ -21,33 +49,14 @@ FROM (
       ORDER BY metric_time__day
       ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
     ) AS revenue_all_time
-  FROM (
-    SELECT
-      subq_17.ds AS metric_time__day
-      , toStartOfWeek(subq_17.ds, 1) AS metric_time__week
-      , toStartOfQuarter(subq_17.ds) AS metric_time__quarter
-      , SUM(subq_15.__revenue) AS revenue_all_time
-    FROM ***************************.mf_time_spine subq_17
-    INNER JOIN (
-      SELECT
-        toStartOfDay(created_at) AS metric_time__day
-        , toStartOfWeek(created_at, 1) AS metric_time__week
-        , toStartOfQuarter(created_at) AS metric_time__quarter
-        , SUM(revenue) AS __revenue
-      FROM ***************************.fct_revenue revenue_src_28000
-      GROUP BY
-        toStartOfDay(created_at)
-        , toStartOfWeek(created_at, 1)
-        , toStartOfQuarter(created_at)
-    ) subq_15
-    ON
-      (subq_15.metric_time__day <= subq_17.ds)
-    GROUP BY
-      subq_17.ds
-      , toStartOfWeek(subq_17.ds, 1)
-      , toStartOfQuarter(subq_17.ds)
-  ) subq_22
-) subq_23
+  FROM revenue_all_time_by_day_week_and_quarter
+)
+
+SELECT
+  metric_time__week
+  , metric_time__quarter
+  , revenue_all_time
+FROM revenue_all_time_by_week_and_quarter
 GROUP BY
   metric_time__week
   , metric_time__quarter

@@ -4,29 +4,47 @@ docstring:
   Tests rendering a cumulative metric that has a filter defined in the YAML metric definition.
 sql_engine: ClickHouse
 ---
-SELECT
-  subq_27.ds AS metric_time__day
-  , SUM(subq_25.__revenue) AS trailing_2_months_revenue_with_filter
-FROM ***************************.mf_time_spine subq_27
-INNER JOIN (
+WITH fct_revenue_with_dim_users_latest AS (
   SELECT
-    toStartOfDay(revenue_src_28000.created_at) AS metric_time__day
-    , SUM(revenue_src_28000.revenue) AS __revenue
-  FROM ***************************.fct_revenue revenue_src_28000
+    toStartOfDay(fct_revenue.created_at) AS metric_time__day
+    , dim_users_latest.home_state_latest AS user__home_state_latest
+    , fct_revenue.revenue AS revenue
+  FROM ***************************.fct_revenue
   LEFT OUTER JOIN
-    ***************************.dim_users_latest users_latest_src_28000
+    ***************************.dim_users_latest
   ON
-    revenue_src_28000.user_id = users_latest_src_28000.user_id
-  WHERE users_latest_src_28000.home_state_latest = 'CA'
+    fct_revenue.user_id = dim_users_latest.user_id
+)
+
+, filtered_fct_revenue AS (
+  SELECT
+    revenue AS __revenue
+    , metric_time__day
+  FROM fct_revenue_with_dim_users_latest
+  WHERE user__home_state_latest = 'CA'
+)
+
+, revenue_by_day AS (
+  SELECT
+    metric_time__day
+    , SUM(__revenue) AS __revenue
+  FROM filtered_fct_revenue
   GROUP BY
-    toStartOfDay(revenue_src_28000.created_at)
-) subq_25
+    metric_time__day
+)
+
+SELECT
+  mf_time_spine.ds AS metric_time__day
+  , SUM(revenue_by_day.__revenue) AS trailing_2_months_revenue_with_filter
+FROM ***************************.mf_time_spine
+INNER JOIN
+  revenue_by_day
 ON
   (
-    subq_25.metric_time__day <= subq_27.ds
+    revenue_by_day.metric_time__day <= mf_time_spine.ds
   ) AND (
-    subq_25.metric_time__day > addMonths(subq_27.ds, -2)
+    revenue_by_day.metric_time__day > addMonths(mf_time_spine.ds, -2)
   )
 GROUP BY
-  subq_27.ds
+  mf_time_spine.ds
 SETTINGS join_use_nulls = 1

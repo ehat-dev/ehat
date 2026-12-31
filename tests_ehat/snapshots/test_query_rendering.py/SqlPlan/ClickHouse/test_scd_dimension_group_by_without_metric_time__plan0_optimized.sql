@@ -2,33 +2,49 @@ test_name: test_scd_dimension_group_by_without_metric_time
 test_filename: test_query_rendering.py
 sql_engine: ClickHouse
 ---
-SELECT
-  listings_src_26000.capacity AS listing__capacity
-  , SUM(subq_11.__family_bookings) AS family_bookings
-FROM (
+WITH fct_bookings_rows AS (
   SELECT
     toStartOfDay(ds) AS metric_time__day
     , listing_id AS listing
     , 1 AS __family_bookings
-  FROM ***************************.fct_bookings bookings_source_src_26000
-) subq_11
-LEFT OUTER JOIN
-  ***************************.dim_listings listings_src_26000
-ON
-  (
-    subq_11.listing = listings_src_26000.listing_id
-  ) AND (
+  FROM ***************************.fct_bookings
+)
+
+, fct_bookings_with_dim_listings AS (
+  SELECT
+    dim_listings.capacity AS listing__capacity
+    , fct_bookings_rows.__family_bookings AS family_bookings
+  FROM fct_bookings_rows
+  LEFT OUTER JOIN
+    ***************************.dim_listings
+  ON
     (
-      subq_11.metric_time__day >= listings_src_26000.active_from
+      fct_bookings_rows.listing = dim_listings.listing_id
     ) AND (
       (
-        subq_11.metric_time__day < listings_src_26000.active_to
-      ) OR (
-        listings_src_26000.active_to IS NULL
+        fct_bookings_rows.metric_time__day >= dim_listings.active_from
+      ) AND (
+        (
+          fct_bookings_rows.metric_time__day < dim_listings.active_to
+        ) OR (
+          dim_listings.active_to IS NULL
+        )
       )
     )
-  )
-WHERE listings_src_26000.capacity > 2
+)
+
+, filtered_fct_bookings AS (
+  SELECT
+    family_bookings AS __family_bookings
+    , listing__capacity
+  FROM fct_bookings_with_dim_listings
+  WHERE listing__capacity > 2
+)
+
+SELECT
+  listing__capacity
+  , SUM(__family_bookings) AS family_bookings
+FROM filtered_fct_bookings
 GROUP BY
-  listings_src_26000.capacity
+  listing__capacity
 SETTINGS join_use_nulls = 1

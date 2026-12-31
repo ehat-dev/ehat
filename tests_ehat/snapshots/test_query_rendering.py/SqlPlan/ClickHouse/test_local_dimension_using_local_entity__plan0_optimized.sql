@@ -3,9 +3,14 @@ test_filename: test_query_rendering.py
 sql_engine: ClickHouse
 ---
 SELECT
-  country AS listing__country_latest
-  , SUM(1) AS listings
-FROM ***************************.dim_listings_latest listings_latest_src_28000
+  listing__country_latest
+  , SUM(__listings) AS listings
+FROM (
+  SELECT
+    country AS listing__country_latest
+    , 1 AS __listings
+  FROM ***************************.dim_listings_latest
+) dim_listings_latest_rows
 GROUP BY
-  country
+  listing__country_latest
 SETTINGS join_use_nulls = 1

@@ -2,43 +2,46 @@ test_name: test_time_offset_metric_with_time_constraint
 test_filename: test_derived_metric_rendering.py
 sql_engine: DuckDB
 ---
--- Compute Metrics via Expressions
--- Write to DataTable
+WITH filtered_mf_time_spine AS (
+  -- Read From Time Spine 'mf_time_spine'
+  SELECT
+    ds AS metric_time__day
+  FROM ***************************.mf_time_spine
+  WHERE ds BETWEEN '2019-12-19' AND '2020-01-02'
+)
+
+, fct_bookings_rows AS (
+  -- Read Elements From Semantic Model 'bookings_source'
+  -- Metric Time Dimension 'ds'
+  SELECT
+    DATE_TRUNC('day', ds) AS metric_time__day
+    , 1 AS __bookings
+  FROM ***************************.fct_bookings
+)
+
+, bookings_by_day AS (
+  SELECT
+    metric_time__day
+    , SUM(__bookings) AS __bookings
+  FROM fct_bookings_rows
+  GROUP BY
+    metric_time__day
+)
+
+, bookings_5_days_ago_by_day AS (
+  -- Join to Time Spine Dataset
+  SELECT
+    filtered_mf_time_spine.metric_time__day AS metric_time__day
+    , bookings_by_day.__bookings AS bookings_5_days_ago
+  FROM filtered_mf_time_spine
+  INNER JOIN
+    bookings_by_day
+  ON
+    filtered_mf_time_spine.metric_time__day - INTERVAL 5 day = bookings_by_day.metric_time__day
+  WHERE filtered_mf_time_spine.metric_time__day BETWEEN '2019-12-19' AND '2020-01-02'
+)
+
 SELECT
   metric_time__day
   , bookings_5_days_ago AS bookings_5_day_lag
-FROM (
-  -- Join to Time Spine Dataset
-  -- Constrain Time Range to [2019-12-19T00:00:00, 2020-01-02T00:00:00]
-  -- Compute Metrics via Expressions
-  SELECT
-    subq_25.metric_time__day AS metric_time__day
-    , subq_20.__bookings AS bookings_5_days_ago
-  FROM (
-    -- Read From Time Spine 'mf_time_spine'
-    -- Change Column Aliases
-    -- Select: ['metric_time__day']
-    -- Constrain Time Range to [2019-12-19T00:00:00, 2020-01-02T00:00:00]
-    -- Select: ['metric_time__day']
-    SELECT
-      ds AS metric_time__day
-    FROM ***************************.mf_time_spine time_spine_src_28006
-    WHERE ds BETWEEN '2019-12-19' AND '2020-01-02'
-  ) subq_25
-  INNER JOIN (
-    -- Read Elements From Semantic Model 'bookings_source'
-    -- Metric Time Dimension 'ds'
-    -- Select: ['__bookings', 'metric_time__day']
-    -- Select: ['__bookings', 'metric_time__day']
-    -- Aggregate Inputs for Simple Metrics
-    SELECT
-      DATE_TRUNC('day', ds) AS metric_time__day
-      , SUM(1) AS __bookings
-    FROM ***************************.fct_bookings bookings_source_src_28000
-    GROUP BY
-      DATE_TRUNC('day', ds)
-  ) subq_20
-  ON
-    subq_25.metric_time__day - INTERVAL 5 day = subq_20.metric_time__day
-  WHERE subq_25.metric_time__day BETWEEN '2019-12-19' AND '2020-01-02'
-) subq_28
+FROM bookings_5_days_ago_by_day

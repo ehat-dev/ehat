@@ -4,63 +4,60 @@ docstring:
   Tests a query with 2 simple metrics in the query-level where filter.
 sql_engine: Snowflake
 ---
--- Join Standard Outputs
--- Select: ['__listings', 'listing__bookings', 'listing__bookers']
--- Constrain Output with WHERE
--- Select: ['__listings']
--- Aggregate Inputs for Simple Metrics
--- Compute Metrics via Expressions
--- Write to DataTable
-WITH sma_28009_cte AS (
+WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     listing_id AS listing
     , 1 AS __bookings
     , guest_id AS __bookers
-  FROM ***************************.fct_bookings bookings_source_src_28000
+  FROM ***************************.fct_bookings
 )
 
-SELECT
-  SUM(subq_38.__listings) AS listings
-FROM (
+, dim_listings_latest_rows AS (
   -- Read Elements From Semantic Model 'listings_latest'
   -- Metric Time Dimension 'ds'
   SELECT
     listing_id AS listing
     , 1 AS __listings
-  FROM ***************************.dim_listings_latest listings_latest_src_28000
-) subq_38
-LEFT OUTER JOIN (
-  -- Read From CTE For node_id=sma_28009
-  -- Select: ['__bookings', 'listing']
-  -- Select: ['__bookings', 'listing']
-  -- Aggregate Inputs for Simple Metrics
-  -- Compute Metrics via Expressions
-  -- Select: ['listing', 'listing__bookings']
+  FROM ***************************.dim_listings_latest
+)
+
+, bookings_by_listing AS (
   SELECT
     listing
     , SUM(__bookings) AS listing__bookings
-  FROM sma_28009_cte
+  FROM fct_bookings_rows
   GROUP BY
     listing
-) subq_45
-ON
-  subq_38.listing = subq_45.listing
-LEFT OUTER JOIN (
-  -- Read From CTE For node_id=sma_28009
-  -- Select: ['__bookers', 'listing']
-  -- Select: ['__bookers', 'listing']
-  -- Aggregate Inputs for Simple Metrics
-  -- Compute Metrics via Expressions
-  -- Select: ['listing', 'listing__bookers']
+)
+
+, bookers_by_listing AS (
   SELECT
     listing
     , COUNT(DISTINCT __bookers) AS listing__bookers
-  FROM sma_28009_cte
+  FROM fct_bookings_rows
   GROUP BY
     listing
-) subq_51
-ON
-  subq_38.listing = subq_51.listing
-WHERE subq_45.listing__bookings > 2 AND subq_51.listing__bookers > 1
+)
+
+, dim_listings_latest_with_bookings_by_listing_and_more AS (
+  SELECT
+    bookings_by_listing.listing__bookings AS listing__bookings
+    , bookers_by_listing.listing__bookers AS listing__bookers
+    , dim_listings_latest_rows.__listings AS listings
+  FROM dim_listings_latest_rows
+  LEFT OUTER JOIN
+    bookings_by_listing
+  ON
+    dim_listings_latest_rows.listing = bookings_by_listing.listing
+  LEFT OUTER JOIN
+    bookers_by_listing
+  ON
+    dim_listings_latest_rows.listing = bookers_by_listing.listing
+)
+
+SELECT
+  SUM(listings) AS listings
+FROM dim_listings_latest_with_bookings_by_listing_and_more
+WHERE listing__bookings > 2 AND listing__bookers > 1

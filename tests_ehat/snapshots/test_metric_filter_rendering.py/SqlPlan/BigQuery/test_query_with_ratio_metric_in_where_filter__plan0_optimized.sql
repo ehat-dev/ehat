@@ -4,38 +4,47 @@ docstring:
   Tests a query with a ratio metric in the query-level where filter.
 sql_engine: BigQuery
 ---
--- Join Standard Outputs
--- Select: ['__listings', 'listing__bookings_per_booker']
--- Constrain Output with WHERE
--- Select: ['__listings']
--- Aggregate Inputs for Simple Metrics
--- Compute Metrics via Expressions
--- Write to DataTable
-SELECT
-  SUM(subq_45.__listings) AS listings
-FROM (
+WITH dim_listings_latest_rows AS (
   -- Read Elements From Semantic Model 'listings_latest'
   -- Metric Time Dimension 'ds'
   SELECT
     listing_id AS listing
     , 1 AS __listings
-  FROM ***************************.dim_listings_latest listings_latest_src_28000
-) subq_45
-LEFT OUTER JOIN (
+  FROM ***************************.dim_listings_latest
+)
+
+, fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
-  -- Select: ['__bookings', '__bookers', 'listing']
-  -- Select: ['__bookings', '__bookers', 'listing']
-  -- Aggregate Inputs for Simple Metrics
-  -- Compute Metrics via Expressions
   SELECT
     listing_id AS listing
-    , SUM(1) AS bookings
-    , COUNT(DISTINCT guest_id) AS bookers
-  FROM ***************************.fct_bookings bookings_source_src_28000
+    , 1 AS __bookings
+    , guest_id AS __bookers
+  FROM ***************************.fct_bookings
+)
+
+, fct_bookings_by_listing AS (
+  SELECT
+    listing
+    , SUM(__bookings) AS bookings
+    , COUNT(DISTINCT __bookers) AS bookers
+  FROM fct_bookings_rows
   GROUP BY
     listing
-) subq_51
-ON
-  subq_45.listing = subq_51.listing
-WHERE (CAST(subq_51.bookings AS FLOAT64) / CAST(NULLIF(subq_51.bookers, 0) AS FLOAT64)) > 1
+)
+
+, dim_listings_latest_with_fct_bookings_by_listing AS (
+  SELECT
+    CAST(fct_bookings_by_listing.bookings AS FLOAT64) / CAST(NULLIF(fct_bookings_by_listing.bookers, 0) AS FLOAT64) AS listing__bookings_per_booker
+    , dim_listings_latest_rows.__listings AS listings
+  FROM dim_listings_latest_rows
+  LEFT OUTER JOIN
+    fct_bookings_by_listing
+  ON
+    dim_listings_latest_rows.listing = fct_bookings_by_listing.listing
+)
+
+SELECT
+  SUM(listings) AS listings
+FROM dim_listings_latest_with_fct_bookings_by_listing
+WHERE listing__bookings_per_booker > 1

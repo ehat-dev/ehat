@@ -8,35 +8,33 @@ docstring:
   input data in order to ensure the cumulative metric is correct.
 sql_engine: ClickHouse
 ---
-WITH sma_28009_cte AS (
+WITH fct_bookings_with_mf_time_spine AS (
   SELECT
-    toStartOfDay(ds) AS metric_time__day
-    , guest_id AS __bookers
-  FROM ***************************.fct_bookings bookings_source_src_28000
+    mf_time_spine.ds AS metric_time__day
+    , fct_bookings.guest_id AS bookers
+  FROM ***************************.mf_time_spine
+  INNER JOIN
+    ***************************.fct_bookings
+  ON
+    (
+      toStartOfDay(fct_bookings.ds) <= mf_time_spine.ds
+    ) AND (
+      toStartOfDay(fct_bookings.ds) > addDays(mf_time_spine.ds, -2)
+    )
+)
+
+, filtered_fct_bookings AS (
+  SELECT
+    bookers AS __bookers
+    , metric_time__day
+  FROM fct_bookings_with_mf_time_spine
+  WHERE metric_time__day = '2020-01-03' or metric_time__day = '2020-01-07'
 )
 
 SELECT
-  subq_14.ds AS metric_time__day
-  , COUNT(DISTINCT sma_28009_cte.__bookers) AS every_two_days_bookers
-FROM ***************************.mf_time_spine subq_14
-INNER JOIN (
-  SELECT
-    metric_time__day
-  FROM sma_28009_cte
-  GROUP BY
-    metric_time__day
-) subq_16
-ON
-  (
-    subq_16.metric_time__day <= subq_14.ds
-  ) AND (
-    subq_16.metric_time__day > addDays(subq_14.ds, -2)
-  )
-INNER JOIN
-  sma_28009_cte
-ON
-  subq_16.metric_time__day = sma_28009_cte.metric_time__day
-WHERE subq_14.ds = '2020-01-03' or subq_14.ds = '2020-01-07'
+  metric_time__day
+  , COUNT(DISTINCT __bookers) AS every_two_days_bookers
+FROM filtered_fct_bookings
 GROUP BY
-  subq_14.ds
+  metric_time__day
 SETTINGS join_use_nulls = 1

@@ -63,34 +63,55 @@ Query for a derived metric and input metrics that are from different models
     │       │                                                 │ )                                           │
     └───────┴─────────────────────────────────────────────────┴─────────────────────────────────────────────┘
   SQL:
+    WITH fct_bookings_rows AS (
+      SELECT
+        DATE_TRUNC('day', ds) AS metric_time__day
+        , 1 AS __bookings
+      FROM ***************************.fct_bookings
+    )
+
+    , bookings_by_day AS (
+      SELECT
+        metric_time__day
+        , SUM(__bookings) AS bookings
+      FROM fct_bookings_rows
+      GROUP BY
+        metric_time__day
+    )
+
+    , dim_listings_latest_rows AS (
+      SELECT
+        DATE_TRUNC('day', created_at) AS metric_time__day
+        , 1 AS __listings
+      FROM ***************************.dim_listings_latest
+    )
+
+    , listings_by_day AS (
+      SELECT
+        metric_time__day
+        , SUM(__listings) AS listings
+      FROM dim_listings_latest_rows
+      GROUP BY
+        metric_time__day
+    )
+
+    , combined AS (
+      SELECT
+        COALESCE(bookings_by_day.metric_time__day, listings_by_day.metric_time__day) AS metric_time__day
+        , MAX(bookings_by_day.bookings) AS bookings
+        , MAX(listings_by_day.listings) AS listings
+      FROM bookings_by_day
+      FULL OUTER JOIN
+        listings_by_day
+      ON
+        bookings_by_day.metric_time__day = listings_by_day.metric_time__day
+      GROUP BY
+        COALESCE(bookings_by_day.metric_time__day, listings_by_day.metric_time__day)
+    )
+
     SELECT
       metric_time__day
       , bookings
       , listings
       , CAST(bookings AS DOUBLE) / CAST(NULLIF(listings, 0) AS DOUBLE) AS bookings_per_listing
-    FROM (
-      SELECT
-        COALESCE(subq_5.metric_time__day, subq_11.metric_time__day) AS metric_time__day
-        , MAX(subq_5.bookings) AS bookings
-        , MAX(subq_11.listings) AS listings
-      FROM (
-        SELECT
-          DATE_TRUNC('day', ds) AS metric_time__day
-          , SUM(1) AS bookings
-        FROM ***************************.fct_bookings bookings_source_src_28000
-        GROUP BY
-          DATE_TRUNC('day', ds)
-      ) subq_5
-      FULL OUTER JOIN (
-        SELECT
-          DATE_TRUNC('day', created_at) AS metric_time__day
-          , SUM(1) AS listings
-        FROM ***************************.dim_listings_latest listings_latest_src_28000
-        GROUP BY
-          DATE_TRUNC('day', created_at)
-      ) subq_11
-      ON
-        subq_5.metric_time__day = subq_11.metric_time__day
-      GROUP BY
-        COALESCE(subq_5.metric_time__day, subq_11.metric_time__day)
-    ) subq_12
+    FROM combined

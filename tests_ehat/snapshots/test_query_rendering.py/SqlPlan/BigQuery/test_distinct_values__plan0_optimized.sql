@@ -4,16 +4,15 @@ docstring:
   Tests a plan to get distinct values for a dimension.
 sql_engine: BigQuery
 ---
--- Read Elements From Semantic Model 'listings_latest'
--- Select: ['listing__country_latest']
--- Constrain Output with WHERE
--- Select: ['listing__country_latest']
--- Order By ['listing__country_latest'] Limit 100
--- Write to DataTable
 SELECT
-  country AS listing__country_latest
-FROM ***************************.dim_listings_latest listings_latest_src_28000
-WHERE country = 'us'
+  listing__country_latest
+FROM (
+  -- Read Elements From Semantic Model 'listings_latest'
+  SELECT
+    country AS listing__country_latest
+  FROM ***************************.dim_listings_latest
+) dim_listings_latest_rows
+WHERE listing__country_latest = 'us'
 GROUP BY
   listing__country_latest
 ORDER BY listing__country_latest DESC

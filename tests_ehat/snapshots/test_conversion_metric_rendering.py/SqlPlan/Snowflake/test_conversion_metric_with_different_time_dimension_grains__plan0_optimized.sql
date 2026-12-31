@@ -4,10 +4,7 @@ docstring:
   Test rendering a query against a conversion metric.
 sql_engine: Snowflake
 ---
--- Combine Aggregated Outputs
--- Compute Metrics via Expressions
--- Write to DataTable
-WITH sma_28019_cte AS (
+WITH fct_visits_rows AS (
   -- Read Elements From Semantic Model 'visits_source'
   -- Metric Time Dimension 'ds'
   SELECT
@@ -15,85 +12,88 @@ WITH sma_28019_cte AS (
     , DATE_TRUNC('month', ds) AS metric_time__month
     , user_id AS user
     , 1 AS __visits
-  FROM ***************************.fct_visits visits_source_src_28000
+  FROM ***************************.fct_visits
+)
+
+, overall_visits AS (
+  SELECT
+    SUM(__visits) AS __visits
+  FROM fct_visits_rows
+)
+
+, fct_buys_rows AS (
+  -- Read Elements From Semantic Model 'buys_source'
+  -- Metric Time Dimension 'ds_month'
+  -- Add column with generated UUID
+  SELECT
+    DATE_TRUNC('month', ds_month) AS metric_time__month
+    , user_id AS user
+    , 1 AS __buys_month
+    , UUID_STRING() AS mf_internal_uuid
+  FROM ***************************.fct_buys
+)
+
+, fct_buys_with_fct_visits AS (
+  -- Dedupe the fanout with mf_internal_uuid in the conversion data set
+  SELECT DISTINCT
+    FIRST_VALUE(fct_visits_rows.__visits) OVER (
+      PARTITION BY
+        fct_buys_rows.user
+        , fct_buys_rows.metric_time__month
+        , fct_buys_rows.mf_internal_uuid
+      ORDER BY fct_visits_rows.metric_time__day DESC
+      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+    ) AS __visits
+    , FIRST_VALUE(fct_visits_rows.metric_time__day) OVER (
+      PARTITION BY
+        fct_buys_rows.user
+        , fct_buys_rows.metric_time__month
+        , fct_buys_rows.mf_internal_uuid
+      ORDER BY fct_visits_rows.metric_time__day DESC
+      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+    ) AS metric_time__day
+    , FIRST_VALUE(fct_visits_rows.metric_time__month) OVER (
+      PARTITION BY
+        fct_buys_rows.user
+        , fct_buys_rows.metric_time__month
+        , fct_buys_rows.mf_internal_uuid
+      ORDER BY fct_visits_rows.metric_time__day DESC
+      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+    ) AS metric_time__month
+    , FIRST_VALUE(fct_visits_rows.user) OVER (
+      PARTITION BY
+        fct_buys_rows.user
+        , fct_buys_rows.metric_time__month
+        , fct_buys_rows.mf_internal_uuid
+      ORDER BY fct_visits_rows.metric_time__day DESC
+      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+    ) AS user
+    , fct_buys_rows.mf_internal_uuid AS mf_internal_uuid
+    , fct_buys_rows.__buys_month AS __buys_month
+  FROM fct_visits_rows
+  INNER JOIN
+    fct_buys_rows
+  ON
+    (
+      fct_visits_rows.user = fct_buys_rows.user
+    ) AND (
+      (
+        fct_visits_rows.metric_time__month <= fct_buys_rows.metric_time__month
+      ) AND (
+        fct_visits_rows.metric_time__month > DATEADD(month, -1, fct_buys_rows.metric_time__month)
+      )
+    )
+)
+
+, overall_buys_month AS (
+  -- Find conversions for user within the range of 1 month
+  SELECT
+    SUM(__buys_month) AS __buys_month
+  FROM fct_buys_with_fct_visits
 )
 
 SELECT
-  CAST(MAX(subq_33.__buys_month) AS DOUBLE) / CAST(NULLIF(MAX(subq_22.__visits), 0) AS DOUBLE) AS visit_buy_conversion_rate_with_monthly_conversion
-FROM (
-  -- Read From CTE For node_id=sma_28019
-  -- Select: ['__visits']
-  -- Select: ['__visits']
-  -- Aggregate Inputs for Simple Metrics
-  SELECT
-    SUM(__visits) AS __visits
-  FROM sma_28019_cte
-) subq_22
-CROSS JOIN (
-  -- Find conversions for user within the range of 1 month
-  -- Select: ['__buys_month']
-  -- Select: ['__buys_month']
-  -- Aggregate Inputs for Simple Metrics
-  SELECT
-    SUM(__buys_month) AS __buys_month
-  FROM (
-    -- Dedupe the fanout with mf_internal_uuid in the conversion data set
-    SELECT DISTINCT
-      FIRST_VALUE(sma_28019_cte.__visits) OVER (
-        PARTITION BY
-          subq_28.user
-          , subq_28.metric_time__month
-          , subq_28.mf_internal_uuid
-        ORDER BY sma_28019_cte.metric_time__day DESC
-        ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-      ) AS __visits
-      , FIRST_VALUE(sma_28019_cte.metric_time__day) OVER (
-        PARTITION BY
-          subq_28.user
-          , subq_28.metric_time__month
-          , subq_28.mf_internal_uuid
-        ORDER BY sma_28019_cte.metric_time__day DESC
-        ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-      ) AS metric_time__day
-      , FIRST_VALUE(sma_28019_cte.metric_time__month) OVER (
-        PARTITION BY
-          subq_28.user
-          , subq_28.metric_time__month
-          , subq_28.mf_internal_uuid
-        ORDER BY sma_28019_cte.metric_time__day DESC
-        ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-      ) AS metric_time__month
-      , FIRST_VALUE(sma_28019_cte.user) OVER (
-        PARTITION BY
-          subq_28.user
-          , subq_28.metric_time__month
-          , subq_28.mf_internal_uuid
-        ORDER BY sma_28019_cte.metric_time__day DESC
-        ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-      ) AS user
-      , subq_28.mf_internal_uuid AS mf_internal_uuid
-      , subq_28.__buys_month AS __buys_month
-    FROM sma_28019_cte
-    INNER JOIN (
-      -- Read Elements From Semantic Model 'buys_source'
-      -- Metric Time Dimension 'ds_month'
-      -- Add column with generated UUID
-      SELECT
-        DATE_TRUNC('month', ds_month) AS metric_time__month
-        , user_id AS user
-        , 1 AS __buys_month
-        , UUID_STRING() AS mf_internal_uuid
-      FROM ***************************.fct_buys buys_source_src_28000
-    ) subq_28
-    ON
-      (
-        sma_28019_cte.user = subq_28.user
-      ) AND (
-        (
-          sma_28019_cte.metric_time__month <= subq_28.metric_time__month
-        ) AND (
-          sma_28019_cte.metric_time__month > DATEADD(month, -1, subq_28.metric_time__month)
-        )
-      )
-  ) subq_29
-) subq_33
+  CAST(MAX(overall_buys_month.__buys_month) AS DOUBLE) / CAST(NULLIF(MAX(overall_visits.__visits), 0) AS DOUBLE) AS visit_buy_conversion_rate_with_monthly_conversion
+FROM overall_visits
+CROSS JOIN
+  overall_buys_month

@@ -4,40 +4,44 @@ docstring:
   Tests a query with a simple metric in the query-level where filter.
 sql_engine: BigQuery
 ---
--- Join Standard Outputs
--- Select: ['__bookers', 'guest__booking_value']
--- Constrain Output with WHERE
--- Select: ['__bookers']
--- Aggregate Inputs for Simple Metrics
--- Compute Metrics via Expressions
--- Write to DataTable
-WITH sma_28009_cte AS (
+WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     guest_id AS guest
     , booking_value AS __booking_value
     , guest_id AS __bookers
-  FROM ***************************.fct_bookings bookings_source_src_28000
+  FROM ***************************.fct_bookings
 )
 
-SELECT
-  COUNT(DISTINCT sma_28009_cte.__bookers) AS bookers
-FROM sma_28009_cte
-LEFT OUTER JOIN (
-  -- Read From CTE For node_id=sma_28009
-  -- Select: ['__booking_value', 'guest']
-  -- Select: ['__booking_value', 'guest']
-  -- Aggregate Inputs for Simple Metrics
-  -- Compute Metrics via Expressions
-  -- Select: ['guest', 'guest__booking_value']
+, fct_bookings_rows_2 AS (
+  SELECT
+    guest
+    , __bookers
+  FROM fct_bookings_rows
+)
+
+, booking_value_by_guest AS (
   SELECT
     guest
     , SUM(__booking_value) AS guest__booking_value
-  FROM sma_28009_cte
+  FROM fct_bookings_rows
   GROUP BY
     guest
-) subq_29
-ON
-  sma_28009_cte.guest = subq_29.guest
-WHERE subq_29.guest__booking_value > 1.00
+)
+
+, fct_bookings_with_booking_value_by_guest AS (
+  SELECT
+    booking_value_by_guest.guest__booking_value AS guest__booking_value
+    , fct_bookings_rows_2.__bookers AS bookers
+  FROM fct_bookings_rows_2
+  LEFT OUTER JOIN
+    booking_value_by_guest
+  ON
+    fct_bookings_rows_2.guest = booking_value_by_guest.guest
+)
+
+SELECT
+  COUNT(DISTINCT bookers) AS bookers
+FROM fct_bookings_with_booking_value_by_guest
+WHERE guest__booking_value > 1.00

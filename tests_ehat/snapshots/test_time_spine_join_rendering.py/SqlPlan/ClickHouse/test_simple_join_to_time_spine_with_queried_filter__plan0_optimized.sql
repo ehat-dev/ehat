@@ -4,29 +4,58 @@ docstring:
   Test case where metric fills nulls and filter is in group by. Should apply constraint twice.
 sql_engine: ClickHouse
 ---
+WITH fct_bookings_rows AS (
+  SELECT
+    toStartOfDay(ds) AS metric_time__day
+    , is_instant AS booking__is_instant
+    , 1 AS bookings_fill_nulls_with_0
+  FROM ***************************.fct_bookings
+)
+
+, filtered_fct_bookings AS (
+  SELECT
+    bookings_fill_nulls_with_0 AS __bookings_fill_nulls_with_0
+    , booking__is_instant
+    , metric_time__day
+  FROM fct_bookings_rows
+  WHERE booking__is_instant
+)
+
+, bookings_fill_nulls_with_0_by_day_and_more AS (
+  SELECT
+    metric_time__day
+    , booking__is_instant
+    , SUM(__bookings_fill_nulls_with_0) AS __bookings_fill_nulls_with_0
+  FROM filtered_fct_bookings
+  GROUP BY
+    metric_time__day
+    , booking__is_instant
+)
+
+, bookings_fill_nulls_with_0_by_day_and_more_2 AS (
+  SELECT
+    mf_time_spine.ds AS metric_time__day
+    , bookings_fill_nulls_with_0_by_day_and_more.booking__is_instant AS booking__is_instant
+    , bookings_fill_nulls_with_0_by_day_and_more.__bookings_fill_nulls_with_0 AS bookings_fill_nulls_with_0
+  FROM ***************************.mf_time_spine
+  LEFT OUTER JOIN
+    bookings_fill_nulls_with_0_by_day_and_more
+  ON
+    mf_time_spine.ds = bookings_fill_nulls_with_0_by_day_and_more.metric_time__day
+)
+
+, bookings_fill_nulls_with_0_by_is_instant_and_more AS (
+  SELECT
+    bookings_fill_nulls_with_0 AS __bookings_fill_nulls_with_0
+    , booking__is_instant
+    , metric_time__day
+  FROM bookings_fill_nulls_with_0_by_day_and_more_2
+  WHERE booking__is_instant
+)
+
 SELECT
   metric_time__day
   , booking__is_instant
   , COALESCE(__bookings_fill_nulls_with_0, 0) AS bookings_fill_nulls_with_0
-FROM (
-  SELECT
-    subq_18.__bookings_fill_nulls_with_0 AS __bookings_fill_nulls_with_0
-    , subq_18.booking__is_instant AS booking__is_instant
-    , time_spine_src_28006.ds AS metric_time__day
-  FROM ***************************.mf_time_spine time_spine_src_28006
-  LEFT OUTER JOIN (
-    SELECT
-      toStartOfDay(ds) AS metric_time__day
-      , is_instant AS booking__is_instant
-      , SUM(1) AS __bookings_fill_nulls_with_0
-    FROM ***************************.fct_bookings bookings_source_src_28000
-    WHERE is_instant
-    GROUP BY
-      toStartOfDay(ds)
-      , is_instant
-  ) subq_18
-  ON
-    time_spine_src_28006.ds = subq_18.metric_time__day
-  WHERE subq_18.booking__is_instant
-) subq_24
+FROM bookings_fill_nulls_with_0_by_is_instant_and_more
 SETTINGS join_use_nulls = 1
