@@ -10,7 +10,6 @@ from typing import Optional
 
 from metricflow_semantics.dag.sequential_id import SequentialIdGenerator
 from metricflow_semantics.errors.error_classes import (
-    ExecutionException,
     InvalidQueryException,
     MetricFlowInternalError,
     UnknownMetricError,
@@ -35,7 +34,6 @@ from metricflow_semantics.specs.dunder_column_association_resolver import Dunder
 from metricflow_semantics.specs.query_param_implementations import SavedQueryParameter
 from metricflow_semantics.specs.query_spec import MetricFlowQuerySpec
 from metricflow_semantics.specs.spec_set import InstanceSpecSet
-from metricflow_semantics.sql.sql_table import SqlTable
 from metricflow_semantics.time.granularity import ExpandedTimeGranularity
 from metricflow_semantics.time.time_source import TimeSource
 from metricflow_semantics.time.time_spine_source import TimeSpineSource
@@ -56,12 +54,7 @@ from metricflow.dataset.dataset_classes import DataSet
 from metricflow.dataset.semantic_model_adapter import SemanticModelDataSet
 from metricflow.engine.models import Dimension, Entity, Metric, SavedQuery, SearchableElement
 from metricflow.engine.time_source import ServerTimeSource
-from metricflow.execution.convert_to_execution_plan import ConvertToExecutionPlanResult
-from metricflow.execution.dataflow_to_execution import (
-    DataflowToExecutionPlanConverter,
-)
-from metricflow.execution.execution_plan import ExecutionPlan, SqlStatement
-from metricflow.execution.executor import SequentialPlanExecutor
+from metricflow.plan_conversion.convert_to_sql_plan import ConvertToSqlPlanResult
 from metricflow.plan_conversion.to_sql_plan.dataflow_to_sql import DataflowToSqlPlanConverter
 from metricflow.plan_conversion.to_sql_plan.dataflow_to_subquery import (
     DEFAULT_MAX_CACHED_OUTPUT_DATA_SETS,
@@ -75,8 +68,7 @@ from metricflow.plan_conversion.to_sql_plan.output_column_orderer import (
 )
 from metricflow.protocols.sql_client import SqlClient
 from metricflow.sql.optimizer.optimization_levels import SqlOptimizationLevel
-from metricflow.telemetry.models import TelemetryLevel
-from metricflow.telemetry.reporter import TelemetryReporter, log_call
+from metricflow.sql.render.sql_plan_renderer import SqlPlanRenderResult
 from metricflow_semantic_interfaces.enum_extension import assert_values_exhausted
 from metricflow_semantic_interfaces.implementations.elements.dimension import PydanticDimensionTypeParams
 from metricflow_semantic_interfaces.implementations.filters.where_filter import PydanticWhereFilter
@@ -90,8 +82,6 @@ from metricflow_semantic_interfaces.references import (
 from metricflow_semantic_interfaces.type_enums import DimensionType
 
 logger = logging.getLogger(__name__)
-_telemetry_reporter = TelemetryReporter(report_levels_higher_or_equal_to=TelemetryLevel.USAGE)
-_telemetry_reporter.add_python_log_handler()
 
 SIMPLE_DIMENSIONS_WITHOUT_ANY_PROPERTIES: Set[GroupByItemProperty] = {
     GroupByItemProperty.ENTITY,
@@ -262,7 +252,6 @@ class MetricFlowQueryResult:
     dataflow_plan: DataflowPlan
     sql: str
     result_df: Optional[MetricFlowDataTable] = None
-    result_table: Optional[SqlTable] = None
 
 
 @dataclass(frozen=True)
@@ -271,35 +260,9 @@ class MetricFlowExplainResult:
 
     query_spec: MetricFlowQuerySpec
     dataflow_plan: DataflowPlan
-    convert_to_execution_plan_result: ConvertToExecutionPlanResult
-    output_table: Optional[SqlTable] = None
-
-    @property
-    def sql_statement(self) -> SqlStatement:
-        """Return the SQL query that would be run for the given query."""
-        execution_plan = self.execution_plan
-        if len(execution_plan.tasks) != 1:
-            raise NotImplementedError(
-                LazyFormat(
-                    "Multiple tasks in the execution plan not yet supported.",
-                    tasks=[task.task_id for task in execution_plan.tasks],
-                )
-            )
-
-        sql_statement = execution_plan.tasks[0].sql_statement
-        if not sql_statement:
-            raise NotImplementedError(
-                LazyFormat(
-                    "Execution plan tasks without a SQL statement are not yet supported.",
-                    tasks=[task.task_id for task in execution_plan.tasks],
-                )
-            )
-
-        return sql_statement
-
-    @property
-    def execution_plan(self) -> ExecutionPlan:  # noqa: D102
-        return self.convert_to_execution_plan_result.execution_plan
+    convert_to_sql_plan_result: ConvertToSqlPlanResult
+    # The rendered SQL and the bind parameters to run it with.
+    sql_statement: SqlPlanRenderResult
 
 
 class AbstractMetricFlowEngine(ABC):
@@ -522,40 +485,22 @@ class MetricFlowEngine(AbstractMetricFlowEngine):
             column_association_resolver=self._column_association_resolver,
             semantic_manifest_lookup=self._semantic_manifest_lookup,
         )
-        self._executor = SequentialPlanExecutor()
         self._query_parser = query_parser or MetricFlowQueryParser(
             semantic_manifest_lookup=self._semantic_manifest_lookup,
         )
 
-    @log_call(module_name=__name__, telemetry_reporter=_telemetry_reporter)
     def query(self, mf_request: MetricFlowQueryRequest) -> MetricFlowQueryResult:  # noqa: D102
         logger.info(LazyFormat("Starting query request", mf_request=mf_request))
-        explain_result = self._create_execution_plan(mf_request)
-        execution_plan = explain_result.convert_to_execution_plan_result.execution_plan
-
-        if len(execution_plan.tasks) != 1:
-            raise NotImplementedError("Multiple tasks not yet supported.")
-
-        task = execution_plan.tasks[0]
-
-        logger.debug(LazyFormat(lambda: f"Sequentially running tasks in:\n" f"{execution_plan.structure_text()}"))
-        execution_results = self._executor.execute_plan(execution_plan)
-        logger.debug(LazyFormat(lambda: "Finished running tasks in execution plan"))
-
-        if execution_results.contains_task_errors:
-            raise ExecutionException(f"Got errors while executing tasks:\n{execution_results.get_result(task.task_id)}")
-
-        task_execution_result = execution_results.get_result(task.task_id)
-
-        assert task_execution_result.sql, "Task execution should have returned SQL that was run"
+        explain_result = self._explain(mf_request)
+        sql_statement = explain_result.sql_statement
+        result_df = self._sql_client.query(sql_statement.sql, sql_bind_parameter_set=sql_statement.bind_parameter_set)
 
         logger.info(LazyFormat("Finished query request", request_id=mf_request.request_id))
         return MetricFlowQueryResult(
             query_spec=explain_result.query_spec,
             dataflow_plan=explain_result.dataflow_plan,
-            sql=task_execution_result.sql,
-            result_df=task_execution_result.df,
-            result_table=explain_result.output_table,
+            sql=sql_statement.sql,
+            result_df=result_df,
         )
 
     @property
@@ -563,7 +508,7 @@ class MetricFlowEngine(AbstractMetricFlowEngine):
         """Default bounds used when a query specifies only one end of its time range."""
         return TimeRangeConstraint.all_time()
 
-    def _create_execution_plan(self, mf_query_request: MetricFlowQueryRequest) -> MetricFlowExplainResult:
+    def _explain(self, mf_query_request: MetricFlowQueryRequest) -> MetricFlowExplainResult:
         if self._reset_id_enumeration:
             logger.debug(
                 LazyFormat(
@@ -650,14 +595,6 @@ class MetricFlowEngine(AbstractMetricFlowEngine):
                 f"Got tasks: {dataflow_plan.sink_nodes}"
             )
 
-        logger.info(LazyFormat("Building execution plan"))
-        _to_execution_plan_converter = DataflowToExecutionPlanConverter(
-            sql_plan_converter=self._to_sql_plan_converter,
-            sql_plan_renderer=self._sql_client.sql_plan_renderer,
-            sql_client=self._sql_client,
-            sql_optimization_level=mf_query_request.sql_optimization_level,
-        )
-
         output_column_order_mode = mf_query_request.output_column_order_mode
         if output_column_order_mode is OutputColumnOrderMode.INPUT_ORDER:
             output_column_orderer: OutputColumnOrderer = InputOrderPreservingOrderer(query_spec.input_spec_order)
@@ -668,20 +605,23 @@ class MetricFlowEngine(AbstractMetricFlowEngine):
         else:
             assert_values_exhausted(output_column_order_mode)
 
-        convert_to_execution_plan_result = _to_execution_plan_converter.convert_to_execution_plan(
-            dataflow_plan=dataflow_plan,
+        logger.info(LazyFormat("Generating SQL"))
+        convert_to_sql_plan_result = self._to_sql_plan_converter.convert_to_sql_plan(
+            sql_engine_type=self._sql_client.sql_engine_type,
+            optimization_level=mf_query_request.sql_optimization_level,
+            dataflow_plan_node=dataflow_plan.sink_node,
             output_column_orderer=(output_column_orderer if not query_spec.min_max_only else None),
         )
         return MetricFlowExplainResult(
             query_spec=query_spec,
             dataflow_plan=dataflow_plan,
-            convert_to_execution_plan_result=convert_to_execution_plan_result,
+            convert_to_sql_plan_result=convert_to_sql_plan_result,
+            sql_statement=self._sql_client.sql_plan_renderer.render_sql_plan(convert_to_sql_plan_result.sql_plan),
         )
 
-    @log_call(module_name=__name__, telemetry_reporter=_telemetry_reporter)
     def explain(self, mf_request: MetricFlowQueryRequest) -> MetricFlowExplainResult:  # noqa: D102
         with ExecutionTimer("Explain Request", duration_warning_threshold=5.0):
-            return self._create_execution_plan(mf_request)
+            return self._explain(mf_request)
 
     def _build_metric_time_dimension(self, time_grain: Optional[ExpandedTimeGranularity]) -> Dimension:
         metric_time_name = DataSet.metric_time_dimension_name()
@@ -787,7 +727,6 @@ class MetricFlowEngine(AbstractMetricFlowEngine):
             )
         return dimensions
 
-    @log_call(module_name=__name__, telemetry_reporter=_telemetry_reporter)
     def list_dimensions(
         self,
         metric_names: Optional[list[str]] = None,
@@ -874,7 +813,6 @@ class MetricFlowEngine(AbstractMetricFlowEngine):
                 assert_values_exhausted(element_type)
         return entities
 
-    @log_call(module_name=__name__, telemetry_reporter=_telemetry_reporter)
     def list_metrics(self, include_dimensions: bool = True) -> list[Metric]:
         """List all metrics in semantic manifest matching params. Sorted automatically."""
         metric_lookup = self._semantic_manifest_lookup.metric_lookup
@@ -894,7 +832,6 @@ class MetricFlowEngine(AbstractMetricFlowEngine):
             metrics.append(metric)
         return sorted(metrics, key=lambda m: m.default_search_and_sort_attribute)
 
-    @log_call(module_name=__name__, telemetry_reporter=_telemetry_reporter)
     def list_saved_queries(self) -> list[SavedQuery]:  # noqa: D102
         saved_queries: list[SavedQuery] = []
         for pydantic_saved_query in self._semantic_manifest_lookup.semantic_manifest.saved_queries:
@@ -902,7 +839,6 @@ class MetricFlowEngine(AbstractMetricFlowEngine):
             saved_queries.append(saved_query)
         return sorted(saved_queries, key=lambda x: x.default_search_and_sort_attribute)
 
-    @log_call(module_name=__name__, telemetry_reporter=_telemetry_reporter)
     def get_dimension_values(  # noqa: D102
         self,
         metric_names: list[str],
@@ -925,7 +861,6 @@ class MetricFlowEngine(AbstractMetricFlowEngine):
 
         return sorted([str(val) for val in query_result.result_df.column_values_iterator(0)])
 
-    @log_call(module_name=__name__, telemetry_reporter=_telemetry_reporter)
     def explain_get_dimension_values(  # noqa: D102
         self,
         metric_names: Optional[list[str]] = None,
@@ -939,7 +874,7 @@ class MetricFlowEngine(AbstractMetricFlowEngine):
         assert not (
             get_group_by_values and group_by
         ), "Both get_group_by_values and group_by were set, but if a group by is specified you should only use one of these!"
-        return self._create_execution_plan(
+        return self._explain(
             MetricFlowQueryRequest.create(
                 metric_names=metric_names,
                 metrics=metrics,
@@ -952,7 +887,6 @@ class MetricFlowEngine(AbstractMetricFlowEngine):
             )
         )
 
-    @log_call(module_name=__name__, telemetry_reporter=_telemetry_reporter)
     def list_group_bys(
         self,
         metric_names: Optional[list[str]] = None,

@@ -1,6 +1,5 @@
-# Exclude dbt-metricflow/ as that is handled by a separate call in `make lint`.
 # Exclude snapshots as they can represent specific output and formatting hooks may strip newlines.
-exclude: "^(?:tests_metricflow/snapshots/|tests_metricflow_semantics/snapshots/|dbt-metricflow/)"
+exclude: "^(?:tests_metricflow/snapshots/|tests_metricflow_semantics/snapshots/)"
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v3.2.0
@@ -34,9 +33,6 @@ repos:
     rev: v1.3.0
     hooks:
       - id: mypy
-        # dbt-metricflow requires dbt-core, which is not installed in the main metricflow dev environment.
-        # We typecheck dbt-metricflow separately via direct invocation inside the `make lint` command
-        exclude: "^dbt-metricflow/"
         # Keep mypy's incremental cache isolated to this Hatch environment's dependency set.
         args: [--show-error-codes, --cache-dir=.mypy_cache/root_dev_env]
         verbose: true

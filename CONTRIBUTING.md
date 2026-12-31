@@ -77,11 +77,7 @@ When running any one of the hatch commands, the environment is automatically set
     - `MyPy` for typechecking
 
     Linting **must pass before you open a PR** — CI will enforce this, and PRs with lint failures won't be reviewed until they're clean. Running it locally before pushing saves you a round trip.
-5. To see how your changes work with more interactive queries, use your repo-local CLI.
-    - Run `hatch run dev-env:mf --help`
-    - Follow the CLI help from there, just remember your local CLI is always `hatch run dev-env:run mf <COMMAND>`!
-    - Note this will only work if you invoke the command from within a properly configured dbt project, so it may be simpler to clone the [jaffle-sl-template repo](https://github.com/dbt-labs/jaffle-sl-template) and do an editable install (via `pip install -e /path/to/metricflow/repo`) in a separate Python virtual environment.
-6. Some tests generate snapshots in the test directory. To update the
+5. Some tests generate snapshots in the test directory. To update the
    snapshots for tests in a pytest session, rerun the pytest command with
    `--overwrite-snapshots`, such as
    `hatch run dev-env:pytest --overwrite-snapshots <path-to-test>`. Do not edit

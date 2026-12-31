@@ -41,6 +41,14 @@ class SqlPlanRenderResult:  # noqa: D101
     # The execution parameters that should be specified along with the SQL str to execute()
     bind_parameter_set: SqlBindParameterSet
 
+    @property
+    def without_descriptions(self) -> SqlPlanRenderResult:
+        """Return the SQL query without the inline descriptions."""
+        return SqlPlanRenderResult(
+            sql="\n".join(line for line in self.sql.split("\n") if not line.strip().startswith("--")),
+            bind_parameter_set=self.bind_parameter_set,
+        )
+
 
 class SqlPlanRenderer(SqlPlanNodeVisitor[SqlPlanRenderResult], ABC):
     """Renders SQL plans to a string."""

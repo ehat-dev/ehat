@@ -78,12 +78,6 @@ class InvalidSemanticModelError(SemanticException):  # noqa: D101
     pass
 
 
-class ExecutionException(MetricFlowException):
-    """Raised if there are any errors while executing the execution plan."""
-
-    pass
-
-
 class UnsupportedEngineFeatureError(InformativeUserError, RuntimeError):
     """Raised when the user attempts to use a feature that isn't supported by the data platform."""
 

@@ -53,7 +53,6 @@ Flag any PR that modifies the following surfaces as an **interface change** requ
 - **Semantic manifest schema** (`metricflow_semantic_interfaces/`) — this is the OSI standard interface shared across dbt Labs, Snowflake, Tableau, and other partners. Changes here have multi-organization impact and require maintainer approval beyond the standard review process.
 - **Query API / public Python interfaces** — any change to public-facing classes, functions, or protocols in `metricflow_semantics/api/` or `metricflow/protocols/`.
 - **Metric, dimension, and entity definition semantics** — changes to how semantic manifest objects are interpreted or validated affect every project using MetricFlow.
-- **CLI commands and flags** (`dbt-metricflow/`) — flag names, types, and defaults are part of the user-facing contract.
 - **Dataflow plan node interfaces** — `metricflow/dataflow/` defines the intermediate representation; changes to node types or their semantics affect all downstream plan-to-SQL conversion.
 - **SQL rendering contracts** — changes to how any plan node renders SQL across engines must be verified to preserve correctness on all supported engines.
 

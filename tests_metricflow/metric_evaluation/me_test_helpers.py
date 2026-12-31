@@ -24,6 +24,7 @@ from metricflow.metric_evaluation.me_plan_table_formatter import MetricEvaluatio
 from metricflow.metric_evaluation.metric_query_planner import MetricEvaluationPlanner
 from metricflow.metric_evaluation.plan.me_plan import MetricEvaluationPlan
 from metricflow.plan_conversion.node_processor import PredicatePushdownState
+from metricflow.sql.optimizer.optimization_levels import SqlOptimizationLevel
 from tests_metricflow.fixtures.manifest_fixtures import MetricFlowEngineTestFixture
 from tests_metricflow.snapshot_utils import assert_str_snapshot_equal
 
@@ -272,20 +273,20 @@ def check_metric_evaluation_plan_test_case(
         predicate_pushdown_state=predicate_pushdown_state,
         filter_spec_factory=filter_spec_factory,
     )
-    execution_plan = engine_test_fixture.dataflow_to_execution_converter.convert_to_execution_plan(
-        dataflow_plan=engine_test_fixture.dataflow_plan_builder.build_plan(
+    sql_client = engine_test_fixture.sql_client
+    sql_plan = engine_test_fixture.dataflow_to_sql_converter.convert_to_sql_plan(
+        sql_engine_type=sql_client.sql_engine_type,
+        dataflow_plan_node=engine_test_fixture.dataflow_plan_builder.build_plan(
             query_spec=query_spec,
             optimizations=DataflowPlanOptimization.enabled_optimizations(),
             me_plan_override=me_plan,
-        )
-    )
-    sql_statements = [
-        task.sql_statement for task in execution_plan.execution_plan.tasks if task.sql_statement is not None
-    ]
+        ).sink_node,
+        optimization_level=SqlOptimizationLevel.default_level(),
+    ).sql_plan
     assert_me_plan_snapshot_equal(
         request=request,
         mf_test_configuration=mf_test_configuration,
         me_test_case=me_test_case,
         me_plan=me_plan,
-        sql="\n".join(sql_statement.without_descriptions.sql for sql_statement in sql_statements),
+        sql=sql_client.sql_plan_renderer.render_sql_plan(sql_plan).without_descriptions.sql,
     )

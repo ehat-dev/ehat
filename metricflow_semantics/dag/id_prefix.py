@@ -93,10 +93,6 @@ class StaticIdPrefix(IdPrefix, Enum, metaclass=EnumMetaClassHelper):
     SQL_PLAN_CREATE_TABLE_AS_ID_PREFIX = "cta"
     SQL_PLAN_COMMON_TABLE_EXPRESSION_ID_PREFIX = "cte"
 
-    EXEC_NODE_READ_SQL_QUERY = "rsq"
-    EXEC_NODE_NOOP = "noop"
-    EXEC_NODE_WRITE_TO_TABLE = "wtt"
-
     # Group by item resolution
     GROUP_BY_ITEM_RESOLUTION_DAG = "gbir"
     QUERY_GROUP_BY_ITEM_RESOLUTION_NODE = "qr"
@@ -108,7 +104,6 @@ class StaticIdPrefix(IdPrefix, Enum, metaclass=EnumMetaClassHelper):
     DATAFLOW_PLAN_SUBGRAPH_PREFIX = "dfpsub"
     OPTIMIZED_DATAFLOW_PLAN_PREFIX = "dfpo"
     SQL_PLAN_PREFIX = "sqp"
-    EXEC_PLAN_PREFIX = "ep"
 
     MF_DAG = "mfd"
 

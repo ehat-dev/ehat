@@ -22,8 +22,6 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           cache-pre-commit-environment: true
-          # Note: the dbt-metricflow dev env has to be rebuilt every time to pick up changes to the
-          # local metricflow and metricflow-semantics packages, so we do not include it here.
           hatch-environment-cache-config-json: >-
             {
               "configs": [

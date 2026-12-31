@@ -103,7 +103,7 @@ def test_result_order_survives_output_projection(
         sql_optimization_level=level,
     )
     explanation = it_helpers.mf_engine.explain(request)
-    root = explanation.convert_to_execution_plan_result.convert_to_sql_plan_result.sql_plan.render_node.as_select_node
+    root = explanation.convert_to_sql_plan_result.sql_plan.render_node.as_select_node
     assert root and root.limit == 5
     assert tuple(order.desc for order in root.order_bys) == (True, False)
     assert tuple(column.column_alias for column in root.select_columns) == (

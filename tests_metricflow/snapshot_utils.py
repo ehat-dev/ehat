@@ -14,7 +14,6 @@ from metricflow_semantics.test_helpers.snapshot_helpers import (
 from metricflow_semantics.toolkit.mf_logging.pretty_print import mf_pformat
 
 from metricflow.dataflow.dataflow_plan import DataflowPlan
-from metricflow.execution.execution_plan import ExecutionPlan
 from metricflow.protocols.sql_client import SqlClient, SqlEngine
 from tests_metricflow.fixtures.setup_fixtures import check_sql_engine_snapshot_marker
 
@@ -26,27 +25,6 @@ _EXCLUDE_TABLE_ALIAS_REGEX = "^.*_src.*$"
 
 # In the snapshot file, include a header with the name of the SQL engine when appropriate.
 SQL_ENGINE_HEADER_NAME = "sql_engine"
-
-
-def assert_execution_plan_text_equal(  # noqa: D103
-    request: FixtureRequest,
-    mf_test_configuration: MetricFlowTestConfiguration,
-    sql_client: SqlClient,
-    execution_plan: ExecutionPlan,
-    expectation_description: Optional[str] = None,
-) -> None:
-    assert_plan_snapshot_text_equal(
-        request=request,
-        snapshot_configuration=mf_test_configuration,
-        plan=execution_plan,
-        plan_snapshot_text=execution_plan.structure_text(),
-        incomparable_strings_replacement_function=make_schema_replacement_function(
-            system_schema=mf_test_configuration.mf_system_schema,
-            source_schema=mf_test_configuration.mf_source_schema,
-        ),
-        additional_sub_directories_for_snapshots=(sql_client.sql_engine_type.value,),
-        expectation_description=expectation_description,
-    )
 
 
 def assert_dataflow_plan_text_equal(  # noqa: D103

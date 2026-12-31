@@ -15,7 +15,6 @@ TESTS_PERFORMANCE = tests_metricflow/performance
 
 # Pytest that can populate the persistent source schema
 USE_PERSISTENT_SOURCE_SCHEMA = --use-persistent-source-schema
-TESTS_DBT_METRICFLOW = tests_dbt_metricflow
 TESTS_METRICFLOW = tests_metricflow
 TESTS_METRICFLOW_SEMANTICS = tests_metricflow_semantics
 TESTS_METRICFLOW_SEMANTIC_INTERFACES = tests_metricflow_semantic_interfaces
@@ -41,18 +40,11 @@ test:
 	hatch -v run dev-env:pytest -vv -n $(PARALLELISM) $(ADDITIONAL_PYTEST_OPTIONS) $(TESTS_METRICFLOW_SEMANTIC_INTERFACES)/
 	hatch -v run dev-env:pytest -vv -n $(PARALLELISM) -m "not slow" $(ADDITIONAL_PYTEST_OPTIONS) $(TESTS_METRICFLOW)/
 
-.PHONY: test-include-slow-metricflow
-test-include-slow-metricflow:
+.PHONY: test-include-slow
+test-include-slow:
 	hatch -v run dev-env:pytest -vv -n $(PARALLELISM) $(ADDITIONAL_PYTEST_OPTIONS) $(TESTS_METRICFLOW_SEMANTICS)/
 	hatch -v run dev-env:pytest -vv -n $(PARALLELISM) $(ADDITIONAL_PYTEST_OPTIONS) $(TESTS_METRICFLOW_SEMANTIC_INTERFACES)/
 	hatch -v run dev-env:pytest -vv -n $(PARALLELISM) $(ADDITIONAL_PYTEST_OPTIONS) $(TESTS_METRICFLOW)/
-
-.PHONY: test-include-slow-dbt-metricflow
-test-include-slow-dbt-metricflow:
-	cd dbt-metricflow && hatch -v run dev-env:pytest -vv -n $(PARALLELISM) $(ADDITIONAL_PYTEST_OPTIONS) $(TESTS_DBT_METRICFLOW)/
-
-.PHONY: test-include-slow
-test-include-slow: test-include-slow-metricflow test-include-slow-dbt-metricflow
 
 .PHONY: test-postgres
 test-postgres:
@@ -115,7 +107,6 @@ test-clickhouse:
 .PHONY: lint
 lint:
 	hatch -v run dev-env:pre-commit run --verbose --all-files $(ADDITIONAL_PRECOMMIT_OPTIONS)
-	cd dbt-metricflow && hatch -v run dev-env:pre-commit run --verbose --all-files $(ADDITIONAL_PRECOMMIT_OPTIONS)
 
 # Running data warehouses locally
 .PHONY: postgres
@@ -144,11 +135,6 @@ regenerate-test-snapshots:
 populate-persistent-source-schemas:
 	python3 -m scripts.populate_persistent_source_schemas $(if $(ENGINE),--engine=$(ENGINE))
 
-# Sync dbt-semantic-interfaces files to metricflow-semantic-interfaces folder
-.PHONY: sync-dsi
-sync-dsi:
-	python scripts/sync_dsi.py
-
 # Re-generate snapshots for the default SQL engine.
 .PHONY: test-snap
 test-snap:
@@ -164,18 +150,10 @@ testx-snap:
 
 .PHONY: test-snap-slow
 test-snap-slow:
-	cd dbt-metricflow && hatch -v run dev-env:pytest -vv -n $(PARALLELISM) --overwrite-snapshots $(TESTS_DBT_METRICFLOW)/
 	hatch -v run dev-env:pytest -vv -n $(PARALLELISM) --overwrite-snapshots $(TESTS_METRICFLOW_SEMANTICS)/
 	hatch -v run dev-env:pytest -vv -n $(PARALLELISM) --overwrite-snapshots $(TESTS_METRICFLOW_SEMANTIC_INTERFACES)/
 	hatch -v run dev-env:pytest -vv -n $(PARALLELISM) --overwrite-snapshots $(TESTS_METRICFLOW)/
 
-.PHONY: test-build-packages-metricflow
-test-build-packages-metricflow:
-	PYTHONPATH=. python scripts/ci_tests/run_package_build_tests.py --metricflow-repo-directory=. --package metricflow
-
-.PHONY: test-build-packages-dbt-metricflow
-test-build-packages-dbt-metricflow:
-	PYTHONPATH=. python scripts/ci_tests/run_package_build_tests.py --metricflow-repo-directory=. --package dbt-metricflow
-
 .PHONY: test-build-packages
-test-build-packages: test-build-packages-metricflow test-build-packages-dbt-metricflow
+test-build-packages:
+	PYTHONPATH=. python scripts/ci_tests/run_package_build_tests.py --metricflow-repo-directory=.

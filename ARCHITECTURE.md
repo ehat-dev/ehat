@@ -25,7 +25,7 @@ definitions to their consumers.
 | Which relational operations produce the answer? | The [dataflow builder](metricflow/dataflow/builder/) constructs a graph of [nodes](metricflow/dataflow/nodes/). A [dataflow optimizer](metricflow/dataflow/optimizer/) rewrites that graph. |
 | How does a node become SQL? | [Plan conversion](metricflow/plan_conversion/to_sql_plan/) maps instances to columns, builds joins and chooses subqueries or common table expressions (CTEs). Shared expression types live in [semantics](metricflow_semantics/sql/). |
 | Can the SQL plan be simplified? How is it spelled on this engine? | [SQL optimizers](metricflow/sql/optimizer/) rewrite SQL nodes. [Renderers](metricflow/sql/render/) handle dialect syntax, quoting and parameters. |
-| How is the request run? | The [engine](metricflow/engine/metricflow_engine.py) coordinates planning and [execution](metricflow/execution/). Keep the dbt command line and adapter integration in [dbt-metricflow](dbt-metricflow/). |
+| How is a request compiled or run end to end? | The [engine](metricflow/engine/metricflow_engine.py) coordinates parsing, planning and rendering, then passes the SQL to a caller-supplied [client](metricflow/protocols/sql_client.py). Keep command lines, warehouse adapters and serving out of this repository. |
 
 Some stages share information. For example, the builder
 consults a conversion visitor to resolve a node's output, and metric evaluation uses
@@ -94,7 +94,7 @@ a shared subgraph when measuring traversal cost.
 - Enforce the package direction above. Core packages must not import the test suites,
   `dbt` or `dbt_metricflow`.
 - Metric evaluation, dataflow, plan conversion and SQL stay independent of the engine
-  and execution packages.
+  package.
 - Metric evaluation must not import dataflow. Neither stage imports the SQL plan package.
   Plan conversion must not import metric evaluation. SQL must not import metric
   evaluation, dataflow or plan conversion.

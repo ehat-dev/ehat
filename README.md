@@ -57,29 +57,16 @@ MetricFlow is distributed under the Apache 2.0 license. For details, please refe
 
 MetricFlow is developed and maintained as part of the [Open Semantic Interchange (OSI) initiative](https://www.snowflake.com/en/blog/open-semantic-interchange-ai-standard/). The OSI initiative is a collaborative effort among leading technology companies and data practitioners to establish a open standard for defining and exchanging semantic information, enabling AI/BI interoperability across different platforms and tools. 
 
-## Getting Started
+## Using this repository
 
-### Install MetricFlow
+This repository contains only the compiler: a semantic manifest and a metric query go in, and SQL for the chosen engine
+comes out. The dbt command line, warehouse adapters, telemetry and release tooling were removed from this fork of
+[MetricFlow](https://github.com/dbt-labs/metricflow), forked at commit
+[`4dd212bd`](https://github.com/dbt-labs/metricflow/commit/4dd212bdeac462b70c968410666d0f3ffc815ce8).
 
-MetricFlow can be installed from PyPi for use as a Python library with the following command:
-
-```
-pip install dbt-metricflow
-```
-
-MetricFlow currently serves as a query compilation and SQL rendering library, built to work in conjunction with a dbt project. As such, using MetricFlow requires a working dbt project and a dbt adapter. We provide the `dbt-metricflow` bundle for this purpose. You may choose to install other adapters as optional extras from dbt-metricflow.
-
-You may need to install Postgres or Graphviz. You can do so by following the install instructions for [Postgres](https://www.postgresql.org/download/) or [Graphviz](https://www.graphviz.org/download/). Mac users may prefer to use brew: `brew install postgresql` or `brew install graphviz`.
-
-### Tutorial
-
-The best way to get started is to follow the tutorial steps, which you can access by running:
-
-```
-mf tutorial
-```
-
-Note: this must be run from a dbt project root directory.
+The input is the semantic manifest that dbt generates (`target/semantic_manifest.json`), or MetricFlow YAML. To see how to
+compile a query, start with [`MetricFlowEngine.explain`](metricflow/engine/metricflow_engine.py). It needs a
+[`SqlClient`](metricflow/protocols/sql_client.py) to choose the SQL dialect, and only `MetricFlowEngine.query` runs SQL.
 
 ## Resources
 

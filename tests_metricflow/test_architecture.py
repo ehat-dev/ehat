@@ -15,7 +15,7 @@ import metricflow_semantic_interfaces
 import tests_metricflow
 import tests_metricflow_semantic_interfaces
 import tests_metricflow_semantics
-from metricflow import dataflow, engine, execution, metric_evaluation, plan_conversion, sql
+from metricflow import dataflow, engine, metric_evaluation, plan_conversion, sql
 from tests_metricflow import TESTS_METRICFLOW_DIRECTORY_ANCHOR
 
 logger = logging.getLogger(__name__)
@@ -43,10 +43,10 @@ _FORBIDDEN_IMPORTS: dict[ModuleType, tuple[ModuleType, ...]] = {
     metricflow_semantic_interfaces: (metricflow_semantics, metricflow),
     metricflow_semantics: (metricflow,),
     metricflow: (),
-    metric_evaluation: (dataflow, sql, engine, execution),
-    dataflow: (sql, engine, execution),
-    plan_conversion: (metric_evaluation, engine, execution),
-    sql: (metric_evaluation, dataflow, plan_conversion, engine, execution),
+    metric_evaluation: (dataflow, sql, engine),
+    dataflow: (sql, engine),
+    plan_conversion: (metric_evaluation, engine),
+    sql: (metric_evaluation, dataflow, plan_conversion, engine),
 }
 
 
