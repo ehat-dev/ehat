@@ -19,13 +19,8 @@ FROM (
   FROM (
     SELECT
       subq_29.listing__bookers AS listing__bookers
-      , subq_23.__bookers AS bookers
-    FROM (
-      SELECT
-        listing
-        , __bookers
-      FROM sma_28009_cte
-    ) subq_23
+      , sma_28009_cte.__bookers AS bookers
+    FROM sma_28009_cte
     LEFT OUTER JOIN (
       SELECT
         listing
@@ -35,7 +30,7 @@ FROM (
         listing
     ) subq_29
     ON
-      subq_23.listing = subq_29.listing
+      sma_28009_cte.listing = subq_29.listing
   ) subq_31
   WHERE listing__bookers > 1.00
 ) subq_32

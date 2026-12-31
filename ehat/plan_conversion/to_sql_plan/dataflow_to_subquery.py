@@ -409,6 +409,35 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             instance_set=node.data_set.instance_set,
         )
 
+    def _select_last_time(self, time_spine_data_set: SqlDataSet, time_spec: TimeDimensionSpec) -> SqlDataSet:
+        """Keep the row with the latest `time_spec`, or no rows if there are none.
+
+        This does not use MAX() because ClickHouse returns 1970-01-01 instead of NULL for the MAX() of no rows.
+        """
+        alias = self._next_unique_table_alias()
+        return SqlDataSet(
+            instance_set=time_spine_data_set.instance_set,
+            sql_select_node=SqlSelectStatementNode.create(
+                description="Keep the Last Time",
+                select_columns=create_simple_select_columns_for_instance_sets(
+                    column_resolver=self._column_association_resolver,
+                    table_alias_to_instance_set=OrderedDict({alias: time_spine_data_set.instance_set}),
+                ),
+                from_source=time_spine_data_set.checked_sql_select_node,
+                from_source_alias=alias,
+                order_bys=(
+                    SqlOrderByDescription(
+                        expr=SqlColumnReferenceExpression.from_column_reference(
+                            table_alias=alias,
+                            column_name=self._column_association_resolver.resolve_spec(time_spec).column_name,
+                        ),
+                        desc=True,
+                    ),
+                ),
+                limit=1,
+            ),
+        )
+
     def visit_join_over_time_range_node(self, node: JoinOverTimeRangeNode) -> SqlDataSet:
         """Generate time range join SQL."""
         table_alias_to_instance_set: OrderedDict[str, InstanceSet] = OrderedDict()
@@ -421,15 +450,44 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         )
         time_spine_data_set_alias = self._next_unique_table_alias()
         time_spine_data_set = self._make_time_spine_data_set(
-            agg_time_dimension_instances=agg_time_dimension_instances, time_range_constraint=node.time_range_constraint
+            agg_time_dimension_instances=agg_time_dimension_instances,
+            time_range_constraint=node.time_range_constraint,
+            time_spine_where_constraints=node.time_spine_filter_specs,
         )
 
         # Build the join description.
-        join_spec = self._choose_instance_for_time_spine_join(agg_time_dimension_instances).spec
+        source_times_data_set = self.get_output_data_set(node.source_times_node) if node.source_times_node else None
+        join_spec = self._choose_instance_for_time_spine_join(
+            source_times_data_set.instance_set.time_dimension_instances
+            if source_times_data_set is not None
+            else agg_time_dimension_instances
+        ).spec
+        if node.last_time_only:
+            time_spine_data_set = self._select_last_time(time_spine_data_set, join_spec)
         annotated_parent = parent_data_set.annotate(alias=parent_data_set_alias, metric_time_spec=join_spec)
         annotated_time_spine = time_spine_data_set.annotate(alias=time_spine_data_set_alias, metric_time_spec=join_spec)
+        range_joined_data_set = annotated_parent
+        join_to_source_times: Tuple[SqlJoinDescription, ...] = ()
+        if source_times_data_set is not None:
+            range_joined_data_set = source_times_data_set.annotate(
+                alias=self._next_unique_table_alias(), metric_time_spec=join_spec
+            )
+            join_to_source_times = (
+                SqlPlanJoinBuilder.make_column_equality_sql_join_description(
+                    right_source_node=parent_data_set.checked_sql_select_node,
+                    left_source_alias=range_joined_data_set.alias,
+                    right_source_alias=parent_data_set_alias,
+                    column_equality_descriptions=(
+                        ColumnEqualityDescription(
+                            left_column_alias=range_joined_data_set.metric_time_column_name,
+                            right_column_alias=annotated_parent.metric_time_column_name,
+                        ),
+                    ),
+                    join_type=SqlJoinType.INNER,
+                ),
+            )
         join_desc = SqlPlanJoinBuilder.make_cumulative_metric_time_range_join_description(
-            node=node, metric_data_set=annotated_parent, time_spine_data_set=annotated_time_spine
+            node=node, metric_data_set=range_joined_data_set, time_spine_data_set=annotated_time_spine
         )
 
         # Build select columns, replacing agg_time_dimensions from the parent node with columns from the time spine.
@@ -450,7 +508,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 select_columns=select_columns,
                 from_source=time_spine_data_set.checked_sql_select_node,
                 from_source_alias=time_spine_data_set_alias,
-                join_descs=(join_desc,),
+                join_descs=(join_desc, *join_to_source_times),
             ),
         )
 

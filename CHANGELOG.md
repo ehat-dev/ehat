@@ -43,6 +43,8 @@ Names in the generated SQL are the same as in MetricFlow, including `mf_internal
 - Turn on all dataflow plan optimizers by default, including for callers that build a dataflow plan directly
 - Return columns in the requested order within each type by default (dates, entities, dimensions, then metrics), instead
   of an order that depends on how the SQL was generated
+- Make running totals, averages, medians and distinct counts faster by matching the date range to distinct days instead
+  of to every row, and by reading only the last day when an all-time total has a date range but no date column
 
 ### Fixed
 
