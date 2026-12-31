@@ -64,107 +64,121 @@ FROM (
       , user__home_state_latest
   ) subq_34
   FULL OUTER JOIN (
-    -- Find conversions for user within the range of 7 day
+    -- Constrain Output with WHERE
     -- Select: ['__buys', 'user__home_state_latest', 'metric_time__day']
     -- Select: ['__buys', 'user__home_state_latest', 'metric_time__day']
     -- Aggregate Inputs for Simple Metrics
     SELECT
       metric_time__day
       , user__home_state_latest
-      , SUM(__buys) AS __buys
+      , SUM(buys) AS __buys
     FROM (
-      -- Dedupe the fanout with mf_internal_uuid in the conversion data set
-      SELECT DISTINCT
-        FIRST_VALUE(subq_41.__visits) OVER (
-          PARTITION BY
-            subq_44.user
-            , subq_44.metric_time__day
-            , subq_44.mf_internal_uuid
-          ORDER BY subq_41.metric_time__day DESC
-          ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-        ) AS __visits
-        , FIRST_VALUE(subq_41.visit__referrer_id) OVER (
-          PARTITION BY
-            subq_44.user
-            , subq_44.metric_time__day
-            , subq_44.mf_internal_uuid
-          ORDER BY subq_41.metric_time__day DESC
-          ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-        ) AS visit__referrer_id
-        , FIRST_VALUE(subq_41.user__home_state_latest) OVER (
-          PARTITION BY
-            subq_44.user
-            , subq_44.metric_time__day
-            , subq_44.mf_internal_uuid
-          ORDER BY subq_41.metric_time__day DESC
-          ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-        ) AS user__home_state_latest
-        , FIRST_VALUE(subq_41.metric_time__day) OVER (
-          PARTITION BY
-            subq_44.user
-            , subq_44.metric_time__day
-            , subq_44.mf_internal_uuid
-          ORDER BY subq_41.metric_time__day DESC
-          ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-        ) AS metric_time__day
-        , FIRST_VALUE(subq_41.user) OVER (
-          PARTITION BY
-            subq_44.user
-            , subq_44.metric_time__day
-            , subq_44.mf_internal_uuid
-          ORDER BY subq_41.metric_time__day DESC
-          ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-        ) AS user
-        , subq_44.mf_internal_uuid AS mf_internal_uuid
-        , subq_44.__buys AS __buys
+      -- Find conversions for user within the range of 7 day
+      SELECT
+        metric_time__day
+        , visit__referrer_id
+        , user__home_state_latest
+        , __buys AS buys
       FROM (
-        -- Constrain Output with WHERE
-        -- Select: ['__visits', 'visit__referrer_id', 'user__home_state_latest', 'metric_time__day', 'user']
-        SELECT
-          metric_time__day
-          , subq_39.user
-          , visit__referrer_id
-          , user__home_state_latest
-          , visits AS __visits
+        -- Dedupe the fanout with mf_internal_uuid in the conversion data set
+        SELECT DISTINCT
+          FIRST_VALUE(subq_40.__visits) OVER (
+            PARTITION BY
+              subq_43.user
+              , subq_43.metric_time__day
+              , subq_43.mf_internal_uuid
+            ORDER BY
+              subq_40.metric_time__day DESC
+              , subq_40.user__home_state_latest
+              , subq_40.visit__referrer_id
+            ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+          ) AS __visits
+          , FIRST_VALUE(subq_40.visit__referrer_id) OVER (
+            PARTITION BY
+              subq_43.user
+              , subq_43.metric_time__day
+              , subq_43.mf_internal_uuid
+            ORDER BY
+              subq_40.metric_time__day DESC
+              , subq_40.user__home_state_latest
+              , subq_40.visit__referrer_id
+            ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+          ) AS visit__referrer_id
+          , FIRST_VALUE(subq_40.user__home_state_latest) OVER (
+            PARTITION BY
+              subq_43.user
+              , subq_43.metric_time__day
+              , subq_43.mf_internal_uuid
+            ORDER BY
+              subq_40.metric_time__day DESC
+              , subq_40.user__home_state_latest
+              , subq_40.visit__referrer_id
+            ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+          ) AS user__home_state_latest
+          , FIRST_VALUE(subq_40.metric_time__day) OVER (
+            PARTITION BY
+              subq_43.user
+              , subq_43.metric_time__day
+              , subq_43.mf_internal_uuid
+            ORDER BY
+              subq_40.metric_time__day DESC
+              , subq_40.user__home_state_latest
+              , subq_40.visit__referrer_id
+            ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+          ) AS metric_time__day
+          , FIRST_VALUE(subq_40.user) OVER (
+            PARTITION BY
+              subq_43.user
+              , subq_43.metric_time__day
+              , subq_43.mf_internal_uuid
+            ORDER BY
+              subq_40.metric_time__day DESC
+              , subq_40.user__home_state_latest
+              , subq_40.visit__referrer_id
+            ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+          ) AS user
+          , subq_43.mf_internal_uuid AS mf_internal_uuid
+          , subq_43.__buys AS __buys
         FROM (
           -- Join Standard Outputs
+          -- Select: ['__visits', 'visit__referrer_id', 'user__home_state_latest', 'metric_time__day', 'user']
           -- Select: ['__visits', 'visit__referrer_id', 'user__home_state_latest', 'metric_time__day', 'user']
           SELECT
             sma_28019_cte.metric_time__day AS metric_time__day
             , sma_28019_cte.user AS user
             , sma_28019_cte.visit__referrer_id AS visit__referrer_id
             , rss_28028_cte.home_state_latest AS user__home_state_latest
-            , sma_28019_cte.__visits AS visits
+            , sma_28019_cte.__visits AS __visits
           FROM sma_28019_cte
           LEFT OUTER JOIN
             rss_28028_cte
           ON
             sma_28019_cte.user = rss_28028_cte.user
-        ) subq_39
-        WHERE visit__referrer_id = '123456'
-      ) subq_41
-      INNER JOIN (
-        -- Read Elements From Semantic Model 'buys_source'
-        -- Metric Time Dimension 'ds'
-        -- Add column with generated UUID
-        SELECT
-          DATE_TRUNC('day', ds) AS metric_time__day
-          , user_id AS user
-          , 1 AS __buys
-          , UUID_GENERATE() AS mf_internal_uuid
-        FROM ***************************.fct_buys buys_source_src_28000
-      ) subq_44
-      ON
-        (
-          subq_41.user = subq_44.user
-        ) AND (
+        ) subq_40
+        INNER JOIN (
+          -- Read Elements From Semantic Model 'buys_source'
+          -- Metric Time Dimension 'ds'
+          -- Add column with generated UUID
+          SELECT
+            DATE_TRUNC('day', ds) AS metric_time__day
+            , user_id AS user
+            , 1 AS __buys
+            , UUID_GENERATE() AS mf_internal_uuid
+          FROM ***************************.fct_buys buys_source_src_28000
+        ) subq_43
+        ON
           (
-            subq_41.metric_time__day <= subq_44.metric_time__day
+            subq_40.user = subq_43.user
           ) AND (
-            subq_41.metric_time__day > TIMESTAMPADD(day, -7, subq_44.metric_time__day)
+            (
+              subq_40.metric_time__day <= subq_43.metric_time__day
+            ) AND (
+              subq_40.metric_time__day > TIMESTAMPADD(day, -7, subq_43.metric_time__day)
+            )
           )
-        )
+      ) subq_44
     ) subq_45
+    WHERE visit__referrer_id = '123456'
     GROUP BY
       metric_time__day
       , user__home_state_latest

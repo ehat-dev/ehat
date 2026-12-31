@@ -66,7 +66,9 @@ FROM (
             subq_32.user
             , subq_32.metric_time__day
             , subq_32.mf_internal_uuid
-          ORDER BY subq_29.metric_time__day DESC
+          ORDER BY
+            subq_29.metric_time__day DESC
+            , subq_29.visit__referrer_id
           ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
         ) AS __visits
         , FIRST_VALUE(subq_29.visit__referrer_id) OVER (
@@ -74,7 +76,9 @@ FROM (
             subq_32.user
             , subq_32.metric_time__day
             , subq_32.mf_internal_uuid
-          ORDER BY subq_29.metric_time__day DESC
+          ORDER BY
+            subq_29.metric_time__day DESC
+            , subq_29.visit__referrer_id
           ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
         ) AS visit__referrer_id
         , FIRST_VALUE(subq_29.metric_time__day) OVER (
@@ -82,7 +86,9 @@ FROM (
             subq_32.user
             , subq_32.metric_time__day
             , subq_32.mf_internal_uuid
-          ORDER BY subq_29.metric_time__day DESC
+          ORDER BY
+            subq_29.metric_time__day DESC
+            , subq_29.visit__referrer_id
           ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
         ) AS metric_time__day
         , FIRST_VALUE(subq_29.user) OVER (
@@ -90,7 +96,9 @@ FROM (
             subq_32.user
             , subq_32.metric_time__day
             , subq_32.mf_internal_uuid
-          ORDER BY subq_29.metric_time__day DESC
+          ORDER BY
+            subq_29.metric_time__day DESC
+            , subq_29.visit__referrer_id
           ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
         ) AS user
         , subq_32.mf_internal_uuid AS mf_internal_uuid

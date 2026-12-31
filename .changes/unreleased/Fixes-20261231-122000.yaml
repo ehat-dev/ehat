@@ -1,0 +1,6 @@
+kind: Fixes
+body: Match each conversion with its latest event before applying the query's column filters
+time: 2026-12-31T12:20:00.000000-08:00
+custom:
+  Author: nhandel
+  Issue: None

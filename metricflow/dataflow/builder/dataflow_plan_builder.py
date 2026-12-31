@@ -443,9 +443,10 @@ class DataflowPlanBuilder:
         # can happen after that range but still fall within its opportunity's window.
         disabled_pushdown_state = PredicatePushdownState.with_pushdown_disabled()
 
-        # The time range and the date filters in the query select the opportunities to show. They can't change which
-        # opportunity gets a conversion, so apply them after the match. e.g. for signups on January 3 and 7 and a purchase
-        # on January 7, a range that ends on January 6 must not move the purchase to the January 3 signup.
+        # The time range and the filters in the query select the opportunities to show. They can't change which
+        # opportunity gets a conversion, so apply them after the match. e.g. for a free signup on January 3, a paid signup on
+        # January 7, and a purchase on January 7, neither a range that ends on January 6 nor a filter for free signups may
+        # move the purchase to the January 3 signup.
         # Only the start of the range is safe to apply early, as the match prefers later opportunities.
         time_range_constraint = predicate_pushdown_state.time_range_constraint
         time_range_only_pushdown_state = PredicatePushdownState.create(
@@ -466,13 +467,14 @@ class DataflowPlanBuilder:
         # Keep the event predicates separate from filters used to fill dates after aggregation.
         base_filters = base_simple_metric_recipe.combined_filter_specs
         conversion_filters = conversion_simple_metric_recipe.pre_aggregation_filter_specs
-        # With an offset, `base_filters` leaves out the date filters that apply after the shift.
-        date_filter_specs = self._query_helper.split_filters_by_aggregation_time_dimension_references(
-            metric_reference=metric_spec.reference,
-            filter_specs=tuple(
-                filter_spec for filter_spec in metric_spec.where_filter_specs if filter_spec in base_filters
-            ),
-        ).filters_with_only_agg_time_dimension_references
+        # Filters in metric definitions select which opportunities can get a conversion. A filter that is listed more often
+        # than in the query is also in a definition.
+        event_filter_specs = base_simple_metric_recipe.pre_aggregation_filter_specs
+        filter_specs_after_match = tuple(
+            filter_spec
+            for filter_spec in option_set.query_filter_specs
+            if 0 < event_filter_specs.count(filter_spec) <= option_set.query_filter_specs.count(filter_spec)
+        )
         base_simple_metric_recipe, matched_aggregation_recipe = conversion_aggregation_recipes(
             recipe=conversion_simple_metric_recipe,
             base_recipe=base_simple_metric_recipe,
@@ -547,7 +549,14 @@ class DataflowPlanBuilder:
 
         # Filter the source nodes with only the required specs needed for the calculation
         constant_property_specs = []
-        required_local_specs = [base_spec, entity_spec, min_metric_time_spec] + list(
+        # The match uses a grain that both events have. The base event can have a finer one, which is needed to find the
+        # latest event. e.g. for hourly signups and daily purchases, the last signup of the day.
+        base_metric_time_spec = DataSet.metric_time_dimension_spec(
+            ExpandedTimeGranularity.from_time_granularity(
+                base_simple_metric_recipe.simple_metric_input.agg_time_dimension_grain
+            )
+        )
+        required_local_specs = [base_spec, entity_spec, min_metric_time_spec, base_metric_time_spec] + list(
             base_source_node_recipe.required_local_linkable_specs.as_tuple
         )
         for constant_property in constant_properties or []:
@@ -589,7 +598,7 @@ class DataflowPlanBuilder:
             .dedupe(),
             custom_granularity_specs=base_required_linkable_specs.time_dimension_specs_with_custom_grain,
             where_filter_specs=tuple(
-                filter_spec for filter_spec in base_filters if filter_spec not in date_filter_specs
+                filter_spec for filter_spec in base_filters if filter_spec not in filter_specs_after_match
             ),
         )
 
@@ -608,9 +617,9 @@ class DataflowPlanBuilder:
             window=window,
             constant_properties=constant_property_specs,
         )
-        if date_filter_specs:
+        if filter_specs_after_match:
             join_conversion_node = WhereFilterNode.create(
-                parent_node=join_conversion_node, filter_specs=date_filter_specs
+                parent_node=join_conversion_node, filter_specs=filter_specs_after_match
             )
         if time_range_constraint is not None:
             join_conversion_node = ConstrainTimeRangeNode.create(
@@ -661,7 +670,7 @@ class DataflowPlanBuilder:
             filter_location=WhereFilterLocation.for_metric(metric_spec.reference),
             filter_intersection=metric.filter,
         )
-        # With an offset, dates are filtered after the shift. Other filters select the opportunities, so that the
+        # With an offset, dates are filtered after the shift. Other filters apply to the opportunities, so that the
         # shifted rate has the same value as the rate without an offset.
         offset_filter_splits = tuple(
             self._query_helper.split_filters_by_aggregation_time_dimension_references(
@@ -669,16 +678,19 @@ class DataflowPlanBuilder:
             )
             for offset in offsets
         )
-        base_filters = tuple(
-            dict.fromkeys(
-                (() if metric_spec.has_time_offset else tuple(metric_spec.where_filter_specs))
-                + tuple(
-                    predicate
-                    for split in offset_filter_splits
-                    for predicate in split.filters_without_agg_time_dimension_references
-                )
-            )
+        base_filters = (() if metric_spec.has_time_offset else tuple(metric_spec.where_filter_specs)) + tuple(
+            predicate
+            for split in offset_filter_splits
+            for predicate in split.filters_without_agg_time_dimension_references
         )
+        if offsets:
+            # The query's date filters don't reach the opportunities, so a date filter there is from a metric definition.
+            option_set = replace(
+                option_set,
+                query_filter_specs=self._query_helper.split_filters_by_aggregation_time_dimension_references(
+                    metric_reference=metric_reference, filter_specs=option_set.query_filter_specs
+                ).filters_without_agg_time_dimension_references,
+            )
         base_metric_recipe, conversion_metric_recipe = self._build_input_recipes_for_conversion_metric(
             metric_reference=metric_spec.reference,
             conversion_type_params=conversion_type_params,
