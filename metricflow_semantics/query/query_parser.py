@@ -99,6 +99,7 @@ class MetricFlowQueryParser:
         time_constraint_end: Optional[datetime.datetime] = None,
         order_by_names: Optional[Sequence[str]] = None,
         order_by_parameters: Optional[Sequence[OrderByQueryParameter]] = None,
+        min_max_only: bool = False,
         apply_group_by: bool = True,
     ) -> ParseQueryResult:
         """Parse and validate a query using parameters from a pre-defined / saved query.
@@ -132,7 +133,7 @@ class MetricFlowQueryParser:
             limit=limit,
             order_by_names=order_by_names,
             order_by=order_by_parameters,
-            min_max_only=False,
+            min_max_only=min_max_only,
             apply_group_by=apply_group_by,
         )
 
