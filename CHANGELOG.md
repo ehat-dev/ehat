@@ -28,8 +28,14 @@ Names in the generated SQL are the same as in MetricFlow, including `mf_internal
 
 ### Added
 
-- Optional optimizers that add up each day once in rolling metrics, reuse identical parts of a query, and compute
+- Optimizers that add up each day once in rolling metrics, reuse identical parts of a query, and compute
   share-of-total metrics in one pass
+
+### Changed
+
+- Turn on all dataflow plan optimizers by default. Pass `dataflow_plan_optimizations` to choose them for a query
+- Return columns in the requested order within each type by default (dates, entities, dimensions, then metrics), instead
+  of an order that depends on how the SQL was generated
 
 ### Fixed
 

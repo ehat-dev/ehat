@@ -54,11 +54,8 @@ class DataflowPlanOptimization(Enum):
 
     @staticmethod
     def enabled_optimizations() -> FrozenSet[DataflowPlanOptimization]:
-        """Set of DataflowPlanOptimization that are currently enabled.
-
-        Predicate pushdown optimizer is currently disabled.
-        """
-        return frozenset((DataflowPlanOptimization.SOURCE_SCAN,))
+        """Optimizations that are applied to a query by default."""
+        return DataflowPlanOptimization.all_optimizations()
 
 
 class DataflowPlanOptimizerFactory:

@@ -14,10 +14,13 @@ WITH sma_28009_cte AS (
   FROM ***************************.fct_bookings bookings_source_src_28000
 )
 
-, rss_28018_cte AS (
+, pfe_11_cte AS (
   -- Read From Time Spine 'mf_time_spine'
+  -- Change Column Aliases
+  -- Select: ['metric_time__day']
+  -- Select: ['metric_time__day']
   SELECT
-    ds AS ds__day
+    ds AS metric_time__day
   FROM ***************************.mf_time_spine time_spine_src_28006
 )
 
@@ -27,9 +30,9 @@ SELECT
 FROM (
   -- Combine Aggregated Outputs
   SELECT
-    COALESCE(subq_33.metric_time__day, subq_43.metric_time__day) AS metric_time__day
+    COALESCE(subq_33.metric_time__day, subq_40.metric_time__day) AS metric_time__day
     , COALESCE(MAX(subq_33.bookings_fill_nulls_with_0), 0) AS bookings_fill_nulls_with_0
-    , MAX(subq_43.bookings_2_weeks_ago) AS bookings_2_weeks_ago
+    , MAX(subq_40.bookings_2_weeks_ago) AS bookings_2_weeks_ago
   FROM (
     -- Compute Metrics via Expressions
     SELECT
@@ -38,9 +41,9 @@ FROM (
     FROM (
       -- Join to Time Spine Dataset
       SELECT
-        rss_28018_cte.ds__day AS metric_time__day
+        pfe_11_cte.metric_time__day AS metric_time__day
         , subq_27.__bookings_fill_nulls_with_0 AS __bookings_fill_nulls_with_0
-      FROM rss_28018_cte
+      FROM pfe_11_cte
       LEFT OUTER JOIN (
         -- Read From CTE For node_id=sma_28009
         -- Select: ['__bookings_fill_nulls_with_0', 'metric_time__day']
@@ -54,16 +57,16 @@ FROM (
           metric_time__day
       ) subq_27
       ON
-        rss_28018_cte.ds__day = subq_27.metric_time__day
+        pfe_11_cte.metric_time__day = subq_27.metric_time__day
     ) subq_32
   ) subq_33
   FULL OUTER JOIN (
     -- Join to Time Spine Dataset
     -- Compute Metrics via Expressions
     SELECT
-      rss_28018_cte.ds__day AS metric_time__day
+      pfe_11_cte.metric_time__day AS metric_time__day
       , subq_37.__bookings AS bookings_2_weeks_ago
-    FROM rss_28018_cte
+    FROM pfe_11_cte
     INNER JOIN (
       -- Read From CTE For node_id=sma_28009
       -- Select: ['__bookings', 'metric_time__day']
@@ -77,10 +80,10 @@ FROM (
         metric_time__day
     ) subq_37
     ON
-      DATE_SUB(CAST(rss_28018_cte.ds__day AS DATETIME), INTERVAL 14 day) = subq_37.metric_time__day
-  ) subq_43
+      DATE_SUB(CAST(pfe_11_cte.metric_time__day AS DATETIME), INTERVAL 14 day) = subq_37.metric_time__day
+  ) subq_40
   ON
-    subq_33.metric_time__day = subq_43.metric_time__day
+    subq_33.metric_time__day = subq_40.metric_time__day
   GROUP BY
     metric_time__day
-) subq_44
+) subq_41

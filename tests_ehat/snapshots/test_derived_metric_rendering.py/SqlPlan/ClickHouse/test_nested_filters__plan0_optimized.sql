@@ -21,9 +21,9 @@ FROM (
     average_booking_value * bookings / NULLIF(booking_value, 0) AS instant_lux_booking_value_rate
   FROM (
     SELECT
-      MAX(subq_39.average_booking_value) AS average_booking_value
-      , MAX(subq_39.bookings) AS bookings
-      , MAX(subq_45.booking_value) AS booking_value
+      MAX(subq_42.average_booking_value) AS average_booking_value
+      , MAX(subq_42.bookings) AS bookings
+      , MAX(subq_48.booking_value) AS booking_value
     FROM (
       SELECT
         AVG(__average_booking_value) AS average_booking_value
@@ -43,10 +43,10 @@ FROM (
             ***************************.dim_listings_latest listings_latest_src_28000
           ON
             sma_28009_cte.listing = listings_latest_src_28000.listing_id
-        ) subq_35
+        ) subq_38
         WHERE (listing__is_lux_latest) AND (booking__is_instant)
-      ) subq_36
-    ) subq_39
+      ) subq_39
+    ) subq_42
     CROSS JOIN (
       SELECT
         SUM(__booking_value) AS booking_value
@@ -58,10 +58,10 @@ FROM (
             booking__is_instant
             , __booking_value AS booking_value
           FROM sma_28009_cte
-        ) subq_41
+        ) subq_44
         WHERE booking__is_instant
-      ) subq_42
-    ) subq_45
-  ) subq_46
-) subq_47
+      ) subq_45
+    ) subq_48
+  ) subq_49
+) subq_50
 SETTINGS join_use_nulls = 1

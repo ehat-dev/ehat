@@ -218,7 +218,7 @@ class EhatQueryRequest:
             apply_group_by=apply_group_by,
             output_column_order_mode=output_column_order_mode
             if output_column_order_mode is not None
-            else OutputColumnOrderMode.LEGACY_TYPE_GROUPED,
+            else OutputColumnOrderMode.TYPE_GROUPED,
         )
 
     def with_request_id(self, request_id: EhatRequestId) -> EhatQueryRequest:  # noqa: D102

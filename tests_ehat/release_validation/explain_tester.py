@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import concurrent
+import dataclasses
 import logging
 import multiprocessing
 import string
@@ -148,7 +149,11 @@ class DuckDbExplainTester:
         empty_request_id = EhatRequestId("")
 
         for request in self._request_generator.generate_requests(manifest_setup.semantic_manifest):
-            request_name = "query_" + ehat_sha1_iterables([str(request.with_request_id(empty_request_id))])[:8]
+            # A set of several optimizations prints in a different order on each run, so leave it out of the name.
+            request_to_hash = dataclasses.replace(
+                request, request_id=empty_request_id, dataflow_plan_optimizations=frozenset()
+            )
+            request_name = "query_" + ehat_sha1_iterables([str(request_to_hash)])[:8]
             task = EhatExplainTask(
                 manifest_setup=manifest_setup,
                 request_name=request_name,

@@ -27,30 +27,43 @@ FROM (
   FROM (
     -- Join Self Over Time Range
     -- Select: ['__revenue', 'revenue_instance__ds__quarter', 'revenue_instance__ds__year', 'metric_time__day']
-    -- Select: ['__revenue', 'revenue_instance__ds__quarter', 'revenue_instance__ds__year', 'metric_time__day']
     -- Aggregate Inputs for Simple Metrics
     -- Compute Metrics via Expressions
     -- Compute Metrics via Expressions
     SELECT
-      DATE_TRUNC('quarter', subq_15.ds) AS revenue_instance__ds__quarter
-      , DATE_TRUNC('year', subq_15.ds) AS revenue_instance__ds__year
-      , subq_15.ds AS metric_time__day
-      , SUM(revenue_src_28000.revenue) AS revenue_mtd
-    FROM ***************************.mf_time_spine subq_15
-    INNER JOIN
-      ***************************.fct_revenue revenue_src_28000
+      DATE_TRUNC('quarter', subq_17.ds) AS revenue_instance__ds__quarter
+      , DATE_TRUNC('year', subq_17.ds) AS revenue_instance__ds__year
+      , subq_17.ds AS metric_time__day
+      , SUM(subq_15.__revenue) AS revenue_mtd
+    FROM ***************************.mf_time_spine subq_17
+    INNER JOIN (
+      -- Read Elements From Semantic Model 'revenue'
+      -- Metric Time Dimension 'ds'
+      -- Select: ['__revenue', 'revenue_instance__ds__quarter', 'revenue_instance__ds__year', 'metric_time__day']
+      -- Aggregate Inputs for Simple Metrics
+      SELECT
+        DATE_TRUNC('quarter', created_at) AS revenue_instance__ds__quarter
+        , DATE_TRUNC('year', created_at) AS revenue_instance__ds__year
+        , DATE_TRUNC('day', created_at) AS metric_time__day
+        , SUM(revenue) AS __revenue
+      FROM ***************************.fct_revenue revenue_src_28000
+      GROUP BY
+        DATE_TRUNC('quarter', created_at)
+        , DATE_TRUNC('year', created_at)
+        , DATE_TRUNC('day', created_at)
+    ) subq_15
     ON
       (
-        DATE_TRUNC('day', revenue_src_28000.created_at) <= subq_15.ds
+        subq_15.metric_time__day <= subq_17.ds
       ) AND (
-        DATE_TRUNC('day', revenue_src_28000.created_at) >= DATE_TRUNC('month', subq_15.ds)
+        subq_15.metric_time__day >= DATE_TRUNC('month', subq_17.ds)
       )
     GROUP BY
-      DATE_TRUNC('quarter', subq_15.ds)
-      , DATE_TRUNC('year', subq_15.ds)
-      , subq_15.ds
-  ) subq_21
-) subq_22
+      DATE_TRUNC('quarter', subq_17.ds)
+      , DATE_TRUNC('year', subq_17.ds)
+      , subq_17.ds
+  ) subq_22
+) subq_23
 GROUP BY
   revenue_instance__ds__quarter
   , revenue_instance__ds__year

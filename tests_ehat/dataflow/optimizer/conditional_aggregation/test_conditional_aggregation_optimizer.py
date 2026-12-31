@@ -158,15 +158,15 @@ def test_expr_renderer_propagates_bind_parameters_in_logical_and_case() -> None:
     }
 
 
-def test_opt_in_registration_and_ratio_metric_collapses_full_outer_join(
+def test_registration_and_ratio_metric_collapses_full_outer_join(
     ehat_engine_test_fixture_mapping: Mapping[SemanticManifestSetup, EhatEngineTestFixture],
 ) -> None:
-    """`CONDITIONAL_AGGREGATION` is opt-in and collapses `instant_booking_value_ratio` into one pass."""
+    """`CONDITIONAL_AGGREGATION` is on by default and collapses `instant_booking_value_ratio` into one pass."""
     assert DataflowPlanOptimization.CONDITIONAL_AGGREGATION in DataflowPlanOptimization.all_optimizations()
-    assert DataflowPlanOptimization.CONDITIONAL_AGGREGATION not in DataflowPlanOptimization.enabled_optimizations()
+    assert DataflowPlanOptimization.CONDITIONAL_AGGREGATION in DataflowPlanOptimization.enabled_optimizations()
 
     fixture = ehat_engine_test_fixture_mapping[SemanticManifestSetup.SIMPLE_MANIFEST]
-    base_opts = DataflowPlanOptimization.enabled_optimizations()
+    base_opts = frozenset((DataflowPlanOptimization.SOURCE_SCAN,))
     opt_opts = base_opts | frozenset((DataflowPlanOptimization.CONDITIONAL_AGGREGATION,))
 
     req_base = EhatQueryRequest.create(
@@ -199,7 +199,7 @@ def test_two_differently_filtered_metrics_emit_union_where_and_idempotency(
 ) -> None:
     """Two filtered metrics emit `WHERE (f1) OR (f2)` and `CASE WHEN`, with zero `FULL OUTER JOIN`."""
     fixture = ehat_engine_test_fixture_mapping[SemanticManifestSetup.SIMPLE_MANIFEST]
-    base_opts = DataflowPlanOptimization.enabled_optimizations()
+    base_opts = frozenset((DataflowPlanOptimization.SOURCE_SCAN,))
     opt_opts = base_opts | frozenset((DataflowPlanOptimization.CONDITIONAL_AGGREGATION,))
 
     ex_base = fixture.ehat_engine.explain(
@@ -235,7 +235,7 @@ def test_scalar_totals_replaces_cross_join(
 ) -> None:
     """Empty group-by scalar totals collapse `CROSS JOIN` into one ungrouped conditional aggregation."""
     fixture = ehat_engine_test_fixture_mapping[SemanticManifestSetup.SIMPLE_MANIFEST]
-    base_opts = DataflowPlanOptimization.enabled_optimizations()
+    base_opts = frozenset((DataflowPlanOptimization.SOURCE_SCAN,))
     opt_opts = base_opts | frozenset((DataflowPlanOptimization.CONDITIONAL_AGGREGATION,))
 
     ex_base = fixture.ehat_engine.explain(
@@ -269,7 +269,7 @@ def test_partial_merge_with_count_distinct_metric(
 ) -> None:
     """`COUNT_DISTINCT` (`bookers`) stays separate while compatible simple metrics merge under `CombineAggregatedOutputsNode`."""
     fixture = ehat_engine_test_fixture_mapping[SemanticManifestSetup.SIMPLE_MANIFEST]
-    opt_opts = DataflowPlanOptimization.enabled_optimizations() | frozenset(
+    opt_opts = frozenset((DataflowPlanOptimization.SOURCE_SCAN,)) | frozenset(
         (DataflowPlanOptimization.CONDITIONAL_AGGREGATION,)
     )
 
@@ -292,7 +292,7 @@ def test_shared_dimension_join_merges_structurally_without_pr2(
 ) -> None:
     """Branches with separate but structurally identical `JoinOnEntitiesNode`s merge cleanly standalone."""
     fixture = ehat_engine_test_fixture_mapping[SemanticManifestSetup.SIMPLE_MANIFEST]
-    opt_opts = DataflowPlanOptimization.enabled_optimizations() | frozenset(
+    opt_opts = frozenset((DataflowPlanOptimization.SOURCE_SCAN,)) | frozenset(
         (DataflowPlanOptimization.CONDITIONAL_AGGREGATION,)
     )
 
@@ -314,7 +314,7 @@ def test_clickhouse_and_bigquery_rendering_and_shadowing_guard(
 ) -> None:
     """Conditional aggregation renders cleanly on ClickHouse and BigQuery, and guards ClickHouse alias shadowing."""
     fixture = ehat_engine_test_fixture_mapping[SemanticManifestSetup.SIMPLE_MANIFEST]
-    opt_opts = DataflowPlanOptimization.enabled_optimizations() | frozenset(
+    opt_opts = frozenset((DataflowPlanOptimization.SOURCE_SCAN,)) | frozenset(
         (DataflowPlanOptimization.CONDITIONAL_AGGREGATION,)
     )
 
@@ -628,7 +628,7 @@ def test_negative_fallbacks_semi_additive_and_percentile(
 ) -> None:
     """Semi-additive ratio (`regional_starting_balance_ratios`) and percentile metrics fall back safely."""
     fixture = ehat_engine_test_fixture_mapping[SemanticManifestSetup.SIMPLE_MANIFEST]
-    opt_opts = DataflowPlanOptimization.enabled_optimizations() | frozenset(
+    opt_opts = frozenset((DataflowPlanOptimization.SOURCE_SCAN,)) | frozenset(
         (DataflowPlanOptimization.CONDITIONAL_AGGREGATION,)
     )
 

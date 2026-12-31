@@ -4,10 +4,13 @@ sql_engine: Postgres
 ---
 -- Compute Metrics via Expressions
 -- Write to DataTable
-WITH rss_28018_cte AS (
+WITH pfe_9_cte AS (
   -- Read From Time Spine 'mf_time_spine'
+  -- Change Column Aliases
+  -- Select: ['metric_time__day']
+  -- Select: ['metric_time__day']
   SELECT
-    ds AS ds__day
+    ds AS metric_time__day
   FROM ***************************.mf_time_spine time_spine_src_28006
 )
 
@@ -17,9 +20,9 @@ SELECT
 FROM (
   -- Join to Time Spine Dataset
   SELECT
-    rss_28018_cte.ds__day AS metric_time__day
+    pfe_9_cte.metric_time__day AS metric_time__day
     , subq_31.bookings_offset_once AS bookings_offset_once
-  FROM rss_28018_cte
+  FROM pfe_9_cte
   INNER JOIN (
     -- Compute Metrics via Expressions
     SELECT
@@ -29,9 +32,9 @@ FROM (
       -- Join to Time Spine Dataset
       -- Compute Metrics via Expressions
       SELECT
-        rss_28018_cte.ds__day AS metric_time__day
+        pfe_9_cte.metric_time__day AS metric_time__day
         , subq_24.__bookings AS bookings
-      FROM rss_28018_cte
+      FROM pfe_9_cte
       INNER JOIN (
         -- Constrain Output with WHERE
         -- Select: ['__bookings', 'metric_time__day']
@@ -54,9 +57,9 @@ FROM (
           metric_time__day
       ) subq_24
       ON
-        rss_28018_cte.ds__day - MAKE_INTERVAL(days => 5) = subq_24.metric_time__day
+        pfe_9_cte.metric_time__day - MAKE_INTERVAL(days => 5) = subq_24.metric_time__day
     ) subq_30
   ) subq_31
   ON
-    rss_28018_cte.ds__day - MAKE_INTERVAL(days => 2) = subq_31.metric_time__day
-) subq_36
+    pfe_9_cte.metric_time__day - MAKE_INTERVAL(days => 2) = subq_31.metric_time__day
+) subq_33

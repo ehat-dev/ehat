@@ -4,13 +4,23 @@ sql_engine: DuckDB
 ---
 -- Compute Metrics via Expressions
 -- Write to DataTable
-WITH sma_28009_cte AS (
-  -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
+WITH am_2_cte AS (
+  -- Aggregate Inputs for Simple Metrics
   SELECT
-    DATE_TRUNC('day', ds) AS metric_time__day
-    , 1 AS __bookings
-  FROM ***************************.fct_bookings bookings_source_src_28000
+    metric_time__day
+    , SUM(__bookings) AS __bookings
+  FROM (
+    -- Read Elements From Semantic Model 'bookings_source'
+    -- Metric Time Dimension 'ds'
+    -- Select: ['__bookings', 'metric_time__day']
+    -- Select: ['__bookings', 'metric_time__day']
+    SELECT
+      DATE_TRUNC('day', ds) AS metric_time__day
+      , 1 AS __bookings
+    FROM ***************************.fct_bookings bookings_source_src_28000
+  ) subq_21
+  GROUP BY
+    metric_time__day
 )
 
 SELECT
@@ -19,46 +29,24 @@ SELECT
 FROM (
   -- Combine Aggregated Outputs
   SELECT
-    COALESCE(subq_23.metric_time__day, subq_33.metric_time__day) AS metric_time__day
-    , MAX(subq_23.bookings) AS bookings
-    , MAX(subq_33.bookings_2_weeks_ago) AS bookings_2_weeks_ago
-  FROM (
-    -- Read From CTE For node_id=sma_28009
-    -- Select: ['__bookings', 'metric_time__day']
-    -- Select: ['__bookings', 'metric_time__day']
-    -- Aggregate Inputs for Simple Metrics
-    -- Compute Metrics via Expressions
-    SELECT
-      metric_time__day
-      , SUM(__bookings) AS bookings
-    FROM sma_28009_cte
-    GROUP BY
-      metric_time__day
-  ) subq_23
+    COALESCE(am_2_cte.metric_time__day, subq_30.metric_time__day) AS metric_time__day
+    , MAX(am_2_cte.__bookings) AS bookings
+    , MAX(subq_30.bookings_2_weeks_ago) AS bookings_2_weeks_ago
+  FROM am_2_cte
   FULL OUTER JOIN (
     -- Join to Time Spine Dataset
     -- Compute Metrics via Expressions
     SELECT
       time_spine_src_28006.ds AS metric_time__day
-      , subq_27.__bookings AS bookings_2_weeks_ago
+      , am_2_cte.__bookings AS bookings_2_weeks_ago
     FROM ***************************.mf_time_spine time_spine_src_28006
-    INNER JOIN (
-      -- Read From CTE For node_id=sma_28009
-      -- Select: ['__bookings', 'metric_time__day']
-      -- Select: ['__bookings', 'metric_time__day']
-      -- Aggregate Inputs for Simple Metrics
-      SELECT
-        metric_time__day
-        , SUM(__bookings) AS __bookings
-      FROM sma_28009_cte
-      GROUP BY
-        metric_time__day
-    ) subq_27
+    INNER JOIN
+      am_2_cte
     ON
-      time_spine_src_28006.ds - INTERVAL 14 day = subq_27.metric_time__day
-  ) subq_33
+      time_spine_src_28006.ds - INTERVAL 14 day = am_2_cte.metric_time__day
+  ) subq_30
   ON
-    subq_23.metric_time__day = subq_33.metric_time__day
+    am_2_cte.metric_time__day = subq_30.metric_time__day
   GROUP BY
-    COALESCE(subq_23.metric_time__day, subq_33.metric_time__day)
-) subq_34
+    COALESCE(am_2_cte.metric_time__day, subq_30.metric_time__day)
+) subq_31

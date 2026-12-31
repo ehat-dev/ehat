@@ -555,7 +555,7 @@ def test_all_optimizations_includes_cumulative_pre_aggregation(
 ) -> None:
     """`all_optimizations()` runs cleanly with PASSTHROUGH_METRIC_EVALUATION + SOURCE_SCAN + CUMULATIVE_PRE_AGGREGATION."""
     assert DataflowPlanOptimization.CUMULATIVE_PRE_AGGREGATION in DataflowPlanOptimization.all_optimizations()
-    assert DataflowPlanOptimization.CUMULATIVE_PRE_AGGREGATION not in DataflowPlanOptimization.enabled_optimizations()
+    assert DataflowPlanOptimization.CUMULATIVE_PRE_AGGREGATION in DataflowPlanOptimization.enabled_optimizations()
 
     fixture = ehat_engine_test_fixture_mapping[SemanticManifestSetup.SIMPLE_MANIFEST]
     query_spec = fixture.query_parser.parse_and_validate_query(
