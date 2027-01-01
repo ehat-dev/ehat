@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import itertools
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from enum import Enum
@@ -131,7 +130,9 @@ class SqlExpressionNode(DagNode["SqlExpressionNode"], Visitable, ABC):
         return all(parent_node.is_deterministic for parent_node in self.parent_nodes)
 
     def _parents_match(self, other: SqlExpressionNode) -> bool:
-        return all(x == y for x, y in itertools.zip_longest(self.parent_nodes, other.parent_nodes))
+        return len(self.parent_nodes) == len(other.parent_nodes) and all(
+            x.matches(y) for x, y in zip(self.parent_nodes, other.parent_nodes)
+        )
 
     @abstractmethod
     def matches(self, other: SqlExpressionNode) -> bool:
