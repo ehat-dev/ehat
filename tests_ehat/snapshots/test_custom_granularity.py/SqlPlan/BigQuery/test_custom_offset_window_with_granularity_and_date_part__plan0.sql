@@ -193,10 +193,7 @@ FROM (
                           ORDER BY subq_6.ds__day
                           ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                         ) AS ds__alien_day__last_value
-                        , ROW_NUMBER() OVER (
-                          PARTITION BY subq_6.ds__alien_day
-                          ORDER BY subq_6.ds__day
-                        ) AS ds__day__row_number
+                        , ROW_NUMBER() OVER (PARTITION BY subq_6.ds__alien_day ORDER BY subq_6.ds__day) AS ds__day__row_number
                       FROM (
                         -- Read From Time Spine 'mf_time_spine'
                         SELECT
@@ -237,10 +234,7 @@ FROM (
                           , cte_2.ds__alien_day__first_value
                           , cte_2.ds__alien_day__last_value
                         FROM cte_2
-                        GROUP BY
-                          ds__alien_day
-                          , ds__alien_day__first_value
-                          , ds__alien_day__last_value
+                        GROUP BY ds__alien_day, ds__alien_day__first_value, ds__alien_day__last_value
                       ) subq_7
                     ) subq_8
                       ON cte_2.ds__alien_day = subq_8.ds__alien_day
@@ -468,10 +462,7 @@ FROM (
           ) subq_14
         ) subq_15
       ) subq_16
-      GROUP BY
-        metric_time__alien_day
-        , booking__ds__month
-        , metric_time__extract_year
+      GROUP BY metric_time__alien_day, booking__ds__month, metric_time__extract_year
     ) subq_17
   ) subq_18
 ) subq_19

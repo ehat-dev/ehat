@@ -563,7 +563,6 @@ FROM (
         ) subq_12
       ) subq_13
     ) subq_14
-    GROUP BY
-      subq_14.account_id__customer_id__customer_name
+    GROUP BY subq_14.account_id__customer_id__customer_name
   ) subq_15
 ) subq_16

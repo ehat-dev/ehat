@@ -20,8 +20,7 @@ WITH dim_listings_latest_rows AS (
     listing_id AS listing
     , SUM(1) AS listing__bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    listing
+  GROUP BY listing
 )
 
 SELECT

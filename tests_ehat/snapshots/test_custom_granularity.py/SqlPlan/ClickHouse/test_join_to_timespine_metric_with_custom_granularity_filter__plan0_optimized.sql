@@ -7,8 +7,7 @@ WITH distinct_alien_day AS (
     alien_day AS metric_time__alien_day
   FROM ***************************.mf_time_spine
   WHERE alien_day = '2020-01-01'
-  GROUP BY
-    alien_day
+  GROUP BY alien_day
 )
 
 , fct_bookings_rows AS (
@@ -26,8 +25,7 @@ WITH distinct_alien_day AS (
   LEFT OUTER JOIN ***************************.mf_time_spine
     ON fct_bookings_rows.ds__day = mf_time_spine.ds
   WHERE mf_time_spine.alien_day = '2020-01-01'
-  GROUP BY
-    mf_time_spine.alien_day
+  GROUP BY mf_time_spine.alien_day
 )
 
 SELECT

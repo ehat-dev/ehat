@@ -498,9 +498,7 @@ FROM (
         ) subq_13
       ) subq_14
     ) subq_15
-    GROUP BY
-      subq_15.metric_time__day
-      , subq_15.listing__user__home_state_latest
+    GROUP BY subq_15.metric_time__day, subq_15.listing__user__home_state_latest
   ) subq_16
 ) subq_17
 SETTINGS join_use_nulls = 1

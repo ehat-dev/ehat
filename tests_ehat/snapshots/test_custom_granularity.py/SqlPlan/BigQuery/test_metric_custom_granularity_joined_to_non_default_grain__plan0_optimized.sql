@@ -18,6 +18,4 @@ FROM (
 ) dim_listings_latest_rows
 LEFT OUTER JOIN ***************************.mf_time_spine
   ON dim_listings_latest_rows.ds__day = mf_time_spine.ds
-GROUP BY
-  metric_time__alien_day
-  , listing__ds__month
+GROUP BY metric_time__alien_day, listing__ds__month

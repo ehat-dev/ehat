@@ -7,6 +7,5 @@ SELECT
 FROM ***************************.fct_bookings
 LEFT OUTER JOIN ***************************.mf_time_spine
   ON toStartOfDay(fct_bookings.ds) = mf_time_spine.ds
-GROUP BY
-  mf_time_spine.alien_day
+GROUP BY mf_time_spine.alien_day
 SETTINGS join_use_nulls = 1

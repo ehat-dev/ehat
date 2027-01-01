@@ -74,8 +74,7 @@ Query for a simple metric and a derived metric that time-offsets the same simple
         DATE_TRUNC('day', ds) AS metric_time__day
         , SUM(1) AS __bookings
       FROM ***************************.fct_bookings
-      GROUP BY
-        DATE_TRUNC('day', ds)
+      GROUP BY DATE_TRUNC('day', ds)
     )
 
     , mf_time_spine_rows AS (
@@ -123,5 +122,4 @@ Query for a simple metric and a derived metric that time-offsets the same simple
     FROM bookings_by_day
     FULL OUTER JOIN bookings_offset_twice_by_day
       ON bookings_by_day.metric_time__day = bookings_offset_twice_by_day.metric_time__day
-    GROUP BY
-      COALESCE(bookings_by_day.metric_time__day, bookings_offset_twice_by_day.metric_time__day)
+    GROUP BY COALESCE(bookings_by_day.metric_time__day, bookings_offset_twice_by_day.metric_time__day)

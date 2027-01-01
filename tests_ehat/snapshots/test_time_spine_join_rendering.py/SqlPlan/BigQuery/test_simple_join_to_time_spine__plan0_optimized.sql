@@ -14,7 +14,6 @@ LEFT OUTER JOIN (
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , SUM(1) AS __bookings_join_to_time_spine
   FROM ***************************.fct_bookings
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 ) bookings_join_to_time_spine_by_day
   ON mf_time_spine.ds = bookings_join_to_time_spine_by_day.metric_time__day

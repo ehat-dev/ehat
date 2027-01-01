@@ -10,6 +10,5 @@ FROM ***************************.dim_listings_latest
 LEFT OUTER JOIN ***************************.mf_time_spine
   ON toStartOfDay(dim_listings_latest.created_at) = mf_time_spine.ds
 WHERE mf_time_spine.alien_day = '2020-01-01'
-GROUP BY
-  toStartOfDay(dim_listings_latest.created_at)
+GROUP BY toStartOfDay(dim_listings_latest.created_at)
 SETTINGS join_use_nulls = 1

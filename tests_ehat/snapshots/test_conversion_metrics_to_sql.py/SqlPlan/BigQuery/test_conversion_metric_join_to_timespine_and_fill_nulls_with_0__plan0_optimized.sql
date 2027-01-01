@@ -26,8 +26,7 @@ WITH fct_visits_rows AS (
     metric_time__day
     , SUM(__visits_fill_nulls_with_0_join_to_timespine) AS __visits_fill_nulls_with_0_join_to_timespine
   FROM fct_visits_rows
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 , visits_fill_nulls_with_0_join_to_timespine_by_day_2 AS (
@@ -92,8 +91,7 @@ WITH fct_visits_rows AS (
     metric_time__day
     , SUM(__buys_null_filled) AS __buys_null_filled
   FROM fct_buys_with_fct_visits
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 , buys_null_filled_by_day AS (
@@ -115,8 +113,7 @@ WITH fct_visits_rows AS (
   FROM visits_fill_nulls_with_0_join_to_timespine_by_day_2
   FULL OUTER JOIN buys_null_filled_by_day
     ON visits_fill_nulls_with_0_join_to_timespine_by_day_2.metric_time__day = buys_null_filled_by_day.metric_time__day
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 SELECT

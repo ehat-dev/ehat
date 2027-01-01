@@ -23,10 +23,7 @@ WITH fct_bookings_rows AS (
     , metric_time__year
     , SUM(__booking_value) AS __booking_value
   FROM fct_bookings_rows
-  GROUP BY
-    metric_time__day
-    , metric_time__month
-    , metric_time__year
+  GROUP BY metric_time__day, metric_time__month, metric_time__year
 )
 
 , booking_value_by_day_month_and_year_2 AS (
@@ -48,10 +45,7 @@ WITH fct_bookings_rows AS (
     , metric_time__year
     , COUNT(DISTINCT __bookers) AS bookers
   FROM fct_bookings_rows
-  GROUP BY
-    metric_time__day
-    , metric_time__month
-    , metric_time__year
+  GROUP BY metric_time__day, metric_time__month, metric_time__year
 )
 
 , booking_value_and_bookers_by_day_and_more AS (

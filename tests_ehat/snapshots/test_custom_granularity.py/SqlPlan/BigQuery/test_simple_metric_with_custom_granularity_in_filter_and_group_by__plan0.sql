@@ -254,7 +254,6 @@ FROM (
         WHERE metric_time__alien_day = '2020-01-01'
       ) subq_4
     ) subq_5
-    GROUP BY
-      metric_time__alien_day
+    GROUP BY metric_time__alien_day
   ) subq_6
 ) subq_7

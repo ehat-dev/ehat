@@ -23,9 +23,7 @@ FROM (
       subq_14.metric_time__week
       , subq_14.booking__ds__month
       , FIRST_VALUE(subq_14.every_two_days_bookers_fill_nulls_with_0) OVER (
-        PARTITION BY
-          subq_14.metric_time__week
-          , subq_14.booking__ds__month
+        PARTITION BY subq_14.metric_time__week, subq_14.booking__ds__month
         ORDER BY subq_14.metric_time__day
         ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
       ) AS every_two_days_bookers_fill_nulls_with_0
@@ -454,10 +452,7 @@ FROM (
                 ) subq_4
               ) subq_5
             ) subq_6
-            GROUP BY
-              booking__ds__month
-              , metric_time__day
-              , metric_time__week
+            GROUP BY booking__ds__month, metric_time__day, metric_time__week
           ) subq_7
             ON subq_11.metric_time__week = subq_7.metric_time__week
               AND subq_11.booking__ds__month = subq_7.booking__ds__month

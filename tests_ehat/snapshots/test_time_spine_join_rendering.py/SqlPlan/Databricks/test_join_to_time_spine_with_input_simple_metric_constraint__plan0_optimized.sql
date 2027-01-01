@@ -23,9 +23,7 @@ WITH filtered_mf_time_spine AS (
     , SUM(1) AS __instant_bookings_with_measure_filter
   FROM ***************************.fct_bookings
   WHERE is_instant AND listing_id IS NOT NULL AND DATE_TRUNC('day', ds) > '2020-01-01'
-  GROUP BY
-    DATE_TRUNC('day', ds)
-    , is_instant
+  GROUP BY DATE_TRUNC('day', ds), is_instant
 )
 
 SELECT

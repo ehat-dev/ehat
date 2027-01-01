@@ -242,8 +242,5 @@ FROM (
     ) subq_12
     WHERE subq_12.metric_time__day BETWEEN '2020-01-01' AND '2020-01-03'
   ) subq_13
-  GROUP BY
-    metric_time__day
-    , listing__is_lux_latest
-    , user__home_state_latest
+  GROUP BY metric_time__day, listing__is_lux_latest, user__home_state_latest
 ) subq_14

@@ -170,14 +170,10 @@ FROM (
               ) subq_5
             ) subq_6
           ) subq_7
-          GROUP BY
-            metric_time__alien_day
-            , metric_time__day
+          GROUP BY metric_time__alien_day, metric_time__day
         ) subq_8
       ) subq_9
     ) subq_10
   ) subq_11
-  GROUP BY
-    metric_time__alien_day
-    , trailing_2_months_revenue
+  GROUP BY metric_time__alien_day, trailing_2_months_revenue
 ) subq_12

@@ -34,8 +34,7 @@ WITH fct_bookings_rows AS (
   INNER JOIN fct_bookings_with_dim_listings_latest
     ON mf_time_spine.ds - INTERVAL 5 day = fct_bookings_with_dim_listings_latest.metric_time__day
   WHERE mf_time_spine.ds = '2020-01-01' AND fct_bookings_with_dim_listings_latest.listing__country_latest == 'us'
-  GROUP BY
-    mf_time_spine.ds
+  GROUP BY mf_time_spine.ds
 )
 
 SELECT

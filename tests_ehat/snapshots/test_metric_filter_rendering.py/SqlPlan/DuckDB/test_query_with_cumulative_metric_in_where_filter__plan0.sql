@@ -342,8 +342,7 @@ FROM (
                         ) subq_8
                       ) subq_9
                     ) subq_10
-                    GROUP BY
-                      subq_10.user
+                    GROUP BY subq_10.user
                   ) subq_11
                 ) subq_12
               ) subq_13

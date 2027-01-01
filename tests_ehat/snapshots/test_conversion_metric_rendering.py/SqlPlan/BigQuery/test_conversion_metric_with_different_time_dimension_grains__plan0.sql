@@ -135,34 +135,22 @@ FROM (
               -- Dedupe the fanout with mf_internal_uuid in the conversion data set
               SELECT DISTINCT
                 FIRST_VALUE(subq_7.__visits) OVER (
-                  PARTITION BY
-                    subq_10.user
-                    , subq_10.metric_time__month
-                    , subq_10.mf_internal_uuid
+                  PARTITION BY subq_10.user, subq_10.metric_time__month, subq_10.mf_internal_uuid
                   ORDER BY subq_7.metric_time__day DESC
                   ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                 ) AS __visits
                 , FIRST_VALUE(subq_7.metric_time__day) OVER (
-                  PARTITION BY
-                    subq_10.user
-                    , subq_10.metric_time__month
-                    , subq_10.mf_internal_uuid
+                  PARTITION BY subq_10.user, subq_10.metric_time__month, subq_10.mf_internal_uuid
                   ORDER BY subq_7.metric_time__day DESC
                   ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                 ) AS metric_time__day
                 , FIRST_VALUE(subq_7.metric_time__month) OVER (
-                  PARTITION BY
-                    subq_10.user
-                    , subq_10.metric_time__month
-                    , subq_10.mf_internal_uuid
+                  PARTITION BY subq_10.user, subq_10.metric_time__month, subq_10.mf_internal_uuid
                   ORDER BY subq_7.metric_time__day DESC
                   ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                 ) AS metric_time__month
                 , FIRST_VALUE(subq_7.user) OVER (
-                  PARTITION BY
-                    subq_10.user
-                    , subq_10.metric_time__month
-                    , subq_10.mf_internal_uuid
+                  PARTITION BY subq_10.user, subq_10.metric_time__month, subq_10.mf_internal_uuid
                   ORDER BY subq_7.metric_time__day DESC
                   ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                 ) AS user

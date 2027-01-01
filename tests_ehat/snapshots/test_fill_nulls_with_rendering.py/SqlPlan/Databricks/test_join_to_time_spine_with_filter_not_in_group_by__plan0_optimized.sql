@@ -22,8 +22,7 @@ WITH filtered_mf_time_spine AS (
   WHERE DATE_TRUNC('day', ds) >= '2020-01-02'
     AND DATE_TRUNC('day', ds) <= '2020-01-02'
     AND DATE_TRUNC('month', ds) > '2020-01-01'
-  GROUP BY
-    DATE_TRUNC('day', ds)
+  GROUP BY DATE_TRUNC('day', ds)
 )
 
 SELECT

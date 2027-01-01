@@ -288,7 +288,6 @@ FROM (
         WHERE listing__is_lux_latest OR listing__capacity_latest > 4
       ) subq_6
     ) subq_7
-    GROUP BY
-      user__home_state_latest
+    GROUP BY user__home_state_latest
   ) subq_8
 ) subq_9

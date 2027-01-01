@@ -15,8 +15,7 @@ sql_without_cte:
       DATE_TRUNC('day', ds) AS metric_time__day
       , SUM(1) AS bookings
     FROM ***************************.bookings_source
-    GROUP BY
-      DATE_TRUNC('day', ds)
+    GROUP BY DATE_TRUNC('day', ds)
   )
 
   , metric_level_0_index_0_by_day AS (
@@ -33,8 +32,7 @@ sql_without_cte:
       DATE_TRUNC('day', ds) AS metric_time__day
       , SUM(1) AS bookings
     FROM ***************************.bookings_source
-    GROUP BY
-      DATE_TRUNC('day', ds)
+    GROUP BY DATE_TRUNC('day', ds)
   )
 
   , metric_level_0_index_1_by_day AS (
@@ -53,8 +51,7 @@ sql_without_cte:
     FROM metric_level_0_index_0_by_day
     FULL OUTER JOIN metric_level_0_index_1_by_day
       ON metric_level_0_index_0_by_day.metric_time__day = metric_level_0_index_1_by_day.metric_time__day
-    GROUP BY
-      COALESCE(metric_level_0_index_0_by_day.metric_time__day, metric_level_0_index_1_by_day.metric_time__day)
+    GROUP BY COALESCE(metric_level_0_index_0_by_day.metric_time__day, metric_level_0_index_1_by_day.metric_time__day)
   )
 
   , metric_level_1_index_0_by_day AS (
@@ -71,8 +68,7 @@ sql_without_cte:
       DATE_TRUNC('day', ds) AS metric_time__day
       , SUM(1) AS bookings
     FROM ***************************.bookings_source
-    GROUP BY
-      DATE_TRUNC('day', ds)
+    GROUP BY DATE_TRUNC('day', ds)
   )
 
   , metric_level_0_index_0_by_day_2 AS (
@@ -89,8 +85,7 @@ sql_without_cte:
       DATE_TRUNC('day', ds) AS metric_time__day
       , SUM(1) AS bookings
     FROM ***************************.bookings_source
-    GROUP BY
-      DATE_TRUNC('day', ds)
+    GROUP BY DATE_TRUNC('day', ds)
   )
 
   , metric_level_0_index_1_by_day_2 AS (
@@ -109,8 +104,7 @@ sql_without_cte:
     FROM metric_level_0_index_0_by_day_2
     FULL OUTER JOIN metric_level_0_index_1_by_day_2
       ON metric_level_0_index_0_by_day_2.metric_time__day = metric_level_0_index_1_by_day_2.metric_time__day
-    GROUP BY
-      COALESCE(metric_level_0_index_0_by_day_2.metric_time__day, metric_level_0_index_1_by_day_2.metric_time__day)
+    GROUP BY COALESCE(metric_level_0_index_0_by_day_2.metric_time__day, metric_level_0_index_1_by_day_2.metric_time__day)
   )
 
   , metric_level_1_index_1_by_day AS (
@@ -127,8 +121,7 @@ sql_without_cte:
   FROM metric_level_1_index_0_by_day
   FULL OUTER JOIN metric_level_1_index_1_by_day
     ON metric_level_1_index_0_by_day.metric_time__day = metric_level_1_index_1_by_day.metric_time__day
-  GROUP BY
-    COALESCE(metric_level_1_index_0_by_day.metric_time__day, metric_level_1_index_1_by_day.metric_time__day)
+  GROUP BY COALESCE(metric_level_1_index_0_by_day.metric_time__day, metric_level_1_index_1_by_day.metric_time__day)
 
 
 sql_with_cte:
@@ -139,8 +132,7 @@ sql_with_cte:
       DATE_TRUNC('day', ds) AS metric_time__day
       , SUM(1) AS bookings
     FROM ***************************.bookings_source
-    GROUP BY
-      DATE_TRUNC('day', ds)
+    GROUP BY DATE_TRUNC('day', ds)
   )
 
   , bookings_by_day_2 AS (
@@ -180,8 +172,7 @@ sql_with_cte:
     FROM metric_level_0_index_0_by_day
     FULL OUTER JOIN metric_level_0_index_1_by_day
       ON metric_level_0_index_0_by_day.metric_time__day = metric_level_0_index_1_by_day.metric_time__day
-    GROUP BY
-      COALESCE(metric_level_0_index_0_by_day.metric_time__day, metric_level_0_index_1_by_day.metric_time__day)
+    GROUP BY COALESCE(metric_level_0_index_0_by_day.metric_time__day, metric_level_0_index_1_by_day.metric_time__day)
   )
 
   , metric_level_1_index_0_by_day AS (
@@ -200,8 +191,7 @@ sql_with_cte:
     FROM metric_level_0_index_0_by_day
     FULL OUTER JOIN metric_level_0_index_1_by_day
       ON metric_level_0_index_0_by_day.metric_time__day = metric_level_0_index_1_by_day.metric_time__day
-    GROUP BY
-      COALESCE(metric_level_0_index_0_by_day.metric_time__day, metric_level_0_index_1_by_day.metric_time__day)
+    GROUP BY COALESCE(metric_level_0_index_0_by_day.metric_time__day, metric_level_0_index_1_by_day.metric_time__day)
   )
 
   , metric_level_1_index_1_by_day AS (
@@ -218,5 +208,4 @@ sql_with_cte:
   FROM metric_level_1_index_0_by_day
   FULL OUTER JOIN metric_level_1_index_1_by_day
     ON metric_level_1_index_0_by_day.metric_time__day = metric_level_1_index_1_by_day.metric_time__day
-  GROUP BY
-    COALESCE(metric_level_1_index_0_by_day.metric_time__day, metric_level_1_index_1_by_day.metric_time__day)
+  GROUP BY COALESCE(metric_level_1_index_0_by_day.metric_time__day, metric_level_1_index_1_by_day.metric_time__day)

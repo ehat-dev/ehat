@@ -16,8 +16,7 @@ WITH mf_time_spine_rows AS (
     ds__alien_day
     , LEAD(ds__alien_day, 3) OVER (ORDER BY MIN(ds__day)) AS ds__alien_day__lead
   FROM mf_time_spine_rows
-  GROUP BY
-    ds__alien_day
+  GROUP BY ds__alien_day
 )
 
 SELECT

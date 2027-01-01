@@ -712,8 +712,7 @@ FROM (
                       ) subq_13
                     ) subq_14
                   ) subq_15
-                  GROUP BY
-                    subq_15.listing__user
+                  GROUP BY subq_15.listing__user
                 ) subq_16
               ) subq_17
             ) subq_18

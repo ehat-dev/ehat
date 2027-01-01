@@ -558,9 +558,7 @@ FROM (
               WHERE booking__is_instant
             ) subq_7
           ) subq_8
-          GROUP BY
-            subq_8.metric_time__day
-            , subq_8.listing__country_latest
+          GROUP BY subq_8.metric_time__day, subq_8.listing__country_latest
         ) subq_9
           ON subq_13.metric_time__day = subq_9.metric_time__day
       ) subq_14
@@ -1102,9 +1100,7 @@ FROM (
               WHERE booking__is_instant
             ) subq_21
           ) subq_22
-          GROUP BY
-            subq_22.metric_time__day
-            , subq_22.listing__country_latest
+          GROUP BY subq_22.metric_time__day, subq_22.listing__country_latest
         ) subq_23
           ON addDays(subq_27.metric_time__day, -14) = subq_23.metric_time__day
       ) subq_28

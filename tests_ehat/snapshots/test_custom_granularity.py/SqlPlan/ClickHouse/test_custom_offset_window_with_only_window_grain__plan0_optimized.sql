@@ -17,8 +17,7 @@ WITH mf_time_spine_rows AS (
       ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
     ) AS ds__alien_day__lead
   FROM mf_time_spine_rows
-  GROUP BY
-    ds__alien_day
+  GROUP BY ds__alien_day
 )
 
 , mf_time_spine_by_day AS (

@@ -193,10 +193,7 @@ FROM (
                           ORDER BY subq_6.ds__day
                           ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                         ) AS ds__alien_day__last_value
-                        , ROW_NUMBER() OVER (
-                          PARTITION BY subq_6.ds__alien_day
-                          ORDER BY subq_6.ds__day
-                        ) AS ds__day__row_number
+                        , ROW_NUMBER() OVER (PARTITION BY subq_6.ds__alien_day ORDER BY subq_6.ds__day) AS ds__day__row_number
                       FROM (
                         -- Read From Time Spine 'mf_time_spine'
                         SELECT

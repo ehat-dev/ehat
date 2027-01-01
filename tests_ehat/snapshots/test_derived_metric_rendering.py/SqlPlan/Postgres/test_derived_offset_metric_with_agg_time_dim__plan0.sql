@@ -300,8 +300,7 @@ FROM (
               ) subq_1
             ) subq_2
           ) subq_3
-          GROUP BY
-            subq_3.booking__ds__day
+          GROUP BY subq_3.booking__ds__day
         ) subq_4
           ON subq_8.booking__ds__day - MAKE_INTERVAL(weeks => 1) = subq_4.booking__ds__day
       ) subq_9
@@ -541,12 +540,10 @@ FROM (
             ) subq_11
           ) subq_12
         ) subq_13
-        GROUP BY
-          subq_13.booking__ds__day
+        GROUP BY subq_13.booking__ds__day
       ) subq_14
     ) subq_15
       ON subq_10.booking__ds__day = subq_15.booking__ds__day
-    GROUP BY
-      COALESCE(subq_10.booking__ds__day, subq_15.booking__ds__day)
+    GROUP BY COALESCE(subq_10.booking__ds__day, subq_15.booking__ds__day)
   ) subq_16
 ) subq_17

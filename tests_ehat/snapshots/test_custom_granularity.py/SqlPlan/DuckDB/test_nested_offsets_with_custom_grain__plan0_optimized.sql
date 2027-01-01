@@ -49,8 +49,7 @@ WITH mf_time_spine_rows AS (
     ON mf_time_spine_rows_2.metric_time__day - INTERVAL 2 day = fct_bookings_with_mf_time_spine.metric_time__day
   LEFT OUTER JOIN ***************************.mf_time_spine
     ON mf_time_spine_rows_2.metric_time__day = mf_time_spine.ds
-  GROUP BY
-    mf_time_spine.alien_day
+  GROUP BY mf_time_spine.alien_day
 )
 
 , bookings_offset_once_by_alien_day AS (

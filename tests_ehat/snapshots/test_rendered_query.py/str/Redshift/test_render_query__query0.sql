@@ -8,5 +8,4 @@ SELECT
   DATE_TRUNC('day', ds) AS metric_time__day
   , SUM(1) AS bookings
 FROM ***************************.fct_bookings
-GROUP BY
-  DATE_TRUNC('day', ds)
+GROUP BY DATE_TRUNC('day', ds)

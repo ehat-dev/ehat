@@ -16,10 +16,8 @@ INNER JOIN (
     DATE_TRUNC('day', created_at) AS revenue_instance__ds__day
     , SUM(revenue) AS __revenue
   FROM ***************************.fct_revenue
-  GROUP BY
-    DATE_TRUNC('day', created_at)
+  GROUP BY DATE_TRUNC('day', created_at)
 ) revenue_by_day
   ON revenue_by_day.revenue_instance__ds__day <= mf_time_spine.ds
     AND revenue_by_day.revenue_instance__ds__day > DATEADD(month, -2, mf_time_spine.ds)
-GROUP BY
-  mf_time_spine.ds
+GROUP BY mf_time_spine.ds

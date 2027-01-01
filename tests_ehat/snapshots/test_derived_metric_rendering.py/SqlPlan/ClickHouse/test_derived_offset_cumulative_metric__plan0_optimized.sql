@@ -13,8 +13,7 @@ WITH fct_bookings_rows AS (
   SELECT
     metric_time__day
   FROM fct_bookings_rows
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 , bookers_by_day AS (
@@ -27,8 +26,7 @@ WITH fct_bookings_rows AS (
       AND distinct_day.metric_time__day > addDays(mf_time_spine.ds, -2)
   INNER JOIN fct_bookings_rows
     ON distinct_day.metric_time__day = fct_bookings_rows.metric_time__day
-  GROUP BY
-    mf_time_spine.ds
+  GROUP BY mf_time_spine.ds
 )
 
 , every_2_days_bookers_2_days_ago_by_day AS (

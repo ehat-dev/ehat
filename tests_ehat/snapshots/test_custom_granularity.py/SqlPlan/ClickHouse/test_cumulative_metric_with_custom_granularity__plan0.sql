@@ -157,15 +157,11 @@ FROM (
               ) subq_5
             ) subq_6
           ) subq_7
-          GROUP BY
-            subq_7.metric_time__alien_day
-            , subq_7.metric_time__day
+          GROUP BY subq_7.metric_time__alien_day, subq_7.metric_time__day
         ) subq_8
       ) subq_9
     ) subq_10
   ) subq_11
-  GROUP BY
-    subq_11.metric_time__alien_day
-    , subq_11.trailing_2_months_revenue
+  GROUP BY subq_11.metric_time__alien_day, subq_11.trailing_2_months_revenue
 ) subq_12
 SETTINGS join_use_nulls = 1

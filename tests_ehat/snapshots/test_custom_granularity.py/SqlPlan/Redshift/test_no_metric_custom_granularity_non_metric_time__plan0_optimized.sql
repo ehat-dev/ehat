@@ -9,5 +9,4 @@ SELECT
 FROM ***************************.fct_bookings
 LEFT OUTER JOIN ***************************.mf_time_spine
   ON DATE_TRUNC('day', fct_bookings.ds) = mf_time_spine.ds
-GROUP BY
-  mf_time_spine.alien_day
+GROUP BY mf_time_spine.alien_day

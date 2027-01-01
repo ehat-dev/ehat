@@ -10,5 +10,4 @@ SELECT
   DATE_TRUNC('day', created_at) AS ds__day
   , SUM(revenue) AS trailing_2_months_revenue
 FROM ***************************.fct_revenue
-GROUP BY
-  DATE_TRUNC('day', created_at)
+GROUP BY DATE_TRUNC('day', created_at)

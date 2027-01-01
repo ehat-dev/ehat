@@ -199,8 +199,7 @@ FROM (
           ) subq_6
         ) subq_7
       ) subq_8
-      GROUP BY
-        subq_8.metric_time__day
+      GROUP BY subq_8.metric_time__day
     ) subq_9
   ) subq_10
 ) subq_11

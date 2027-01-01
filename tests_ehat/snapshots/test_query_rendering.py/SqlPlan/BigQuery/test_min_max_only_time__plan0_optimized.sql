@@ -13,6 +13,5 @@ FROM (
   SELECT
     TIMESTAMP_TRUNC(paid_at, day) AS booking__paid_at__day
   FROM ***************************.fct_bookings
-  GROUP BY
-    booking__paid_at__day
+  GROUP BY booking__paid_at__day
 ) distinct_day

@@ -169,14 +169,10 @@ FROM (
               ) subq_4
             ) subq_5
           ) subq_6
-          GROUP BY
-            metric_time__day
-            , metric_time__year
+          GROUP BY metric_time__day, metric_time__year
         ) subq_7
       ) subq_8
     ) subq_9
   ) subq_10
-  GROUP BY
-    metric_time__year
-    , trailing_2_months_revenue
+  GROUP BY metric_time__year, trailing_2_months_revenue
 ) subq_11

@@ -40,9 +40,7 @@ WITH revenue_by_quarter_year_and_day AS (
     revenue_instance__ds__quarter
     , revenue_instance__ds__year
     , FIRST_VALUE(revenue_mtd) OVER (
-      PARTITION BY
-        revenue_instance__ds__quarter
-        , revenue_instance__ds__year
+      PARTITION BY revenue_instance__ds__quarter, revenue_instance__ds__year
       ORDER BY metric_time__day
       ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
     ) AS revenue_mtd
@@ -54,8 +52,5 @@ SELECT
   , revenue_instance__ds__year
   , revenue_mtd
 FROM revenue_mtd_by_quarter_and_year
-GROUP BY
-  revenue_instance__ds__quarter
-  , revenue_instance__ds__year
-  , revenue_mtd
+GROUP BY revenue_instance__ds__quarter, revenue_instance__ds__year, revenue_mtd
 SETTINGS join_use_nulls = 1

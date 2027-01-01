@@ -593,8 +593,7 @@ FROM (
                       ) subq_6
                     ) subq_7
                   ) subq_8
-                  GROUP BY
-                    guest
+                  GROUP BY guest
                 ) subq_9
               ) subq_10
             ) subq_11

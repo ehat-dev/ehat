@@ -516,7 +516,6 @@ FROM (
         WHERE booking__is_instant OR listing__is_lux_latest
       ) subq_7
     ) subq_8
-    GROUP BY
-      listing__country_latest
+    GROUP BY listing__country_latest
   ) subq_9
 ) subq_10

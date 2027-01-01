@@ -281,8 +281,7 @@ FROM (
                       WHERE customer_id__country = 'paraguay'
                     ) subq_10
                   ) subq_11
-                  GROUP BY
-                    subq_11.customer_id__customer_third_hop_id
+                  GROUP BY subq_11.customer_id__customer_third_hop_id
                 ) subq_12
               ) subq_13
             ) subq_14

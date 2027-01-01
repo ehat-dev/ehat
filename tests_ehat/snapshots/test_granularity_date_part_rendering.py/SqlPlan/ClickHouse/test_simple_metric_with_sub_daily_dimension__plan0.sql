@@ -402,8 +402,7 @@ FROM (
         ) subq_1
       ) subq_2
     ) subq_3
-    GROUP BY
-      subq_3.user__archived_at__hour
+    GROUP BY subq_3.user__archived_at__hour
   ) subq_4
 ) subq_5
 SETTINGS join_use_nulls = 1

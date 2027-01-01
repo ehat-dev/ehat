@@ -226,8 +226,7 @@ FROM (
           WHERE user__home_state_latest = 'CA'
         ) subq_9
       ) subq_10
-      GROUP BY
-        subq_10.metric_time__day
+      GROUP BY subq_10.metric_time__day
     ) subq_11
   ) subq_12
 ) subq_13

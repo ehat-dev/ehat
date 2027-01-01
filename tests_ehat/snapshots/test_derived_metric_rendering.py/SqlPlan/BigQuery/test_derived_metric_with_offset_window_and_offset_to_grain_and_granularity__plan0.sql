@@ -410,8 +410,7 @@ FROM (
             ) subq_6
           ) subq_7
         ) subq_8
-        GROUP BY
-          metric_time__year
+        GROUP BY metric_time__year
       ) subq_9
     ) subq_10
     FULL OUTER JOIN (
@@ -806,12 +805,10 @@ FROM (
             ) subq_16
           ) subq_17
         ) subq_18
-        GROUP BY
-          metric_time__year
+        GROUP BY metric_time__year
       ) subq_19
     ) subq_20
       ON subq_10.metric_time__year = subq_20.metric_time__year
-    GROUP BY
-      metric_time__year
+    GROUP BY metric_time__year
   ) subq_21
 ) subq_22

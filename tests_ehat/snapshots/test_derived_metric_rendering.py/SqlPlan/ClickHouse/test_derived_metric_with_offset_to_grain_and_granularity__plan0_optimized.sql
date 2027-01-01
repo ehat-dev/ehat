@@ -15,8 +15,7 @@ WITH fct_bookings_rows AS (
     metric_time__week
     , SUM(__bookings) AS bookings
   FROM fct_bookings_rows
-  GROUP BY
-    metric_time__week
+  GROUP BY metric_time__week
 )
 
 , bookings_at_start_of_month_by_week AS (
@@ -27,8 +26,7 @@ WITH fct_bookings_rows AS (
   INNER JOIN fct_bookings_rows
     ON toStartOfMonth(mf_time_spine.ds) = fct_bookings_rows.metric_time__day
   WHERE toStartOfWeek(mf_time_spine.ds, 1) = mf_time_spine.ds
-  GROUP BY
-    toStartOfWeek(mf_time_spine.ds, 1)
+  GROUP BY toStartOfWeek(mf_time_spine.ds, 1)
 )
 
 , bookings_and_more_by_week AS (
@@ -39,8 +37,7 @@ WITH fct_bookings_rows AS (
   FROM bookings_by_week
   FULL OUTER JOIN bookings_at_start_of_month_by_week
     ON bookings_by_week.metric_time__week = bookings_at_start_of_month_by_week.metric_time__week
-  GROUP BY
-    COALESCE(bookings_by_week.metric_time__week, bookings_at_start_of_month_by_week.metric_time__week)
+  GROUP BY COALESCE(bookings_by_week.metric_time__week, bookings_at_start_of_month_by_week.metric_time__week)
 )
 
 SELECT

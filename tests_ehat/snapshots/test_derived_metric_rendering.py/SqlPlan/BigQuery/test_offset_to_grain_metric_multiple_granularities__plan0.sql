@@ -314,10 +314,7 @@ FROM (
             ) subq_1
           ) subq_2
         ) subq_3
-        GROUP BY
-          metric_time__day
-          , metric_time__month
-          , metric_time__year
+        GROUP BY metric_time__day, metric_time__month, metric_time__year
       ) subq_4
         ON TIMESTAMP_TRUNC(subq_8.metric_time__day, month) = subq_4.metric_time__day
     ) subq_9

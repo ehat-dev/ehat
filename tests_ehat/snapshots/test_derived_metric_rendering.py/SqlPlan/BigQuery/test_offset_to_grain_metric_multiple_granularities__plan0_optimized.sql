@@ -13,10 +13,7 @@ WITH bookings_by_day_month_and_year AS (
     , TIMESTAMP_TRUNC(ds, year) AS metric_time__year
     , SUM(1) AS __bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    metric_time__day
-    , metric_time__month
-    , metric_time__year
+  GROUP BY metric_time__day, metric_time__month, metric_time__year
 )
 
 , bookings_start_of_month_by_day_month_and_year AS (

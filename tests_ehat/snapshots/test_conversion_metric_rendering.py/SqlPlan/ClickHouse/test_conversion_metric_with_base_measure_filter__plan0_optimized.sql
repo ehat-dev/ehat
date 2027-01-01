@@ -23,8 +23,7 @@ WITH fct_visits_rows AS (
     , SUM(__visits) AS __visits
   FROM fct_visits_rows
   WHERE visit__referrer_id = 'ref_id_01'
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 , filtered_fct_visits AS (
@@ -100,8 +99,7 @@ WITH fct_visits_rows AS (
     metric_time__day
     , SUM(__buys) AS __buys
   FROM fct_buys_with_fct_visits
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 , visits_and_more_by_day AS (
@@ -112,8 +110,7 @@ WITH fct_visits_rows AS (
   FROM visits_by_day
   FULL OUTER JOIN fct_buys_with_fct_visits_by_day
     ON visits_by_day.metric_time__day = fct_buys_with_fct_visits_by_day.metric_time__day
-  GROUP BY
-    COALESCE(visits_by_day.metric_time__day, fct_buys_with_fct_visits_by_day.metric_time__day)
+  GROUP BY COALESCE(visits_by_day.metric_time__day, fct_buys_with_fct_visits_by_day.metric_time__day)
 )
 
 SELECT

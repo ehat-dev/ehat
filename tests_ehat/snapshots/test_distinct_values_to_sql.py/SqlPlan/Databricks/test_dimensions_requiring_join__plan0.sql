@@ -182,7 +182,5 @@ FROM (
         ON subq_0.user = subq_2.user
     ) subq_3
   ) subq_4
-  GROUP BY
-    subq_4.listing__is_lux_latest
-    , subq_4.user__home_state_latest
+  GROUP BY subq_4.listing__is_lux_latest, subq_4.user__home_state_latest
 ) subq_5

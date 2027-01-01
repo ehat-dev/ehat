@@ -489,8 +489,7 @@ FROM (
                           ) subq_14
                         ) subq_15
                       ) subq_16
-                      GROUP BY
-                        listing
+                      GROUP BY listing
                     ) subq_17
                   ) subq_18
                   FULL OUTER JOIN (
@@ -633,13 +632,11 @@ FROM (
                           ) subq_20
                         ) subq_21
                       ) subq_22
-                      GROUP BY
-                        listing
+                      GROUP BY listing
                     ) subq_23
                   ) subq_24
                     ON subq_18.listing = subq_24.listing
-                  GROUP BY
-                    listing
+                  GROUP BY listing
                 ) subq_25
               ) subq_26
             ) subq_27

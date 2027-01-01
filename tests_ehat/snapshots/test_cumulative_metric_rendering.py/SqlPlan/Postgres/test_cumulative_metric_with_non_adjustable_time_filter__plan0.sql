@@ -378,8 +378,7 @@ FROM (
           WHERE metric_time__day = '2020-01-03' or metric_time__day = '2020-01-07'
         ) subq_6
       ) subq_7
-      GROUP BY
-        subq_7.metric_time__day
+      GROUP BY subq_7.metric_time__day
     ) subq_8
   ) subq_9
 ) subq_10

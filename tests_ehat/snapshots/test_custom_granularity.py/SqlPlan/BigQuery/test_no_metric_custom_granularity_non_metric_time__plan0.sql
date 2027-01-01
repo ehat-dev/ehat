@@ -120,6 +120,5 @@ FROM (
         ON TIMESTAMP_TRUNC(bookings_source_src_28000.ds, day) = subq_0.ds
     ) subq_1
   ) subq_2
-  GROUP BY
-    booking__ds__alien_day
+  GROUP BY booking__ds__alien_day
 ) subq_3

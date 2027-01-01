@@ -596,8 +596,7 @@ FROM (
         ) subq_5
       ) subq_6
     ) subq_7
-    GROUP BY
-      subq_7.user__home_state
+    GROUP BY subq_7.user__home_state
   ) subq_8
 ) subq_9
 SETTINGS join_use_nulls = 1

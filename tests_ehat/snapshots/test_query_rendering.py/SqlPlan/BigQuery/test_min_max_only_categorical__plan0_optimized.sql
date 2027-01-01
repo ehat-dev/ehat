@@ -13,6 +13,5 @@ FROM (
   SELECT
     country AS listing__country_latest
   FROM ***************************.dim_listings_latest
-  GROUP BY
-    listing__country_latest
+  GROUP BY listing__country_latest
 ) distinct_country_latest

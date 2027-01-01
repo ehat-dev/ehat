@@ -300,8 +300,7 @@ FROM (
               ) subq_1
             ) subq_2
           ) subq_3
-          GROUP BY
-            metric_time__day
+          GROUP BY metric_time__day
         ) subq_4
           ON TIMESTAMP_TRUNC(subq_8.metric_time__day, month) = subq_4.metric_time__day
       ) subq_9
@@ -589,14 +588,12 @@ FROM (
               ) subq_11
             ) subq_12
           ) subq_13
-          GROUP BY
-            metric_time__day
+          GROUP BY metric_time__day
         ) subq_14
           ON DATE_SUB(CAST(subq_18.metric_time__day AS DATETIME), INTERVAL 1 month) = subq_14.metric_time__day
       ) subq_19
     ) subq_20
       ON subq_10.metric_time__day = subq_20.metric_time__day
-    GROUP BY
-      metric_time__day
+    GROUP BY metric_time__day
   ) subq_21
 ) subq_22

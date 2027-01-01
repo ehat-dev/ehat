@@ -9,5 +9,4 @@ SELECT
   , SUM(1) AS bookings
   , SUM(booking_value) AS booking_value
 FROM ***************************.fct_bookings
-GROUP BY
-  DATE_TRUNC('day', ds)
+GROUP BY DATE_TRUNC('day', ds)

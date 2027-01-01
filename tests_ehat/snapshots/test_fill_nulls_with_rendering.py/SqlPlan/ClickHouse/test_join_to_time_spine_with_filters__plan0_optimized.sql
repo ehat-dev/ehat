@@ -16,8 +16,7 @@ WITH filtered_mf_time_spine AS (
   FROM ***************************.fct_bookings
   WHERE toStartOfWeek(ds, 1) > '2020-01-01'
     AND toStartOfDay(ds) BETWEEN '2020-01-03' AND '2020-01-05'
-  GROUP BY
-    toStartOfDay(ds)
+  GROUP BY toStartOfDay(ds)
 )
 
 , filtered_bookings_fill_nulls_with_0_by_day AS (

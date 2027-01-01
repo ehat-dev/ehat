@@ -7,8 +7,7 @@ WITH archived_users_by_hour AS (
     toStartOfHour(archived_at) AS metric_time__hour
     , SUM(1) AS __archived_users
   FROM ***************************.dim_users
-  GROUP BY
-    toStartOfHour(archived_at)
+  GROUP BY toStartOfHour(archived_at)
 )
 
 , archived_users_by_hour_2 AS (

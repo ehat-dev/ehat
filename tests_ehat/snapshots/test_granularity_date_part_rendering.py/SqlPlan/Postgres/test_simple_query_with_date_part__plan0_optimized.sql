@@ -8,5 +8,4 @@ SELECT
   EXTRACT(isodow FROM ds) AS metric_time__extract_dow
   , SUM(1) AS bookings
 FROM ***************************.fct_bookings
-GROUP BY
-  EXTRACT(isodow FROM ds)
+GROUP BY EXTRACT(isodow FROM ds)

@@ -9,8 +9,7 @@ WITH archived_users_by_hour AS (
     TIMESTAMP_TRUNC(archived_at, hour) AS metric_time__hour
     , SUM(1) AS __archived_users
   FROM ***************************.dim_users
-  GROUP BY
-    metric_time__hour
+  GROUP BY metric_time__hour
 )
 
 , archived_users_by_hour_2 AS (

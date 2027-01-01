@@ -12,9 +12,7 @@ WITH revenue_by_day_and_month AS (
     , TIMESTAMP_TRUNC(created_at, month) AS metric_time__month
     , SUM(revenue) AS __revenue
   FROM ***************************.fct_revenue
-  GROUP BY
-    metric_time__day
-    , metric_time__month
+  GROUP BY metric_time__day, metric_time__month
 )
 
 , revenue_mtd_by_day_and_month AS (
@@ -27,9 +25,7 @@ WITH revenue_by_day_and_month AS (
   INNER JOIN revenue_by_day_and_month
     ON revenue_by_day_and_month.metric_time__day <= mf_time_spine.ds
       AND revenue_by_day_and_month.metric_time__day >= TIMESTAMP_TRUNC(mf_time_spine.ds, month)
-  GROUP BY
-    metric_time__day
-    , metric_time__month
+  GROUP BY metric_time__day, metric_time__month
 )
 
 , revenue_mtd_by_month AS (
@@ -48,6 +44,4 @@ SELECT
   metric_time__month
   , revenue_mtd
 FROM revenue_mtd_by_month
-GROUP BY
-  metric_time__month
-  , revenue_mtd
+GROUP BY metric_time__month, revenue_mtd

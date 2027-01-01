@@ -14,10 +14,8 @@ INNER JOIN (
     DATE_TRUNC('hour', archived_at) AS metric_time__hour
     , SUM(1) AS __simple_subdaily_metric_default_day
   FROM ***************************.dim_users
-  GROUP BY
-    DATE_TRUNC('hour', archived_at)
+  GROUP BY DATE_TRUNC('hour', archived_at)
 ) simple_subdaily_metric_default_day_by_hour
   ON simple_subdaily_metric_default_day_by_hour.metric_time__hour <= mf_time_spine_hour.ts
     AND simple_subdaily_metric_default_day_by_hour.metric_time__hour > DATEADD(hour, -3, mf_time_spine_hour.ts)
-GROUP BY
-  mf_time_spine_hour.ts
+GROUP BY mf_time_spine_hour.ts

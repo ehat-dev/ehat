@@ -63,6 +63,5 @@ FROM (
         ON subq_0.ds__day = subq_1.ds
     ) subq_2
   ) subq_3
-  GROUP BY
-    metric_time__alien_day
+  GROUP BY metric_time__alien_day
 ) subq_4

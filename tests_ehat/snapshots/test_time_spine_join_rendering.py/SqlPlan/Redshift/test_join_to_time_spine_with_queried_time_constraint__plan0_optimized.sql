@@ -20,8 +20,7 @@ WITH filtered_mf_time_spine AS (
     , SUM(1) AS __bookings_fill_nulls_with_0
   FROM ***************************.fct_bookings
   WHERE DATE_TRUNC('day', ds) BETWEEN '2020-01-03' AND '2020-01-05'
-  GROUP BY
-    DATE_TRUNC('day', ds)
+  GROUP BY DATE_TRUNC('day', ds)
 )
 
 , filtered_bookings_fill_nulls_with_0_by_day AS (

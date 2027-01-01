@@ -271,8 +271,7 @@ FROM (
             WHERE booking__is_instant
           ) subq_3
         ) subq_4
-        GROUP BY
-          subq_4.metric_time__day
+        GROUP BY subq_4.metric_time__day
       ) subq_5
     ) subq_6
     FULL OUTER JOIN (
@@ -510,12 +509,10 @@ FROM (
             ) subq_7
           ) subq_8
         ) subq_9
-        GROUP BY
-          subq_9.metric_time__day
+        GROUP BY subq_9.metric_time__day
       ) subq_10
     ) subq_11
       ON subq_6.metric_time__day = subq_11.metric_time__day
-    GROUP BY
-      COALESCE(subq_6.metric_time__day, subq_11.metric_time__day)
+    GROUP BY COALESCE(subq_6.metric_time__day, subq_11.metric_time__day)
   ) subq_12
 ) subq_13

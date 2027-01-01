@@ -10,7 +10,5 @@ SELECT
   , is_instant
   , SUM(1) AS bookings
 FROM ***************************.fct_bookings
-GROUP BY
-  DATE_TRUNC('day', ds)
-  , is_instant
+GROUP BY DATE_TRUNC('day', ds), is_instant
 ORDER BY ds__day, bookings DESC

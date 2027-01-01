@@ -244,8 +244,7 @@ FROM (
             ) subq_1
           ) subq_2
         ) subq_3
-        GROUP BY
-          subq_3.metric_time__day
+        GROUP BY subq_3.metric_time__day
       ) subq_4
     ) subq_5
   ) subq_6
@@ -401,12 +400,10 @@ FROM (
           ) subq_8
         ) subq_9
       ) subq_10
-      GROUP BY
-        subq_10.metric_time__day
+      GROUP BY subq_10.metric_time__day
     ) subq_11
   ) subq_12
     ON subq_6.metric_time__day = subq_12.metric_time__day
-  GROUP BY
-    COALESCE(subq_6.metric_time__day, subq_12.metric_time__day)
+  GROUP BY COALESCE(subq_6.metric_time__day, subq_12.metric_time__day)
 ) subq_13
 SETTINGS join_use_nulls = 1

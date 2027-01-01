@@ -32,8 +32,7 @@ WITH filtered_fct_bookings AS (
   SELECT
     metric_time__day
   FROM filtered_fct_bookings
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 , bookers_by_day AS (
@@ -47,8 +46,7 @@ WITH filtered_fct_bookings AS (
       AND distinct_day.metric_time__day > filtered_mf_time_spine_2.metric_time__day - MAKE_INTERVAL(days => 2)
   INNER JOIN filtered_fct_bookings
     ON distinct_day.metric_time__day = filtered_fct_bookings.metric_time__day
-  GROUP BY
-    filtered_mf_time_spine_2.metric_time__day
+  GROUP BY filtered_mf_time_spine_2.metric_time__day
 )
 
 , every_2_days_bookers_2_days_ago_by_day AS (

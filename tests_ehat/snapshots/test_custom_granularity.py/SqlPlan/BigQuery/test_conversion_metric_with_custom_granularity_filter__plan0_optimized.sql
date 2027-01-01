@@ -30,8 +30,7 @@ WITH fct_visits_rows AS (
     , SUM(__visits) AS __visits
   FROM fct_visits_with_mf_time_spine
   WHERE metric_time__alien_day = '2020-01-01'
-  GROUP BY
-    metric_time__alien_day
+  GROUP BY metric_time__alien_day
 )
 
 , fct_buys_with_fct_visits AS (
@@ -95,8 +94,7 @@ WITH fct_visits_rows AS (
     , SUM(__buys) AS __buys
   FROM fct_buys_with_fct_visits
   WHERE metric_time__alien_day = '2020-01-01'
-  GROUP BY
-    metric_time__alien_day
+  GROUP BY metric_time__alien_day
 )
 
 , visits_and_more_by_alien_day AS (
@@ -108,8 +106,7 @@ WITH fct_visits_rows AS (
   FROM visits_by_alien_day
   FULL OUTER JOIN fct_buys_with_fct_visits_by_alien_day
     ON visits_by_alien_day.metric_time__alien_day = fct_buys_with_fct_visits_by_alien_day.metric_time__alien_day
-  GROUP BY
-    metric_time__alien_day
+  GROUP BY metric_time__alien_day
 )
 
 SELECT

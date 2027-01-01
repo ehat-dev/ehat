@@ -21,8 +21,7 @@ WITH dim_listings_latest_rows AS (
     , SUM(1) AS bookings
     , COUNT(DISTINCT guest_id) AS bookers
   FROM ***************************.fct_bookings
-  GROUP BY
-    listing
+  GROUP BY listing
 )
 
 SELECT

@@ -349,8 +349,7 @@ FROM (
                         ) subq_18
                       ) subq_19
                     ) subq_20
-                    GROUP BY
-                      user
+                    GROUP BY user
                   ) subq_21
                   FULL OUTER JOIN (
                     -- Aggregate Inputs for Simple Metrics
@@ -378,26 +377,17 @@ FROM (
                             -- Dedupe the fanout with mf_internal_uuid in the conversion data set
                             SELECT DISTINCT
                               FIRST_VALUE(subq_24.__visits) OVER (
-                                PARTITION BY
-                                  subq_27.user
-                                  , subq_27.metric_time__day
-                                  , subq_27.mf_internal_uuid
+                                PARTITION BY subq_27.user, subq_27.metric_time__day, subq_27.mf_internal_uuid
                                 ORDER BY subq_24.metric_time__day DESC
                                 ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                               ) AS __visits
                               , FIRST_VALUE(subq_24.metric_time__day) OVER (
-                                PARTITION BY
-                                  subq_27.user
-                                  , subq_27.metric_time__day
-                                  , subq_27.mf_internal_uuid
+                                PARTITION BY subq_27.user, subq_27.metric_time__day, subq_27.mf_internal_uuid
                                 ORDER BY subq_24.metric_time__day DESC
                                 ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                               ) AS metric_time__day
                               , FIRST_VALUE(subq_24.user) OVER (
-                                PARTITION BY
-                                  subq_27.user
-                                  , subq_27.metric_time__day
-                                  , subq_27.mf_internal_uuid
+                                PARTITION BY subq_27.user, subq_27.metric_time__day, subq_27.mf_internal_uuid
                                 ORDER BY subq_24.metric_time__day DESC
                                 ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                               ) AS user
@@ -663,12 +653,10 @@ FROM (
                         ) subq_29
                       ) subq_30
                     ) subq_31
-                    GROUP BY
-                      user
+                    GROUP BY user
                   ) subq_32
                     ON subq_21.user = subq_32.user
-                  GROUP BY
-                    user
+                  GROUP BY user
                 ) subq_33
               ) subq_34
             ) subq_35

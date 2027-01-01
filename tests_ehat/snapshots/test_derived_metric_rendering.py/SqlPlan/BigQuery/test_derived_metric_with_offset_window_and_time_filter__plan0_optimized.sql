@@ -17,8 +17,7 @@ WITH fct_bookings_rows AS (
     , SUM(__bookings) AS bookings
   FROM fct_bookings_rows
   WHERE metric_time__day = '2020-01-01' or metric_time__day = '2020-01-14'
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 , filtered_mf_time_spine AS (
@@ -34,8 +33,7 @@ WITH fct_bookings_rows AS (
     metric_time__day
     , SUM(__bookings) AS __bookings
   FROM fct_bookings_rows
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 , bookings_2_weeks_ago_by_day AS (
@@ -57,8 +55,7 @@ WITH fct_bookings_rows AS (
   FROM bookings_by_day
   FULL OUTER JOIN bookings_2_weeks_ago_by_day
     ON bookings_by_day.metric_time__day = bookings_2_weeks_ago_by_day.metric_time__day
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 SELECT

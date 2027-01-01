@@ -478,8 +478,7 @@ FROM (
                       ) subq_7
                     ) subq_8
                   ) subq_9
-                  GROUP BY
-                    listing
+                  GROUP BY listing
                 ) subq_10
               ) subq_11
             ) subq_12

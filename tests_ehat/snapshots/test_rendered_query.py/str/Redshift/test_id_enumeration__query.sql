@@ -9,8 +9,7 @@ WITH bookings_by_day AS (
     DATE_TRUNC('day', ds) AS metric_time__day
     , SUM(1) AS bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    DATE_TRUNC('day', ds)
+  GROUP BY DATE_TRUNC('day', ds)
 )
 
 , listings_by_day AS (
@@ -20,8 +19,7 @@ WITH bookings_by_day AS (
     DATE_TRUNC('day', created_at) AS metric_time__day
     , SUM(1) AS listings
   FROM ***************************.dim_listings_latest
-  GROUP BY
-    DATE_TRUNC('day', created_at)
+  GROUP BY DATE_TRUNC('day', created_at)
 )
 
 SELECT
@@ -31,5 +29,4 @@ SELECT
 FROM bookings_by_day
 FULL OUTER JOIN listings_by_day
   ON bookings_by_day.metric_time__day = listings_by_day.metric_time__day
-GROUP BY
-  COALESCE(bookings_by_day.metric_time__day, listings_by_day.metric_time__day)
+GROUP BY COALESCE(bookings_by_day.metric_time__day, listings_by_day.metric_time__day)

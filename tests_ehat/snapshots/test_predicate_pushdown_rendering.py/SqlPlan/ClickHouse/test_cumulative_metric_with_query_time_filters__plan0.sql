@@ -625,9 +625,7 @@ FROM (
           WHERE booking__is_instant
         ) subq_10
       ) subq_11
-      GROUP BY
-        subq_11.metric_time__day
-        , subq_11.listing__country_latest
+      GROUP BY subq_11.metric_time__day, subq_11.listing__country_latest
     ) subq_12
   ) subq_13
 ) subq_14

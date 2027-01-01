@@ -11,7 +11,6 @@ FROM (
     , COUNT(referrer_id) AS ref_bookings
     , SUM(1) AS bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    toStartOfDay(ds)
+  GROUP BY toStartOfDay(ds)
 ) fct_bookings_by_day
 SETTINGS join_use_nulls = 1

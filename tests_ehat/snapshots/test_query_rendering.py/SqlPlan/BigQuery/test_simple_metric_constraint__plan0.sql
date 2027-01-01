@@ -517,8 +517,7 @@ FROM (
             WHERE listing__is_lux_latest
           ) subq_7
         ) subq_8
-        GROUP BY
-          metric_time__day
+        GROUP BY metric_time__day
       ) subq_9
     ) subq_10
     FULL OUTER JOIN (
@@ -1020,8 +1019,7 @@ FROM (
             WHERE listing__is_lux_latest
           ) subq_16
         ) subq_17
-        GROUP BY
-          metric_time__day
+        GROUP BY metric_time__day
       ) subq_18
     ) subq_19
       ON subq_10.metric_time__day = subq_19.metric_time__day
@@ -1260,12 +1258,10 @@ FROM (
             ) subq_20
           ) subq_21
         ) subq_22
-        GROUP BY
-          metric_time__day
+        GROUP BY metric_time__day
       ) subq_23
     ) subq_24
       ON COALESCE(subq_10.metric_time__day, subq_19.metric_time__day) = subq_24.metric_time__day
-    GROUP BY
-      metric_time__day
+    GROUP BY metric_time__day
   ) subq_25
 ) subq_26

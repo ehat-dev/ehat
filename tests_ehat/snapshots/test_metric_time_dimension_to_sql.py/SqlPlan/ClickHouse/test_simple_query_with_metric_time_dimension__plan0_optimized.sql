@@ -18,8 +18,7 @@ WITH fct_bookings_rows AS (
     ds__day AS metric_time__day
     , SUM(__bookings) AS bookings
   FROM fct_bookings_rows
-  GROUP BY
-    ds__day
+  GROUP BY ds__day
 )
 
 , booking_payments_by_day AS (
@@ -27,8 +26,7 @@ WITH fct_bookings_rows AS (
     paid_at__day AS metric_time__day
     , SUM(__booking_payments) AS booking_payments
   FROM fct_bookings_rows
-  GROUP BY
-    paid_at__day
+  GROUP BY paid_at__day
 )
 
 SELECT
@@ -38,6 +36,5 @@ SELECT
 FROM bookings_by_day
 FULL OUTER JOIN booking_payments_by_day
   ON bookings_by_day.metric_time__day = booking_payments_by_day.metric_time__day
-GROUP BY
-  COALESCE(bookings_by_day.metric_time__day, booking_payments_by_day.metric_time__day)
+GROUP BY COALESCE(bookings_by_day.metric_time__day, booking_payments_by_day.metric_time__day)
 SETTINGS join_use_nulls = 1

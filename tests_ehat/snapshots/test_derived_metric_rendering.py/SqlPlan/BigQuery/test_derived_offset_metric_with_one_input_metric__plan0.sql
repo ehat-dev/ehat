@@ -294,8 +294,7 @@ FROM (
             ) subq_1
           ) subq_2
         ) subq_3
-        GROUP BY
-          metric_time__day
+        GROUP BY metric_time__day
       ) subq_4
         ON DATE_SUB(CAST(subq_8.metric_time__day AS DATETIME), INTERVAL 5 day) = subq_4.metric_time__day
     ) subq_9

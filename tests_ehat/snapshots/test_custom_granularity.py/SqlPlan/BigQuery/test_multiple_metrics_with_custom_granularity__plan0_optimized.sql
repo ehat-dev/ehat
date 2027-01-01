@@ -19,8 +19,7 @@ WITH fct_bookings_rows AS (
   FROM fct_bookings_rows
   LEFT OUTER JOIN ***************************.mf_time_spine
     ON fct_bookings_rows.ds__day = mf_time_spine.ds
-  GROUP BY
-    metric_time__alien_day
+  GROUP BY metric_time__alien_day
 )
 
 , dim_listings_latest_rows AS (
@@ -40,8 +39,7 @@ WITH fct_bookings_rows AS (
   FROM dim_listings_latest_rows
   LEFT OUTER JOIN ***************************.mf_time_spine
     ON dim_listings_latest_rows.ds__day = mf_time_spine.ds
-  GROUP BY
-    metric_time__alien_day
+  GROUP BY metric_time__alien_day
 )
 
 SELECT
@@ -51,5 +49,4 @@ SELECT
 FROM bookings_by_alien_day
 FULL OUTER JOIN listings_by_alien_day
   ON bookings_by_alien_day.metric_time__alien_day = listings_by_alien_day.metric_time__alien_day
-GROUP BY
-  metric_time__alien_day
+GROUP BY metric_time__alien_day

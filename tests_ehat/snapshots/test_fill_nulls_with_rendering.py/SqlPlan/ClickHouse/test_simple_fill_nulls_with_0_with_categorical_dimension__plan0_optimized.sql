@@ -10,7 +10,6 @@ FROM (
     is_instant AS booking__is_instant
     , SUM(1) AS __bookings_fill_nulls_with_0
   FROM ***************************.fct_bookings
-  GROUP BY
-    is_instant
+  GROUP BY is_instant
 ) bookings_fill_nulls_with_0_by_is_instant
 SETTINGS join_use_nulls = 1

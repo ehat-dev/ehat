@@ -391,8 +391,7 @@ FROM (
           ) subq_7
         ) subq_8
       ) subq_9
-      GROUP BY
-        subq_9.booking__ds__alien_day
+      GROUP BY subq_9.booking__ds__alien_day
     ) subq_10
   ) subq_11
 ) subq_12

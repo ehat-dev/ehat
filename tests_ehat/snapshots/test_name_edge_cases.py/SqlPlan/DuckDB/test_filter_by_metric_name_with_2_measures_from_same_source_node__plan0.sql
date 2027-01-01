@@ -144,8 +144,7 @@ FROM (
           WHERE homonymous_metric_and_entity IS NOT NULL
         ) subq_3
       ) subq_4
-      GROUP BY
-        subq_4.metric_time__day
+      GROUP BY subq_4.metric_time__day
     ) subq_5
   ) subq_6
   FULL OUTER JOIN (
@@ -277,11 +276,9 @@ FROM (
           WHERE homonymous_metric_and_entity IS NOT NULL
         ) subq_9
       ) subq_10
-      GROUP BY
-        subq_10.metric_time__day
+      GROUP BY subq_10.metric_time__day
     ) subq_11
   ) subq_12
     ON subq_6.metric_time__day = subq_12.metric_time__day
-  GROUP BY
-    COALESCE(subq_6.metric_time__day, subq_12.metric_time__day)
+  GROUP BY COALESCE(subq_6.metric_time__day, subq_12.metric_time__day)
 ) subq_13

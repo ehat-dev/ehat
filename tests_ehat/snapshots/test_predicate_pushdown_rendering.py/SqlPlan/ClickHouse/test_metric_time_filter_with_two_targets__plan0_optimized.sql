@@ -20,6 +20,5 @@ FROM (
 LEFT OUTER JOIN ***************************.dim_listings_latest
   ON fct_bookings_rows.listing = dim_listings_latest.listing_id
 WHERE fct_bookings_rows.metric_time__day = '2024-01-01'
-GROUP BY
-  dim_listings_latest.country
+GROUP BY dim_listings_latest.country
 SETTINGS join_use_nulls = 1

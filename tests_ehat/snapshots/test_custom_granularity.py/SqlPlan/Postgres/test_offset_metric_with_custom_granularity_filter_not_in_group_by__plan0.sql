@@ -306,8 +306,7 @@ FROM (
             ) subq_2
           ) subq_3
         ) subq_4
-        GROUP BY
-          subq_4.metric_time__day
+        GROUP BY subq_4.metric_time__day
       ) subq_5
         ON subq_10.metric_time__day - MAKE_INTERVAL(days => 5) = subq_5.metric_time__day
     ) subq_11

@@ -17,8 +17,7 @@ WITH fct_bookings_rows AS (
     booking__is_instant
     , SUM(__bookings) AS shared_alias
   FROM fct_bookings_rows
-  GROUP BY
-    booking__is_instant
+  GROUP BY booking__is_instant
 )
 
 , derived_shared_alias_1a_by_is_instant AS (
@@ -33,8 +32,7 @@ WITH fct_bookings_rows AS (
     booking__is_instant
     , SUM(__instant_bookings) AS shared_alias
   FROM fct_bookings_rows
-  GROUP BY
-    booking__is_instant
+  GROUP BY booking__is_instant
 )
 
 , derived_shared_alias_2_by_is_instant AS (
@@ -51,7 +49,6 @@ SELECT
 FROM derived_shared_alias_1a_by_is_instant
 FULL OUTER JOIN derived_shared_alias_2_by_is_instant
   ON derived_shared_alias_1a_by_is_instant.booking__is_instant = derived_shared_alias_2_by_is_instant.booking__is_instant
-GROUP BY
-  COALESCE(derived_shared_alias_1a_by_is_instant.booking__is_instant, derived_shared_alias_2_by_is_instant.booking__is_instant)
+GROUP BY COALESCE(derived_shared_alias_1a_by_is_instant.booking__is_instant, derived_shared_alias_2_by_is_instant.booking__is_instant)
 LIMIT 1
 SETTINGS join_use_nulls = 1

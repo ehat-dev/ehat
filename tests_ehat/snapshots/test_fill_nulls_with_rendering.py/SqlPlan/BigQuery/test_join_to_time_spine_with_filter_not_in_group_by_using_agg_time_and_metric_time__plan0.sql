@@ -310,8 +310,7 @@ FROM (
             AND booking__ds__month > '2020-01-01'
         ) subq_3
       ) subq_4
-      GROUP BY
-        metric_time__day
+      GROUP BY metric_time__day
     ) subq_5
       ON subq_10.metric_time__day = subq_5.metric_time__day
   ) subq_11

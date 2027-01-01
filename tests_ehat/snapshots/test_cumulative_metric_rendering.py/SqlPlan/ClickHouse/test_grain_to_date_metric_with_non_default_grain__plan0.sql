@@ -161,15 +161,11 @@ FROM (
               ) subq_4
             ) subq_5
           ) subq_6
-          GROUP BY
-            subq_6.metric_time__day
-            , subq_6.metric_time__month
+          GROUP BY subq_6.metric_time__day, subq_6.metric_time__month
         ) subq_7
       ) subq_8
     ) subq_9
   ) subq_10
-  GROUP BY
-    subq_10.metric_time__month
-    , subq_10.revenue_mtd
+  GROUP BY subq_10.metric_time__month, subq_10.revenue_mtd
 ) subq_11
 SETTINGS join_use_nulls = 1

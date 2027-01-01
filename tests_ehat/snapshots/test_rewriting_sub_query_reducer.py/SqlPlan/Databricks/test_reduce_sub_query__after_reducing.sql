@@ -25,6 +25,5 @@ FROM (
   LIMIT 1
 ) src2
 WHERE src2.ds <= '2020-01-05'
-GROUP BY
-  src2.ds
+GROUP BY src2.ds
 ORDER BY src2.ds

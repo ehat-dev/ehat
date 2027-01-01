@@ -256,8 +256,7 @@ FROM (
             ) subq_2
           ) subq_3
         ) subq_4
-        GROUP BY
-          subq_4.booking__ds__alien_day
+        GROUP BY subq_4.booking__ds__alien_day
       ) subq_5
     ) subq_6
     FULL OUTER JOIN (
@@ -499,12 +498,10 @@ FROM (
             ) subq_8
           ) subq_9
         ) subq_10
-        GROUP BY
-          subq_10.booking__ds__alien_day
+        GROUP BY subq_10.booking__ds__alien_day
       ) subq_11
     ) subq_12
       ON subq_6.booking__ds__alien_day = subq_12.booking__ds__alien_day
-    GROUP BY
-      COALESCE(subq_6.booking__ds__alien_day, subq_12.booking__ds__alien_day)
+    GROUP BY COALESCE(subq_6.booking__ds__alien_day, subq_12.booking__ds__alien_day)
   ) subq_13
 ) subq_14

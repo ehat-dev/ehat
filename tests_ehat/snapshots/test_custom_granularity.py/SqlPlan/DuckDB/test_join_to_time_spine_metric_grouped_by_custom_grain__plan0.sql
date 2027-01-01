@@ -58,8 +58,7 @@ FROM (
           ) subq_6
         ) subq_7
       ) subq_8
-      GROUP BY
-        subq_8.metric_time__alien_day
+      GROUP BY subq_8.metric_time__alien_day
     ) subq_9
     LEFT OUTER JOIN (
       -- Aggregate Inputs for Simple Metrics
@@ -295,8 +294,7 @@ FROM (
           ) subq_2
         ) subq_3
       ) subq_4
-      GROUP BY
-        subq_4.metric_time__alien_day
+      GROUP BY subq_4.metric_time__alien_day
     ) subq_5
       ON subq_9.metric_time__alien_day = subq_5.metric_time__alien_day
   ) subq_10

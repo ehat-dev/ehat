@@ -68,6 +68,5 @@ FROM (
       ) subq_0
     ) subq_1
   ) subq_2
-  GROUP BY
-    metric_time__millisecond
+  GROUP BY metric_time__millisecond
 ) subq_3

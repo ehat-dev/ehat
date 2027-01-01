@@ -43,5 +43,4 @@ SELECT
 FROM ***************************.self_join_deals
 LEFT OUTER JOIN self_join_employees_with_self_join_employees
   ON self_join_deals.owner_id = self_join_employees_with_self_join_employees.employee
-GROUP BY
-  self_join_employees_with_self_join_employees.manager__full_name
+GROUP BY self_join_employees_with_self_join_employees.manager__full_name

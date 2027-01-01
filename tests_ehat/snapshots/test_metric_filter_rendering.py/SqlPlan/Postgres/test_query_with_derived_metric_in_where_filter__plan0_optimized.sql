@@ -20,8 +20,7 @@ WITH dim_listings_latest_rows AS (
     listing_id AS listing
     , SUM(booking_value) AS booking_value
   FROM ***************************.fct_bookings
-  GROUP BY
-    listing_id
+  GROUP BY listing_id
 )
 
 , views_by_listing AS (
@@ -31,8 +30,7 @@ WITH dim_listings_latest_rows AS (
     listing_id AS listing
     , SUM(1) AS views
   FROM ***************************.fct_views
-  GROUP BY
-    listing_id
+  GROUP BY listing_id
 )
 
 , booking_value_and_views_by_listing AS (
@@ -44,8 +42,7 @@ WITH dim_listings_latest_rows AS (
   FROM booking_value_by_listing
   FULL OUTER JOIN views_by_listing
     ON booking_value_by_listing.listing = views_by_listing.listing
-  GROUP BY
-    COALESCE(booking_value_by_listing.listing, views_by_listing.listing)
+  GROUP BY COALESCE(booking_value_by_listing.listing, views_by_listing.listing)
 )
 
 , views_times_booking_value_by_listing AS (

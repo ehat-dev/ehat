@@ -611,8 +611,7 @@ FROM (
                           ) subq_7
                         ) subq_8
                       ) subq_9
-                      GROUP BY
-                        subq_9.listing
+                      GROUP BY subq_9.listing
                     ) subq_10
                   ) subq_11
                 ) subq_12
@@ -623,8 +622,7 @@ FROM (
           WHERE listing__booking_fees > 2
         ) subq_16
       ) subq_17
-      GROUP BY
-        subq_17.metric_time__day
+      GROUP BY subq_17.metric_time__day
     ) subq_18
   ) subq_19
 ) subq_20

@@ -418,8 +418,7 @@ FROM (
             ) subq_7
           ) subq_8
         ) subq_9
-        GROUP BY
-          subq_9.metric_time__month
+        GROUP BY subq_9.metric_time__month
       ) subq_10
     ) subq_11
     FULL OUTER JOIN (
@@ -666,12 +665,10 @@ FROM (
             WHERE metric_time__day = '2020-01-01'
           ) subq_14
         ) subq_15
-        GROUP BY
-          subq_15.metric_time__month
+        GROUP BY subq_15.metric_time__month
       ) subq_16
     ) subq_17
       ON subq_11.metric_time__month = subq_17.metric_time__month
-    GROUP BY
-      COALESCE(subq_11.metric_time__month, subq_17.metric_time__month)
+    GROUP BY COALESCE(subq_11.metric_time__month, subq_17.metric_time__month)
   ) subq_18
 ) subq_19

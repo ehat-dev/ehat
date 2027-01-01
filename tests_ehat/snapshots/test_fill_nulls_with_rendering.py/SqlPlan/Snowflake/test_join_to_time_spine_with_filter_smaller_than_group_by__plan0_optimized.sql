@@ -8,8 +8,7 @@ WITH distinct_day AS (
     DATE_TRUNC('day', ts) AS metric_time__day
   FROM ***************************.mf_time_spine_hour
   WHERE ts > '2020-01-01 00:09:00' AND DATE_TRUNC('day', ts) = '2020-01-01'
-  GROUP BY
-    DATE_TRUNC('day', ts)
+  GROUP BY DATE_TRUNC('day', ts)
 )
 
 , archived_users_join_to_time_spine_by_day AS (
@@ -21,8 +20,7 @@ WITH distinct_day AS (
   FROM ***************************.dim_users
   WHERE DATE_TRUNC('hour', archived_at) > '2020-01-01 00:09:00'
     AND DATE_TRUNC('day', archived_at) = '2020-01-01'
-  GROUP BY
-    DATE_TRUNC('day', archived_at)
+  GROUP BY DATE_TRUNC('day', archived_at)
 )
 
 SELECT

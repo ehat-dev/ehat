@@ -607,7 +607,6 @@ FROM (
         ) subq_5
       ) subq_6
     ) subq_7
-    GROUP BY
-      user__home_state
+    GROUP BY user__home_state
   ) subq_8
 ) subq_9

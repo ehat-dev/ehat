@@ -8,6 +8,5 @@ SELECT
   toStartOfMonth(created_at) AS ds__month
   , SUM(revenue) AS revenue_mtd
 FROM ***************************.fct_revenue
-GROUP BY
-  toStartOfMonth(created_at)
+GROUP BY toStartOfMonth(created_at)
 SETTINGS join_use_nulls = 1

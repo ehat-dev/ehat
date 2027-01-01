@@ -31,9 +31,7 @@ WITH mf_time_spine_hour_with_mf_time_spine AS (
   FROM dim_users_rows
   LEFT OUTER JOIN ***************************.mf_time_spine
     ON dim_users_rows.archived_at__day = mf_time_spine.ds
-  GROUP BY
-    metric_time__alien_day
-    , metric_time__hour
+  GROUP BY metric_time__alien_day, metric_time__hour
 )
 
 SELECT

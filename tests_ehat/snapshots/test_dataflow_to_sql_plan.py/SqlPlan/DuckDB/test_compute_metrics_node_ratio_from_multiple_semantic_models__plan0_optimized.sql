@@ -31,9 +31,7 @@ WITH dim_listings_latest_rows AS (
   FROM fct_bookings_rows
   LEFT OUTER JOIN dim_listings_latest_rows
     ON fct_bookings_rows.listing = dim_listings_latest_rows.listing
-  GROUP BY
-    fct_bookings_rows.ds__day
-    , dim_listings_latest_rows.country_latest
+  GROUP BY fct_bookings_rows.ds__day, dim_listings_latest_rows.country_latest
 )
 
 , fct_views_rows AS (
@@ -54,9 +52,7 @@ WITH dim_listings_latest_rows AS (
   FROM fct_views_rows
   LEFT OUTER JOIN dim_listings_latest_rows
     ON fct_views_rows.listing = dim_listings_latest_rows.listing
-  GROUP BY
-    fct_views_rows.ds__day
-    , dim_listings_latest_rows.country_latest
+  GROUP BY fct_views_rows.ds__day, dim_listings_latest_rows.country_latest
 )
 
 , bookings_and_views_by_day_and_country_latest AS (

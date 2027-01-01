@@ -20,6 +20,5 @@ LEFT OUTER JOIN (
 ) bridge_table_with_customer_table
   ON account_month_txns.account_id = bridge_table_with_customer_table.account_id
     AND toStartOfDay(account_month_txns.ds_partitioned) = bridge_table_with_customer_table.ds_partitioned__day
-GROUP BY
-  bridge_table_with_customer_table.customer_id__customer_name
+GROUP BY bridge_table_with_customer_table.customer_id__customer_name
 SETTINGS join_use_nulls = 1

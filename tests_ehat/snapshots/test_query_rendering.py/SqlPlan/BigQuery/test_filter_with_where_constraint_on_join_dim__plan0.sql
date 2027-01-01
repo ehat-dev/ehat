@@ -507,7 +507,6 @@ FROM (
         WHERE listing__country_latest = 'us'
       ) subq_7
     ) subq_8
-    GROUP BY
-      booking__is_instant
+    GROUP BY booking__is_instant
   ) subq_9
 ) subq_10

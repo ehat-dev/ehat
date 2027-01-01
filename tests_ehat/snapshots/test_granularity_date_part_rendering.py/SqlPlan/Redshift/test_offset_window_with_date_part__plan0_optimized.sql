@@ -17,8 +17,7 @@ WITH fct_bookings_rows AS (
     metric_time__extract_dow
     , SUM(__bookings) AS bookings
   FROM fct_bookings_rows
-  GROUP BY
-    metric_time__extract_dow
+  GROUP BY metric_time__extract_dow
 )
 
 , bookings_2_weeks_ago_by_extract_dow AS (
@@ -29,8 +28,7 @@ WITH fct_bookings_rows AS (
   FROM ***************************.mf_time_spine
   INNER JOIN fct_bookings_rows
     ON DATEADD(day, -14, mf_time_spine.ds) = fct_bookings_rows.metric_time__day
-  GROUP BY
-    CASE WHEN EXTRACT(dow FROM mf_time_spine.ds) = 0 THEN EXTRACT(dow FROM mf_time_spine.ds) + 7 ELSE EXTRACT(dow FROM mf_time_spine.ds) END
+  GROUP BY CASE WHEN EXTRACT(dow FROM mf_time_spine.ds) = 0 THEN EXTRACT(dow FROM mf_time_spine.ds) + 7 ELSE EXTRACT(dow FROM mf_time_spine.ds) END
 )
 
 , bookings_and_more_by_extract_dow AS (
@@ -42,8 +40,7 @@ WITH fct_bookings_rows AS (
   FROM bookings_by_extract_dow
   FULL OUTER JOIN bookings_2_weeks_ago_by_extract_dow
     ON bookings_by_extract_dow.metric_time__extract_dow = bookings_2_weeks_ago_by_extract_dow.metric_time__extract_dow
-  GROUP BY
-    COALESCE(bookings_by_extract_dow.metric_time__extract_dow, bookings_2_weeks_ago_by_extract_dow.metric_time__extract_dow)
+  GROUP BY COALESCE(bookings_by_extract_dow.metric_time__extract_dow, bookings_2_weeks_ago_by_extract_dow.metric_time__extract_dow)
 )
 
 SELECT

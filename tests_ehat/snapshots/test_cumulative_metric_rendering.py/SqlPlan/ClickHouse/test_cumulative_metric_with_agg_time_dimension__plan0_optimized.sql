@@ -13,11 +13,9 @@ INNER JOIN (
     toStartOfDay(created_at) AS revenue_instance__ds__day
     , SUM(revenue) AS __revenue
   FROM ***************************.fct_revenue
-  GROUP BY
-    toStartOfDay(created_at)
+  GROUP BY toStartOfDay(created_at)
 ) revenue_by_day
   ON revenue_by_day.revenue_instance__ds__day <= mf_time_spine.ds
     AND revenue_by_day.revenue_instance__ds__day > addMonths(mf_time_spine.ds, -2)
-GROUP BY
-  mf_time_spine.ds
+GROUP BY mf_time_spine.ds
 SETTINGS join_use_nulls = 1

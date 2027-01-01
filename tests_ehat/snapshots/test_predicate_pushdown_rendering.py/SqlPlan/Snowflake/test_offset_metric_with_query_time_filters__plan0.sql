@@ -528,9 +528,7 @@ FROM (
             WHERE booking__is_instant
           ) subq_7
         ) subq_8
-        GROUP BY
-          subq_8.metric_time__day
-          , subq_8.listing__country_latest
+        GROUP BY subq_8.metric_time__day, subq_8.listing__country_latest
       ) subq_9
     ) subq_10
     FULL OUTER JOIN (
@@ -1086,9 +1084,7 @@ FROM (
               WHERE booking__is_instant
             ) subq_16
           ) subq_17
-          GROUP BY
-            subq_17.metric_time__day
-            , subq_17.listing__country_latest
+          GROUP BY subq_17.metric_time__day, subq_17.listing__country_latest
         ) subq_18
           ON DATEADD(day, -14, subq_22.metric_time__day) = subq_18.metric_time__day
       ) subq_23

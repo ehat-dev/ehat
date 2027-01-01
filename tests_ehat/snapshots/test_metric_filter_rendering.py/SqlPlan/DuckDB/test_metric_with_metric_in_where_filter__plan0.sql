@@ -484,8 +484,7 @@ FROM (
                       ) subq_7
                     ) subq_8
                   ) subq_9
-                  GROUP BY
-                    subq_9.listing
+                  GROUP BY subq_9.listing
                 ) subq_10
               ) subq_11
             ) subq_12
@@ -495,7 +494,6 @@ FROM (
         WHERE listing__bookings > 2
       ) subq_15
     ) subq_16
-    GROUP BY
-      subq_16.metric_time__day
+    GROUP BY subq_16.metric_time__day
   ) subq_17
 ) subq_18

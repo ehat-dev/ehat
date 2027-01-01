@@ -13,6 +13,5 @@ FROM (
 ) fct_bookings_rows
 LEFT OUTER JOIN ***************************.mf_time_spine
   ON fct_bookings_rows.booking__ds__day = mf_time_spine.ds
-GROUP BY
-  mf_time_spine.alien_day
+GROUP BY mf_time_spine.alien_day
 SETTINGS join_use_nulls = 1

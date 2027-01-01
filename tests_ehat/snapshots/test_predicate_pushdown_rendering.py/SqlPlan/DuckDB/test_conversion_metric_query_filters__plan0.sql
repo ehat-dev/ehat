@@ -215,9 +215,7 @@ FROM (
           WHERE visit__referrer_id = '123456'
         ) subq_6
       ) subq_7
-      GROUP BY
-        subq_7.metric_time__day
-        , subq_7.user__home_state_latest
+      GROUP BY subq_7.metric_time__day, subq_7.user__home_state_latest
     ) subq_8
     FULL OUTER JOIN (
       -- Aggregate Inputs for Simple Metrics
@@ -259,10 +257,7 @@ FROM (
                 -- Dedupe the fanout with mf_internal_uuid in the conversion data set
                 SELECT DISTINCT
                   FIRST_VALUE(subq_14.__visits) OVER (
-                    PARTITION BY
-                      subq_17.user
-                      , subq_17.metric_time__day
-                      , subq_17.mf_internal_uuid
+                    PARTITION BY subq_17.user, subq_17.metric_time__day, subq_17.mf_internal_uuid
                     ORDER BY
                       subq_14.metric_time__day DESC
                       , subq_14.user__home_state_latest
@@ -270,10 +265,7 @@ FROM (
                     ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                   ) AS __visits
                   , FIRST_VALUE(subq_14.visit__referrer_id) OVER (
-                    PARTITION BY
-                      subq_17.user
-                      , subq_17.metric_time__day
-                      , subq_17.mf_internal_uuid
+                    PARTITION BY subq_17.user, subq_17.metric_time__day, subq_17.mf_internal_uuid
                     ORDER BY
                       subq_14.metric_time__day DESC
                       , subq_14.user__home_state_latest
@@ -281,10 +273,7 @@ FROM (
                     ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                   ) AS visit__referrer_id
                   , FIRST_VALUE(subq_14.user__home_state_latest) OVER (
-                    PARTITION BY
-                      subq_17.user
-                      , subq_17.metric_time__day
-                      , subq_17.mf_internal_uuid
+                    PARTITION BY subq_17.user, subq_17.metric_time__day, subq_17.mf_internal_uuid
                     ORDER BY
                       subq_14.metric_time__day DESC
                       , subq_14.user__home_state_latest
@@ -292,10 +281,7 @@ FROM (
                     ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                   ) AS user__home_state_latest
                   , FIRST_VALUE(subq_14.metric_time__day) OVER (
-                    PARTITION BY
-                      subq_17.user
-                      , subq_17.metric_time__day
-                      , subq_17.mf_internal_uuid
+                    PARTITION BY subq_17.user, subq_17.metric_time__day, subq_17.mf_internal_uuid
                     ORDER BY
                       subq_14.metric_time__day DESC
                       , subq_14.user__home_state_latest
@@ -303,10 +289,7 @@ FROM (
                     ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                   ) AS metric_time__day
                   , FIRST_VALUE(subq_14.user) OVER (
-                    PARTITION BY
-                      subq_17.user
-                      , subq_17.metric_time__day
-                      , subq_17.mf_internal_uuid
+                    PARTITION BY subq_17.user, subq_17.metric_time__day, subq_17.mf_internal_uuid
                     ORDER BY
                       subq_14.metric_time__day DESC
                       , subq_14.user__home_state_latest
@@ -665,9 +648,7 @@ FROM (
           ) subq_20
         ) subq_21
       ) subq_22
-      GROUP BY
-        subq_22.metric_time__day
-        , subq_22.user__home_state_latest
+      GROUP BY subq_22.metric_time__day, subq_22.user__home_state_latest
     ) subq_23
       ON subq_8.user__home_state_latest = subq_23.user__home_state_latest
         AND subq_8.metric_time__day = subq_23.metric_time__day

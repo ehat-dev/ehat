@@ -471,8 +471,7 @@ FROM (
                           ) subq_14
                         ) subq_15
                       ) subq_16
-                      GROUP BY
-                        subq_16.listing
+                      GROUP BY subq_16.listing
                     ) subq_17
                   ) subq_18
                   FULL OUTER JOIN (
@@ -704,13 +703,11 @@ FROM (
                           ) subq_19
                         ) subq_20
                       ) subq_21
-                      GROUP BY
-                        subq_21.listing
+                      GROUP BY subq_21.listing
                     ) subq_22
                   ) subq_23
                     ON subq_18.listing = subq_23.listing
-                  GROUP BY
-                    COALESCE(subq_18.listing, subq_23.listing)
+                  GROUP BY COALESCE(subq_18.listing, subq_23.listing)
                 ) subq_24
               ) subq_25
             ) subq_26

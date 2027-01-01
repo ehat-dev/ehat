@@ -9,8 +9,7 @@ WITH bookings_fill_nulls_with_0_without_time_spine_by_day AS (
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , SUM(1) AS __bookings_fill_nulls_with_0_without_time_spine
   FROM ***************************.fct_bookings
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 , bookings_fill_nulls_with_0_without_time_spine_by_day_2 AS (
@@ -41,8 +40,7 @@ WITH bookings_fill_nulls_with_0_without_time_spine_by_day AS (
     TIMESTAMP_TRUNC(created_at, day) AS metric_time__day
     , SUM(1) AS listings
   FROM ***************************.dim_listings_latest
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 SELECT
@@ -52,5 +50,4 @@ SELECT
 FROM nested_fill_nulls_without_time_spine_by_day
 FULL OUTER JOIN listings_by_day
   ON nested_fill_nulls_without_time_spine_by_day.metric_time__day = listings_by_day.metric_time__day
-GROUP BY
-  metric_time__day
+GROUP BY metric_time__day

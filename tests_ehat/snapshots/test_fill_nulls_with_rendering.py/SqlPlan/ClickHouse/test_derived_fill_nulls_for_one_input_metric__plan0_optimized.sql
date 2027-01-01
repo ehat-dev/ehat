@@ -21,8 +21,7 @@ WITH fct_bookings_rows AS (
     metric_time__day
     , SUM(__bookings_fill_nulls_with_0) AS __bookings_fill_nulls_with_0
   FROM fct_bookings_rows
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 , bookings_fill_nulls_with_0_by_day_2 AS (
@@ -46,8 +45,7 @@ WITH fct_bookings_rows AS (
     metric_time__day
     , SUM(__bookings) AS __bookings
   FROM fct_bookings_rows
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 , bookings_2_weeks_ago_by_day AS (
@@ -67,8 +65,7 @@ WITH fct_bookings_rows AS (
   FROM bookings_fill_nulls_with_0_by_day_3
   FULL OUTER JOIN bookings_2_weeks_ago_by_day
     ON bookings_fill_nulls_with_0_by_day_3.metric_time__day = bookings_2_weeks_ago_by_day.metric_time__day
-  GROUP BY
-    COALESCE(bookings_fill_nulls_with_0_by_day_3.metric_time__day, bookings_2_weeks_ago_by_day.metric_time__day)
+  GROUP BY COALESCE(bookings_fill_nulls_with_0_by_day_3.metric_time__day, bookings_2_weeks_ago_by_day.metric_time__day)
 )
 
 SELECT

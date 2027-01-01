@@ -36,8 +36,7 @@ WITH filtered_mf_time_spine AS (
   LEFT OUTER JOIN ***************************.dim_listings_latest
     ON fct_bookings_rows.listing = dim_listings_latest.listing_id
   WHERE dim_listings_latest.country == 'us'
-  GROUP BY
-    fct_bookings_rows.metric_time__day
+  GROUP BY fct_bookings_rows.metric_time__day
 )
 
 , bookings_by_day_2 AS (

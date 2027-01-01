@@ -669,8 +669,7 @@ FROM (
           WHERE metric_time__day = '2020-01-01' AND listing__country_latest == 'us'
         ) subq_12
       ) subq_13
-      GROUP BY
-        subq_13.metric_time__day
+      GROUP BY subq_13.metric_time__day
     ) subq_14
   ) subq_15
 ) subq_16

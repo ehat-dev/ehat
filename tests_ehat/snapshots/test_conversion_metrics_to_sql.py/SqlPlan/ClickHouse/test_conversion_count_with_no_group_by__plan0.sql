@@ -27,26 +27,17 @@ FROM (
           FROM (
             SELECT DISTINCT
               FIRST_VALUE(subq_3.__visits) OVER (
-                PARTITION BY
-                  subq_6.user
-                  , subq_6.metric_time__day
-                  , subq_6.mf_internal_uuid
+                PARTITION BY subq_6.user, subq_6.metric_time__day, subq_6.mf_internal_uuid
                 ORDER BY subq_3.metric_time__day DESC
                 ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
               ) AS __visits
               , FIRST_VALUE(subq_3.metric_time__day) OVER (
-                PARTITION BY
-                  subq_6.user
-                  , subq_6.metric_time__day
-                  , subq_6.mf_internal_uuid
+                PARTITION BY subq_6.user, subq_6.metric_time__day, subq_6.mf_internal_uuid
                 ORDER BY subq_3.metric_time__day DESC
                 ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
               ) AS metric_time__day
               , FIRST_VALUE(subq_3.user) OVER (
-                PARTITION BY
-                  subq_6.user
-                  , subq_6.metric_time__day
-                  , subq_6.mf_internal_uuid
+                PARTITION BY subq_6.user, subq_6.metric_time__day, subq_6.mf_internal_uuid
                 ORDER BY subq_3.metric_time__day DESC
                 ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
               ) AS user

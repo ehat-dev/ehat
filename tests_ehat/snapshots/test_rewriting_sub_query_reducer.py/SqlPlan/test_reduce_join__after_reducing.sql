@@ -19,5 +19,4 @@ FROM (
 LEFT OUTER JOIN demo.dim_listings dim_listings_src
   ON bookings_src.listing = dim_listings_src.listing_id
 WHERE bookings_src.ds <= '2020-01-05'
-GROUP BY
-  bookings_src.ds
+GROUP BY bookings_src.ds

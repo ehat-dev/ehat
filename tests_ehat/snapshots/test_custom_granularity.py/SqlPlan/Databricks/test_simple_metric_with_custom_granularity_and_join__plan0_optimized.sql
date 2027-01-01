@@ -18,5 +18,4 @@ LEFT OUTER JOIN ***************************.dim_listings_latest
   ON fct_bookings_rows.listing = dim_listings_latest.listing_id
 LEFT OUTER JOIN ***************************.mf_time_spine
   ON DATE_TRUNC('day', dim_listings_latest.created_at) = mf_time_spine.ds
-GROUP BY
-  mf_time_spine.alien_day
+GROUP BY mf_time_spine.alien_day

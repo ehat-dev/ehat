@@ -35,8 +35,7 @@ WITH dim_listings_latest_rows AS (
     ON fct_bookings_rows.listing = dim_listings_latest_rows.listing
   WHERE dim_listings_latest_rows.is_lux_latest
     AND fct_bookings_rows.metric_time__day >= '2020-01-02'
-  GROUP BY
-    dim_listings_latest_rows.capacity_latest
+  GROUP BY dim_listings_latest_rows.capacity_latest
 )
 
 , fct_views_rows AS (
@@ -58,8 +57,7 @@ WITH dim_listings_latest_rows AS (
     ON fct_views_rows.listing = dim_listings_latest_rows.listing
   WHERE dim_listings_latest_rows.is_lux_latest
     AND fct_views_rows.metric_time__day >= '2020-01-02'
-  GROUP BY
-    dim_listings_latest_rows.capacity_latest
+  GROUP BY dim_listings_latest_rows.capacity_latest
 )
 
 , bookings_and_views_by_capacity_latest AS (
@@ -71,8 +69,7 @@ WITH dim_listings_latest_rows AS (
   FROM bookings_by_capacity_latest
   FULL OUTER JOIN views_by_capacity_latest
     ON bookings_by_capacity_latest.listing__capacity_latest = views_by_capacity_latest.listing__capacity_latest
-  GROUP BY
-    COALESCE(bookings_by_capacity_latest.listing__capacity_latest, views_by_capacity_latest.listing__capacity_latest)
+  GROUP BY COALESCE(bookings_by_capacity_latest.listing__capacity_latest, views_by_capacity_latest.listing__capacity_latest)
 )
 
 SELECT

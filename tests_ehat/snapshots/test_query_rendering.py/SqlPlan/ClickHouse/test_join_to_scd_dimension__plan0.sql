@@ -375,8 +375,7 @@ FROM (
         WHERE listing__capacity > 2
       ) subq_6
     ) subq_7
-    GROUP BY
-      subq_7.metric_time__day
+    GROUP BY subq_7.metric_time__day
   ) subq_8
 ) subq_9
 SETTINGS join_use_nulls = 1

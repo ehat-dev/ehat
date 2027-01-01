@@ -21,8 +21,7 @@ WITH fct_bookings_rows AS (
   SELECT
     metric_time__day
   FROM fct_bookings_rows
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 SELECT
@@ -35,5 +34,4 @@ INNER JOIN distinct_day
 INNER JOIN fct_bookings_rows
   ON distinct_day.metric_time__day = fct_bookings_rows.metric_time__day
 WHERE mf_time_spine.ds = '2020-01-03' or mf_time_spine.ds = '2020-01-07'
-GROUP BY
-  mf_time_spine.ds
+GROUP BY mf_time_spine.ds

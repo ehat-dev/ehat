@@ -17,6 +17,5 @@ FROM (
 LEFT OUTER JOIN ***************************.dim_listings_latest
   ON fct_bookings_rows.listing = dim_listings_latest.listing_id
 WHERE dim_listings_latest.country = 'us'
-GROUP BY
-  fct_bookings_rows.booking__is_instant
+GROUP BY fct_bookings_rows.booking__is_instant
 SETTINGS join_use_nulls = 1

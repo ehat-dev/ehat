@@ -20,5 +20,4 @@ LEFT OUTER JOIN (
 ) bridge_table_with_customer_table
   ON account_month_txns.account_id = bridge_table_with_customer_table.account_id
     AND TIMESTAMP_TRUNC(account_month_txns.ds_partitioned, day) = bridge_table_with_customer_table.ds_partitioned__day
-GROUP BY
-  account_id__customer_id__customer_name
+GROUP BY account_id__customer_id__customer_name

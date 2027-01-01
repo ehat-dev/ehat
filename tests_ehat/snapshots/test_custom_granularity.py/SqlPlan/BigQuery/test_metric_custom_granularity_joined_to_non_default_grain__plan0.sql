@@ -173,8 +173,6 @@ FROM (
         ) subq_2
       ) subq_3
     ) subq_4
-    GROUP BY
-      metric_time__alien_day
-      , listing__ds__month
+    GROUP BY metric_time__alien_day, listing__ds__month
   ) subq_5
 ) subq_6

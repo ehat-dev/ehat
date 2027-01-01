@@ -159,8 +159,7 @@ FROM (
           WHERE visit__referrer_id = 'ref_id_01'
         ) subq_6
       ) subq_7
-      GROUP BY
-        subq_7.visit__referrer_id
+      GROUP BY subq_7.visit__referrer_id
     ) subq_8
     FULL OUTER JOIN (
       SELECT
@@ -198,43 +197,23 @@ FROM (
                 FROM (
                   SELECT DISTINCT
                     FIRST_VALUE(subq_12.__visits) OVER (
-                      PARTITION BY
-                        subq_15.user
-                        , subq_15.metric_time__day
-                        , subq_15.mf_internal_uuid
-                      ORDER BY
-                        subq_12.metric_time__day DESC
-                        , subq_12.visit__referrer_id
+                      PARTITION BY subq_15.user, subq_15.metric_time__day, subq_15.mf_internal_uuid
+                      ORDER BY subq_12.metric_time__day DESC, subq_12.visit__referrer_id
                       ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                     ) AS __visits
                     , FIRST_VALUE(subq_12.visit__referrer_id) OVER (
-                      PARTITION BY
-                        subq_15.user
-                        , subq_15.metric_time__day
-                        , subq_15.mf_internal_uuid
-                      ORDER BY
-                        subq_12.metric_time__day DESC
-                        , subq_12.visit__referrer_id
+                      PARTITION BY subq_15.user, subq_15.metric_time__day, subq_15.mf_internal_uuid
+                      ORDER BY subq_12.metric_time__day DESC, subq_12.visit__referrer_id
                       ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                     ) AS visit__referrer_id
                     , FIRST_VALUE(subq_12.metric_time__day) OVER (
-                      PARTITION BY
-                        subq_15.user
-                        , subq_15.metric_time__day
-                        , subq_15.mf_internal_uuid
-                      ORDER BY
-                        subq_12.metric_time__day DESC
-                        , subq_12.visit__referrer_id
+                      PARTITION BY subq_15.user, subq_15.metric_time__day, subq_15.mf_internal_uuid
+                      ORDER BY subq_12.metric_time__day DESC, subq_12.visit__referrer_id
                       ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                     ) AS metric_time__day
                     , FIRST_VALUE(subq_12.user) OVER (
-                      PARTITION BY
-                        subq_15.user
-                        , subq_15.metric_time__day
-                        , subq_15.mf_internal_uuid
-                      ORDER BY
-                        subq_12.metric_time__day DESC
-                        , subq_12.visit__referrer_id
+                      PARTITION BY subq_15.user, subq_15.metric_time__day, subq_15.mf_internal_uuid
+                      ORDER BY subq_12.metric_time__day DESC, subq_12.visit__referrer_id
                       ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                     ) AS user
                     , subq_15.mf_internal_uuid AS mf_internal_uuid
@@ -543,12 +522,10 @@ FROM (
           ) subq_19
         ) subq_20
       ) subq_21
-      GROUP BY
-        subq_21.visit__referrer_id
+      GROUP BY subq_21.visit__referrer_id
     ) subq_22
       ON subq_8.visit__referrer_id = subq_22.visit__referrer_id
-    GROUP BY
-      COALESCE(subq_8.visit__referrer_id, subq_22.visit__referrer_id)
+    GROUP BY COALESCE(subq_8.visit__referrer_id, subq_22.visit__referrer_id)
   ) subq_23
 ) subq_24
 SETTINGS join_use_nulls = 1

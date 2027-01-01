@@ -25,5 +25,4 @@ LEFT OUTER JOIN (
 ) listings_src
   ON bookings_src.listing = listings_src.listing
 WHERE bookings_src.ds <= '2020-01-05'
-GROUP BY
-  bookings_src.ds
+GROUP BY bookings_src.ds

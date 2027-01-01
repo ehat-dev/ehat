@@ -13,6 +13,5 @@ FROM (
     , SUM(1) AS delayed_bookings
   FROM ***************************.fct_bookings
   WHERE NOT is_instant
-  GROUP BY
-    DATE_TRUNC('day', ds)
+  GROUP BY DATE_TRUNC('day', ds)
 ) delayed_bookings_by_day

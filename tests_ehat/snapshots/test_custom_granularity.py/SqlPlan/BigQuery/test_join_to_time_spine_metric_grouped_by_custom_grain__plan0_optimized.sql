@@ -7,8 +7,7 @@ WITH distinct_alien_day AS (
   SELECT
     alien_day AS metric_time__alien_day
   FROM ***************************.mf_time_spine
-  GROUP BY
-    metric_time__alien_day
+  GROUP BY metric_time__alien_day
 )
 
 , fct_bookings_rows AS (
@@ -28,8 +27,7 @@ WITH distinct_alien_day AS (
   FROM fct_bookings_rows
   LEFT OUTER JOIN ***************************.mf_time_spine
     ON fct_bookings_rows.ds__day = mf_time_spine.ds
-  GROUP BY
-    metric_time__alien_day
+  GROUP BY metric_time__alien_day
 )
 
 SELECT

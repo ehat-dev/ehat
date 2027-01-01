@@ -172,14 +172,10 @@ FROM (
               ) subq_4
             ) subq_5
           ) subq_6
-          GROUP BY
-            subq_6.metric_time__day
-            , subq_6.metric_time__week
+          GROUP BY subq_6.metric_time__day, subq_6.metric_time__week
         ) subq_7
       ) subq_8
     ) subq_9
   ) subq_10
-  GROUP BY
-    subq_10.metric_time__week
-    , subq_10.revenue_all_time
+  GROUP BY subq_10.metric_time__week, subq_10.revenue_all_time
 ) subq_11

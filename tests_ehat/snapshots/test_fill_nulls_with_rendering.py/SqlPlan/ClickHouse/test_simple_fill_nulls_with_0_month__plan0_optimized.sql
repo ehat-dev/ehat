@@ -6,8 +6,7 @@ WITH distinct_month AS (
   SELECT
     toStartOfMonth(ds) AS metric_time__month
   FROM ***************************.mf_time_spine
-  GROUP BY
-    toStartOfMonth(ds)
+  GROUP BY toStartOfMonth(ds)
 )
 
 , bookings_fill_nulls_with_0_by_month AS (
@@ -15,8 +14,7 @@ WITH distinct_month AS (
     toStartOfMonth(ds) AS metric_time__month
     , SUM(1) AS __bookings_fill_nulls_with_0
   FROM ***************************.fct_bookings
-  GROUP BY
-    toStartOfMonth(ds)
+  GROUP BY toStartOfMonth(ds)
 )
 
 , bookings_fill_nulls_with_0_by_month_2 AS (

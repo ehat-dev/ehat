@@ -322,10 +322,7 @@ FROM (
               ) subq_1
             ) subq_2
           ) subq_3
-          GROUP BY
-            metric_time__day
-            , metric_time__month
-            , metric_time__year
+          GROUP BY metric_time__day, metric_time__month, metric_time__year
         ) subq_4
           ON DATE_SUB(CAST(subq_8.metric_time__day AS DATETIME), INTERVAL 1 week) = subq_4.metric_time__day
       ) subq_9
@@ -573,18 +570,12 @@ FROM (
             ) subq_11
           ) subq_12
         ) subq_13
-        GROUP BY
-          metric_time__day
-          , metric_time__month
-          , metric_time__year
+        GROUP BY metric_time__day, metric_time__month, metric_time__year
       ) subq_14
     ) subq_15
       ON subq_10.metric_time__day = subq_15.metric_time__day
         AND subq_10.metric_time__month = subq_15.metric_time__month
         AND subq_10.metric_time__year = subq_15.metric_time__year
-    GROUP BY
-      metric_time__day
-      , metric_time__month
-      , metric_time__year
+    GROUP BY metric_time__day, metric_time__month, metric_time__year
   ) subq_16
 ) subq_17

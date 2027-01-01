@@ -17,8 +17,7 @@ WITH mf_time_spine_rows AS (
     , SUM(1) AS __bookings
   FROM ***************************.fct_bookings
   WHERE is_instant
-  GROUP BY
-    DATE_TRUNC('day', ds)
+  GROUP BY DATE_TRUNC('day', ds)
 )
 
 , bookings_by_day_2 AS (

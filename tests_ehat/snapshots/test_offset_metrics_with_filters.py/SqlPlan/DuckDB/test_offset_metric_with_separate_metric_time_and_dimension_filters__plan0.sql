@@ -572,8 +572,7 @@ FROM (
             WHERE listing__country_latest == 'us'
           ) subq_7
         ) subq_8
-        GROUP BY
-          subq_8.metric_time__day
+        GROUP BY subq_8.metric_time__day
       ) subq_9
         ON subq_14.metric_time__day - INTERVAL 5 day = subq_9.metric_time__day
     ) subq_15

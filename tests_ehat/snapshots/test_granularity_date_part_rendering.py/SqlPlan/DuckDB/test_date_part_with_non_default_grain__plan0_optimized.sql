@@ -9,5 +9,4 @@ SELECT
   , SUM(1) AS archived_users
 FROM ***************************.dim_users
 WHERE EXTRACT(day FROM archived_at) = '2020-01-01'
-GROUP BY
-  EXTRACT(year FROM archived_at)
+GROUP BY EXTRACT(year FROM archived_at)

@@ -12,6 +12,5 @@ FROM (
     TIMESTAMP_TRUNC(paid_at, day) AS booking__paid_at__day
     , SUM(1) AS __bookings_fill_nulls_with_0
   FROM ***************************.fct_bookings
-  GROUP BY
-    booking__paid_at__day
+  GROUP BY booking__paid_at__day
 ) bookings_fill_nulls_with_0_by_day

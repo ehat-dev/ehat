@@ -174,15 +174,11 @@ FROM (
                 ) subq_4
               ) subq_5
             ) subq_6
-            GROUP BY
-              metric_time__day
-              , metric_time__week
+            GROUP BY metric_time__day, metric_time__week
           ) subq_7
         ) subq_8
       ) subq_9
     ) subq_10
-    GROUP BY
-      metric_time__week
-      , t2mr
+    GROUP BY metric_time__week, t2mr
   ) subq_11
 ) subq_12

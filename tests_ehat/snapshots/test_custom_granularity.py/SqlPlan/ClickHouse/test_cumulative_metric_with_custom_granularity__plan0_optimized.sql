@@ -7,8 +7,7 @@ WITH revenue_by_day AS (
     toStartOfDay(created_at) AS metric_time__day
     , SUM(revenue) AS __revenue
   FROM ***************************.fct_revenue
-  GROUP BY
-    toStartOfDay(created_at)
+  GROUP BY toStartOfDay(created_at)
 )
 
 , revenue_by_alien_day_and_day AS (
@@ -22,9 +21,7 @@ WITH revenue_by_day AS (
       AND revenue_by_day.metric_time__day > addMonths(mf_time_spine.ds, -2)
   LEFT OUTER JOIN ***************************.mf_time_spine mf_time_spine_2
     ON mf_time_spine.ds = mf_time_spine_2.ds
-  GROUP BY
-    mf_time_spine_2.alien_day
-    , mf_time_spine.ds
+  GROUP BY mf_time_spine_2.alien_day, mf_time_spine.ds
 )
 
 , trailing_2_months_revenue_by_alien_day AS (
@@ -38,7 +35,5 @@ SELECT
   metric_time__alien_day
   , trailing_2_months_revenue
 FROM trailing_2_months_revenue_by_alien_day
-GROUP BY
-  metric_time__alien_day
-  , trailing_2_months_revenue
+GROUP BY metric_time__alien_day, trailing_2_months_revenue
 SETTINGS join_use_nulls = 1

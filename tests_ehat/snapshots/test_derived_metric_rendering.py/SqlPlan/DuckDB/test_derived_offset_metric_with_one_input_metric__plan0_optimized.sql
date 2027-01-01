@@ -9,8 +9,7 @@ WITH bookings_by_day AS (
     DATE_TRUNC('day', ds) AS metric_time__day
     , SUM(1) AS __bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    DATE_TRUNC('day', ds)
+  GROUP BY DATE_TRUNC('day', ds)
 )
 
 , bookings_5_days_ago_by_day AS (

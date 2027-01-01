@@ -1440,7 +1440,6 @@ FROM (
         ) subq_34
       ) subq_35
     ) subq_36
-    GROUP BY
-      listing__user__ds__alien_day
+    GROUP BY listing__user__ds__alien_day
   ) subq_37
 ) subq_38

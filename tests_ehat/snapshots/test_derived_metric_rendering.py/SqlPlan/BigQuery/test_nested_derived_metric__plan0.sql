@@ -264,8 +264,7 @@ FROM (
                 ) subq_1
               ) subq_2
             ) subq_3
-            GROUP BY
-              metric_time__day
+            GROUP BY metric_time__day
           ) subq_4
         ) subq_5
         FULL OUTER JOIN (
@@ -503,13 +502,11 @@ FROM (
                 ) subq_6
               ) subq_7
             ) subq_8
-            GROUP BY
-              metric_time__day
+            GROUP BY metric_time__day
           ) subq_9
         ) subq_10
           ON subq_5.metric_time__day = subq_10.metric_time__day
-        GROUP BY
-          metric_time__day
+        GROUP BY metric_time__day
       ) subq_11
     ) subq_12
     FULL OUTER JOIN (
@@ -747,8 +744,7 @@ FROM (
             ) subq_13
           ) subq_14
         ) subq_15
-        GROUP BY
-          metric_time__day
+        GROUP BY metric_time__day
       ) subq_16
     ) subq_17
       ON subq_12.metric_time__day = subq_17.metric_time__day
@@ -987,12 +983,10 @@ FROM (
             ) subq_6
           ) subq_7
         ) subq_8
-        GROUP BY
-          metric_time__day
+        GROUP BY metric_time__day
       ) subq_9
     ) subq_18
       ON COALESCE(subq_12.metric_time__day, subq_17.metric_time__day) = subq_18.metric_time__day
-    GROUP BY
-      metric_time__day
+    GROUP BY metric_time__day
   ) subq_19
 ) subq_20

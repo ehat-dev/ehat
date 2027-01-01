@@ -528,9 +528,7 @@ FROM (
             WHERE booking__is_instant
           ) subq_7
         ) subq_8
-        GROUP BY
-          metric_time__day
-          , listing__country_latest
+        GROUP BY metric_time__day, listing__country_latest
       ) subq_9
     ) subq_10
     FULL OUTER JOIN (
@@ -1086,17 +1084,13 @@ FROM (
               WHERE booking__is_instant
             ) subq_16
           ) subq_17
-          GROUP BY
-            metric_time__day
-            , listing__country_latest
+          GROUP BY metric_time__day, listing__country_latest
         ) subq_18
           ON DATE_SUB(CAST(subq_22.metric_time__day AS DATETIME), INTERVAL 14 day) = subq_18.metric_time__day
       ) subq_23
     ) subq_24
       ON subq_10.listing__country_latest = subq_24.listing__country_latest
         AND subq_10.metric_time__day = subq_24.metric_time__day
-    GROUP BY
-      metric_time__day
-      , listing__country_latest
+    GROUP BY metric_time__day, listing__country_latest
   ) subq_25
 ) subq_26

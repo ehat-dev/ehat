@@ -478,9 +478,7 @@ FROM (
           ) subq_2
         ) subq_3
       ) subq_4
-      GROUP BY
-        subq_4.metric_time__alien_day
-        , subq_4.metric_time__hour
+      GROUP BY subq_4.metric_time__alien_day, subq_4.metric_time__hour
     ) subq_5
       ON (
           subq_10.metric_time__alien_day = subq_5.metric_time__alien_day

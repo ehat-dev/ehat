@@ -17,8 +17,7 @@ WITH filtered_mf_time_spine AS (
     , SUM(1) AS __bookings_fill_nulls_with_0
   FROM ***************************.fct_bookings
   WHERE toStartOfDay(ds) BETWEEN '2020-01-03' AND '2020-01-05'
-  GROUP BY
-    toStartOfDay(ds)
+  GROUP BY toStartOfDay(ds)
 )
 
 , filtered_bookings_fill_nulls_with_0_by_day AS (

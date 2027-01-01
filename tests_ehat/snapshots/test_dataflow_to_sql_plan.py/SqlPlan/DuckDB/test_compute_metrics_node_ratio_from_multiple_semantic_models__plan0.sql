@@ -516,9 +516,7 @@ FROM (
             ) subq_5
           ) subq_6
         ) subq_7
-        GROUP BY
-          subq_7.ds__day
-          , subq_7.listing__country_latest
+        GROUP BY subq_7.ds__day, subq_7.listing__country_latest
       ) subq_8
     ) subq_9
     FULL OUTER JOIN (
@@ -873,9 +871,7 @@ FROM (
             ) subq_14
           ) subq_15
         ) subq_16
-        GROUP BY
-          subq_16.ds__day
-          , subq_16.listing__country_latest
+        GROUP BY subq_16.ds__day, subq_16.listing__country_latest
       ) subq_17
     ) subq_18
       ON subq_9.listing__country_latest = subq_18.listing__country_latest

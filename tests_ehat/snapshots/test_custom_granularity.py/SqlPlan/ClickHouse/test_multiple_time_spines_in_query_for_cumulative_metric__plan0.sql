@@ -625,9 +625,7 @@ FROM (
           ) subq_5
         ) subq_6
       ) subq_7
-      GROUP BY
-        subq_7.metric_time__alien_day
-        , subq_7.metric_time__hour
+      GROUP BY subq_7.metric_time__alien_day, subq_7.metric_time__hour
     ) subq_8
   ) subq_9
 ) subq_10

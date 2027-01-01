@@ -130,7 +130,6 @@ FROM (
         ) subq_1
       ) subq_2
     ) subq_3
-    GROUP BY
-      subq_3.booking__homonymous_metric_and_dimension
+    GROUP BY subq_3.booking__homonymous_metric_and_dimension
   ) subq_4
 ) subq_5

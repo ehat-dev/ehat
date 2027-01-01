@@ -22,8 +22,7 @@ WITH filtered_mf_time_spine AS (
   WHERE TIMESTAMP_TRUNC(ds, day) >= '2020-01-02'
     AND TIMESTAMP_TRUNC(ds, day) <= '2020-01-02'
     AND TIMESTAMP_TRUNC(ds, month) > '2020-01-01'
-  GROUP BY
-    booking__ds__day
+  GROUP BY booking__ds__day
 )
 
 SELECT

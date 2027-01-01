@@ -191,8 +191,7 @@ FROM (
                       cte_2.ds__alien_day
                       , LEAD(cte_2.ds__alien_day, 1) OVER (ORDER BY MIN(cte_2.ds__day)) AS ds__alien_day__lead
                     FROM cte_2
-                    GROUP BY
-                      cte_2.ds__alien_day
+                    GROUP BY cte_2.ds__alien_day
                   ) subq_3
                     ON cte_2.ds__alien_day = subq_3.ds__alien_day
                   WHERE ds__alien_day__lead IS NOT NULL
@@ -416,9 +415,7 @@ FROM (
           ) subq_7
         ) subq_8
       ) subq_9
-      GROUP BY
-        subq_9.metric_time__alien_day
-        , subq_9.booking__ds__alien_day
+      GROUP BY subq_9.metric_time__alien_day, subq_9.booking__ds__alien_day
     ) subq_10
   ) subq_11
 ) subq_12

@@ -481,8 +481,7 @@ FROM (
                       ) subq_11
                     ) subq_12
                   ) subq_13
-                  GROUP BY
-                    listing
+                  GROUP BY listing
                 ) subq_14
               ) subq_15
             ) subq_16
@@ -727,8 +726,7 @@ FROM (
                       ) subq_17
                     ) subq_18
                   ) subq_19
-                  GROUP BY
-                    listing
+                  GROUP BY listing
                 ) subq_20
               ) subq_21
             ) subq_22

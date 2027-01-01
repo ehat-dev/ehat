@@ -7,8 +7,7 @@ WITH bookings_by_day AS (
     toStartOfDay(ds) AS metric_time__day
     , SUM(1) AS __bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    toStartOfDay(ds)
+  GROUP BY toStartOfDay(ds)
 )
 
 , bookings_5_days_ago_by_day AS (

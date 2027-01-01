@@ -300,8 +300,7 @@ FROM (
           WHERE booking__is_instant
         ) subq_3
       ) subq_4
-      GROUP BY
-        metric_time__day
+      GROUP BY metric_time__day
     ) subq_5
       ON subq_9.metric_time__day = subq_5.metric_time__day
   ) subq_10

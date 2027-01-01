@@ -34,9 +34,7 @@ WITH fct_visits_rows AS (
     , SUM(__visits) AS __visits
   FROM fct_visits_with_dim_users_latest
   WHERE visit__referrer_id = '123456'
-  GROUP BY
-    metric_time__day
-    , user__home_state_latest
+  GROUP BY metric_time__day, user__home_state_latest
 )
 
 , fct_buys_with_fct_visits AS (
@@ -124,9 +122,7 @@ WITH fct_visits_rows AS (
     , SUM(__buys) AS __buys
   FROM fct_buys_with_fct_visits
   WHERE visit__referrer_id = '123456'
-  GROUP BY
-    metric_time__day
-    , user__home_state_latest
+  GROUP BY metric_time__day, user__home_state_latest
 )
 
 , visits_and_more_by_day_and_home_state_latest AS (

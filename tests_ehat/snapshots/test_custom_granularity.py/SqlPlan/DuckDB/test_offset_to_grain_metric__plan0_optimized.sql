@@ -21,8 +21,7 @@ WITH fct_bookings_with_mf_time_spine AS (
     metric_time__alien_day
     , SUM(__booking_value) AS booking_value
   FROM fct_bookings_with_mf_time_spine
-  GROUP BY
-    metric_time__alien_day
+  GROUP BY metric_time__alien_day
 )
 
 , booking_fees_by_alien_day AS (
@@ -37,8 +36,7 @@ WITH fct_bookings_with_mf_time_spine AS (
   SELECT
     alien_day AS metric_time__alien_day
   FROM ***************************.mf_time_spine
-  GROUP BY
-    alien_day
+  GROUP BY alien_day
 )
 
 , booking_value_by_alien_day_and_day AS (
@@ -47,9 +45,7 @@ WITH fct_bookings_with_mf_time_spine AS (
     , metric_time__day
     , SUM(__booking_value) AS booking_value
   FROM fct_bookings_with_mf_time_spine
-  GROUP BY
-    metric_time__alien_day
-    , metric_time__day
+  GROUP BY metric_time__alien_day, metric_time__day
 )
 
 , booking_fees_start_of_month_by_alien_day AS (
@@ -78,8 +74,7 @@ WITH fct_bookings_with_mf_time_spine AS (
   FROM booking_fees_by_alien_day
   FULL OUTER JOIN booking_fees_start_of_month_by_alien_day_2
     ON booking_fees_by_alien_day.metric_time__alien_day = booking_fees_start_of_month_by_alien_day_2.metric_time__alien_day
-  GROUP BY
-    COALESCE(booking_fees_by_alien_day.metric_time__alien_day, booking_fees_start_of_month_by_alien_day_2.metric_time__alien_day)
+  GROUP BY COALESCE(booking_fees_by_alien_day.metric_time__alien_day, booking_fees_start_of_month_by_alien_day_2.metric_time__alien_day)
 )
 
 SELECT

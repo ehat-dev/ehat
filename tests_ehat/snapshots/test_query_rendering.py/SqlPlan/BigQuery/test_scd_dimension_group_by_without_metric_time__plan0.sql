@@ -382,7 +382,6 @@ FROM (
         WHERE listing__capacity > 2
       ) subq_6
     ) subq_7
-    GROUP BY
-      listing__capacity
+    GROUP BY listing__capacity
   ) subq_8
 ) subq_9

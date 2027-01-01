@@ -7,5 +7,4 @@ sql_engine: BigQuery
 SELECT
   EXTRACT(year FROM ds) AS metric_time__extract_year
 FROM ***************************.mf_time_spine
-GROUP BY
-  metric_time__extract_year
+GROUP BY metric_time__extract_year

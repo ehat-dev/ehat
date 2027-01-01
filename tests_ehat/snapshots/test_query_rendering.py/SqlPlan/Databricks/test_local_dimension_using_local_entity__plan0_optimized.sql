@@ -8,5 +8,4 @@ SELECT
   country AS listing__country_latest
   , SUM(1) AS listings
 FROM ***************************.dim_listings_latest
-GROUP BY
-  country
+GROUP BY country

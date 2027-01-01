@@ -495,8 +495,7 @@ FROM (
         WHERE listing__country_latest = 'us'
       ) subq_7
     ) subq_8
-    GROUP BY
-      subq_8.booking__is_instant
+    GROUP BY subq_8.booking__is_instant
   ) subq_9
 ) subq_10
 SETTINGS join_use_nulls = 1

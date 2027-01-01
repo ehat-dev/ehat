@@ -21,8 +21,7 @@ WITH fct_bookings_with_dim_listings_latest AS (
   SELECT
     metric_time__day
   FROM fct_bookings_with_dim_listings_latest
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 SELECT
@@ -35,6 +34,4 @@ INNER JOIN distinct_day
     AND distinct_day.metric_time__day > DATE_SUB(CAST(mf_time_spine.ds AS DATETIME), INTERVAL 2 day)
 INNER JOIN fct_bookings_with_dim_listings_latest
   ON distinct_day.metric_time__day = fct_bookings_with_dim_listings_latest.metric_time__day
-GROUP BY
-  metric_time__day
-  , listing__country_latest
+GROUP BY metric_time__day, listing__country_latest

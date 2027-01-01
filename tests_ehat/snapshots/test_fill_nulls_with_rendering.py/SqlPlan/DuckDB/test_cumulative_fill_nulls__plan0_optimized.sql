@@ -15,8 +15,7 @@ WITH fct_bookings_rows AS (
   SELECT
     metric_time__day
   FROM fct_bookings_rows
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 , bookers_fill_nulls_with_0_join_to_timespine_by_day AS (
@@ -30,8 +29,7 @@ WITH fct_bookings_rows AS (
       AND distinct_day.metric_time__day > mf_time_spine.ds - INTERVAL 2 day
   INNER JOIN fct_bookings_rows
     ON distinct_day.metric_time__day = fct_bookings_rows.metric_time__day
-  GROUP BY
-    mf_time_spine.ds
+  GROUP BY mf_time_spine.ds
 )
 
 , bookers_fill_nulls_with_0_join_to_timespine_by_day_2 AS (

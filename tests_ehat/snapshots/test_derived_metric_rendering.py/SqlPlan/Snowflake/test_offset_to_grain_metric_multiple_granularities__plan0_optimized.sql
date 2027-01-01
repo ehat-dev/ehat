@@ -13,10 +13,7 @@ WITH bookings_by_day_month_and_year AS (
     , DATE_TRUNC('year', ds) AS metric_time__year
     , SUM(1) AS __bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    DATE_TRUNC('day', ds)
-    , DATE_TRUNC('month', ds)
-    , DATE_TRUNC('year', ds)
+  GROUP BY DATE_TRUNC('day', ds), DATE_TRUNC('month', ds), DATE_TRUNC('year', ds)
 )
 
 , bookings_start_of_month_by_day_month_and_year AS (

@@ -187,6 +187,5 @@ FROM (
     ) subq_4
     WHERE listing__country_latest = 'us'
   ) subq_5
-  GROUP BY
-    subq_5.user__home_state_latest
+  GROUP BY subq_5.user__home_state_latest
 ) subq_6

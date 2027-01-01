@@ -24,6 +24,4 @@ LEFT OUTER JOIN ***************************.dim_listings
       OR dim_listings.active_to IS NULL
     )
 WHERE dim_listings.capacity > 2
-GROUP BY
-  fct_bookings_rows.metric_time__month
-  , dim_listings.capacity
+GROUP BY fct_bookings_rows.metric_time__month, dim_listings.capacity

@@ -11,9 +11,7 @@ WITH bookings_fill_nulls_with_0_by_day_and_more AS (
     , SUM(1) AS __bookings_fill_nulls_with_0
   FROM ***************************.fct_bookings
   WHERE is_instant
-  GROUP BY
-    toStartOfDay(ds)
-    , is_instant
+  GROUP BY toStartOfDay(ds), is_instant
 )
 
 , bookings_fill_nulls_with_0_by_is_instant_and_more AS (

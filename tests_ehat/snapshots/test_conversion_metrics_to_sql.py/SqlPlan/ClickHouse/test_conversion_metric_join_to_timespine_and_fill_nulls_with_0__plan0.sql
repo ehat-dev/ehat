@@ -151,8 +151,7 @@ FROM (
             ) subq_1
           ) subq_2
         ) subq_3
-        GROUP BY
-          subq_3.metric_time__day
+        GROUP BY subq_3.metric_time__day
       ) subq_4
         ON subq_8.metric_time__day = subq_4.metric_time__day
     ) subq_9
@@ -220,26 +219,17 @@ FROM (
               FROM (
                 SELECT DISTINCT
                   FIRST_VALUE(subq_12.__visits_fill_nulls_with_0_join_to_timespine) OVER (
-                    PARTITION BY
-                      subq_15.user
-                      , subq_15.metric_time__day
-                      , subq_15.mf_internal_uuid
+                    PARTITION BY subq_15.user, subq_15.metric_time__day, subq_15.mf_internal_uuid
                     ORDER BY subq_12.metric_time__day DESC
                     ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                   ) AS __visits_fill_nulls_with_0_join_to_timespine
                   , FIRST_VALUE(subq_12.metric_time__day) OVER (
-                    PARTITION BY
-                      subq_15.user
-                      , subq_15.metric_time__day
-                      , subq_15.mf_internal_uuid
+                    PARTITION BY subq_15.user, subq_15.metric_time__day, subq_15.mf_internal_uuid
                     ORDER BY subq_12.metric_time__day DESC
                     ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                   ) AS metric_time__day
                   , FIRST_VALUE(subq_12.user) OVER (
-                    PARTITION BY
-                      subq_15.user
-                      , subq_15.metric_time__day
-                      , subq_15.mf_internal_uuid
+                    PARTITION BY subq_15.user, subq_15.metric_time__day, subq_15.mf_internal_uuid
                     ORDER BY subq_12.metric_time__day DESC
                     ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                   ) AS user
@@ -499,14 +489,12 @@ FROM (
             ) subq_17
           ) subq_18
         ) subq_19
-        GROUP BY
-          subq_19.metric_time__day
+        GROUP BY subq_19.metric_time__day
       ) subq_20
         ON subq_24.metric_time__day = subq_20.metric_time__day
     ) subq_25
       ON subq_9.metric_time__day = subq_25.metric_time__day
-    GROUP BY
-      COALESCE(subq_9.metric_time__day, subq_25.metric_time__day)
+    GROUP BY COALESCE(subq_9.metric_time__day, subq_25.metric_time__day)
   ) subq_26
 ) subq_27
 SETTINGS join_use_nulls = 1

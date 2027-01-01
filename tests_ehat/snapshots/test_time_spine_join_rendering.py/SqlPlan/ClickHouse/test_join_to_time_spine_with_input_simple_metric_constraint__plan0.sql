@@ -301,9 +301,7 @@ FROM (
           WHERE booking__is_instant AND listing IS NOT NULL AND metric_time__day > '2020-01-01'
         ) subq_3
       ) subq_4
-      GROUP BY
-        subq_4.metric_time__day
-        , subq_4.booking__is_instant
+      GROUP BY subq_4.metric_time__day, subq_4.booking__is_instant
     ) subq_5
       ON subq_10.metric_time__day = subq_5.metric_time__day
   ) subq_11

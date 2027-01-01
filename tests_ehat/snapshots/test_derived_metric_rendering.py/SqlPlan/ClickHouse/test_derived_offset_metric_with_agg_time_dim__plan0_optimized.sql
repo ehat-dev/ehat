@@ -15,8 +15,7 @@ WITH fct_bookings_rows AS (
     booking__ds__day
     , SUM(__booking_value) AS __booking_value
   FROM fct_bookings_rows
-  GROUP BY
-    booking__ds__day
+  GROUP BY booking__ds__day
 )
 
 , booking_value_by_day_2 AS (
@@ -33,8 +32,7 @@ WITH fct_bookings_rows AS (
     booking__ds__day
     , COUNT(DISTINCT __bookers) AS bookers
   FROM fct_bookings_rows
-  GROUP BY
-    booking__ds__day
+  GROUP BY booking__ds__day
 )
 
 , booking_value_and_bookers_by_day AS (
@@ -45,8 +43,7 @@ WITH fct_bookings_rows AS (
   FROM booking_value_by_day_2
   FULL OUTER JOIN bookers_by_day
     ON booking_value_by_day_2.booking__ds__day = bookers_by_day.booking__ds__day
-  GROUP BY
-    COALESCE(booking_value_by_day_2.booking__ds__day, bookers_by_day.booking__ds__day)
+  GROUP BY COALESCE(booking_value_by_day_2.booking__ds__day, bookers_by_day.booking__ds__day)
 )
 
 SELECT

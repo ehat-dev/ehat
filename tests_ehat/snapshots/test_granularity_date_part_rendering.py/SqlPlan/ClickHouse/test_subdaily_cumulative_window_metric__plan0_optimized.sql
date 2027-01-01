@@ -11,11 +11,9 @@ INNER JOIN (
     toStartOfHour(archived_at) AS metric_time__hour
     , SUM(1) AS __simple_subdaily_metric_default_day
   FROM ***************************.dim_users
-  GROUP BY
-    toStartOfHour(archived_at)
+  GROUP BY toStartOfHour(archived_at)
 ) simple_subdaily_metric_default_day_by_hour
   ON simple_subdaily_metric_default_day_by_hour.metric_time__hour <= mf_time_spine_hour.ts
     AND simple_subdaily_metric_default_day_by_hour.metric_time__hour > addHours(mf_time_spine_hour.ts, -3)
-GROUP BY
-  mf_time_spine_hour.ts
+GROUP BY mf_time_spine_hour.ts
 SETTINGS join_use_nulls = 1

@@ -19,8 +19,7 @@ WITH filtered_mf_time_spine AS (
     DATE_TRUNC('day', created_at) AS metric_time__day
     , SUM(revenue) AS __revenue
   FROM ***************************.fct_revenue
-  GROUP BY
-    DATE_TRUNC('day', created_at)
+  GROUP BY DATE_TRUNC('day', created_at)
 )
 
 SELECT
@@ -29,5 +28,4 @@ SELECT
 FROM filtered_mf_time_spine
 INNER JOIN revenue_by_day
   ON revenue_by_day.metric_time__day <= filtered_mf_time_spine.metric_time__day
-GROUP BY
-  filtered_mf_time_spine.metric_time__day
+GROUP BY filtered_mf_time_spine.metric_time__day

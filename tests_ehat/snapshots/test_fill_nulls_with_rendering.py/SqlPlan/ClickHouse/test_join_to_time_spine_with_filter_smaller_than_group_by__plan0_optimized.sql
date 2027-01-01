@@ -7,8 +7,7 @@ WITH distinct_day AS (
     toStartOfDay(ts) AS metric_time__day
   FROM ***************************.mf_time_spine_hour
   WHERE ts > '2020-01-01 00:09:00' AND toStartOfDay(ts) = '2020-01-01'
-  GROUP BY
-    toStartOfDay(ts)
+  GROUP BY toStartOfDay(ts)
 )
 
 , archived_users_join_to_time_spine_by_day AS (
@@ -18,8 +17,7 @@ WITH distinct_day AS (
   FROM ***************************.dim_users
   WHERE toStartOfHour(archived_at) > '2020-01-01 00:09:00'
     AND toStartOfDay(archived_at) = '2020-01-01'
-  GROUP BY
-    toStartOfDay(archived_at)
+  GROUP BY toStartOfDay(archived_at)
 )
 
 SELECT

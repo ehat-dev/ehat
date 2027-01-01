@@ -537,8 +537,6 @@ FROM (
         ) subq_13
       ) subq_14
     ) subq_15
-    GROUP BY
-      metric_time__day
-      , listing__user__home_state_latest
+    GROUP BY metric_time__day, listing__user__home_state_latest
   ) subq_16
 ) subq_17

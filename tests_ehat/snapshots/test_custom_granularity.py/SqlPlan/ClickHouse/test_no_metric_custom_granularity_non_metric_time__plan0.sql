@@ -115,7 +115,6 @@ FROM (
         ON toStartOfDay(bookings_source_src_28000.ds) = subq_0.ds
     ) subq_1
   ) subq_2
-  GROUP BY
-    subq_2.booking__ds__alien_day
+  GROUP BY subq_2.booking__ds__alien_day
 ) subq_3
 SETTINGS join_use_nulls = 1

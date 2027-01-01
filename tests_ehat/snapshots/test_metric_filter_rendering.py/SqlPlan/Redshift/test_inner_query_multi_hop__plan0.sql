@@ -767,8 +767,7 @@ FROM (
                       ) subq_21
                     ) subq_22
                   ) subq_23
-                  GROUP BY
-                    subq_23.account_id__customer_id__customer_third_hop_id
+                  GROUP BY subq_23.account_id__customer_id__customer_third_hop_id
                 ) subq_24
               ) subq_25
             ) subq_26

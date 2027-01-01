@@ -305,8 +305,7 @@ FROM (
                 ) subq_1
               ) subq_2
             ) subq_3
-            GROUP BY
-              metric_time__day
+            GROUP BY metric_time__day
           ) subq_4
         ) subq_5
       ) subq_6
@@ -552,13 +551,11 @@ FROM (
               ) subq_12
             ) subq_13
           ) subq_14
-          GROUP BY
-            metric_time__day
+          GROUP BY metric_time__day
         ) subq_15
       ) subq_16
     ) subq_17
       ON subq_11.metric_time__day = subq_17.metric_time__day
-    GROUP BY
-      metric_time__day
+    GROUP BY metric_time__day
   ) subq_18
 ) subq_19

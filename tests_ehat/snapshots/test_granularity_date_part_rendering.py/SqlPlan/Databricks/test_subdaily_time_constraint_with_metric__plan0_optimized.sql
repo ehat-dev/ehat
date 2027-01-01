@@ -18,8 +18,7 @@ WITH filtered_mf_time_spine_hour AS (
     , SUM(1) AS __subdaily_join_to_time_spine_metric
   FROM ***************************.dim_users
   WHERE DATE_TRUNC('hour', archived_at) BETWEEN '2020-01-01 02:00:00' AND '2020-01-01 05:00:00'
-  GROUP BY
-    DATE_TRUNC('hour', archived_at)
+  GROUP BY DATE_TRUNC('hour', archived_at)
 )
 
 SELECT

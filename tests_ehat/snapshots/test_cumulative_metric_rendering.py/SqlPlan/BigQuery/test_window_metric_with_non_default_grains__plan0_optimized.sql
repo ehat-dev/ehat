@@ -19,8 +19,7 @@ WITH fct_bookings_rows AS (
   SELECT
     metric_time__day
   FROM fct_bookings_rows
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 , bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m AS (
@@ -36,10 +35,7 @@ WITH fct_bookings_rows AS (
       AND distinct_day.metric_time__day > DATE_SUB(CAST(mf_time_spine.ds AS DATETIME), INTERVAL 2 day)
   INNER JOIN fct_bookings_rows
     ON distinct_day.metric_time__day = fct_bookings_rows.metric_time__day
-  GROUP BY
-    booking__ds__month
-    , metric_time__day
-    , metric_time__week
+  GROUP BY booking__ds__month, metric_time__day, metric_time__week
 )
 
 , bookers_fill_nulls_with_0_join_to_timespine_by_day_and_mor AS (
@@ -62,9 +58,7 @@ WITH fct_bookings_rows AS (
     metric_time__week
     , booking__ds__month
     , FIRST_VALUE(COALESCE(__bookers_fill_nulls_with_0_join_to_timespine, 0)) OVER (
-      PARTITION BY
-        metric_time__week
-        , booking__ds__month
+      PARTITION BY metric_time__week, booking__ds__month
       ORDER BY metric_time__day
       ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
     ) AS every_two_days_bookers_fill_nulls_with_0

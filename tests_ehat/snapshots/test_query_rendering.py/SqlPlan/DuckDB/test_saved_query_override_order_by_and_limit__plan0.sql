@@ -510,9 +510,7 @@ FROM (
           ) subq_5
         ) subq_6
       ) subq_7
-      GROUP BY
-        subq_7.metric_time__day
-        , subq_7.listing__capacity_latest
+      GROUP BY subq_7.metric_time__day, subq_7.listing__capacity_latest
     ) subq_8
   ) subq_9
   FULL OUTER JOIN (
@@ -867,9 +865,7 @@ FROM (
           ) subq_14
         ) subq_15
       ) subq_16
-      GROUP BY
-        subq_16.metric_time__day
-        , subq_16.listing__capacity_latest
+      GROUP BY subq_16.metric_time__day, subq_16.listing__capacity_latest
     ) subq_17
   ) subq_18
     ON subq_9.listing__capacity_latest = subq_18.listing__capacity_latest

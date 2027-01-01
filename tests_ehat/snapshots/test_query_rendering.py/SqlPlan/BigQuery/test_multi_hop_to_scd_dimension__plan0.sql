@@ -514,8 +514,6 @@ FROM (
         ) subq_10
       ) subq_11
     ) subq_12
-    GROUP BY
-      metric_time__day
-      , listing__lux_listing__is_confirmed_lux
+    GROUP BY metric_time__day, listing__lux_listing__is_confirmed_lux
   ) subq_13
 ) subq_14

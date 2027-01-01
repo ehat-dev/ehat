@@ -173,14 +173,10 @@ FROM (
               ) subq_4
             ) subq_5
           ) subq_6
-          GROUP BY
-            metric_time__day
-            , metric_time__month
+          GROUP BY metric_time__day, metric_time__month
         ) subq_7
       ) subq_8
     ) subq_9
   ) subq_10
-  GROUP BY
-    metric_time__month
-    , revenue_mtd
+  GROUP BY metric_time__month, revenue_mtd
 ) subq_11

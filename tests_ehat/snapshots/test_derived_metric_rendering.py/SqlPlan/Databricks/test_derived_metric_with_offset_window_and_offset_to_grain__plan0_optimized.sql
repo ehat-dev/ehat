@@ -9,8 +9,7 @@ WITH bookings_by_day AS (
     DATE_TRUNC('day', ds) AS metric_time__day
     , SUM(1) AS __bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    DATE_TRUNC('day', ds)
+  GROUP BY DATE_TRUNC('day', ds)
 )
 
 , mf_time_spine_rows AS (
@@ -49,8 +48,7 @@ WITH bookings_by_day AS (
   FROM month_start_bookings_by_day
   FULL OUTER JOIN bookings_1_month_ago_by_day
     ON month_start_bookings_by_day.metric_time__day = bookings_1_month_ago_by_day.metric_time__day
-  GROUP BY
-    COALESCE(month_start_bookings_by_day.metric_time__day, bookings_1_month_ago_by_day.metric_time__day)
+  GROUP BY COALESCE(month_start_bookings_by_day.metric_time__day, bookings_1_month_ago_by_day.metric_time__day)
 )
 
 SELECT

@@ -22,8 +22,7 @@ WITH fct_bookings_rows AS (
     ON mf_time_spine.ds - MAKE_INTERVAL(days => 5) = fct_bookings_rows.booking__ds__day
   LEFT OUTER JOIN ***************************.mf_time_spine mf_time_spine_2
     ON mf_time_spine.ds = mf_time_spine_2.ds
-  GROUP BY
-    mf_time_spine_2.alien_day
+  GROUP BY mf_time_spine_2.alien_day
 )
 
 SELECT

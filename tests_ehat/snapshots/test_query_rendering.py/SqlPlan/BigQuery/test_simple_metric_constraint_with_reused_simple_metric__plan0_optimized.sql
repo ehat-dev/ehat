@@ -13,6 +13,5 @@ FROM (
     , SUM(CASE WHEN is_instant THEN booking_value END) AS booking_value_with_is_instant_constraint
     , SUM(booking_value) AS booking_value
   FROM ***************************.fct_bookings
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 ) fct_bookings_by_day

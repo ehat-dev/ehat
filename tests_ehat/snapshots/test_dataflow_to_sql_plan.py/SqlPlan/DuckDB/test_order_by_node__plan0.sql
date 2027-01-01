@@ -130,9 +130,7 @@ FROM (
         FROM ***************************.fct_bookings bookings_source_src_28000
       ) subq_0
     ) subq_1
-    GROUP BY
-      subq_1.ds__day
-      , subq_1.is_instant
+    GROUP BY subq_1.ds__day, subq_1.is_instant
   ) subq_2
 ) subq_3
 ORDER BY subq_3.ds__day, subq_3.bookings DESC

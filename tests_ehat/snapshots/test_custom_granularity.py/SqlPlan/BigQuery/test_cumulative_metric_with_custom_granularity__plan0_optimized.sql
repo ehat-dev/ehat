@@ -9,8 +9,7 @@ WITH revenue_by_day AS (
     TIMESTAMP_TRUNC(created_at, day) AS metric_time__day
     , SUM(revenue) AS __revenue
   FROM ***************************.fct_revenue
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 , revenue_by_alien_day_and_day AS (
@@ -26,9 +25,7 @@ WITH revenue_by_day AS (
       AND revenue_by_day.metric_time__day > DATE_SUB(CAST(mf_time_spine.ds AS DATETIME), INTERVAL 2 month)
   LEFT OUTER JOIN ***************************.mf_time_spine mf_time_spine_2
     ON mf_time_spine.ds = mf_time_spine_2.ds
-  GROUP BY
-    metric_time__alien_day
-    , metric_time__day
+  GROUP BY metric_time__alien_day, metric_time__day
 )
 
 , trailing_2_months_revenue_by_alien_day AS (
@@ -43,6 +40,4 @@ SELECT
   metric_time__alien_day
   , trailing_2_months_revenue
 FROM trailing_2_months_revenue_by_alien_day
-GROUP BY
-  metric_time__alien_day
-  , trailing_2_months_revenue
+GROUP BY metric_time__alien_day, trailing_2_months_revenue

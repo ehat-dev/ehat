@@ -12,9 +12,7 @@ WITH revenue_by_day_and_week AS (
     , DATE_TRUNC('week', created_at) AS metric_time__week
     , SUM(revenue) AS __revenue
   FROM ***************************.fct_revenue
-  GROUP BY
-    DATE_TRUNC('day', created_at)
-    , DATE_TRUNC('week', created_at)
+  GROUP BY DATE_TRUNC('day', created_at), DATE_TRUNC('week', created_at)
 )
 
 , revenue_by_day_and_week_2 AS (
@@ -27,9 +25,7 @@ WITH revenue_by_day_and_week AS (
   INNER JOIN revenue_by_day_and_week
     ON revenue_by_day_and_week.metric_time__day <= mf_time_spine.ds
       AND revenue_by_day_and_week.metric_time__day > mf_time_spine.ds - INTERVAL 2 month
-  GROUP BY
-    mf_time_spine.ds
-    , DATE_TRUNC('week', mf_time_spine.ds)
+  GROUP BY mf_time_spine.ds, DATE_TRUNC('week', mf_time_spine.ds)
 )
 
 , t2mr_by_week AS (
@@ -46,9 +42,7 @@ WITH revenue_by_day_and_week AS (
     metric_time__week
     , t2mr
   FROM t2mr_by_week
-  GROUP BY
-    metric_time__week
-    , t2mr
+  GROUP BY metric_time__week, t2mr
 )
 
 SELECT

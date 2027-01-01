@@ -164,7 +164,6 @@ FROM (
         ) subq_1
       ) subq_2
     ) subq_3
-    GROUP BY
-      listing__country_latest
+    GROUP BY listing__country_latest
   ) subq_4
 ) subq_5

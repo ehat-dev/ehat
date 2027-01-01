@@ -56,5 +56,4 @@ Query for a simple metric and a derived metric that is defined using the same me
       , SUM(booking_value) AS booking_value
       , SUM(CASE WHEN is_instant THEN booking_value END) AS instant_booking_value
     FROM ***************************.fct_bookings
-    GROUP BY
-      DATE_TRUNC('day', ds)
+    GROUP BY DATE_TRUNC('day', ds)

@@ -246,8 +246,7 @@ FROM (
         ) subq_1
       ) subq_2
     ) subq_3
-    GROUP BY
-      subq_3.booking__is_instant
+    GROUP BY subq_3.booking__is_instant
   ) subq_4
 ) subq_5
 ORDER BY subq_5.bookings, subq_5.booking__is_instant

@@ -9,8 +9,7 @@ WITH bookings_by_day AS (
     DATE_TRUNC('day', ds) AS booking__ds__day
     , SUM(1) AS __bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    DATE_TRUNC('day', ds)
+  GROUP BY DATE_TRUNC('day', ds)
 )
 
 , bookings_at_start_of_month_by_day AS (
@@ -32,8 +31,7 @@ WITH bookings_by_day AS (
   FROM bookings_by_day
   FULL OUTER JOIN bookings_at_start_of_month_by_day
     ON bookings_by_day.booking__ds__day = bookings_at_start_of_month_by_day.booking__ds__day
-  GROUP BY
-    COALESCE(bookings_by_day.booking__ds__day, bookings_at_start_of_month_by_day.booking__ds__day)
+  GROUP BY COALESCE(bookings_by_day.booking__ds__day, bookings_at_start_of_month_by_day.booking__ds__day)
 )
 
 SELECT

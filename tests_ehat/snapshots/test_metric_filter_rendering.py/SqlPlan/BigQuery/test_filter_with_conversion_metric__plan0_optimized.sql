@@ -26,8 +26,7 @@ WITH fct_visits_rows AS (
     fct_visits_rows.user
     , SUM(__visits) AS __visits
   FROM fct_visits_rows
-  GROUP BY
-    user
+  GROUP BY user
 )
 
 , fct_buys_with_fct_visits AS (
@@ -81,8 +80,7 @@ WITH fct_visits_rows AS (
     fct_buys_with_fct_visits.user
     , SUM(__buys) AS __buys
   FROM fct_buys_with_fct_visits
-  GROUP BY
-    user
+  GROUP BY user
 )
 
 , visits_and_more_by_user AS (
@@ -94,8 +92,7 @@ WITH fct_visits_rows AS (
   FROM visits_by_user
   FULL OUTER JOIN fct_buys_with_fct_visits_by_user
     ON visits_by_user.user = fct_buys_with_fct_visits_by_user.user
-  GROUP BY
-    user
+  GROUP BY user
 )
 
 SELECT

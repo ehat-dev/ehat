@@ -500,7 +500,6 @@ FROM (
         ) subq_6
       ) subq_7
     ) subq_8
-    GROUP BY
-      listing__ds__alien_day
+    GROUP BY listing__ds__alien_day
   ) subq_9
 ) subq_10

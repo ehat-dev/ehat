@@ -57,7 +57,6 @@ FROM (
         ON subq_0.ds__day = subq_1.ds
     ) subq_2
   ) subq_3
-  GROUP BY
-    subq_3.metric_time__alien_day
+  GROUP BY subq_3.metric_time__alien_day
 ) subq_4
 SETTINGS join_use_nulls = 1

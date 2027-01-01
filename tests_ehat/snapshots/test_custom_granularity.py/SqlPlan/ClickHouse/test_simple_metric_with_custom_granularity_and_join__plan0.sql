@@ -488,8 +488,7 @@ FROM (
         ) subq_6
       ) subq_7
     ) subq_8
-    GROUP BY
-      subq_8.listing__ds__alien_day
+    GROUP BY subq_8.listing__ds__alien_day
   ) subq_9
 ) subq_10
 SETTINGS join_use_nulls = 1

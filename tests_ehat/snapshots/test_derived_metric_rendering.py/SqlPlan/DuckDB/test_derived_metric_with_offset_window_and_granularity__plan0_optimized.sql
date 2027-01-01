@@ -17,8 +17,7 @@ WITH fct_bookings_rows AS (
     metric_time__quarter
     , SUM(__bookings) AS bookings
   FROM fct_bookings_rows
-  GROUP BY
-    metric_time__quarter
+  GROUP BY metric_time__quarter
 )
 
 , bookings_2_weeks_ago_by_quarter AS (
@@ -29,8 +28,7 @@ WITH fct_bookings_rows AS (
   FROM ***************************.mf_time_spine
   INNER JOIN fct_bookings_rows
     ON mf_time_spine.ds - INTERVAL 14 day = fct_bookings_rows.metric_time__day
-  GROUP BY
-    DATE_TRUNC('quarter', mf_time_spine.ds)
+  GROUP BY DATE_TRUNC('quarter', mf_time_spine.ds)
 )
 
 , bookings_and_more_by_quarter AS (
@@ -42,8 +40,7 @@ WITH fct_bookings_rows AS (
   FROM bookings_by_quarter
   FULL OUTER JOIN bookings_2_weeks_ago_by_quarter
     ON bookings_by_quarter.metric_time__quarter = bookings_2_weeks_ago_by_quarter.metric_time__quarter
-  GROUP BY
-    COALESCE(bookings_by_quarter.metric_time__quarter, bookings_2_weeks_ago_by_quarter.metric_time__quarter)
+  GROUP BY COALESCE(bookings_by_quarter.metric_time__quarter, bookings_2_weeks_ago_by_quarter.metric_time__quarter)
 )
 
 SELECT

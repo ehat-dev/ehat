@@ -10,7 +10,4 @@ FROM ***************************.dim_listings_latest
 CROSS JOIN ***************************.mf_time_spine
 FULL OUTER JOIN ***************************.dim_users_latest
   ON dim_listings_latest.user_id = dim_users_latest.user_id
-GROUP BY
-  metric_time__day
-  , listing__is_lux_latest
-  , user__home_state_latest
+GROUP BY metric_time__day, listing__is_lux_latest, user__home_state_latest

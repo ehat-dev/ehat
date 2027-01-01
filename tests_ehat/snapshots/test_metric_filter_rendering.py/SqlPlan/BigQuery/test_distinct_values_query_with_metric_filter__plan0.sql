@@ -276,8 +276,7 @@ FROM (
                   ) subq_6
                 ) subq_7
               ) subq_8
-              GROUP BY
-                listing
+              GROUP BY listing
             ) subq_9
           ) subq_10
         ) subq_11
@@ -286,6 +285,5 @@ FROM (
     ) subq_13
     WHERE listing__bookings > 2
   ) subq_14
-  GROUP BY
-    listing
+  GROUP BY listing
 ) subq_15

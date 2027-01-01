@@ -23,8 +23,7 @@ WITH fct_bookings_rows AS (
     , SUM(bookings) AS __bookings
   FROM fct_bookings_rows
   WHERE TRUE
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 , bookings_by_day_2 AS (

@@ -9,8 +9,7 @@ WITH bookings_by_day AS (
     TIMESTAMP_TRUNC(ds, day) AS booking__ds__day
     , SUM(1) AS __bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    booking__ds__day
+  GROUP BY booking__ds__day
 )
 
 , bookings_2_weeks_ago_by_day AS (
@@ -32,8 +31,7 @@ WITH bookings_by_day AS (
   FROM bookings_by_day
   FULL OUTER JOIN bookings_2_weeks_ago_by_day
     ON bookings_by_day.booking__ds__day = bookings_2_weeks_ago_by_day.booking__ds__day
-  GROUP BY
-    booking__ds__day
+  GROUP BY booking__ds__day
 )
 
 SELECT

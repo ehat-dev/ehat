@@ -10,6 +10,4 @@ SELECT
 FROM ***************************.dim_listings_latest
 FULL OUTER JOIN ***************************.dim_users_latest
   ON dim_listings_latest.user_id = dim_users_latest.user_id
-GROUP BY
-  dim_listings_latest.is_lux
-  , dim_users_latest.home_state_latest
+GROUP BY dim_listings_latest.is_lux, dim_users_latest.home_state_latest

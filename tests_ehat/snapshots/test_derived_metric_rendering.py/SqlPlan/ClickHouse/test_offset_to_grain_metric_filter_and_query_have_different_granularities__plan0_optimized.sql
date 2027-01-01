@@ -9,8 +9,7 @@ WITH distinct_month AS (
     toStartOfMonth(ds) AS metric_time__month
   FROM ***************************.mf_time_spine
   WHERE ds = '2020-01-01'
-  GROUP BY
-    toStartOfMonth(ds)
+  GROUP BY toStartOfMonth(ds)
 )
 
 , bookings_by_month AS (
@@ -18,8 +17,7 @@ WITH distinct_month AS (
     toStartOfMonth(ds) AS metric_time__month
     , SUM(1) AS __bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    toStartOfMonth(ds)
+  GROUP BY toStartOfMonth(ds)
 )
 
 , bookings_start_of_month_by_month AS (

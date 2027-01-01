@@ -510,7 +510,6 @@ FROM (
         WHERE metric_time__day = '2024-01-01'
       ) subq_7
     ) subq_8
-    GROUP BY
-      subq_8.listing__country_latest
+    GROUP BY subq_8.listing__country_latest
   ) subq_9
 ) subq_10

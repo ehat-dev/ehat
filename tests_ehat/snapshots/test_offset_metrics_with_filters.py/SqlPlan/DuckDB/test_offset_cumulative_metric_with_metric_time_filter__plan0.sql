@@ -430,8 +430,7 @@ FROM (
               ) subq_4
             ) subq_5
           ) subq_6
-          GROUP BY
-            subq_6.metric_time__day
+          GROUP BY subq_6.metric_time__day
         ) subq_7
           ON subq_12.metric_time__day - INTERVAL 1 week = subq_7.metric_time__day
       ) subq_13

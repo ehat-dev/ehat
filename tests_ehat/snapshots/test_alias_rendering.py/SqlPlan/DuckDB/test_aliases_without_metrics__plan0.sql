@@ -91,8 +91,6 @@ FROM (
     ) subq_1
     WHERE listing__capacity_latest > 2
   ) subq_2
-  GROUP BY
-    subq_2.listing
-    , subq_2.listing__capacity_latest
+  GROUP BY subq_2.listing, subq_2.listing__capacity_latest
 ) subq_3
 ORDER BY subq_3.listing__capacity_latest, subq_3.listing

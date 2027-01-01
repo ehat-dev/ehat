@@ -109,8 +109,7 @@ FROM (
           ) subq_2
         ) subq_3
       ) subq_4
-      GROUP BY
-        subq_4.metric_time__alien_day
+      GROUP BY subq_4.metric_time__alien_day
     ) subq_5
     FULL OUTER JOIN (
       SELECT
@@ -134,34 +133,22 @@ FROM (
             FROM (
               SELECT DISTINCT
                 FIRST_VALUE(subq_9.__visits) OVER (
-                  PARTITION BY
-                    subq_12.user
-                    , subq_12.metric_time__day
-                    , subq_12.mf_internal_uuid
+                  PARTITION BY subq_12.user, subq_12.metric_time__day, subq_12.mf_internal_uuid
                   ORDER BY subq_9.metric_time__day DESC
                   ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                 ) AS __visits
                 , FIRST_VALUE(subq_9.metric_time__alien_day) OVER (
-                  PARTITION BY
-                    subq_12.user
-                    , subq_12.metric_time__day
-                    , subq_12.mf_internal_uuid
+                  PARTITION BY subq_12.user, subq_12.metric_time__day, subq_12.mf_internal_uuid
                   ORDER BY subq_9.metric_time__day DESC
                   ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                 ) AS metric_time__alien_day
                 , FIRST_VALUE(subq_9.metric_time__day) OVER (
-                  PARTITION BY
-                    subq_12.user
-                    , subq_12.metric_time__day
-                    , subq_12.mf_internal_uuid
+                  PARTITION BY subq_12.user, subq_12.metric_time__day, subq_12.mf_internal_uuid
                   ORDER BY subq_9.metric_time__day DESC
                   ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                 ) AS metric_time__day
                 , FIRST_VALUE(subq_9.user) OVER (
-                  PARTITION BY
-                    subq_12.user
-                    , subq_12.metric_time__day
-                    , subq_12.mf_internal_uuid
+                  PARTITION BY subq_12.user, subq_12.metric_time__day, subq_12.mf_internal_uuid
                   ORDER BY subq_9.metric_time__day DESC
                   ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                 ) AS user
@@ -426,12 +413,10 @@ FROM (
           ) subq_14
         ) subq_15
       ) subq_16
-      GROUP BY
-        subq_16.metric_time__alien_day
+      GROUP BY subq_16.metric_time__alien_day
     ) subq_17
       ON subq_5.metric_time__alien_day = subq_17.metric_time__alien_day
-    GROUP BY
-      COALESCE(subq_5.metric_time__alien_day, subq_17.metric_time__alien_day)
+    GROUP BY COALESCE(subq_5.metric_time__alien_day, subq_17.metric_time__alien_day)
   ) subq_18
 ) subq_19
 SETTINGS join_use_nulls = 1

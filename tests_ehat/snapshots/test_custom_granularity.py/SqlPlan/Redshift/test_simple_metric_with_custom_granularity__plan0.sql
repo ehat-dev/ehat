@@ -245,7 +245,6 @@ FROM (
         ) subq_2
       ) subq_3
     ) subq_4
-    GROUP BY
-      subq_4.booking__ds__alien_day
+    GROUP BY subq_4.booking__ds__alien_day
   ) subq_5
 ) subq_6

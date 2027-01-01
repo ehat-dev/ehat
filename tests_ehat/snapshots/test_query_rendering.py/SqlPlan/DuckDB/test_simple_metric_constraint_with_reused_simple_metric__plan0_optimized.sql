@@ -13,6 +13,5 @@ FROM (
     , SUM(CASE WHEN is_instant THEN booking_value END) AS booking_value_with_is_instant_constraint
     , SUM(booking_value) AS booking_value
   FROM ***************************.fct_bookings
-  GROUP BY
-    DATE_TRUNC('day', ds)
+  GROUP BY DATE_TRUNC('day', ds)
 ) fct_bookings_by_day

@@ -23,6 +23,5 @@ FROM (
     , AVG(CASE WHEN is_instant THEN booking_value END) AS average_booking_value
     , MAX(booking_value) AS max_booking_value
   FROM ***************************.fct_bookings
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 ) fct_bookings_by_day

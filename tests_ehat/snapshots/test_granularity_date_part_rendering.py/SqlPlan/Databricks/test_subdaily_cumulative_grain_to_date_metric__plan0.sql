@@ -625,8 +625,7 @@ FROM (
           ) subq_4
         ) subq_5
       ) subq_6
-      GROUP BY
-        subq_6.metric_time__hour
+      GROUP BY subq_6.metric_time__hour
     ) subq_7
   ) subq_8
 ) subq_9

@@ -22,8 +22,7 @@ WITH dim_listings_latest_rows AS (
     user_id AS "user"
     , SUM(revenue) AS user__revenue_all_time
   FROM ***************************.fct_revenue
-  GROUP BY
-    user_id
+  GROUP BY user_id
 )
 
 SELECT

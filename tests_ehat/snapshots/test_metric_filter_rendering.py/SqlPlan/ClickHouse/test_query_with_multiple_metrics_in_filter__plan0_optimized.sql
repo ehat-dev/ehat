@@ -24,8 +24,7 @@ WITH fct_bookings_rows AS (
     listing
     , SUM(__bookings) AS listing__bookings
   FROM fct_bookings_rows
-  GROUP BY
-    listing
+  GROUP BY listing
 )
 
 , bookers_by_listing AS (
@@ -33,8 +32,7 @@ WITH fct_bookings_rows AS (
     listing
     , COUNT(DISTINCT __bookers) AS listing__bookers
   FROM fct_bookings_rows
-  GROUP BY
-    listing
+  GROUP BY listing
 )
 
 SELECT

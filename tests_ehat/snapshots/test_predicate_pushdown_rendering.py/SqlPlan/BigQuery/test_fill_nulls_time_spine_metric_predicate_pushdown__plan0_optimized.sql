@@ -26,9 +26,7 @@ WITH fct_bookings_rows AS (
   LEFT OUTER JOIN ***************************.dim_listings_latest
     ON fct_bookings_rows.listing = dim_listings_latest.listing_id
   WHERE fct_bookings_rows.booking__is_instant
-  GROUP BY
-    metric_time__day
-    , listing__country_latest
+  GROUP BY metric_time__day, listing__country_latest
 )
 
 , mf_time_spine_rows AS (
@@ -87,9 +85,7 @@ WITH fct_bookings_rows AS (
   FULL OUTER JOIN bookings_2_weeks_ago_by_day_and_more
     ON bookings_fill_nulls_with_0_by_day_and_more_3.listing__country_latest = bookings_2_weeks_ago_by_day_and_more.listing__country_latest
       AND bookings_fill_nulls_with_0_by_day_and_more_3.metric_time__day = bookings_2_weeks_ago_by_day_and_more.metric_time__day
-  GROUP BY
-    metric_time__day
-    , listing__country_latest
+  GROUP BY metric_time__day, listing__country_latest
 )
 
 SELECT

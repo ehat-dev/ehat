@@ -189,7 +189,5 @@ FROM (
     ) subq_4
     WHERE user__home_state_latest = 'us'
   ) subq_5
-  GROUP BY
-    subq_5.listing__is_lux_latest
-    , subq_5.user__home_state_latest
+  GROUP BY subq_5.listing__is_lux_latest, subq_5.user__home_state_latest
 ) subq_6

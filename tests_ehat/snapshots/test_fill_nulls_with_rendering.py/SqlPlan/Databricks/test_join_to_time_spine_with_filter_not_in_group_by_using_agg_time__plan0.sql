@@ -315,8 +315,7 @@ FROM (
             AND booking__ds__month > '2020-01-01'
         ) subq_3
       ) subq_4
-      GROUP BY
-        subq_4.booking__ds__day
+      GROUP BY subq_4.booking__ds__day
     ) subq_5
       ON subq_10.booking__ds__day = subq_5.booking__ds__day
   ) subq_11

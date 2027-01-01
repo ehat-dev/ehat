@@ -23,9 +23,7 @@ FROM (
       subq_9.metric_time__week
       , subq_9.metric_time__quarter
       , LAST_VALUE(subq_9.revenue_all_time) OVER (
-        PARTITION BY
-          subq_9.metric_time__week
-          , subq_9.metric_time__quarter
+        PARTITION BY subq_9.metric_time__week, subq_9.metric_time__quarter
         ORDER BY subq_9.metric_time__day
         ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
       ) AS revenue_all_time
@@ -185,16 +183,10 @@ FROM (
               ) subq_4
             ) subq_5
           ) subq_6
-          GROUP BY
-            metric_time__day
-            , metric_time__week
-            , metric_time__quarter
+          GROUP BY metric_time__day, metric_time__week, metric_time__quarter
         ) subq_7
       ) subq_8
     ) subq_9
   ) subq_10
-  GROUP BY
-    metric_time__week
-    , metric_time__quarter
-    , revenue_all_time
+  GROUP BY metric_time__week, metric_time__quarter, revenue_all_time
 ) subq_11

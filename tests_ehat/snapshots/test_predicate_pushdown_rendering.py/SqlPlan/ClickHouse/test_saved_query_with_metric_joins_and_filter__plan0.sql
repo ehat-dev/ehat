@@ -509,8 +509,7 @@ FROM (
           WHERE listing__is_lux_latest AND metric_time__day >= '2020-01-02'
         ) subq_7
       ) subq_8
-      GROUP BY
-        subq_8.listing__capacity_latest
+      GROUP BY subq_8.listing__capacity_latest
     ) subq_9
   ) subq_10
   FULL OUTER JOIN (
@@ -863,8 +862,7 @@ FROM (
           WHERE listing__is_lux_latest AND metric_time__day >= '2020-01-02'
         ) subq_17
       ) subq_18
-      GROUP BY
-        subq_18.listing__capacity_latest
+      GROUP BY subq_18.listing__capacity_latest
     ) subq_19
   ) subq_20
     ON subq_10.listing__capacity_latest = subq_20.listing__capacity_latest
@@ -1369,8 +1367,7 @@ FROM (
               WHERE listing__is_lux_latest AND metric_time__day >= '2020-01-02'
             ) subq_7
           ) subq_8
-          GROUP BY
-            subq_8.listing__capacity_latest
+          GROUP BY subq_8.listing__capacity_latest
         ) subq_9
       ) subq_21
       FULL OUTER JOIN (
@@ -1723,17 +1720,14 @@ FROM (
               WHERE listing__is_lux_latest AND metric_time__day >= '2020-01-02'
             ) subq_17
           ) subq_18
-          GROUP BY
-            subq_18.listing__capacity_latest
+          GROUP BY subq_18.listing__capacity_latest
         ) subq_19
       ) subq_22
         ON subq_21.listing__capacity_latest = subq_22.listing__capacity_latest
-      GROUP BY
-        COALESCE(subq_21.listing__capacity_latest, subq_22.listing__capacity_latest)
+      GROUP BY COALESCE(subq_21.listing__capacity_latest, subq_22.listing__capacity_latest)
     ) subq_23
   ) subq_24
     ON COALESCE(subq_10.listing__capacity_latest, subq_20.listing__capacity_latest) = subq_24.listing__capacity_latest
-  GROUP BY
-    COALESCE(subq_10.listing__capacity_latest, subq_20.listing__capacity_latest, subq_24.listing__capacity_latest)
+  GROUP BY COALESCE(subq_10.listing__capacity_latest, subq_20.listing__capacity_latest, subq_24.listing__capacity_latest)
 ) subq_25
 SETTINGS join_use_nulls = 1

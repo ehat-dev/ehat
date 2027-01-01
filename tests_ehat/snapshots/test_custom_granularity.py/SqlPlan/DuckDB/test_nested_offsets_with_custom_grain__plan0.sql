@@ -569,8 +569,7 @@ FROM (
             ) subq_12
           ) subq_13
         ) subq_14
-        GROUP BY
-          subq_14.metric_time__alien_day
+        GROUP BY subq_14.metric_time__alien_day
       ) subq_15
     ) subq_16
   ) subq_17

@@ -21,9 +21,7 @@ LEFT OUTER JOIN (
     , SUM(1) AS __bookings_join_to_time_spine
   FROM ***************************.fct_bookings
   WHERE is_instant
-  GROUP BY
-    metric_time__day
-    , booking__is_instant
+  GROUP BY metric_time__day, booking__is_instant
 ) bookings_join_to_time_spine_by_day_and_more
   ON mf_time_spine.ds = bookings_join_to_time_spine_by_day_and_more.metric_time__day
 WHERE bookings_join_to_time_spine_by_day_and_more.booking__is_instant

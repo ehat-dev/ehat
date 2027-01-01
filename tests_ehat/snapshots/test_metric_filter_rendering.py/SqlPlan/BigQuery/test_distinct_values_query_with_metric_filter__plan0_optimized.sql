@@ -14,10 +14,8 @@ FULL OUTER JOIN (
     listing_id AS listing
     , SUM(1) AS listing__bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    listing
+  GROUP BY listing
 ) bookings_by_listing
   ON dim_lux_listing_id_mapping.listing_id = bookings_by_listing.listing
 WHERE bookings_by_listing.listing__bookings > 2
-GROUP BY
-  listing
+GROUP BY listing

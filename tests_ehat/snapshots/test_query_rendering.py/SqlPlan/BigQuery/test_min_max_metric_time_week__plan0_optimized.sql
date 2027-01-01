@@ -14,6 +14,5 @@ FROM (
   SELECT
     TIMESTAMP_TRUNC(ds, isoweek) AS metric_time__week
   FROM ***************************.mf_time_spine
-  GROUP BY
-    metric_time__week
+  GROUP BY metric_time__week
 ) distinct_week

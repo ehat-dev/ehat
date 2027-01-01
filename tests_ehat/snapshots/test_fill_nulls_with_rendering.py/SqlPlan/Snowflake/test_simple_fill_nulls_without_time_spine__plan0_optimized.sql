@@ -12,6 +12,5 @@ FROM (
     DATE_TRUNC('day', ds) AS metric_time__day
     , SUM(1) AS __bookings_fill_nulls_with_0_without_time_spine
   FROM ***************************.fct_bookings
-  GROUP BY
-    DATE_TRUNC('day', ds)
+  GROUP BY DATE_TRUNC('day', ds)
 ) bookings_fill_nulls_with_0_without_time_spine_by_day

@@ -261,8 +261,7 @@ FROM (
               ) subq_1
             ) subq_2
           ) subq_3
-          GROUP BY
-            booking__is_instant
+          GROUP BY booking__is_instant
         ) subq_4
       ) subq_5
     ) subq_6
@@ -506,14 +505,12 @@ FROM (
               ) subq_7
             ) subq_8
           ) subq_9
-          GROUP BY
-            booking__is_instant
+          GROUP BY booking__is_instant
         ) subq_10
       ) subq_11
     ) subq_12
       ON subq_6.booking__is_instant = subq_12.booking__is_instant
-    GROUP BY
-      booking__is_instant
+    GROUP BY booking__is_instant
   ) subq_13
   LIMIT 1
 ) subq_14

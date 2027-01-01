@@ -161,16 +161,12 @@ FROM (
                 ) subq_4
               ) subq_5
             ) subq_6
-            GROUP BY
-              subq_6.metric_time__day
-              , subq_6.metric_time__week
+            GROUP BY subq_6.metric_time__day, subq_6.metric_time__week
           ) subq_7
         ) subq_8
       ) subq_9
     ) subq_10
-    GROUP BY
-      subq_10.metric_time__week
-      , subq_10.t2mr
+    GROUP BY subq_10.metric_time__week, subq_10.t2mr
   ) subq_11
 ) subq_12
 SETTINGS join_use_nulls = 1

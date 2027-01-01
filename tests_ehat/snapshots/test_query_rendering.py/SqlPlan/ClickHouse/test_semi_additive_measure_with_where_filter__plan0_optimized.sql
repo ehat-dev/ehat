@@ -17,6 +17,5 @@ FROM (
   FROM ***************************.fct_accounts
 ) fct_accounts_rows
 WHERE account__account_type = 'savings' AND ds__day = ds__day__complete
-GROUP BY
-  fct_accounts_rows.user
+GROUP BY fct_accounts_rows.user
 SETTINGS join_use_nulls = 1

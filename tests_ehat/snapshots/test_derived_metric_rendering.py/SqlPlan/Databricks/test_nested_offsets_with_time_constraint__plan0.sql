@@ -353,8 +353,7 @@ FROM (
                 ) subq_2
               ) subq_3
             ) subq_4
-            GROUP BY
-              subq_4.metric_time__day
+            GROUP BY subq_4.metric_time__day
           ) subq_5
             ON DATEADD(day, -5, subq_9.metric_time__day) = subq_5.metric_time__day
         ) subq_10

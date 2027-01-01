@@ -7,5 +7,4 @@ sql_engine: BigQuery
 SELECT
   ts AS metric_time__millisecond
 FROM ***************************.mf_time_spine_millisecond
-GROUP BY
-  metric_time__millisecond
+GROUP BY metric_time__millisecond

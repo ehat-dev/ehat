@@ -5,6 +5,5 @@ sql_engine: ClickHouse
 SELECT
   toStartOfQuarter(ds) AS metric_time__quarter
 FROM ***************************.mf_time_spine
-GROUP BY
-  toStartOfQuarter(ds)
+GROUP BY toStartOfQuarter(ds)
 SETTINGS join_use_nulls = 1

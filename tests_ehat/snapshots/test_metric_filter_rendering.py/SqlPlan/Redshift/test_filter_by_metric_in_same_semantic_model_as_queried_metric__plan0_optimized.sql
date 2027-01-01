@@ -19,8 +19,7 @@ WITH fct_bookings_rows AS (
     guest
     , SUM(__booking_value) AS guest__booking_value
   FROM fct_bookings_rows
-  GROUP BY
-    guest
+  GROUP BY guest
 )
 
 SELECT

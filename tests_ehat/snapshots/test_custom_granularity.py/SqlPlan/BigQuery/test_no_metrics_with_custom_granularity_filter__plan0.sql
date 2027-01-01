@@ -91,6 +91,5 @@ FROM (
     ) subq_2
     WHERE listing__ds__alien_day = '2020-01-01'
   ) subq_3
-  GROUP BY
-    listing__ds__day
+  GROUP BY listing__ds__day
 ) subq_4

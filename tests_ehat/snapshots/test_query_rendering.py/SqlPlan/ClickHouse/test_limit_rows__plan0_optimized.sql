@@ -8,7 +8,6 @@ SELECT
   toStartOfDay(ds) AS ds__day
   , SUM(1) AS bookings
 FROM ***************************.fct_bookings
-GROUP BY
-  toStartOfDay(ds)
+GROUP BY toStartOfDay(ds)
 LIMIT 1
 SETTINGS join_use_nulls = 1

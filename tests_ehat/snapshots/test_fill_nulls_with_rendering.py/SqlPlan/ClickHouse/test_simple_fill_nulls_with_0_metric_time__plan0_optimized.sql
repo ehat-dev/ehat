@@ -7,8 +7,7 @@ WITH bookings_fill_nulls_with_0_by_day AS (
     toStartOfDay(ds) AS metric_time__day
     , SUM(1) AS __bookings_fill_nulls_with_0
   FROM ***************************.fct_bookings
-  GROUP BY
-    toStartOfDay(ds)
+  GROUP BY toStartOfDay(ds)
 )
 
 , bookings_fill_nulls_with_0_by_day_2 AS (

@@ -12,6 +12,5 @@ FROM (
     DATE_TRUNC('day', paid_at) AS booking__paid_at__day
     , SUM(1) AS __bookings_fill_nulls_with_0
   FROM ***************************.fct_bookings
-  GROUP BY
-    DATE_TRUNC('day', paid_at)
+  GROUP BY DATE_TRUNC('day', paid_at)
 ) bookings_fill_nulls_with_0_by_day

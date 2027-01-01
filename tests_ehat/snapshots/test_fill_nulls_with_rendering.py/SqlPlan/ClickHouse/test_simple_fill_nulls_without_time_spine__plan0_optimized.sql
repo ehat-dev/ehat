@@ -10,7 +10,6 @@ FROM (
     toStartOfDay(ds) AS metric_time__day
     , SUM(1) AS __bookings_fill_nulls_with_0_without_time_spine
   FROM ***************************.fct_bookings
-  GROUP BY
-    toStartOfDay(ds)
+  GROUP BY toStartOfDay(ds)
 ) bookings_fill_nulls_with_0_without_time_spine_by_day
 SETTINGS join_use_nulls = 1

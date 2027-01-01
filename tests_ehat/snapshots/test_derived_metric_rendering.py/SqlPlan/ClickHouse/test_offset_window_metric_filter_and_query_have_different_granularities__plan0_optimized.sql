@@ -28,8 +28,7 @@ WITH fct_bookings_rows AS (
   FROM filtered_mf_time_spine
   INNER JOIN fct_bookings_rows
     ON addDays(filtered_mf_time_spine.metric_time__day, -7) = fct_bookings_rows.metric_time__day
-  GROUP BY
-    filtered_mf_time_spine.metric_time__month
+  GROUP BY filtered_mf_time_spine.metric_time__month
 )
 
 , bookers_by_month AS (
@@ -38,8 +37,7 @@ WITH fct_bookings_rows AS (
     , COUNT(DISTINCT __bookers) AS bookers
   FROM fct_bookings_rows
   WHERE metric_time__day = '2020-01-01'
-  GROUP BY
-    metric_time__month
+  GROUP BY metric_time__month
 )
 
 , booking_value_and_bookers_by_month AS (
@@ -50,8 +48,7 @@ WITH fct_bookings_rows AS (
   FROM booking_value_by_month
   FULL OUTER JOIN bookers_by_month
     ON booking_value_by_month.metric_time__month = bookers_by_month.metric_time__month
-  GROUP BY
-    COALESCE(booking_value_by_month.metric_time__month, bookers_by_month.metric_time__month)
+  GROUP BY COALESCE(booking_value_by_month.metric_time__month, bookers_by_month.metric_time__month)
 )
 
 SELECT

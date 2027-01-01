@@ -11,10 +11,7 @@ WITH bookings_by_day_month_and_year AS (
     , toStartOfYear(ds) AS metric_time__year
     , SUM(1) AS __bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    toStartOfDay(ds)
-    , toStartOfMonth(ds)
-    , toStartOfYear(ds)
+  GROUP BY toStartOfDay(ds), toStartOfMonth(ds), toStartOfYear(ds)
 )
 
 , bookings_start_of_month_by_day_month_and_year AS (

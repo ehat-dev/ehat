@@ -10,7 +10,6 @@ FROM (
     toStartOfDay(paid_at) AS booking__paid_at__day
     , SUM(1) AS __bookings_fill_nulls_with_0
   FROM ***************************.fct_bookings
-  GROUP BY
-    toStartOfDay(paid_at)
+  GROUP BY toStartOfDay(paid_at)
 ) bookings_fill_nulls_with_0_by_day
 SETTINGS join_use_nulls = 1

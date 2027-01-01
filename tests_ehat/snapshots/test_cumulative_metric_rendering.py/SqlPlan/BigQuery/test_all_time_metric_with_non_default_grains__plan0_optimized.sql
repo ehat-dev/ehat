@@ -15,10 +15,7 @@ WITH revenue_by_day_week_and_quarter AS (
     , TIMESTAMP_TRUNC(created_at, quarter) AS metric_time__quarter
     , SUM(revenue) AS __revenue
   FROM ***************************.fct_revenue
-  GROUP BY
-    metric_time__day
-    , metric_time__week
-    , metric_time__quarter
+  GROUP BY metric_time__day, metric_time__week, metric_time__quarter
 )
 
 , revenue_all_time_by_day_week_and_quarter AS (
@@ -31,10 +28,7 @@ WITH revenue_by_day_week_and_quarter AS (
   FROM ***************************.mf_time_spine
   INNER JOIN revenue_by_day_week_and_quarter
     ON revenue_by_day_week_and_quarter.metric_time__day <= mf_time_spine.ds
-  GROUP BY
-    metric_time__day
-    , metric_time__week
-    , metric_time__quarter
+  GROUP BY metric_time__day, metric_time__week, metric_time__quarter
 )
 
 , revenue_all_time_by_week_and_quarter AS (
@@ -43,9 +37,7 @@ WITH revenue_by_day_week_and_quarter AS (
     metric_time__week
     , metric_time__quarter
     , LAST_VALUE(revenue_all_time) OVER (
-      PARTITION BY
-        metric_time__week
-        , metric_time__quarter
+      PARTITION BY metric_time__week, metric_time__quarter
       ORDER BY metric_time__day
       ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
     ) AS revenue_all_time
@@ -57,7 +49,4 @@ SELECT
   , metric_time__quarter
   , revenue_all_time
 FROM revenue_all_time_by_week_and_quarter
-GROUP BY
-  metric_time__week
-  , metric_time__quarter
-  , revenue_all_time
+GROUP BY metric_time__week, metric_time__quarter, revenue_all_time

@@ -24,8 +24,7 @@ WITH filtered_mf_time_spine AS (
     , SUM(revenue) AS __revenue
   FROM ***************************.fct_revenue
   WHERE TIMESTAMP_TRUNC(created_at, day) BETWEEN '2019-11-01' AND '2020-01-01'
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 SELECT
@@ -35,5 +34,4 @@ FROM filtered_mf_time_spine
 INNER JOIN revenue_by_day
   ON revenue_by_day.metric_time__day <= filtered_mf_time_spine.metric_time__day
     AND revenue_by_day.metric_time__day > DATE_SUB(CAST(filtered_mf_time_spine.metric_time__day AS DATETIME), INTERVAL 2 month)
-GROUP BY
-  metric_time__day
+GROUP BY metric_time__day

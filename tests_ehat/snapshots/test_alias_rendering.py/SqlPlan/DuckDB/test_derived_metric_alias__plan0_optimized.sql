@@ -19,8 +19,7 @@ WITH fct_bookings_rows AS (
     listing
     , SUM(__booking_value) AS booking_value
   FROM fct_bookings_rows
-  GROUP BY
-    listing
+  GROUP BY listing
 )
 
 , booking_fees_by_listing AS (
@@ -38,8 +37,7 @@ WITH fct_bookings_rows AS (
   LEFT OUTER JOIN booking_fees_by_listing
     ON fct_bookings_rows.listing = booking_fees_by_listing.listing
   WHERE booking_fees_by_listing.listing__booking_fees > 2
-  GROUP BY
-    fct_bookings_rows.metric_time__day
+  GROUP BY fct_bookings_rows.metric_time__day
 )
 
 SELECT

@@ -418,8 +418,7 @@ FROM (
               ) subq_4
             ) subq_5
           ) subq_6
-          GROUP BY
-            metric_time__day
+          GROUP BY metric_time__day
         ) subq_7
           ON DATE_SUB(CAST(subq_11.metric_time__day AS DATETIME), INTERVAL 2 day) = subq_7.metric_time__day
       ) subq_12

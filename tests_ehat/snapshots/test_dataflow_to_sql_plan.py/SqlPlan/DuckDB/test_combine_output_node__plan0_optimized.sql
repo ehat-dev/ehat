@@ -19,8 +19,7 @@ WITH fct_bookings_rows AS (
     is_instant
     , SUM(__bookings) AS __bookings
   FROM fct_bookings_rows
-  GROUP BY
-    is_instant
+  GROUP BY is_instant
 )
 
 , fct_bookings_by_is_instant AS (
@@ -29,8 +28,7 @@ WITH fct_bookings_rows AS (
     , SUM(__instant_bookings) AS __instant_bookings
     , COUNT(DISTINCT __bookers) AS __bookers
   FROM fct_bookings_rows
-  GROUP BY
-    is_instant
+  GROUP BY is_instant
 )
 
 SELECT
@@ -41,5 +39,4 @@ SELECT
 FROM bookings_by_is_instant
 FULL OUTER JOIN fct_bookings_by_is_instant
   ON bookings_by_is_instant.is_instant = fct_bookings_by_is_instant.is_instant
-GROUP BY
-  COALESCE(bookings_by_is_instant.is_instant, fct_bookings_by_is_instant.is_instant)
+GROUP BY COALESCE(bookings_by_is_instant.is_instant, fct_bookings_by_is_instant.is_instant)

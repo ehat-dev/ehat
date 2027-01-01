@@ -122,9 +122,7 @@ FROM (
           ) subq_1
         ) subq_2
       ) subq_3
-      GROUP BY
-        subq_3.metric_time__day
-        , subq_3.visit__referrer_id
+      GROUP BY subq_3.metric_time__day, subq_3.visit__referrer_id
     ) subq_4
     FULL OUTER JOIN (
       -- Aggregate Inputs for Simple Metrics
@@ -162,10 +160,7 @@ FROM (
                     , subq_10.metric_time__day
                     , subq_10.mf_internal_uuid
                     , subq_10.session_id
-                  ORDER BY
-                    subq_7.metric_time__day DESC
-                    , subq_7.session
-                    , subq_7.visit__referrer_id
+                  ORDER BY subq_7.metric_time__day DESC, subq_7.session, subq_7.visit__referrer_id
                   ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                 ) AS __visits
                 , FIRST_VALUE(subq_7.visit__referrer_id) OVER (
@@ -174,10 +169,7 @@ FROM (
                     , subq_10.metric_time__day
                     , subq_10.mf_internal_uuid
                     , subq_10.session_id
-                  ORDER BY
-                    subq_7.metric_time__day DESC
-                    , subq_7.session
-                    , subq_7.visit__referrer_id
+                  ORDER BY subq_7.metric_time__day DESC, subq_7.session, subq_7.visit__referrer_id
                   ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                 ) AS visit__referrer_id
                 , FIRST_VALUE(subq_7.metric_time__day) OVER (
@@ -186,10 +178,7 @@ FROM (
                     , subq_10.metric_time__day
                     , subq_10.mf_internal_uuid
                     , subq_10.session_id
-                  ORDER BY
-                    subq_7.metric_time__day DESC
-                    , subq_7.session
-                    , subq_7.visit__referrer_id
+                  ORDER BY subq_7.metric_time__day DESC, subq_7.session, subq_7.visit__referrer_id
                   ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                 ) AS metric_time__day
                 , FIRST_VALUE(subq_7."user") OVER (
@@ -198,10 +187,7 @@ FROM (
                     , subq_10.metric_time__day
                     , subq_10.mf_internal_uuid
                     , subq_10.session_id
-                  ORDER BY
-                    subq_7.metric_time__day DESC
-                    , subq_7.session
-                    , subq_7.visit__referrer_id
+                  ORDER BY subq_7.metric_time__day DESC, subq_7.session, subq_7.visit__referrer_id
                   ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                 ) AS "user"
                 , FIRST_VALUE(subq_7.session) OVER (
@@ -210,10 +196,7 @@ FROM (
                     , subq_10.metric_time__day
                     , subq_10.mf_internal_uuid
                     , subq_10.session_id
-                  ORDER BY
-                    subq_7.metric_time__day DESC
-                    , subq_7.session
-                    , subq_7.visit__referrer_id
+                  ORDER BY subq_7.metric_time__day DESC, subq_7.session, subq_7.visit__referrer_id
                   ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                 ) AS session
                 , subq_10.mf_internal_uuid AS mf_internal_uuid
@@ -484,9 +467,7 @@ FROM (
           ) subq_12
         ) subq_13
       ) subq_14
-      GROUP BY
-        subq_14.metric_time__day
-        , subq_14.visit__referrer_id
+      GROUP BY subq_14.metric_time__day, subq_14.visit__referrer_id
     ) subq_15
       ON subq_4.visit__referrer_id = subq_15.visit__referrer_id
         AND subq_4.metric_time__day = subq_15.metric_time__day

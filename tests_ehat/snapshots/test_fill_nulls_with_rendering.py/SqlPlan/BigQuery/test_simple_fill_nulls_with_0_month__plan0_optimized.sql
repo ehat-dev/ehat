@@ -7,8 +7,7 @@ WITH distinct_month AS (
   SELECT
     TIMESTAMP_TRUNC(ds, month) AS metric_time__month
   FROM ***************************.mf_time_spine
-  GROUP BY
-    metric_time__month
+  GROUP BY metric_time__month
 )
 
 , bookings_fill_nulls_with_0_by_month AS (
@@ -18,8 +17,7 @@ WITH distinct_month AS (
     TIMESTAMP_TRUNC(ds, month) AS metric_time__month
     , SUM(1) AS __bookings_fill_nulls_with_0
   FROM ***************************.fct_bookings
-  GROUP BY
-    metric_time__month
+  GROUP BY metric_time__month
 )
 
 , bookings_fill_nulls_with_0_by_month_2 AS (

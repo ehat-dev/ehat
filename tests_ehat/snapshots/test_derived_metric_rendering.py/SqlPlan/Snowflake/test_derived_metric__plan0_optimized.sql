@@ -13,6 +13,5 @@ FROM (
     , COUNT(referrer_id) AS ref_bookings
     , SUM(1) AS bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    DATE_TRUNC('day', ds)
+  GROUP BY DATE_TRUNC('day', ds)
 ) fct_bookings_by_day

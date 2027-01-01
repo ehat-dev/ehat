@@ -67,7 +67,6 @@ FROM (
         ) subq_0
       ) subq_1
     ) subq_2
-    GROUP BY
-      subq_2.metric_time__week
+    GROUP BY subq_2.metric_time__week
   ) subq_3
 ) subq_4

@@ -33,5 +33,4 @@ LEFT OUTER JOIN dim_listings_latest_with_dim_users
     AND fct_bookings_rows.ds_partitioned__day = dim_listings_latest_with_dim_users.user__ds_partitioned__day
 LEFT OUTER JOIN ***************************.mf_time_spine
   ON dim_listings_latest_with_dim_users.user__ds__day = mf_time_spine.ds
-GROUP BY
-  mf_time_spine.alien_day
+GROUP BY mf_time_spine.alien_day

@@ -160,9 +160,7 @@ FROM (
           ) subq_4
         ) subq_5
       ) subq_6
-      GROUP BY
-        revenue_instance__ds__month
-        , metric_time__day
+      GROUP BY revenue_instance__ds__month, metric_time__day
     ) subq_7
   ) subq_8
 ) subq_9

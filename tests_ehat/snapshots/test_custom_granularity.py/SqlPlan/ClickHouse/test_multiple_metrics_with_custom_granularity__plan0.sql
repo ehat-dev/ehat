@@ -243,8 +243,7 @@ FROM (
           ) subq_2
         ) subq_3
       ) subq_4
-      GROUP BY
-        subq_4.metric_time__alien_day
+      GROUP BY subq_4.metric_time__alien_day
     ) subq_5
   ) subq_6
   FULL OUTER JOIN (
@@ -402,12 +401,10 @@ FROM (
           ) subq_9
         ) subq_10
       ) subq_11
-      GROUP BY
-        subq_11.metric_time__alien_day
+      GROUP BY subq_11.metric_time__alien_day
     ) subq_12
   ) subq_13
     ON subq_6.metric_time__alien_day = subq_13.metric_time__alien_day
-  GROUP BY
-    COALESCE(subq_6.metric_time__alien_day, subq_13.metric_time__alien_day)
+  GROUP BY COALESCE(subq_6.metric_time__alien_day, subq_13.metric_time__alien_day)
 ) subq_14
 SETTINGS join_use_nulls = 1

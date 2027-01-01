@@ -20,8 +20,7 @@ WITH fct_visits_rows AS (
   FROM fct_visits_rows
   WHERE visit__referrer_id = 'ref_id_01'
     AND metric_time__day BETWEEN '2020-01-01' AND '2020-01-02'
-  GROUP BY
-    visit__referrer_id
+  GROUP BY visit__referrer_id
 )
 
 , filtered_fct_visits AS (
@@ -98,8 +97,7 @@ WITH fct_visits_rows AS (
   FROM fct_buys_with_fct_visits
   WHERE metric_time__day BETWEEN '2020-01-01' AND '2020-01-02'
     AND visit__referrer_id = 'ref_id_01'
-  GROUP BY
-    visit__referrer_id
+  GROUP BY visit__referrer_id
 )
 
 , visits_and_more_by_referrer_id AS (
@@ -110,8 +108,7 @@ WITH fct_visits_rows AS (
   FROM visits_by_referrer_id
   FULL OUTER JOIN fct_buys_with_fct_visits_by_referrer_id
     ON visits_by_referrer_id.visit__referrer_id = fct_buys_with_fct_visits_by_referrer_id.visit__referrer_id
-  GROUP BY
-    COALESCE(visits_by_referrer_id.visit__referrer_id, fct_buys_with_fct_visits_by_referrer_id.visit__referrer_id)
+  GROUP BY COALESCE(visits_by_referrer_id.visit__referrer_id, fct_buys_with_fct_visits_by_referrer_id.visit__referrer_id)
 )
 
 SELECT

@@ -13,8 +13,7 @@ WITH mf_time_spine_rows AS (
     toStartOfDay(ds) AS metric_time__day
     , SUM(1) AS __bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    toStartOfDay(ds)
+  GROUP BY toStartOfDay(ds)
 )
 
 , bookings_by_day_2 AS (

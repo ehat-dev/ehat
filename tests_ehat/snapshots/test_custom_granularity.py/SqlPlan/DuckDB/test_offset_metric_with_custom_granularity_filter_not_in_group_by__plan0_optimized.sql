@@ -27,8 +27,7 @@ WITH filtered_mf_time_spine AS (
   FROM fct_bookings_rows
   LEFT OUTER JOIN ***************************.mf_time_spine
     ON fct_bookings_rows.ds__day = mf_time_spine.ds
-  GROUP BY
-    fct_bookings_rows.ds__day
+  GROUP BY fct_bookings_rows.ds__day
 )
 
 , bookings_5_days_ago_by_day AS (

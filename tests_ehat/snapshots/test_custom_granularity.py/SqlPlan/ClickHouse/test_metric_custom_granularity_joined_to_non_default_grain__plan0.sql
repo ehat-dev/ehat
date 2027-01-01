@@ -165,9 +165,7 @@ FROM (
         ) subq_2
       ) subq_3
     ) subq_4
-    GROUP BY
-      subq_4.metric_time__alien_day
-      , subq_4.listing__ds__month
+    GROUP BY subq_4.metric_time__alien_day, subq_4.listing__ds__month
   ) subq_5
 ) subq_6
 SETTINGS join_use_nulls = 1

@@ -1230,8 +1230,7 @@ FROM (
         ) subq_21
       ) subq_22
     ) subq_23
-    GROUP BY
-      subq_23.listing__user__bio_added_ts__minute
+    GROUP BY subq_23.listing__user__bio_added_ts__minute
   ) subq_24
 ) subq_25
 SETTINGS join_use_nulls = 1

@@ -16,7 +16,5 @@ FROM (
   FROM ***************************.fct_bookings
   LEFT OUTER JOIN ***************************.dim_listings_latest
     ON fct_bookings.listing_id = dim_listings_latest.listing_id
-  GROUP BY
-    fct_bookings.listing_id
-    , dim_listings_latest.country
+  GROUP BY fct_bookings.listing_id, dim_listings_latest.country
 ) booking_value_by_listing_and_country_latest

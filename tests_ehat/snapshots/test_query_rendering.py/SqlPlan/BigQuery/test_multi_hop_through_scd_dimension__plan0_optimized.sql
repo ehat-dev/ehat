@@ -37,6 +37,4 @@ LEFT OUTER JOIN dim_listings_with_dim_users_latest
       fct_bookings_rows.metric_time__day < dim_listings_with_dim_users_latest.window_end__day
       OR dim_listings_with_dim_users_latest.window_end__day IS NULL
     )
-GROUP BY
-  metric_time__day
-  , listing__user__home_state_latest
+GROUP BY metric_time__day, listing__user__home_state_latest

@@ -22,8 +22,7 @@ WITH bridge_table_with_customer_other_data AS (
   LEFT OUTER JOIN bridge_table_with_customer_other_data
     ON account_month_txns.account_id = bridge_table_with_customer_other_data.account_id
       AND TIMESTAMP_TRUNC(account_month_txns.ds_partitioned, day) = bridge_table_with_customer_other_data.ds_partitioned__day
-  GROUP BY
-    account_id__customer_id__customer_third_hop_id
+  GROUP BY account_id__customer_id__customer_third_hop_id
 )
 
 SELECT

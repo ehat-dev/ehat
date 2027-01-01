@@ -37,6 +37,4 @@ LEFT OUTER JOIN dim_lux_listing_id_mapping_with_dim_lux_listings
       fct_bookings_rows.metric_time__day < dim_lux_listing_id_mapping_with_dim_lux_listings.lux_listing__window_end__day
       OR dim_lux_listing_id_mapping_with_dim_lux_listings.lux_listing__window_end__day IS NULL
     )
-GROUP BY
-  metric_time__day
-  , listing__lux_listing__is_confirmed_lux
+GROUP BY metric_time__day, listing__lux_listing__is_confirmed_lux

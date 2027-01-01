@@ -8,8 +8,7 @@ SELECT
   country AS listing__country_latest
 FROM ***************************.dim_listings_latest
 WHERE country = 'us'
-GROUP BY
-  country
+GROUP BY country
 ORDER BY listing__country_latest DESC
 LIMIT 100
 SETTINGS join_use_nulls = 1

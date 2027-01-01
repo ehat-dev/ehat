@@ -18,10 +18,7 @@ WITH mf_time_spine_rows AS (
       ORDER BY ds
       ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
     ) AS ds__alien_day__last_value
-    , ROW_NUMBER() OVER (
-      PARTITION BY alien_day
-      ORDER BY ds
-    ) AS ds__day__row_number
+    , ROW_NUMBER() OVER (PARTITION BY alien_day ORDER BY ds) AS ds__day__row_number
   FROM ***************************.mf_time_spine
 )
 
@@ -32,10 +29,7 @@ WITH mf_time_spine_rows AS (
     , ds__alien_day__first_value
     , ds__alien_day__last_value
   FROM mf_time_spine_rows
-  GROUP BY
-    ds__alien_day
-    , ds__alien_day__first_value
-    , ds__alien_day__last_value
+  GROUP BY ds__alien_day, ds__alien_day__first_value, ds__alien_day__last_value
 )
 
 , distinct_alien_day_and_lead AS (
@@ -79,8 +73,7 @@ WITH mf_time_spine_rows AS (
   FROM mf_time_spine_with_distinct_alien_day_and_lead
   INNER JOIN fct_bookings_rows
     ON mf_time_spine_with_distinct_alien_day_and_lead.ds__day = fct_bookings_rows.metric_time__day
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 SELECT

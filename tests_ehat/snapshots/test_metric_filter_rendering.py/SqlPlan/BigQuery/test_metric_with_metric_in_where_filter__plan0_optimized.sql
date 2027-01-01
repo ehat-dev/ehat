@@ -21,8 +21,7 @@ WITH dim_listings_latest_rows AS (
     listing_id AS listing
     , SUM(1) AS listing__bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    listing
+  GROUP BY listing
 )
 
 SELECT
@@ -32,5 +31,4 @@ FROM dim_listings_latest_rows
 LEFT OUTER JOIN bookings_by_listing
   ON dim_listings_latest_rows.listing = bookings_by_listing.listing
 WHERE bookings_by_listing.listing__bookings > 2
-GROUP BY
-  metric_time__day
+GROUP BY metric_time__day

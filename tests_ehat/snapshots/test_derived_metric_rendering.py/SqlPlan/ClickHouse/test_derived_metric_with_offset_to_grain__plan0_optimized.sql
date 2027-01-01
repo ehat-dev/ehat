@@ -7,8 +7,7 @@ WITH bookings_by_day AS (
     toStartOfDay(ds) AS metric_time__day
     , SUM(1) AS __bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    toStartOfDay(ds)
+  GROUP BY toStartOfDay(ds)
 )
 
 , bookings_at_start_of_month_by_day AS (
@@ -28,8 +27,7 @@ WITH bookings_by_day AS (
   FROM bookings_by_day
   FULL OUTER JOIN bookings_at_start_of_month_by_day
     ON bookings_by_day.metric_time__day = bookings_at_start_of_month_by_day.metric_time__day
-  GROUP BY
-    COALESCE(bookings_by_day.metric_time__day, bookings_at_start_of_month_by_day.metric_time__day)
+  GROUP BY COALESCE(bookings_by_day.metric_time__day, bookings_at_start_of_month_by_day.metric_time__day)
 )
 
 SELECT

@@ -20,8 +20,7 @@ WITH fct_bookings_rows AS (
     listing
     , SUM(__booking_value) AS booking_value
   FROM fct_bookings_rows
-  GROUP BY
-    listing
+  GROUP BY listing
 )
 
 , booking_fees_by_listing AS (

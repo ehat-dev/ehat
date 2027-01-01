@@ -194,8 +194,5 @@ FROM (
       ) subq_8
     ) subq_9
   ) subq_10
-  GROUP BY
-    revenue_instance__ds__quarter
-    , revenue_instance__ds__year
-    , revenue_mtd
+  GROUP BY revenue_instance__ds__quarter, revenue_instance__ds__year, revenue_mtd
 ) subq_11

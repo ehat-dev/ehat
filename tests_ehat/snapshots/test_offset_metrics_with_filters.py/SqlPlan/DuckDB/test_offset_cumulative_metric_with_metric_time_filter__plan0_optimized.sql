@@ -23,8 +23,7 @@ WITH filtered_mf_time_spine AS (
     DATE_TRUNC('day', ds) AS metric_time__day
     , SUM(1) AS __bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    DATE_TRUNC('day', ds)
+  GROUP BY DATE_TRUNC('day', ds)
 )
 
 , bookings_by_day_2 AS (
@@ -36,8 +35,7 @@ WITH filtered_mf_time_spine AS (
   INNER JOIN bookings_by_day
     ON bookings_by_day.metric_time__day <= mf_time_spine.ds
       AND bookings_by_day.metric_time__day > mf_time_spine.ds - INTERVAL 7 day
-  GROUP BY
-    mf_time_spine.ds
+  GROUP BY mf_time_spine.ds
 )
 
 , trailing_7_days_bookings_1_week_ago_by_day AS (

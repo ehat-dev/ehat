@@ -17,8 +17,7 @@ WITH filtered_mf_time_spine AS (
   WHERE toStartOfDay(ds) >= '2020-01-02'
     AND toStartOfDay(ds) <= '2020-01-02'
     AND toStartOfMonth(ds) > '2020-01-01'
-  GROUP BY
-    toStartOfDay(ds)
+  GROUP BY toStartOfDay(ds)
 )
 
 SELECT

@@ -25,9 +25,7 @@ WITH filtered_mf_time_spine AS (
   WHERE is_instant
     AND listing_id IS NOT NULL
     AND TIMESTAMP_TRUNC(ds, day) > '2020-01-01'
-  GROUP BY
-    metric_time__day
-    , booking__is_instant
+  GROUP BY metric_time__day, booking__is_instant
 )
 
 SELECT

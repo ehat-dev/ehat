@@ -17,8 +17,7 @@ WITH dim_listings_latest_rows AS (
   FROM ***************************.fct_bookings
   LEFT OUTER JOIN dim_listings_latest_rows
     ON fct_bookings.listing_id = dim_listings_latest_rows.listing
-  GROUP BY
-    dim_listings_latest_rows.user
+  GROUP BY dim_listings_latest_rows.user
 )
 
 SELECT

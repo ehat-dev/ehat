@@ -58,8 +58,7 @@ FROM (
         ) subq_8
         WHERE metric_time__hour > '2020-01-01 00:09:00' AND metric_time__day = '2020-01-01'
       ) subq_9
-      GROUP BY
-        subq_9.metric_time__day
+      GROUP BY subq_9.metric_time__day
     ) subq_10
     LEFT OUTER JOIN (
       SELECT
@@ -467,8 +466,7 @@ FROM (
           WHERE metric_time__hour > '2020-01-01 00:09:00' AND metric_time__day = '2020-01-01'
         ) subq_3
       ) subq_4
-      GROUP BY
-        subq_4.metric_time__day
+      GROUP BY subq_4.metric_time__day
     ) subq_5
       ON subq_10.metric_time__day = subq_5.metric_time__day
   ) subq_11

@@ -63,8 +63,7 @@ FROM (
             ) subq_5
           ) subq_6
         ) subq_7
-        GROUP BY
-          subq_7.metric_time__month
+        GROUP BY subq_7.metric_time__month
       ) subq_8
       INNER JOIN (
         -- Aggregate Inputs for Simple Metrics
@@ -128,8 +127,7 @@ FROM (
             ) subq_1
           ) subq_2
         ) subq_3
-        GROUP BY
-          subq_3.metric_time__month
+        GROUP BY subq_3.metric_time__month
       ) subq_4
         ON DATEADD(month, -1, subq_8.metric_time__month) = subq_4.metric_time__month
     ) subq_9

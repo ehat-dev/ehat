@@ -263,8 +263,7 @@ FROM (
                   ) subq_6
                 ) subq_7
               ) subq_8
-              GROUP BY
-                subq_8.listing
+              GROUP BY subq_8.listing
             ) subq_9
           ) subq_10
         ) subq_11
@@ -273,7 +272,6 @@ FROM (
     ) subq_13
     WHERE listing__bookings > 2
   ) subq_14
-  GROUP BY
-    subq_14.listing
+  GROUP BY subq_14.listing
 ) subq_15
 SETTINGS join_use_nulls = 1

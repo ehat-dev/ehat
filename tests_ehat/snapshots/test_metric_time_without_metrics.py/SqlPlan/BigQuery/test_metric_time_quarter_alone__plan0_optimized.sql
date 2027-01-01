@@ -7,5 +7,4 @@ sql_engine: BigQuery
 SELECT
   TIMESTAMP_TRUNC(ds, quarter) AS metric_time__quarter
 FROM ***************************.mf_time_spine
-GROUP BY
-  metric_time__quarter
+GROUP BY metric_time__quarter

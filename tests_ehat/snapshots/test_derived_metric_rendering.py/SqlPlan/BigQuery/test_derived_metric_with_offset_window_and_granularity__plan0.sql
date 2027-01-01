@@ -252,8 +252,7 @@ FROM (
             ) subq_1
           ) subq_2
         ) subq_3
-        GROUP BY
-          metric_time__quarter
+        GROUP BY metric_time__quarter
       ) subq_4
     ) subq_5
     FULL OUTER JOIN (
@@ -648,12 +647,10 @@ FROM (
             ) subq_11
           ) subq_12
         ) subq_13
-        GROUP BY
-          metric_time__quarter
+        GROUP BY metric_time__quarter
       ) subq_14
     ) subq_15
       ON subq_5.metric_time__quarter = subq_15.metric_time__quarter
-    GROUP BY
-      metric_time__quarter
+    GROUP BY metric_time__quarter
   ) subq_16
 ) subq_17

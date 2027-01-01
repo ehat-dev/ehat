@@ -234,8 +234,5 @@ FROM (
         ON subq_0.user = subq_5.user
     ) subq_6
   ) subq_7
-  GROUP BY
-    metric_time__day
-    , listing__is_lux_latest
-    , user__home_state_latest
+  GROUP BY metric_time__day, listing__is_lux_latest, user__home_state_latest
 ) subq_8

@@ -16,8 +16,7 @@ WITH mf_time_spine_rows AS (
     ds__alien_day
     , LEAD(ds__alien_day, 1) OVER (ORDER BY MIN(ds__day)) AS ds__alien_day__lead
   FROM mf_time_spine_rows
-  GROUP BY
-    ds__alien_day
+  GROUP BY ds__alien_day
 )
 
 , mf_time_spine_by_day AS (
@@ -50,9 +49,7 @@ WITH mf_time_spine_rows AS (
   FROM mf_time_spine_by_day
   INNER JOIN fct_bookings_rows
     ON mf_time_spine_by_day.ds__day = fct_bookings_rows.metric_time__day
-  GROUP BY
-    metric_time__alien_day
-    , booking__ds__alien_day
+  GROUP BY metric_time__alien_day, booking__ds__alien_day
 )
 
 SELECT
