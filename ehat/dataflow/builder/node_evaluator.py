@@ -223,7 +223,7 @@ class NodeEvaluatorForLinkableInstances:
             right_entity = right_instance.spec.reference
             is_aggregated_to_entity = aggregated_to_entities == {right_entity}
             # A foreign entity can be on the right side only if that node is aggregated. e.g. the number of orders for each
-            # `buyer`. Then, the values are those of the target. Otherwise, the target has to be an entity in the table.
+            # `buyer`. Then, the values are those of a `user`. Otherwise, the `user` has to be an entity in the table.
             right_reference = self._get_joined_entity(right_instance) if is_aggregated_to_entity else right_entity
             entity_pairs.extend(
                 (left_instance, right_instance, is_aggregated_to_entity)
@@ -351,8 +351,8 @@ class NodeEvaluatorForLinkableInstances:
 
                     # If the entity in the data set matches the link, then it can be used for joins. For example,
                     # if the node has the entity "user_id", and dimension "country" then it can be used for
-                    # satisfying "user_id__country". For a node with a "user_id" that has the entity "buyer" with
-                    # "user_id" as its target, that would be "buyer__country".
+                    # satisfying "user_id__country". If "user_id" has the role "buyer" in the left node, that would be
+                    # "buyer__country".
                     #
                     # Multi-hop example:
                     # required_linkable_spec = "user_id__device_id__platform"

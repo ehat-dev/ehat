@@ -90,7 +90,7 @@ class ReservedKeywordsRule(SemanticManifestValidationRule[SemanticManifestT], Ge
 
         for entity in semantic_model.entities:
             msg = "'{name}' is an SQL reserved keyword, and thus cannot be used as an entity 'name'"
-            names = [entity.name]
+            names = [entity.reference.element_name]
 
             for name in names:
                 if name.upper() in RESERVED_KEYWORDS:
@@ -99,7 +99,7 @@ class ReservedKeywordsRule(SemanticManifestValidationRule[SemanticManifestT], Ge
                             context=SemanticModelElementContext(
                                 file_context=FileContext.from_metadata(semantic_model.metadata),
                                 semantic_model_element=SemanticModelElementReference(
-                                    semantic_model_name=semantic_model.name, element_name=entity.name
+                                    semantic_model_name=semantic_model.name, element_name=entity.reference.element_name
                                 ),
                                 element_type=SemanticModelElementType.ENTITY,
                             ),

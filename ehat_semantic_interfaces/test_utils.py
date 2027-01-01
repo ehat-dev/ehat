@@ -92,7 +92,6 @@ def base_semantic_manifest_file() -> YamlConfigFile:
           entities:
             - name: example_entity
               type: primary
-              role: test_role
               expr: example_id
           measures:
             - name: num_sample_rows

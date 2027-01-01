@@ -1,4 +1,4 @@
-"""Tests entities with a `target_entity`, e.g. orders with a `buyer` and a `seller` that are both a `user`."""
+"""Tests entities with a role, e.g. orders with a `buyer` and a `seller` that are both a `user`."""
 from __future__ import annotations
 
 import logging
@@ -63,25 +63,24 @@ _TABLES = {
             ('r3', TIMESTAMP '2020-01-05', 'u2', 'u3', 4))
     """,
     "visits": """
-        (visit_id, ds, buyer_id) AS (VALUES
-            ('v1', TIMESTAMP '2020-01-01', 'u1'), ('v2', TIMESTAMP '2020-01-02', 'u2'),
-            ('v3', TIMESTAMP '2020-01-01', 'u3'))
+        (visit_id, ds, buyer_id, company) AS (VALUES
+            ('v1', TIMESTAMP '2020-01-01', 'u1', 'c1'), ('v2', TIMESTAMP '2020-01-02', 'u2', 'c2'),
+            ('v3', TIMESTAMP '2020-01-01', 'u3', 'c1'))
     """,
 }
 
-_USER = "config: {meta: {ehat: {target_entity: user}}}"
 _DS = "{name: ds, type: time, type_params: {time_granularity: day}}"
 _PARTITION = "{name: ds_partitioned, type: time, is_partition: true, expr: ds, type_params: {time_granularity: day}}"
 
 _ORDERS_AND_USERS_YAML = f"""\
 semantic_model:
   name: orders
-  node_relation: {{schema_name: $source_schema, alias: target_entity_orders}}
+  node_relation: {{schema_name: $source_schema, alias: entity_role_orders}}
   defaults: {{agg_time_dimension: ds}}
   entities:
     - {{name: order, type: primary, expr: order_id}}
-    - {{name: buyer, type: foreign, expr: buyer_id, {_USER}}}
-    - {{name: seller, type: foreign, expr: seller_id, {_USER}}}
+    - {{name: user, role: buyer, type: foreign, expr: buyer_id}}
+    - {{name: user, role: seller, type: foreign, expr: seller_id}}
   dimensions: [{_DS}, {_PARTITION}]
   measures:
     - {{name: order_total, agg: sum, expr: amount, create_metric: true}}
@@ -89,13 +88,13 @@ semantic_model:
 ---
 semantic_model:
   name: users
-  node_relation: {{schema_name: $source_schema, alias: target_entity_users}}
+  node_relation: {{schema_name: $source_schema, alias: entity_role_users}}
   entities: [{{name: user, type: primary, expr: user_id}}, {{name: company, type: foreign, expr: company_id}}]
   dimensions: [{{name: country, type: categorical}}]
 ---
 semantic_model:
   name: companies
-  node_relation: {{schema_name: $source_schema, alias: target_entity_companies}}
+  node_relation: {{schema_name: $source_schema, alias: entity_role_companies}}
   entities: [{{name: company, type: primary, expr: company_id}}]
   dimensions: [{{name: company_name, type: categorical}}]
 ---
@@ -108,11 +107,11 @@ project_configuration:
 _REFUNDS_YAML = f"""\
 semantic_model:
   name: refunds
-  node_relation: {{schema_name: $source_schema, alias: target_entity_refunds}}
+  node_relation: {{schema_name: $source_schema, alias: entity_role_refunds}}
   defaults: {{agg_time_dimension: ds}}
   entities:
     - {{name: refund, type: primary, expr: refund_id}}
-    - {{name: buyer, type: foreign, expr: buyer_id, {_USER}}}
+    - {{name: user, role: buyer, type: foreign, expr: buyer_id}}
     - {{name: user, type: foreign, expr: agent_id}}
   dimensions: [{_DS}]
   measures: [{{name: refund_total, agg: sum, expr: amount, create_metric: true}}]
@@ -121,19 +120,19 @@ semantic_model:
 _OTHER_TABLES_YAML = f"""\
 semantic_model:
   name: profiles
-  node_relation: {{schema_name: $source_schema, alias: target_entity_profiles}}
+  node_relation: {{schema_name: $source_schema, alias: entity_role_profiles}}
   entities: [{{name: profile, type: primary, expr: user_id}}, {{name: user, type: unique, expr: user_id}}]
   dimensions: [{{name: tier, type: categorical}}]
 ---
 semantic_model:
   name: user_days
-  node_relation: {{schema_name: $source_schema, alias: target_entity_user_days}}
+  node_relation: {{schema_name: $source_schema, alias: entity_role_user_days}}
   entities: [{{name: user, type: primary, expr: user_id}}]
   dimensions: [{{name: level, type: categorical}}, {_PARTITION}]
 ---
 semantic_model:
   name: plans
-  node_relation: {{schema_name: $source_schema, alias: target_entity_plans}}
+  node_relation: {{schema_name: $source_schema, alias: entity_role_plans}}
   primary_entity: user_plan
   entities: [{{name: user, type: natural, expr: user_id}}]
   dimensions:
@@ -147,7 +146,7 @@ semantic_model:
 ---
 semantic_model:
   name: shipments
-  node_relation: {{schema_name: $source_schema, alias: target_entity_shipments}}
+  node_relation: {{schema_name: $source_schema, alias: entity_role_shipments}}
   defaults: {{agg_time_dimension: ds}}
   entities: [{{name: shipment, type: primary, expr: shipment_id}}, {{name: order, type: foreign, expr: order_id}}]
   dimensions: [{_DS}]
@@ -155,11 +154,12 @@ semantic_model:
 ---
 semantic_model:
   name: visits
-  node_relation: {{schema_name: $source_schema, alias: target_entity_visits}}
+  node_relation: {{schema_name: $source_schema, alias: entity_role_visits}}
   defaults: {{agg_time_dimension: ds}}
   entities:
     - {{name: visit, type: primary, expr: visit_id}}
-    - {{name: buyer, type: foreign, expr: buyer_id, {_USER}}}
+    - {{name: user, role: buyer, type: foreign, expr: buyer_id}}
+    - {{name: company, role: sponsor, type: foreign}}
   dimensions: [{_DS}]
   measures: [{{name: visit_count, agg: sum, expr: "1", create_metric: true}}]
 ---
@@ -195,7 +195,7 @@ def _create_engine(sql_client: SqlClient, source_schema: str, yaml_documents: Se
         ]
     ).semantic_manifest
     SemanticManifestValidator[PydanticSemanticManifest]().checked_validations(manifest)
-    # dbt provides the manifest as JSON, so the setting has to be in there as well.
+    # dbt provides the manifest as JSON.
     manifest = PydanticSemanticManifest.parse_raw(manifest.json())
     return EhatEngineTestFixture.from_parameters(sql_client, manifest).ehat_engine
 
@@ -207,7 +207,7 @@ def source_schema_with_tables(
     """The schema with the tables above."""
     source_schema = ehat_test_configuration.ehat_source_schema
     for table_name, rows in _TABLES.items():
-        table = f"{source_schema}.target_entity_{table_name}"
+        table = f"{source_schema}.entity_role_{table_name}"
         sql_client.execute(f"DROP TABLE IF EXISTS {table}")
         sql_client.execute(
             f"CREATE TABLE {table} AS WITH source_rows {textwrap.dedent(rows).strip()} SELECT * FROM source_rows"
@@ -216,7 +216,7 @@ def source_schema_with_tables(
 
 
 @pytest.fixture(scope="module")
-def target_entity_engine(sql_client: SqlClient, source_schema_with_tables: str) -> EhatEngine:
+def entity_role_engine(sql_client: SqlClient, source_schema_with_tables: str) -> EhatEngine:
     """An engine for all semantic models above."""
     return _create_engine(
         sql_client, source_schema_with_tables, (_ORDERS_AND_USERS_YAML, _REFUNDS_YAML, _OTHER_TABLES_YAML)
@@ -281,7 +281,7 @@ def _check_rows(
             ("order_total",),
             ("buyer__country", "seller__tier"),
             (("US", "silver", 10), ("FR", "gold", 20), ("US", None, 120), ("FR", "bronze", 160)),
-            id="different_tables_with_the_target",
+            id="different_tables_with_the_entity",
         ),
         pytest.param(
             ("order_total",),
@@ -319,6 +319,13 @@ def _check_rows(
             (("FR", "US", 1), ("FR", "FR", 2), ("US", "FR", 4)),
             id="with_plain_entity",
         ),
+        # Without an `expr`, the column has the name of the entity and not the role.
+        pytest.param(
+            ("visit_count",),
+            ("sponsor", "sponsor__company_name"),
+            (("c1", "Acme", 2), ("c2", "Beta", 1)),
+            id="without_expr",
+        ),
         # `o2` isn't included since `u2` visited after that.
         pytest.param(
             ("orders_after_visit",),
@@ -329,12 +336,12 @@ def _check_rows(
     ),
 )
 def test_group_by(  # noqa: D103
-    target_entity_engine: EhatEngine,
+    entity_role_engine: EhatEngine,
     metric_names: Tuple[str, ...],
     group_by_names: Tuple[str, ...],
     expected_rows: Tuple[_Row, ...],
 ) -> None:
-    _check_rows(target_entity_engine, metric_names, group_by_names, expected_rows)
+    _check_rows(entity_role_engine, metric_names, group_by_names, expected_rows)
 
 
 @pytest.mark.parametrize(
@@ -366,21 +373,21 @@ def test_group_by(  # noqa: D103
     ),
 )
 def test_filter(  # noqa: D103
-    target_entity_engine: EhatEngine,
+    entity_role_engine: EhatEngine,
     group_by_names: Tuple[str, ...],
     where_constraints: Tuple[str, ...],
     expected_rows: Tuple[_Row, ...],
 ) -> None:
-    _check_rows(target_entity_engine, ("order_total",), group_by_names, expected_rows, where_constraints)
+    _check_rows(entity_role_engine, ("order_total",), group_by_names, expected_rows, where_constraints)
 
 
-def test_target_entity_in_group_by(
-    sql_client: SqlClient, source_schema_with_tables: str, target_entity_engine: EhatEngine
+def test_joined_entity_in_group_by(
+    sql_client: SqlClient, source_schema_with_tables: str, entity_role_engine: EhatEngine
 ) -> None:
     """Tests `buyer__user`, which is an element of the joined table like any other.
 
     It's missing for `u9`, which isn't in that table. When multiple tables have the `user`, it's ambiguous which one is
-    meant. That's the same for an entity that is reached without a `target_entity`.
+    meant. That's the same for an entity that is reached without a role.
     """
     _check_rows(
         _create_engine(sql_client, source_schema_with_tables, (_ORDERS_AND_USERS_YAML,)),
@@ -389,22 +396,25 @@ def test_target_entity_in_group_by(
         expected_rows=(("u1", "u2", 10), ("u2", "u1", 20), ("u1", "u3", 40), ("u1", None, 80), ("u2", None, 160)),
     )
     with pytest.raises(InvalidQueryException, match="multiple matching join paths"):
-        target_entity_engine.query(
+        entity_role_engine.query(
             EhatQueryRequest.create(metric_names=("order_total",), group_by_names=("buyer__user",))
         )
 
 
-def test_different_targets_for_the_same_name(sql_client: SqlClient, source_schema_with_tables: str) -> None:
+def test_same_role_for_different_entities(sql_client: SqlClient, source_schema_with_tables: str) -> None:
     """Tests that validation rejects this, as `Metric('refund_total', group_by=['buyer'])` has no clear meaning.
 
     Otherwise, filtering orders by that metric fails when planning the query, as there is no join for it.
     """
-    refunds_yaml = _REFUNDS_YAML.replace("target_entity: user", "target_entity: company")
-    with pytest.raises(SemanticManifestValidationException, match="joins to `user`, but in semantic model `refunds`"):
+    refunds_yaml = _REFUNDS_YAML.replace("name: user, role: buyer", "name: company, role: buyer")
+    with pytest.raises(
+        SemanticManifestValidationException,
+        match="has the role `buyer`, but in semantic model `refunds` that is the entity `company`",
+    ):
         _create_engine(sql_client, source_schema_with_tables, (_ORDERS_AND_USERS_YAML, refunds_yaml))
 
 
-def test_target_entity_with_metric_filter(sql_client: SqlClient, source_schema_with_tables: str) -> None:
+def test_metric_filter_does_not_replace_joined_table(sql_client: SqlClient, source_schema_with_tables: str) -> None:
     """Tests that `buyer__user` is from `users`, and not from the refunds for each `user` that the filter needs.
 
     `u1` is a buyer, but never the `user` of a refund.

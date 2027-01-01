@@ -134,7 +134,7 @@ class EntityJoinSubgraphGenerator(SemanticSubgraphGenerator):
         for entity in left_model.entities:
             if entity.type in valid_join_to_entity_types:
                 entity_node = ConfiguredEntityNode.get_instance(
-                    entity_name=entity.name,
+                    entity_name=entity.reference.element_name,
                     model_id=left_model_id,
                 )
                 edge_list.append(

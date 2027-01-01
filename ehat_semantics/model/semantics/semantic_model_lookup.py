@@ -14,7 +14,6 @@ from ehat_semantics.specs.time_dimension_spec import DEFAULT_TIME_GRANULARITY, T
 from ehat_semantics.time.granularity import ExpandedTimeGranularity
 from ehat_semantics.toolkit.ehat_logging.lazy_formattable import LazyFormat
 
-from ehat_semantic_interfaces.implementations.ehat_settings import joined_entity_reference
 from ehat_semantic_interfaces.protocols.entity import Entity
 from ehat_semantic_interfaces.protocols.semantic_manifest import SemanticManifest
 from ehat_semantic_interfaces.protocols.semantic_model import SemanticModel
@@ -84,11 +83,10 @@ class SemanticModelLookup:
 
     def get_joined_entity_reference(self, ref: SemanticModelElementReference) -> EntityReference:
         """Return the entity to look for in another semantic model when joining on the given one."""
-        semantic_model = self.get_by_reference(ref.semantic_model_reference)
         entity = self.get_entity_in_semantic_model(ref)
-        if semantic_model is None or entity is None:
+        if entity is None:
             raise ValueError(LazyFormat("The entity is not in the semantic manifest", ref=ref))
-        return joined_entity_reference(entity, semantic_model)
+        return EntityReference(element_name=entity.name)
 
     def get_by_reference(self, semantic_model_reference: SemanticModelReference) -> Optional[SemanticModel]:
         """Retrieve the semantic model object matching the input semantic model reference, if any."""
@@ -138,7 +136,9 @@ class SemanticModelLookup:
             semantic_models_for_entity = self.entity_index.get(entity.reference, []) + [semantic_model]
             self.entity_index[entity.reference] = semantic_models_for_entity
 
-            self._entity_ref_to_spec[entity.reference] = EntitySpec(element_name=entity.name, entity_links=())
+            self._entity_ref_to_spec[entity.reference] = EntitySpec(
+                element_name=entity.reference.element_name, entity_links=()
+            )
 
         self._semantic_model_reference_to_semantic_model[semantic_model.reference] = semantic_model
 
@@ -149,7 +149,7 @@ class SemanticModelLookup:
     def get_joined_entity_references(self, entity_reference: EntityReference) -> Set[EntityReference]:
         """Return the entities that can be on the right side of a join on the given one, in any semantic model."""
         return {
-            joined_entity_reference(entity, semantic_model)
+            EntityReference(element_name=entity.name)
             for semantic_model in self.entity_index.get(entity_reference, [])
             for entity in semantic_model.entities
             if entity.reference == entity_reference

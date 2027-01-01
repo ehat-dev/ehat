@@ -12,7 +12,6 @@ from ehat_semantics.toolkit.dataclass_helpers import fast_frozen_dataclass
 from ehat_semantics.toolkit.ehat_logging.lazy_formattable import LazyFormat
 from typing_extensions import override
 
-from ehat_semantic_interfaces.implementations.ehat_settings import joined_entity_reference
 from ehat_semantic_interfaces.type_enums import EntityType
 
 logger = logging.getLogger(__name__)
@@ -104,9 +103,9 @@ class SemanticModelJoinLookup:
         left_model = left_model_lookup.semantic_model
         left_model_has_validity_dimensions = self._model_id_to_has_validity_dimensions[left_model_id]
         for entity in left_model_lookup.semantic_model.entities:
-            left_entity_name = entity.name
+            left_entity_name = entity.reference.element_name
             left_entity_type = entity.type
-            right_entity_name = joined_entity_reference(entity, left_model).element_name
+            right_entity_name = entity.name
             for right_model_id in self._entity_name_to_model_ids.get(right_entity_name, ()):
                 right_model_lookup = self._model_id_to_lookup[right_model_id]
                 right_model = right_model_lookup.semantic_model

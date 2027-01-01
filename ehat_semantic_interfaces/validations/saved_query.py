@@ -261,7 +261,7 @@ class SavedQueryRule(SemanticManifestValidationRule[SemanticManifestT], Generic[
             for dimension in semantic_model.dimensions:
                 valid_group_by_element_names.add(dimension.name)
             for entity in semantic_model.entities:
-                valid_group_by_element_names.add(entity.name)
+                valid_group_by_element_names.add(entity.reference.element_name)
 
         for saved_query in semantic_manifest.saved_queries:
             issues += SavedQueryRule._check_metrics(

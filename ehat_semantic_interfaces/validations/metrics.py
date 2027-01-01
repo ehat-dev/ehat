@@ -594,7 +594,7 @@ class ConversionMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
     ) -> Sequence[ValidationIssue]:
         issues: List[ValidationIssue] = []
 
-        if entity not in {entity.name for entity in base_semantic_model.entities}:
+        if entity not in {entity.reference.element_name for entity in base_semantic_model.entities}:
             issues.append(
                 ValidationError(
                     context=MetricContext(
@@ -604,7 +604,7 @@ class ConversionMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
                     message=f"Entity: {entity} not found in base semantic model: {base_semantic_model.name}.",
                 )
             )
-        if entity not in {entity.name for entity in conversion_semantic_model.entities}:
+        if entity not in {entity.reference.element_name for entity in conversion_semantic_model.entities}:
             issues.append(
                 ValidationError(
                     context=MetricContext(
@@ -736,7 +736,7 @@ class ConversionMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
         issues: List[ValidationIssue] = []
 
         def _elements_in_model(references: List[str], semantic_model: SemanticModel) -> None:
-            linkable_elements = [entity.name for entity in semantic_model.entities] + [
+            linkable_elements = [entity.reference.element_name for entity in semantic_model.entities] + [
                 dimension.name for dimension in semantic_model.dimensions
             ]
             for reference in references:

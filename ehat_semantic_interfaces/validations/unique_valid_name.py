@@ -128,7 +128,8 @@ class UniqueAndValidNameRule(SemanticManifestValidationRule[SemanticManifestT], 
                     )
                 )
             for entity in semantic_model.entities:
-                custom_granularity_restricted_names_and_types[entity.name] = SemanticModelElementType.ENTITY.value
+                entity_name = entity.reference.element_name
+                custom_granularity_restricted_names_and_types[entity_name] = SemanticModelElementType.ENTITY.value
                 element_info_tuples.append(
                     (
                         entity.reference,
@@ -136,7 +137,7 @@ class UniqueAndValidNameRule(SemanticManifestValidationRule[SemanticManifestT], 
                         SemanticModelElementContext(
                             file_context=FileContext.from_metadata(metadata=semantic_model.metadata),
                             semantic_model_element=SemanticModelElementReference(
-                                semantic_model_name=semantic_model.name, element_name=entity.name
+                                semantic_model_name=semantic_model.name, element_name=entity_name
                             ),
                             element_type=SemanticModelElementType.ENTITY,
                         ),

@@ -132,7 +132,7 @@ class ManifestObjectLookup(AttributePrettyFormattable):
         entity_name_to_model_lookups: dict[str, MutableOrderedSet[ModelObjectLookup]] = defaultdict(MutableOrderedSet)
         for model_id, lookup in self.model_id_to_lookup.items():
             for entity in lookup.semantic_model.entities:
-                entity_name_to_model_lookups[entity.name].add(lookup)
+                entity_name_to_model_lookups[entity.reference.element_name].add(lookup)
         return entity_name_to_model_lookups
 
     @cached_property
