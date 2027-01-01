@@ -29,6 +29,8 @@ class SqlJoinDescription:
     right_source_alias: str
     join_type: SqlJoinType
     on_condition: Optional[SqlExpressionNode] = None
+    # If set, the join uses `USING` with these columns instead of `on_condition`.
+    using_column_names: Tuple[str, ...] = ()
 
     def with_right_source(self, new_right_source: SqlPlanNode) -> SqlJoinDescription:
         """Return a copy of this but with the right source replaced."""
@@ -37,6 +39,7 @@ class SqlJoinDescription:
             right_source_alias=self.right_source_alias,
             join_type=self.join_type,
             on_condition=self.on_condition,
+            using_column_names=self.using_column_names,
         )
 
 

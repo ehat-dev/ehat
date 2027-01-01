@@ -7,6 +7,7 @@ from enum import Enum
 from typing import Tuple
 
 from ehat.sql.optimizer.column_pruning.column_pruner import SqlColumnPrunerOptimizer
+from ehat.sql.optimizer.join_key_merger import SqlJoinKeyMerger
 from ehat.sql.optimizer.readable_names import SqlReadableNameOptimizer
 from ehat.sql.optimizer.rewriting_sub_query_reducer import SqlRewritingSubQueryReducer
 from ehat.sql.optimizer.sql_query_plan_optimizer import SqlPlanOptimizer
@@ -52,6 +53,7 @@ class SqlGenerationOptionSet:
         level: SqlOptimizationLevel,
         use_column_alias_in_group_by: bool,
         has_ambiguous_alias_resolution: bool = False,
+        merge_join_keys: bool = False,
     ) -> SqlGenerationOptionSet:
         optimizers: Tuple[SqlPlanOptimizer, ...] = ()
         alias_simplifier = SqlTableAliasSimplifier(has_ambiguous_alias_resolution=has_ambiguous_alias_resolution)
@@ -83,6 +85,7 @@ class SqlGenerationOptionSet:
                 ),
                 alias_simplifier,
                 SqlReadableNameOptimizer(allow_cte=True),
+                *((SqlJoinKeyMerger(),) if merge_join_keys else ()),
             )
             allow_cte = True
         else:

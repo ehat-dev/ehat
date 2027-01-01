@@ -109,11 +109,20 @@ class DataflowToSqlPlanConverter:
                 # argument to `Nullable(...)` and returns `NULL`. Fall back to filtered scalar subqueries on
                 # ClickHouse for ungrouped conditional aggregations so empty-input semantics match identically.
                 avoid_nullable_scalar_case_aggregation = sql_engine_type is SqlEngine.CLICKHOUSE
+                # Here, `k` is `COALESCE(a.k, b.k)` after `a FULL OUTER JOIN b USING (k)`. The documentation of the other
+                # engines doesn't say what it is.
+                merge_join_keys = sql_engine_type in (
+                    SqlEngine.BIGQUERY,
+                    SqlEngine.DATABRICKS,
+                    SqlEngine.DUCKDB,
+                    SqlEngine.POSTGRES,
+                )
 
                 option_set = SqlGenerationOptionSet.options_for_level(
                     attempted_optimization_level,
                     use_column_alias_in_group_by=use_column_alias_in_group_by,
                     has_ambiguous_alias_resolution=has_ambiguous_alias_resolution,
+                    merge_join_keys=merge_join_keys,
                 )
 
                 logger.info(

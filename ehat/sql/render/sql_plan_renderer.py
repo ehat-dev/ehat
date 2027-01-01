@@ -169,9 +169,9 @@ class DefaultSqlPlanRenderer(SqlPlanRenderer):
             # on a.ds = b.ds
             #
             # so don't do this if it has joins.
-            if num_parents <= 1 and select_column.expr.as_column_reference_expression:
-                column_reference = select_column.expr.as_column_reference_expression.col_ref
-                if column_reference.column_name == select_column.column_alias:
+            column_reference = select_column.expr.as_column_reference_expression
+            if column_reference and (num_parents <= 1 or not column_reference.should_render_table_alias):
+                if column_reference.col_ref.column_name == select_column.column_alias:
                     column_select_str = expr_rendered.sql
 
             if first_column:
@@ -274,6 +274,11 @@ class DefaultSqlPlanRenderer(SqlPlanRenderer):
                 join_section_lines.append(
                     textwrap.indent(on_condition_rendered.sql, prefix=SqlRenderingConstants.INDENT)
                 )
+            if join_description.using_column_names:
+                column_names = ", ".join(
+                    self.EXPR_RENDERER.render_column_name(name) for name in join_description.using_column_names
+                )
+                join_section_lines.append(f"USING ({column_names})")
 
         return SqlPlanRenderResult("\n".join(join_section_lines), params)
 
