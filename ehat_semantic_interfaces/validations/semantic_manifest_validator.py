@@ -125,7 +125,7 @@ class SemanticManifestValidator(Generic[SemanticManifestT]):
             )
 
         self._rules = rules
-        self._executor = ProcessPoolExecutor(max_workers=max_workers)
+        self._max_workers = max_workers
 
     def validate_semantic_manifest(
         self, semantic_manifest: SemanticManifestT, multi_process: bool = False
@@ -150,14 +150,15 @@ class SemanticManifestValidator(Generic[SemanticManifestT]):
     ) -> SemanticManifestValidationResults:
         results: List[SemanticManifestValidationResults] = []
 
-        futures = [
-            self._executor.submit(_validate_manifest_with_one_rule, validation_rule, semantic_manifest)
-            for validation_rule in self._rules
-        ]
-        for future in as_completed(futures):
-            res = future.result()
-            result = SemanticManifestValidationResults.parse_raw(res)
-            results.append(result)
+        with ProcessPoolExecutor(max_workers=self._max_workers) as executor:
+            futures = [
+                executor.submit(_validate_manifest_with_one_rule, validation_rule, semantic_manifest)
+                for validation_rule in self._rules
+            ]
+            for future in as_completed(futures):
+                res = future.result()
+                result = SemanticManifestValidationResults.parse_raw(res)
+                results.append(result)
 
         return SemanticManifestValidationResults.merge(results)
 

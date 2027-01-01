@@ -17,6 +17,7 @@ from ehat.dataflow.dataflow_plan import DataflowPlan, DataflowPlanNode
 from ehat.dataflow.dataflow_plan_visitor import DataflowPlanNodeVisitorWithDefaultHandler
 from ehat.dataflow.nodes.add_generated_uuid import AddGeneratedUuidColumnNode
 from ehat.dataflow.nodes.compute_metrics import ComputeMetricsNode
+from ehat.dataflow.nodes.join_to_each import JoinToEachNode
 from ehat.dataflow.nodes.offset_base_grain_by_custom_grain import OffsetBaseGrainByCustomGrainNode
 from ehat.dataflow.nodes.offset_custom_granularity import OffsetCustomGranularityNode
 from ehat.dataflow.nodes.where_filter import WhereFilterNode
@@ -269,6 +270,13 @@ class CommonSubgraphDeduplicationOptimizer(
             if sql is not None
         )
         if not all(_is_deterministic_filter_sql(filter_sql) for filter_sql in filter_sqls):
+            return self._deduplicate_parents_only(node)
+        return self._default_handler(node)
+
+    @override
+    def visit_join_to_each_node(self, node: JoinToEachNode) -> DataflowPlanNode:
+        condition_sql = node.each.rows.condition_sql
+        if condition_sql is not None and not _is_deterministic_filter_sql(condition_sql):
             return self._deduplicate_parents_only(node)
         return self._default_handler(node)
 

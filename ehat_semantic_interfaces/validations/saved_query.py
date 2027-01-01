@@ -17,6 +17,7 @@ from ehat_semantic_interfaces.parsing.text_input.valid_method import (
     ConfiguredValidMethodMapping,
     ValidMethodMapping,
 )
+from ehat_semantic_interfaces.parsing.where_filter.exists_template import parse_each
 from ehat_semantic_interfaces.parsing.where_filter.jinja_object_parser import (
     JinjaObjectParser,
     QueryItemLocation,
@@ -56,6 +57,9 @@ class SavedQueryRule(SemanticManifestValidationRule[SemanticManifestT], Generic[
 
         for group_by_item in saved_query.query_params.group_by:
             try:
+                # e.g. `EACH(order__tags.tag_name)`. The names in it are checked when the query is parsed for a manifest.
+                if parse_each(group_by_item) is not None:
+                    continue
                 parameter_sets = JinjaObjectParser.parse_call_parameter_sets(
                     where_sql_template="{{" + group_by_item + "}}",
                     custom_granularity_names=custom_granularity_names,
@@ -178,7 +182,10 @@ class SavedQueryRule(SemanticManifestValidationRule[SemanticManifestT], Generic[
             if result.validation_issue is not None:
                 validation_issues.append(result.validation_issue)
 
-        for group_by in saved_query.query_params.group_by:
+        each_calls = [parse_each(group_by) for group_by in saved_query.query_params.group_by]
+        for group_by, each_call in zip(saved_query.query_params.group_by, each_calls, strict=True):
+            if each_call is not None:
+                continue
             result = SavedQueryRule.parse_query_item(
                 saved_query=saved_query,
                 text_processor=text_processor,
@@ -196,6 +203,16 @@ class SavedQueryRule(SemanticManifestValidationRule[SemanticManifestT], Generic[
             return validation_issues
 
         for order_by in saved_query.query_params.order_by:
+            # e.g. `-EACH(order__tags.tag_name)`
+            order_by_each_call = parse_each(order_by.removeprefix("-"))
+            if (
+                order_by_each_call is not None
+                and order_by_each_call.find_for_order_by(
+                    [each_call for each_call in each_calls if each_call is not None]
+                )
+                is not None
+            ):
+                continue
             result = SavedQueryRule.parse_query_item(
                 saved_query=saved_query,
                 text_processor=text_processor,
