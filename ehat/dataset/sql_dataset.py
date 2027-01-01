@@ -8,7 +8,6 @@ from ehat_semantics.specs.column_assoc import ColumnAssociation
 from ehat_semantics.specs.dimension_spec import DimensionSpec
 from ehat_semantics.specs.instance_spec import InstanceSpec
 from ehat_semantics.specs.time_dimension_spec import TimeDimensionSpec
-from ehat_semantics.toolkit.assert_one_arg import assert_exactly_one_arg_set
 from ehat_semantics.toolkit.ehat_logging.lazy_formattable import LazyFormat
 from typing_extensions import override
 
@@ -24,12 +23,7 @@ from ehat_semantic_interfaces.type_enums import DatePart
 class SqlDataSet(DataSet):
     """A metric data set along with the associated SQL query node that can be rendered to get those values."""
 
-    def __init__(
-        self,
-        instance_set: InstanceSet,
-        sql_select_node: Optional[SqlSelectStatementNode] = None,
-        sql_node: Optional[SqlPlanNode] = None,
-    ) -> None:
+    def __init__(self, instance_set: InstanceSet, sql_select_node: SqlSelectStatementNode) -> None:
         """Constructor.
 
         Args:
@@ -37,42 +31,19 @@ class SqlDataSet(DataSet):
             sql_select_node: The SQL that can be rendered to realize the instance set
         """
         self._sql_select_node = sql_select_node
-        self._sql_node = sql_node
-        assert_exactly_one_arg_set(sql_select_node=sql_select_node, sql_node=sql_node)
         super().__init__(instance_set=instance_set)
 
     @property
     def sql_node(self) -> SqlPlanNode:  # noqa: D102
-        node_to_return = self._sql_select_node or self._sql_node
-        if node_to_return is None:
-            raise RuntimeError(
-                "This node was not created with a SQL node. This should have been prevented by the initializer."
-            )
-        return node_to_return
+        return self._sql_select_node
 
     def with_copied_sql_node(self) -> SqlDataSet:
         """Return a new instance of the dataset a copy of the SQL node."""
-        sql_select_node = self._sql_select_node
-        if sql_select_node:
-            sql_select_node = sql_select_node.copy()
-        sql_node = self._sql_node
-        if sql_node:
-            sql_node = sql_node.copy()
-        return SqlDataSet(instance_set=self.instance_set, sql_select_node=sql_select_node, sql_node=sql_node)
+        return SqlDataSet(instance_set=self.instance_set, sql_select_node=self._sql_select_node.copy())
 
     @property
     def checked_sql_select_node(self) -> SqlSelectStatementNode:
-        """If applicable, return a SELECT node that can be used to read data from the given SQL table or SQL query.
-
-        Otherwise, an exception is thrown.
-        """
-        if self._sql_select_node is None:
-            raise RuntimeError(
-                LazyFormat(
-                    f"{self.__class__.__name__} was created with a SQL node that is not a {SqlSelectStatementNode.__name__}",
-                    sql_node=self.sql_node.structure_text(),
-                )
-            )
+        """Return the SELECT node that can be used to read data from the given SQL table or SQL query."""
         return self._sql_select_node
 
     def column_associations_for_entity(

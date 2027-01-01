@@ -19,7 +19,6 @@ from ehat_semantics.sql.sql_table import SqlTable
 from typing_extensions import override
 
 from ehat.sql.optimizer.sql_query_plan_optimizer import SqlPlanOptimizer
-from ehat.sql.sql_ctas_node import SqlCreateTableAsNode
 from ehat.sql.sql_cte_node import SqlCteNode
 from ehat.sql.sql_plan import SqlPlanNode, SqlPlanNodeVisitor
 from ehat.sql.sql_select_node import SqlJoinDescription, SqlSelectStatementNode
@@ -196,12 +195,14 @@ def _describe_select(node: SqlSelectStatementNode, sources: Mapping[str, _Source
     if has_table_rows:
         if others:
             name = _join_names(f"{table_name}_with_", others)
-            # Pairs of rows that were matched, e.g. `trips_with_signups`, are what's counted after this.
-            value_names = (name,) if node.distinct else ()
         else:
             name = f"filtered_{table_name}" if node.where else f"{table_name}_rows"
     else:
-        keys = tuple(_short_name(x.column_alias) for x in node.select_columns if x.column_alias not in value_columns)
+        keys = tuple(
+            _short_name(x.column_alias)
+            for x in node.select_columns
+            if x.column_alias not in value_columns and not x.expr.as_window_function_expression
+        )
         if not value_columns:
             name = _join_names("distinct_", keys)
         else:
@@ -292,11 +293,6 @@ class _ReadableNameVisitor(SqlPlanNodeVisitor[_NamedNode]):
     @override
     def visit_query_from_clause_node(self, node: SqlSelectTextNode) -> _NamedNode:
         return _NamedNode(node, _SourceContents(name="source_rows", table_name="source"))
-
-    @override
-    def visit_create_table_as_node(self, node: SqlCreateTableAsNode) -> _NamedNode:
-        select = node.parent_node.accept(self)
-        return _NamedNode(SqlCreateTableAsNode.create(node.sql_table, parent_node=select.node), select.contents)
 
     @override
     def visit_select_statement_node(self, node: SqlSelectStatementNode) -> _NamedNode:

@@ -26,6 +26,7 @@ from ehat_semantics.sql.sql_exprs import (
 )
 from ehat_semantics.sql.sql_table import SqlTable
 
+from ehat.protocols.sql_client import SqlEngine
 from ehat.sql.optimizer.optimization_levels import SqlGenerationOptionSet, SqlOptimizationLevel
 from ehat.sql.render.clickhouse import (
     ClickHouseSqlExpressionRenderer,
@@ -332,9 +333,7 @@ def test_clickhouse_explain_statement_ddl_uses_syntax() -> None:
 
 
 def _render_optimized_clickhouse(statement: SqlSelectStatementNode, level: SqlOptimizationLevel) -> str:
-    options = SqlGenerationOptionSet.options_for_level(
-        level=level, use_column_alias_in_group_by=False, has_ambiguous_alias_resolution=True
-    )
+    options = SqlGenerationOptionSet.options_for_level(level, SqlEngine.CLICKHOUSE.features)
     plan = SqlPlan(render_node=statement)
     for optimizer in options.optimizers:
         plan = SqlPlan(render_node=optimizer.optimize(plan.render_node))

@@ -373,10 +373,7 @@ def test_mixed_consumer_global_aggregate_cte_preserves_cardinality_in_duckdb(
 
         renderer = DuckDbSqlPlanRenderer()
         unoptimized_sql = renderer.render_sql_plan(SqlPlan(render_node=top)).sql
-        option_set = SqlGenerationOptionSet.options_for_level(
-            level=SqlOptimizationLevel.O5,
-            use_column_alias_in_group_by=False,
-        )
+        option_set = SqlGenerationOptionSet.options_for_level(SqlOptimizationLevel.O5, SqlEngine.DUCKDB.features)
         optimized_node: SqlPlanNode = top
         for optimizer in option_set.optimizers:
             optimized_node = optimizer.optimize(optimized_node)

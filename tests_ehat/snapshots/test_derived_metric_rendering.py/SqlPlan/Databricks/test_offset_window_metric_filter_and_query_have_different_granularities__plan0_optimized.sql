@@ -48,22 +48,13 @@ WITH fct_bookings_rows AS (
     metric_time__month
 )
 
-, booking_value_and_bookers_by_month AS (
-  -- Combine Aggregated Outputs
-  SELECT
-    COALESCE(booking_value_by_month.metric_time__month, bookers_by_month.metric_time__month) AS metric_time__month
-    , MAX(booking_value_by_month.booking_value) AS booking_value
-    , MAX(bookers_by_month.bookers) AS bookers
-  FROM booking_value_by_month
-  FULL OUTER JOIN
-    bookers_by_month
-  ON
-    booking_value_by_month.metric_time__month = bookers_by_month.metric_time__month
-  GROUP BY
-    COALESCE(booking_value_by_month.metric_time__month, bookers_by_month.metric_time__month)
-)
-
 SELECT
-  metric_time__month
-  , booking_value * 0.05 / bookers AS booking_fees_last_week_per_booker_this_week
-FROM booking_value_and_bookers_by_month
+  COALESCE(booking_value_by_month.metric_time__month, bookers_by_month.metric_time__month) AS metric_time__month
+  , MAX(booking_value_by_month.booking_value) * 0.05 / MAX(bookers_by_month.bookers) AS booking_fees_last_week_per_booker_this_week
+FROM booking_value_by_month
+FULL OUTER JOIN
+  bookers_by_month
+ON
+  booking_value_by_month.metric_time__month = bookers_by_month.metric_time__month
+GROUP BY
+  COALESCE(booking_value_by_month.metric_time__month, bookers_by_month.metric_time__month)

@@ -33,22 +33,14 @@ WITH fct_bookings_rows AS (
     toStartOfWeek(mf_time_spine.ds, 1)
 )
 
-, bookings_and_more_by_week AS (
-  SELECT
-    COALESCE(bookings_by_week.metric_time__week, bookings_at_start_of_month_by_week.metric_time__week) AS metric_time__week
-    , MAX(bookings_by_week.bookings) AS bookings
-    , MAX(bookings_at_start_of_month_by_week.bookings_at_start_of_month) AS bookings_at_start_of_month
-  FROM bookings_by_week
-  FULL OUTER JOIN
-    bookings_at_start_of_month_by_week
-  ON
-    bookings_by_week.metric_time__week = bookings_at_start_of_month_by_week.metric_time__week
-  GROUP BY
-    COALESCE(bookings_by_week.metric_time__week, bookings_at_start_of_month_by_week.metric_time__week)
-)
-
 SELECT
-  metric_time__week
-  , bookings - bookings_at_start_of_month AS bookings_growth_since_start_of_month
-FROM bookings_and_more_by_week
+  COALESCE(bookings_by_week.metric_time__week, bookings_at_start_of_month_by_week.metric_time__week) AS metric_time__week
+  , MAX(bookings_by_week.bookings) - MAX(bookings_at_start_of_month_by_week.bookings_at_start_of_month) AS bookings_growth_since_start_of_month
+FROM bookings_by_week
+FULL OUTER JOIN
+  bookings_at_start_of_month_by_week
+ON
+  bookings_by_week.metric_time__week = bookings_at_start_of_month_by_week.metric_time__week
+GROUP BY
+  COALESCE(bookings_by_week.metric_time__week, bookings_at_start_of_month_by_week.metric_time__week)
 SETTINGS join_use_nulls = 1

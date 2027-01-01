@@ -19,7 +19,6 @@ from typing_extensions import override
 
 from ehat.sql.optimizer.readable_names import IDENTIFIER_REGEX, expressions_in_select, selects_in_query
 from ehat.sql.optimizer.sql_query_plan_optimizer import SqlPlanOptimizer
-from ehat.sql.sql_ctas_node import SqlCreateTableAsNode
 from ehat.sql.sql_cte_node import SqlCteNode
 from ehat.sql.sql_plan import SqlPlanNode, SqlPlanNodeVisitor, SqlSelectColumn
 from ehat.sql.sql_select_node import SqlJoinDescription, SqlSelectStatementNode
@@ -293,10 +292,6 @@ class _SharedStepVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
     @override
     def visit_query_from_clause_node(self, node: SqlSelectTextNode) -> SqlPlanNode:
         return node
-
-    @override
-    def visit_create_table_as_node(self, node: SqlCreateTableAsNode) -> SqlPlanNode:
-        return SqlCreateTableAsNode.create(node.sql_table, parent_node=node.parent_node.accept(self))
 
 
 class SqlSharedStepOptimizer(SqlPlanOptimizer):

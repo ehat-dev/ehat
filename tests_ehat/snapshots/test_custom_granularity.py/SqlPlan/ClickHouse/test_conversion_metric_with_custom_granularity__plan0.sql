@@ -134,41 +134,16 @@ FROM (
               , subq_13.__buys
               , subq_13.__visits
             FROM (
-              SELECT DISTINCT
-                FIRST_VALUE(subq_9.__visits) OVER (
-                  PARTITION BY
-                    subq_12.user
-                    , subq_12.metric_time__day
-                    , subq_12.mf_internal_uuid
-                  ORDER BY subq_9.metric_time__day DESC
-                  ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                ) AS __visits
-                , FIRST_VALUE(subq_9.metric_time__alien_day) OVER (
-                  PARTITION BY
-                    subq_12.user
-                    , subq_12.metric_time__day
-                    , subq_12.mf_internal_uuid
-                  ORDER BY subq_9.metric_time__day DESC
-                  ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                ) AS metric_time__alien_day
-                , FIRST_VALUE(subq_9.metric_time__day) OVER (
-                  PARTITION BY
-                    subq_12.user
-                    , subq_12.metric_time__day
-                    , subq_12.mf_internal_uuid
-                  ORDER BY subq_9.metric_time__day DESC
-                  ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                ) AS metric_time__day
-                , FIRST_VALUE(subq_9.user) OVER (
-                  PARTITION BY
-                    subq_12.user
-                    , subq_12.metric_time__day
-                    , subq_12.mf_internal_uuid
-                  ORDER BY subq_9.metric_time__day DESC
-                  ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                ) AS user
-                , subq_12.mf_internal_uuid AS mf_internal_uuid
+              SELECT
+                subq_9.metric_time__alien_day AS metric_time__alien_day
+                , subq_9.metric_time__day AS metric_time__day
+                , subq_9.user AS user
+                , subq_9.__visits AS __visits
                 , subq_12.__buys AS __buys
+                , ROW_NUMBER() OVER (
+                  PARTITION BY subq_12.mf_internal_uuid
+                  ORDER BY subq_9.metric_time__day DESC
+                ) AS mf_internal_uuid__row_number
               FROM (
                 SELECT
                   subq_8.metric_time__alien_day
@@ -434,6 +409,7 @@ FROM (
                   )
                 )
             ) subq_13
+            WHERE subq_13.mf_internal_uuid__row_number = 1
           ) subq_14
         ) subq_15
       ) subq_16

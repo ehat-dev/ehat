@@ -21,6 +21,7 @@ from ehat_semantics.sql.sql_join_type import SqlJoinType
 from ehat_semantics.sql.sql_table import SqlTable
 
 from ehat.engine.ehat_engine import EhatQueryRequest
+from ehat.protocols.sql_client import SqlEngine
 from ehat.sql.optimizer.optimization_levels import SqlGenerationOptionSet, SqlOptimizationLevel
 from ehat.sql.optimizer.shared_steps import SqlSharedStepOptimizer
 from ehat.sql.sql_cte_node import SqlCteNode
@@ -120,7 +121,7 @@ def _optimize_and_query(
     )
     optimized_node: SqlPlanNode = node
     for optimizer in SqlGenerationOptionSet.options_for_level(
-        SqlOptimizationLevel.O5, use_column_alias_in_group_by=False
+        SqlOptimizationLevel.O5, SqlEngine.DUCKDB.features
     ).optimizers:
         optimized_node = optimizer.optimize(optimized_node)
     render = it_helpers.sql_client.sql_plan_renderer.render_sql_plan
