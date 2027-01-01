@@ -22,28 +22,26 @@ sql_without_cte:
   , metric_level_1_index_0_by_day AS (
     -- Combine Aggregated Outputs
     SELECT
-      COALESCE(metric_level_0_index_0_by_day.metric_time__day, metric_level_0_index_0_by_day_2.metric_time__day) AS metric_time__day
+      metric_time__day
       , MAX(metric_level_0_index_0_by_day.metric_level_0_index_0) + MAX(metric_level_0_index_0_by_day_2.metric_level_0_index_0) AS metric_level_1_index_0
     FROM metric_level_0_index_0_by_day
     FULL OUTER JOIN
       metric_level_0_index_0_by_day metric_level_0_index_0_by_day_2
-    ON
-      metric_level_0_index_0_by_day.metric_time__day = metric_level_0_index_0_by_day_2.metric_time__day
+    USING (metric_time__day)
     GROUP BY
-      COALESCE(metric_level_0_index_0_by_day.metric_time__day, metric_level_0_index_0_by_day_2.metric_time__day)
+      metric_time__day
   )
 
   SELECT
-    COALESCE(metric_level_1_index_0_by_day.metric_time__day, metric_level_1_index_0_by_day_2.metric_time__day) AS metric_time__day
+    metric_time__day
     , MAX(metric_level_1_index_0_by_day.metric_level_1_index_0) AS metric_level_1_index_0
     , MAX(metric_level_1_index_0_by_day_2.metric_level_1_index_0) AS metric_level_1_index_1
   FROM metric_level_1_index_0_by_day
   FULL OUTER JOIN
     metric_level_1_index_0_by_day metric_level_1_index_0_by_day_2
-  ON
-    metric_level_1_index_0_by_day.metric_time__day = metric_level_1_index_0_by_day_2.metric_time__day
+  USING (metric_time__day)
   GROUP BY
-    COALESCE(metric_level_1_index_0_by_day.metric_time__day, metric_level_1_index_0_by_day_2.metric_time__day)
+    metric_time__day
 
 
 sql_with_cte:
@@ -75,15 +73,14 @@ sql_with_cte:
   , metric_level_1_index_0_by_day AS (
     -- Combine Aggregated Outputs
     SELECT
-      COALESCE(metric_level_0_index_0_by_day.metric_time__day, metric_level_0_index_1_by_day.metric_time__day) AS metric_time__day
+      metric_time__day
       , MAX(metric_level_0_index_0_by_day.metric_level_0_index_0) + MAX(metric_level_0_index_1_by_day.metric_level_0_index_1) AS metric_level_1_index_0
     FROM metric_level_0_index_0_by_day
     FULL OUTER JOIN
       metric_level_0_index_1_by_day
-    ON
-      metric_level_0_index_0_by_day.metric_time__day = metric_level_0_index_1_by_day.metric_time__day
+    USING (metric_time__day)
     GROUP BY
-      COALESCE(metric_level_0_index_0_by_day.metric_time__day, metric_level_0_index_1_by_day.metric_time__day)
+      metric_time__day
   )
 
   , metric_level_0_index_0_by_day_2 AS (
@@ -103,25 +100,23 @@ sql_with_cte:
   , metric_level_1_index_1_by_day AS (
     -- Combine Aggregated Outputs
     SELECT
-      COALESCE(metric_level_0_index_0_by_day_2.metric_time__day, metric_level_0_index_1_by_day_2.metric_time__day) AS metric_time__day
+      metric_time__day
       , MAX(metric_level_0_index_0_by_day_2.metric_level_0_index_0) + MAX(metric_level_0_index_1_by_day_2.metric_level_0_index_1) AS metric_level_1_index_1
     FROM metric_level_0_index_0_by_day_2
     FULL OUTER JOIN
       metric_level_0_index_1_by_day_2
-    ON
-      metric_level_0_index_0_by_day_2.metric_time__day = metric_level_0_index_1_by_day_2.metric_time__day
+    USING (metric_time__day)
     GROUP BY
-      COALESCE(metric_level_0_index_0_by_day_2.metric_time__day, metric_level_0_index_1_by_day_2.metric_time__day)
+      metric_time__day
   )
 
   SELECT
-    COALESCE(metric_level_1_index_0_by_day.metric_time__day, metric_level_1_index_1_by_day.metric_time__day) AS metric_time__day
+    metric_time__day
     , MAX(metric_level_1_index_0_by_day.metric_level_1_index_0) AS metric_level_1_index_0
     , MAX(metric_level_1_index_1_by_day.metric_level_1_index_1) AS metric_level_1_index_1
   FROM metric_level_1_index_0_by_day
   FULL OUTER JOIN
     metric_level_1_index_1_by_day
-  ON
-    metric_level_1_index_0_by_day.metric_time__day = metric_level_1_index_1_by_day.metric_time__day
+  USING (metric_time__day)
   GROUP BY
-    COALESCE(metric_level_1_index_0_by_day.metric_time__day, metric_level_1_index_1_by_day.metric_time__day)
+    metric_time__day

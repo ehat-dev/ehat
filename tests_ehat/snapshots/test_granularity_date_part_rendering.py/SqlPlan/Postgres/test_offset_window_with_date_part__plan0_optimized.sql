@@ -37,12 +37,11 @@ WITH bookings_by_extract_dow AS (
 )
 
 SELECT
-  COALESCE(bookings_by_extract_dow.metric_time__extract_dow, bookings_2_weeks_ago_by_extract_dow.metric_time__extract_dow) AS metric_time__extract_dow
+  metric_time__extract_dow
   , MAX(bookings_by_extract_dow.bookings) - MAX(bookings_2_weeks_ago_by_extract_dow.bookings_2_weeks_ago) AS bookings_growth_2_weeks
 FROM bookings_by_extract_dow
 FULL OUTER JOIN
   bookings_2_weeks_ago_by_extract_dow
-ON
-  bookings_by_extract_dow.metric_time__extract_dow = bookings_2_weeks_ago_by_extract_dow.metric_time__extract_dow
+USING (metric_time__extract_dow)
 GROUP BY
-  COALESCE(bookings_by_extract_dow.metric_time__extract_dow, bookings_2_weeks_ago_by_extract_dow.metric_time__extract_dow)
+  metric_time__extract_dow

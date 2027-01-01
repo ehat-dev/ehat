@@ -60,12 +60,11 @@ WITH fct_bookings_with_mf_time_spine AS (
 )
 
 SELECT
-  COALESCE(booking_fees_by_alien_day.metric_time__alien_day, booking_fees_start_of_month_by_alien_day.metric_time__alien_day) AS metric_time__alien_day
+  metric_time__alien_day
   , MAX(booking_fees_by_alien_day.booking_fees) - MAX(booking_fees_start_of_month_by_alien_day.booking_fees_start_of_month) AS booking_fees_since_start_of_month
 FROM booking_fees_by_alien_day
 FULL OUTER JOIN
   booking_fees_start_of_month_by_alien_day
-ON
-  booking_fees_by_alien_day.metric_time__alien_day = booking_fees_start_of_month_by_alien_day.metric_time__alien_day
+USING (metric_time__alien_day)
 GROUP BY
-  COALESCE(booking_fees_by_alien_day.metric_time__alien_day, booking_fees_start_of_month_by_alien_day.metric_time__alien_day)
+  metric_time__alien_day

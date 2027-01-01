@@ -53,21 +53,16 @@ WITH fct_bookings_rows AS (
 )
 
 SELECT
-  COALESCE(bookings_by_day_and_capacity_latest.metric_time__day, views_by_day_and_capacity_latest.metric_time__day) AS metric_time__day
-  , COALESCE(bookings_by_day_and_capacity_latest.listing__capacity_latest, views_by_day_and_capacity_latest.listing__capacity_latest) AS listing__capacity_latest
+  metric_time__day
+  , listing__capacity_latest
   , MAX(bookings_by_day_and_capacity_latest.bookings) AS bookings
   , MAX(views_by_day_and_capacity_latest.views) AS views
 FROM bookings_by_day_and_capacity_latest
 FULL OUTER JOIN
   views_by_day_and_capacity_latest
-ON
-  (
-    bookings_by_day_and_capacity_latest.listing__capacity_latest = views_by_day_and_capacity_latest.listing__capacity_latest
-  ) AND (
-    bookings_by_day_and_capacity_latest.metric_time__day = views_by_day_and_capacity_latest.metric_time__day
-  )
+USING (listing__capacity_latest, metric_time__day)
 GROUP BY
-  COALESCE(bookings_by_day_and_capacity_latest.metric_time__day, views_by_day_and_capacity_latest.metric_time__day)
-  , COALESCE(bookings_by_day_and_capacity_latest.listing__capacity_latest, views_by_day_and_capacity_latest.listing__capacity_latest)
+  metric_time__day
+  , listing__capacity_latest
 ORDER BY metric_time__day DESC, listing__capacity_latest, bookings DESC, views
 LIMIT 10

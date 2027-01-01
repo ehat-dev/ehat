@@ -37,12 +37,11 @@ WITH booking_value_by_day AS (
 )
 
 SELECT
-  COALESCE(booking_value_by_day_2.booking__ds__day, bookers_by_day.booking__ds__day) AS booking__ds__day
+  booking__ds__day
   , MAX(booking_value_by_day_2.booking_value) * 0.05 / MAX(bookers_by_day.bookers) AS booking_fees_last_week_per_booker_this_week
 FROM booking_value_by_day_2
 FULL OUTER JOIN
   bookers_by_day
-ON
-  booking_value_by_day_2.booking__ds__day = bookers_by_day.booking__ds__day
+USING (booking__ds__day)
 GROUP BY
   booking__ds__day

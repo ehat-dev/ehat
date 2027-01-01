@@ -40,12 +40,11 @@ WITH fct_bookings_rows AS (
 )
 
 SELECT
-  COALESCE(fct_bookings_by_day.metric_time__day, booking_value_by_day.metric_time__day) AS metric_time__day
+  metric_time__day
   , MAX(fct_bookings_by_day.average_booking_value) * MAX(fct_bookings_by_day.bookings) / NULLIF(MAX(booking_value_by_day.booking_value), 0) AS lux_booking_value_rate_expr
 FROM fct_bookings_by_day
 FULL OUTER JOIN
   booking_value_by_day
-ON
-  fct_bookings_by_day.metric_time__day = booking_value_by_day.metric_time__day
+USING (metric_time__day)
 GROUP BY
-  COALESCE(fct_bookings_by_day.metric_time__day, booking_value_by_day.metric_time__day)
+  metric_time__day

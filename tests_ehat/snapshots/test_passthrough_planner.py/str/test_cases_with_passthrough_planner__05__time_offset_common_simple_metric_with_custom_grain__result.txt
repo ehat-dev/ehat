@@ -107,13 +107,12 @@ Query for a simple metric and a derived metric that time-offsets the same simple
     )
 
     SELECT
-      COALESCE(bookings_offset_twice_by_day.metric_time__day, bookings_by_day.metric_time__day) AS metric_time__day
+      metric_time__day
       , MAX(bookings_offset_twice_by_day.bookings_offset_twice) AS bookings_offset_twice
       , MAX(bookings_by_day.__bookings) AS bookings
     FROM bookings_offset_twice_by_day
     FULL OUTER JOIN
       bookings_by_day
-    ON
-      bookings_offset_twice_by_day.metric_time__day = bookings_by_day.metric_time__day
+    USING (metric_time__day)
     GROUP BY
-      COALESCE(bookings_offset_twice_by_day.metric_time__day, bookings_by_day.metric_time__day)
+      metric_time__day

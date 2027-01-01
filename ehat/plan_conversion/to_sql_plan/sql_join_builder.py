@@ -29,8 +29,8 @@ from ehat.dataflow.nodes.join_to_base import JoinDescription
 from ehat.dataflow.nodes.join_to_time_spine import JoinToTimeSpineNode
 from ehat.dataset.dataset_classes import DataSet
 from ehat.dataset.sql_dataset import AnnotatedSqlDataSet
-from ehat.plan_conversion.sql_expression_builders import make_coalesced_expr
 from ehat.protocols.sql_engine_features import SqlEngineFeatures
+from ehat.sql.sql_expression_builders import make_coalesced_expr
 from ehat.sql.sql_plan import SqlExpressionNode
 from ehat.sql.sql_select_node import SqlJoinDescription, SqlSelectStatementNode
 from ehat_semantic_interfaces.type_enums.time_granularity import TimeGranularity

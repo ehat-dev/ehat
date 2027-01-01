@@ -8,6 +8,7 @@ from typing import Tuple
 
 from ehat.protocols.sql_engine_features import SqlEngineFeatures
 from ehat.sql.optimizer.column_pruning.column_pruner import SqlColumnPrunerOptimizer
+from ehat.sql.optimizer.join_key_merger import SqlJoinKeyMerger
 from ehat.sql.optimizer.plain_cte_inliner import SqlPlainCteInliner
 from ehat.sql.optimizer.readable_names import SqlReadableNameOptimizer
 from ehat.sql.optimizer.rewriting_sub_query_reducer import SqlRewritingSubQueryReducer
@@ -94,6 +95,7 @@ class SqlGenerationOptionSet:
                     if engine_features.has_tested_optimizers
                     else ()
                 ),
+                *((SqlJoinKeyMerger(),) if engine_features.can_merge_join_keys else ()),
             )
             allow_cte = True
         else:

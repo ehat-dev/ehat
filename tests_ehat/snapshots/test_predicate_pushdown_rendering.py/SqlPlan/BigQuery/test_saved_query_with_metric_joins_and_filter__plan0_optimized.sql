@@ -65,14 +65,13 @@ WITH fct_bookings_rows AS (
 , bookings_and_views_by_capacity_latest AS (
   -- Combine Aggregated Outputs
   SELECT
-    COALESCE(bookings_by_capacity_latest.listing__capacity_latest, views_by_capacity_latest.listing__capacity_latest) AS listing__capacity_latest
+    listing__capacity_latest
     , MAX(bookings_by_capacity_latest.bookings) AS bookings
     , MAX(views_by_capacity_latest.views) AS views
   FROM bookings_by_capacity_latest
   FULL OUTER JOIN
     views_by_capacity_latest
-  ON
-    bookings_by_capacity_latest.listing__capacity_latest = views_by_capacity_latest.listing__capacity_latest
+  USING (listing__capacity_latest)
   GROUP BY
     listing__capacity_latest
 )

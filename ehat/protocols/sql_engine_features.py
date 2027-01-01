@@ -33,3 +33,6 @@ class SqlEngineFeatures:
     # Whether `DATE_TRUNC` uses the same time zone for every column. If not, the start of a month can be different for two
     # columns with the same time.
     truncates_in_one_time_zone: bool = False
+
+    # Whether `k` is `COALESCE(a.k, b.k)` after `a FULL OUTER JOIN b USING (k)`.
+    can_merge_join_keys: bool = False

@@ -99,19 +99,14 @@ WITH fct_visits_rows AS (
 , visits_and_buys_by_day_and_home_state_latest AS (
   -- Combine Aggregated Outputs
   SELECT
-    COALESCE(visits_by_day_and_home_state_latest.metric_time__day, buys_by_day_and_home_state_latest.metric_time__day) AS metric_time__day
-    , COALESCE(visits_by_day_and_home_state_latest.user__home_state_latest, buys_by_day_and_home_state_latest.user__home_state_latest) AS user__home_state_latest
+    metric_time__day
+    , user__home_state_latest
     , MAX(visits_by_day_and_home_state_latest.__visits) AS __visits
     , MAX(buys_by_day_and_home_state_latest.__buys) AS __buys
   FROM visits_by_day_and_home_state_latest
   FULL OUTER JOIN
     buys_by_day_and_home_state_latest
-  ON
-    (
-      visits_by_day_and_home_state_latest.user__home_state_latest = buys_by_day_and_home_state_latest.user__home_state_latest
-    ) AND (
-      visits_by_day_and_home_state_latest.metric_time__day = buys_by_day_and_home_state_latest.metric_time__day
-    )
+  USING (user__home_state_latest, metric_time__day)
   GROUP BY
     metric_time__day
     , user__home_state_latest

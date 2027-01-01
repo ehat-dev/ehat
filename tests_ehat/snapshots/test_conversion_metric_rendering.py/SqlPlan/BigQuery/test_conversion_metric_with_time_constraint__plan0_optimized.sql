@@ -87,14 +87,13 @@ WITH visits_by_referrer_id AS (
 , visits_and_buys_by_referrer_id AS (
   -- Combine Aggregated Outputs
   SELECT
-    COALESCE(visits_by_referrer_id.visit__referrer_id, buys_by_referrer_id.visit__referrer_id) AS visit__referrer_id
+    visit__referrer_id
     , MAX(visits_by_referrer_id.__visits) AS __visits
     , MAX(buys_by_referrer_id.__buys) AS __buys
   FROM visits_by_referrer_id
   FULL OUTER JOIN
     buys_by_referrer_id
-  ON
-    visits_by_referrer_id.visit__referrer_id = buys_by_referrer_id.visit__referrer_id
+  USING (visit__referrer_id)
   GROUP BY
     visit__referrer_id
 )

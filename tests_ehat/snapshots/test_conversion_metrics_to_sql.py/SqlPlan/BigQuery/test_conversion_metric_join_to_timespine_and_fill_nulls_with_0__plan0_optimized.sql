@@ -86,14 +86,13 @@ WITH visits_fill_nulls_with_0_join_to_timespine_by_day AS (
 , visits_fill_nulls_with_0_join_to_timespine_and_more_by_day AS (
   -- Combine Aggregated Outputs
   SELECT
-    COALESCE(visits_fill_nulls_with_0_join_to_timespine_by_day_2.metric_time__day, buys_null_filled_by_day_2.metric_time__day) AS metric_time__day
+    metric_time__day
     , COALESCE(MAX(visits_fill_nulls_with_0_join_to_timespine_by_day_2.__visits_fill_nulls_with_0_join_to_timespine), 0) AS __visits_fill_nulls_with_0_join_to_timespine
     , COALESCE(MAX(buys_null_filled_by_day_2.__buys_null_filled), 0) AS __buys_null_filled
   FROM visits_fill_nulls_with_0_join_to_timespine_by_day_2
   FULL OUTER JOIN
     buys_null_filled_by_day_2
-  ON
-    visits_fill_nulls_with_0_join_to_timespine_by_day_2.metric_time__day = buys_null_filled_by_day_2.metric_time__day
+  USING (metric_time__day)
   GROUP BY
     metric_time__day
 )

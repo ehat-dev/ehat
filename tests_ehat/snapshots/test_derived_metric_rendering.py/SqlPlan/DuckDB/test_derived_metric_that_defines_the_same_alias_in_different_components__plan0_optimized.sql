@@ -17,14 +17,13 @@ WITH fct_bookings_by_is_instant AS (
 )
 
 SELECT
-  COALESCE(fct_bookings_by_is_instant.booking__is_instant, fct_bookings_by_is_instant_2.booking__is_instant) AS booking__is_instant
+  booking__is_instant
   , MAX(fct_bookings_by_is_instant.derived_shared_alias_1a) AS derived_shared_alias_1a
   , MAX(fct_bookings_by_is_instant_2.derived_shared_alias_2) AS derived_shared_alias_2
 FROM fct_bookings_by_is_instant
 FULL OUTER JOIN
   fct_bookings_by_is_instant fct_bookings_by_is_instant_2
-ON
-  fct_bookings_by_is_instant.booking__is_instant = fct_bookings_by_is_instant_2.booking__is_instant
+USING (booking__is_instant)
 GROUP BY
-  COALESCE(fct_bookings_by_is_instant.booking__is_instant, fct_bookings_by_is_instant_2.booking__is_instant)
+  booking__is_instant
 LIMIT 1

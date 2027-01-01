@@ -57,22 +57,17 @@ WITH fct_bookings_rows AS (
 , bookings_and_views_by_day_and_country_latest AS (
   -- Combine Aggregated Outputs
   SELECT
-    COALESCE(bookings_by_day_and_country_latest.ds__day, views_by_day_and_country_latest.ds__day) AS ds__day
-    , COALESCE(bookings_by_day_and_country_latest.listing__country_latest, views_by_day_and_country_latest.listing__country_latest) AS listing__country_latest
+    ds__day
+    , listing__country_latest
     , MAX(bookings_by_day_and_country_latest.bookings) AS bookings
     , MAX(views_by_day_and_country_latest.views) AS views
   FROM bookings_by_day_and_country_latest
   FULL OUTER JOIN
     views_by_day_and_country_latest
-  ON
-    (
-      bookings_by_day_and_country_latest.listing__country_latest = views_by_day_and_country_latest.listing__country_latest
-    ) AND (
-      bookings_by_day_and_country_latest.ds__day = views_by_day_and_country_latest.ds__day
-    )
+  USING (listing__country_latest, ds__day)
   GROUP BY
-    COALESCE(bookings_by_day_and_country_latest.ds__day, views_by_day_and_country_latest.ds__day)
-    , COALESCE(bookings_by_day_and_country_latest.listing__country_latest, views_by_day_and_country_latest.listing__country_latest)
+    ds__day
+    , listing__country_latest
 )
 
 SELECT
