@@ -10,7 +10,5 @@ SELECT
   , capacity AS listing_capacity
 FROM ***************************.dim_listings_latest
 WHERE capacity > 2
-GROUP BY
-  listing_id
-  , capacity
+GROUP BY listing_id, capacity
 ORDER BY listing_capacity, listing_id

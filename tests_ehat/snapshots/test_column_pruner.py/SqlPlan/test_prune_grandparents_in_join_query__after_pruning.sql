@@ -20,5 +20,4 @@ INNER JOIN (
     FROM demo.src0
   ) src1
 ) src4
-ON
-  src3.join_col = src4.join_col
+  ON src3.join_col = src4.join_col

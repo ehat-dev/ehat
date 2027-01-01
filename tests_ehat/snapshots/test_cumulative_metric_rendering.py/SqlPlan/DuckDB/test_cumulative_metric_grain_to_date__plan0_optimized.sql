@@ -5,10 +5,8 @@ docstring:
 sql_engine: DuckDB
 ---
 -- Read Elements From Semantic Model 'revenue'
--- Metric Time Dimension 'ds'
 SELECT
   DATE_TRUNC('month', created_at) AS ds__month
   , SUM(revenue) AS revenue_mtd
 FROM ***************************.fct_revenue
-GROUP BY
-  DATE_TRUNC('month', created_at)
+GROUP BY DATE_TRUNC('month', created_at)

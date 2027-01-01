@@ -124,7 +124,6 @@ FROM (
         FROM ***************************.fct_bookings bookings_source_src_28000
       ) subq_0
     ) subq_1
-    GROUP BY
-      subq_1.booking__paid_at__quarter
+    GROUP BY subq_1.booking__paid_at__quarter
   ) subq_2
 ) subq_3

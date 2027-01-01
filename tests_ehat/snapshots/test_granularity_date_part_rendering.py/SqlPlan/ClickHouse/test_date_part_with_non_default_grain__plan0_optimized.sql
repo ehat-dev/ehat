@@ -7,6 +7,5 @@ SELECT
   , SUM(1) AS archived_users
 FROM ***************************.dim_users
 WHERE toDayOfMonth(archived_at) = '2020-01-01'
-GROUP BY
-  toYear(archived_at)
+GROUP BY toYear(archived_at)
 SETTINGS join_use_nulls = 1

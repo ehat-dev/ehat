@@ -5,14 +5,10 @@ docstring:
 sql_engine: Snowflake
 ---
 -- Read Elements From Semantic Model 'listings_latest'
--- Join to Custom Granularity Dataset
 SELECT
   mf_time_spine.alien_day AS listing__ds__alien_day
 FROM ***************************.dim_listings_latest
-LEFT OUTER JOIN
-  ***************************.mf_time_spine
-ON
-  DATE_TRUNC('day', dim_listings_latest.created_at) = mf_time_spine.ds
+INNER JOIN ***************************.mf_time_spine
+  ON DATE_TRUNC('day', dim_listings_latest.created_at) = mf_time_spine.ds
 WHERE mf_time_spine.alien_day = '2020-01-01'
-GROUP BY
-  mf_time_spine.alien_day
+GROUP BY mf_time_spine.alien_day

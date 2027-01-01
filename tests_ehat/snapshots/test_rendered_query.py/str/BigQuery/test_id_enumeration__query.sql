@@ -4,34 +4,27 @@ sql_engine: BigQuery
 ---
 WITH bookings_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , SUM(1) AS bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 , listings_by_day AS (
   -- Read Elements From Semantic Model 'listings_latest'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(created_at, day) AS metric_time__day
     , SUM(1) AS listings
   FROM ***************************.dim_listings_latest
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 SELECT
-  COALESCE(bookings_by_day.metric_time__day, listings_by_day.metric_time__day) AS metric_time__day
+  metric_time__day
   , MAX(bookings_by_day.bookings) AS bookings
   , MAX(listings_by_day.listings) AS listings
 FROM bookings_by_day
-FULL OUTER JOIN
-  listings_by_day
-ON
-  bookings_by_day.metric_time__day = listings_by_day.metric_time__day
-GROUP BY
-  metric_time__day
+FULL OUTER JOIN listings_by_day
+  USING (metric_time__day)
+GROUP BY metric_time__day

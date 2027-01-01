@@ -71,6 +71,5 @@ FROM (
     ) subq_2
     WHERE subq_2.metric_time__second BETWEEN '2020-01-01 00:00:02' AND '2020-01-01 00:00:08'
   ) subq_3
-  GROUP BY
-    subq_3.metric_time__second
+  GROUP BY subq_3.metric_time__second
 ) subq_4

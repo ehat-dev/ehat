@@ -20,5 +20,4 @@ INNER JOIN (
     , joined_source_table.join_col
   FROM demo.joined_source_table
 ) joined_source
-ON
-  from_source.join_col = joined_source.join_col
+  ON from_source.join_col = joined_source.join_col

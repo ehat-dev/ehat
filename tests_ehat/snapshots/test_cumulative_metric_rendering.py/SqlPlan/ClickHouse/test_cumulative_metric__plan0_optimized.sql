@@ -8,6 +8,5 @@ SELECT
   toStartOfDay(created_at) AS ds__day
   , SUM(revenue) AS trailing_2_months_revenue
 FROM ***************************.fct_revenue
-GROUP BY
-  toStartOfDay(created_at)
+GROUP BY toStartOfDay(created_at)
 SETTINGS join_use_nulls = 1

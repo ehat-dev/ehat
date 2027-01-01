@@ -1,0 +1,72 @@
+test_name: test_cumulative_distinct_count_by_month_and_group
+test_filename: test_cumulative_metric_rendering.py
+docstring:
+  Tests that rows are only joined to the days that can have the first value of a month.
+
+  BigQuery groups by the names of selected columns, so each grouped column has to be selected with a name of its own.
+sql_engine: BigQuery
+---
+WITH day_by_month_is_instant_and_has_no_rows AS (
+  -- Find the First Times of Each Period
+  SELECT
+    MIN(mf_time_spine.ds) AS metric_time__day
+    , TIMESTAMP_TRUNC(mf_time_spine.ds, month) AS metric_time__month
+    , fct_bookings.is_instant AS booking__is_instant
+    , TIMESTAMP_TRUNC(fct_bookings.ds, day) IS NULL AS _has_no_rows
+  FROM ***************************.mf_time_spine
+  LEFT OUTER JOIN ***************************.fct_bookings
+    ON mf_time_spine.ds = TIMESTAMP_TRUNC(fct_bookings.ds, day)
+  GROUP BY metric_time__month, booking__is_instant, _has_no_rows
+)
+
+, day_by_month AS (
+  SELECT
+    metric_time__day
+    , metric_time__month
+  FROM day_by_month_is_instant_and_has_no_rows
+  GROUP BY metric_time__day, metric_time__month
+)
+
+, distinct_day AS (
+  -- Read Elements From Semantic Model 'bookings_source'
+  SELECT
+    TIMESTAMP_TRUNC(ds, day) AS metric_time__day
+  FROM ***************************.fct_bookings
+  GROUP BY metric_time__day
+)
+
+, day_by_month_and_row_time AS (
+  -- Match the First Times to the Times of Rows
+  SELECT
+    day_by_month.metric_time__day AS metric_time__day
+    , day_by_month.metric_time__month AS metric_time__month
+    , distinct_day.metric_time__day AS row_time
+  FROM day_by_month
+  INNER JOIN distinct_day
+    ON distinct_day.metric_time__day <= day_by_month.metric_time__day
+      AND distinct_day.metric_time__day > DATE_SUB(CAST(day_by_month.metric_time__day AS DATETIME), INTERVAL 2 day)
+  GROUP BY metric_time__day, metric_time__month, row_time
+)
+
+, every_two_days_bookers_by_day_month_and_more AS (
+  -- Join Self Over Time Range
+  SELECT
+    day_by_month_and_row_time.metric_time__day AS metric_time__day
+    , day_by_month_and_row_time.metric_time__month AS metric_time__month
+    , fct_bookings.is_instant AS booking__is_instant
+    , COUNT(DISTINCT fct_bookings.guest_id) AS every_two_days_bookers
+  FROM day_by_month_and_row_time
+  INNER JOIN ***************************.fct_bookings
+    ON day_by_month_and_row_time.row_time = TIMESTAMP_TRUNC(fct_bookings.ds, day)
+  GROUP BY metric_time__day, metric_time__month, booking__is_instant
+)
+
+SELECT DISTINCT
+  metric_time__month
+  , booking__is_instant
+  , FIRST_VALUE(every_two_days_bookers) OVER (
+    PARTITION BY booking__is_instant, metric_time__month
+    ORDER BY metric_time__day
+    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+  ) AS every_two_days_bookers
+FROM every_two_days_bookers_by_day_month_and_more

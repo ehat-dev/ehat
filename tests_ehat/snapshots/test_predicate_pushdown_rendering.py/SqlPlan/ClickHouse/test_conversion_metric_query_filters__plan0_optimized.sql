@@ -21,10 +21,8 @@ WITH fct_visits_rows AS (
     , fct_visits_rows.visit__referrer_id AS visit__referrer_id
     , fct_visits_rows.__visits AS __visits
   FROM fct_visits_rows
-  LEFT OUTER JOIN
-    ***************************.dim_users_latest
-  ON
-    fct_visits_rows.user = dim_users_latest.user_id
+  LEFT OUTER JOIN ***************************.dim_users_latest
+    ON fct_visits_rows.user = dim_users_latest.user_id
 )
 
 , visits_by_day_and_home_state_latest AS (
@@ -34,70 +32,22 @@ WITH fct_visits_rows AS (
     , SUM(__visits) AS __visits
   FROM fct_visits_with_dim_users_latest
   WHERE visit__referrer_id = '123456'
-  GROUP BY
-    metric_time__day
-    , user__home_state_latest
+  GROUP BY metric_time__day, user__home_state_latest
 )
 
-, fct_buys_with_fct_visits AS (
-  SELECT DISTINCT
-    FIRST_VALUE(fct_visits_with_dim_users_latest.__visits) OVER (
-      PARTITION BY
-        fct_buys_rows.user
-        , fct_buys_rows.metric_time__day
-        , fct_buys_rows.mf_internal_uuid
-      ORDER BY
-        fct_visits_with_dim_users_latest.metric_time__day DESC
-        , fct_visits_with_dim_users_latest.user__home_state_latest
-        , fct_visits_with_dim_users_latest.visit__referrer_id
-      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-    ) AS __visits
-    , FIRST_VALUE(fct_visits_with_dim_users_latest.visit__referrer_id) OVER (
-      PARTITION BY
-        fct_buys_rows.user
-        , fct_buys_rows.metric_time__day
-        , fct_buys_rows.mf_internal_uuid
-      ORDER BY
-        fct_visits_with_dim_users_latest.metric_time__day DESC
-        , fct_visits_with_dim_users_latest.user__home_state_latest
-        , fct_visits_with_dim_users_latest.visit__referrer_id
-      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-    ) AS visit__referrer_id
-    , FIRST_VALUE(fct_visits_with_dim_users_latest.user__home_state_latest) OVER (
-      PARTITION BY
-        fct_buys_rows.user
-        , fct_buys_rows.metric_time__day
-        , fct_buys_rows.mf_internal_uuid
-      ORDER BY
-        fct_visits_with_dim_users_latest.metric_time__day DESC
-        , fct_visits_with_dim_users_latest.user__home_state_latest
-        , fct_visits_with_dim_users_latest.visit__referrer_id
-      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-    ) AS user__home_state_latest
-    , FIRST_VALUE(fct_visits_with_dim_users_latest.metric_time__day) OVER (
-      PARTITION BY
-        fct_buys_rows.user
-        , fct_buys_rows.metric_time__day
-        , fct_buys_rows.mf_internal_uuid
-      ORDER BY
-        fct_visits_with_dim_users_latest.metric_time__day DESC
-        , fct_visits_with_dim_users_latest.user__home_state_latest
-        , fct_visits_with_dim_users_latest.visit__referrer_id
-      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-    ) AS metric_time__day
-    , FIRST_VALUE(fct_visits_with_dim_users_latest.user) OVER (
-      PARTITION BY
-        fct_buys_rows.user
-        , fct_buys_rows.metric_time__day
-        , fct_buys_rows.mf_internal_uuid
-      ORDER BY
-        fct_visits_with_dim_users_latest.metric_time__day DESC
-        , fct_visits_with_dim_users_latest.user__home_state_latest
-        , fct_visits_with_dim_users_latest.visit__referrer_id
-      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-    ) AS user
-    , fct_buys_rows.mf_internal_uuid AS mf_internal_uuid
+, fct_visits_with_fct_buys AS (
+  SELECT
+    fct_visits_with_dim_users_latest.metric_time__day AS metric_time__day
+    , fct_visits_with_dim_users_latest.visit__referrer_id AS visit__referrer_id
+    , fct_visits_with_dim_users_latest.user__home_state_latest AS user__home_state_latest
     , fct_buys_rows.__buys AS __buys
+    , ROW_NUMBER() OVER (
+      PARTITION BY fct_buys_rows.mf_internal_uuid
+      ORDER BY
+        fct_visits_with_dim_users_latest.metric_time__day DESC
+        , fct_visits_with_dim_users_latest.user__home_state_latest
+        , fct_visits_with_dim_users_latest.visit__referrer_id
+    ) AS mf_internal_uuid__row_number
   FROM fct_visits_with_dim_users_latest
   INNER JOIN (
     SELECT
@@ -107,53 +57,39 @@ WITH fct_visits_rows AS (
       , generateUUIDv4() AS mf_internal_uuid
     FROM ***************************.fct_buys
   ) fct_buys_rows
-  ON
-    (
-      fct_visits_with_dim_users_latest.user = fct_buys_rows.user
-    ) AND (
-      (
-        fct_visits_with_dim_users_latest.metric_time__day <= fct_buys_rows.metric_time__day
-      ) AND (
-        fct_visits_with_dim_users_latest.metric_time__day > addDays(fct_buys_rows.metric_time__day, -7)
-      )
-    )
+    ON fct_visits_with_dim_users_latest.user = fct_buys_rows.user
+      AND fct_visits_with_dim_users_latest.metric_time__day <= fct_buys_rows.metric_time__day
+      AND fct_visits_with_dim_users_latest.metric_time__day > addDays(fct_buys_rows.metric_time__day, -7)
 )
 
-, fct_buys_with_fct_visits_by_day_and_more AS (
+, buys_by_day_and_home_state_latest AS (
   SELECT
     metric_time__day
     , user__home_state_latest
     , SUM(__buys) AS __buys
-  FROM fct_buys_with_fct_visits
-  WHERE visit__referrer_id = '123456'
-  GROUP BY
-    metric_time__day
-    , user__home_state_latest
+  FROM fct_visits_with_fct_buys
+  WHERE visit__referrer_id = '123456' AND mf_internal_uuid__row_number = 1
+  GROUP BY metric_time__day, user__home_state_latest
 )
 
-, visits_and_more_by_day_and_home_state_latest AS (
+, visits_and_buys_by_day_and_home_state_latest AS (
   SELECT
-    COALESCE(visits_by_day_and_home_state_latest.metric_time__day, fct_buys_with_fct_visits_by_day_and_more.metric_time__day) AS metric_time__day
-    , COALESCE(visits_by_day_and_home_state_latest.user__home_state_latest, fct_buys_with_fct_visits_by_day_and_more.user__home_state_latest) AS user__home_state_latest
+    COALESCE(visits_by_day_and_home_state_latest.metric_time__day, buys_by_day_and_home_state_latest.metric_time__day) AS metric_time__day
+    , COALESCE(visits_by_day_and_home_state_latest.user__home_state_latest, buys_by_day_and_home_state_latest.user__home_state_latest) AS user__home_state_latest
     , MAX(visits_by_day_and_home_state_latest.__visits) AS __visits
-    , MAX(fct_buys_with_fct_visits_by_day_and_more.__buys) AS __buys
+    , MAX(buys_by_day_and_home_state_latest.__buys) AS __buys
   FROM visits_by_day_and_home_state_latest
-  FULL OUTER JOIN
-    fct_buys_with_fct_visits_by_day_and_more
-  ON
-    (
-      visits_by_day_and_home_state_latest.user__home_state_latest = fct_buys_with_fct_visits_by_day_and_more.user__home_state_latest
-    ) AND (
-      visits_by_day_and_home_state_latest.metric_time__day = fct_buys_with_fct_visits_by_day_and_more.metric_time__day
-    )
+  FULL OUTER JOIN buys_by_day_and_home_state_latest
+    ON visits_by_day_and_home_state_latest.user__home_state_latest = buys_by_day_and_home_state_latest.user__home_state_latest
+      AND visits_by_day_and_home_state_latest.metric_time__day = buys_by_day_and_home_state_latest.metric_time__day
   GROUP BY
-    COALESCE(visits_by_day_and_home_state_latest.metric_time__day, fct_buys_with_fct_visits_by_day_and_more.metric_time__day)
-    , COALESCE(visits_by_day_and_home_state_latest.user__home_state_latest, fct_buys_with_fct_visits_by_day_and_more.user__home_state_latest)
+    COALESCE(visits_by_day_and_home_state_latest.metric_time__day, buys_by_day_and_home_state_latest.metric_time__day)
+    , COALESCE(visits_by_day_and_home_state_latest.user__home_state_latest, buys_by_day_and_home_state_latest.user__home_state_latest)
 )
 
 SELECT
   metric_time__day
   , user__home_state_latest
   , CAST(__buys AS Nullable(Float64)) / CAST(NULLIF(__visits, 0) AS Nullable(Float64)) AS visit_buy_conversion_rate_7days
-FROM visits_and_more_by_day_and_home_state_latest
+FROM visits_and_buys_by_day_and_home_state_latest
 SETTINGS join_use_nulls = 1

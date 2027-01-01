@@ -13,18 +13,8 @@ docstring:
 sql_engine: ClickHouse
 ---
 SELECT
-  metric_time__day
-  , CAST(average_booking_value AS Nullable(Float64)) / CAST(NULLIF(max_booking_value, 0) AS Nullable(Float64)) AS instant_booking_fraction_of_max_value
-FROM (
-  SELECT
-    toStartOfDay(ds) AS metric_time__day
-    , AVG(CASE
-      WHEN is_instant
-        THEN booking_value
-    END) AS average_booking_value
-    , MAX(booking_value) AS max_booking_value
-  FROM ***************************.fct_bookings
-  GROUP BY
-    toStartOfDay(ds)
-) fct_bookings_by_day
+  toStartOfDay(ds) AS metric_time__day
+  , CAST(AVG(CASE WHEN is_instant THEN booking_value END) AS Nullable(Float64)) / CAST(NULLIF(MAX(booking_value), 0) AS Nullable(Float64)) AS instant_booking_fraction_of_max_value
+FROM ***************************.fct_bookings
+GROUP BY toStartOfDay(ds)
 SETTINGS join_use_nulls = 1

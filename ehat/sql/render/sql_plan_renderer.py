@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import logging
-import textwrap
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import List, Optional, Sequence
 
 from ehat_semantics.sql.sql_bind_parameters import SqlBindParameterSet
-from ehat_semantics.sql.sql_exprs import SqlExpressionNode
+from ehat_semantics.sql.sql_exprs import (
+    SqlExpressionNode,
+)
 from ehat_semantics.sql.sql_join_type import SqlJoinType
 from ehat_semantics.toolkit.string_helpers import ehat_indent
 from typing_extensions import override
@@ -16,6 +17,8 @@ from ehat.sql.render.expr_renderer import (
     DefaultSqlExpressionRenderer,
     SqlExpressionRenderer,
     SqlExpressionRenderResult,
+    render_clause,
+    restore_line_breaks,
 )
 from ehat.sql.render.rendering_constants import SqlRenderingConstants
 from ehat.sql.sql_cte_node import SqlCteNode
@@ -55,7 +58,8 @@ class SqlPlanRenderer(SqlPlanNodeVisitor[SqlPlanRenderResult], ABC):
         return node.accept(self)
 
     def render_sql_plan(self, sql_query_plan: SqlPlan) -> SqlPlanRenderResult:  # noqa: D102
-        return self._render_node(sql_query_plan.render_node)
+        result = self._render_node(sql_query_plan.render_node)
+        return SqlPlanRenderResult(restore_line_breaks(result.sql), result.bind_parameter_set)
 
     @property
     @abstractmethod
@@ -79,6 +83,9 @@ class DefaultSqlPlanRenderer(SqlPlanRenderer):
 
     # The renderer that is used to render the SQL expressions.
     EXPR_RENDERER = DefaultSqlExpressionRenderer()
+
+    # Whether a SELECT with joins needs `src.foo AS foo` instead of `src.foo`.
+    REQUIRES_COLUMN_ALIAS_WITH_JOINS = False
 
     def _render_description_section(self, description: str) -> Optional[SqlPlanRenderResult]:
         """Render the description section as a comment.
@@ -159,18 +166,17 @@ class DefaultSqlPlanRenderer(SqlPlanRenderer):
             )
 
             # For cases where the alias is the same as column like "src.foo AS foo", just render it as "src.foo"
-            # SQLite throws an ambiguous column error with something like
-            #
-            # SELECT a.ds
-            # FROM fct_bookings a
-            # JOIN dim_users b
-            # on a.ds = b.ds
-            #
-            # so don't do this if it has joins.
-            if num_parents <= 1 and select_column.expr.as_column_reference_expression:
-                column_reference = select_column.expr.as_column_reference_expression.col_ref
-                if column_reference.column_name == select_column.column_alias:
-                    column_select_str = expr_rendered.sql
+            column_reference_expression = select_column.expr.as_column_reference_expression
+            if (
+                column_reference_expression is not None
+                and column_reference_expression.col_ref.column_name == select_column.column_alias
+                and (
+                    num_parents <= 1
+                    or not column_reference_expression.should_render_table_alias
+                    or not self.REQUIRES_COLUMN_ALIAS_WITH_JOINS
+                )
+            ):
+                column_select_str = expr_rendered.sql
 
             if first_column:
                 first_column = False
@@ -229,8 +235,7 @@ class DefaultSqlPlanRenderer(SqlPlanRenderer):
         JOIN (
           SELECT...
         ) right
-        ON
-          left.ds = right.ds
+          ON left.ds = right.ds
 
         Returns a tuple of the "JOIN" section as a string and the associated execution parameters.
         """
@@ -251,27 +256,26 @@ class DefaultSqlPlanRenderer(SqlPlanRenderer):
                 params = params.merge(on_condition_rendered.bind_parameter_set)
 
             if join_description.right_source.as_sql_table_node is not None:
-                join_section_lines.append(join_description.join_type.value)
-                join_section_lines.append(
-                    textwrap.indent(
-                        self._render_aliased_table_expression(
-                            table_sql=right_source_rendered.sql, alias=join_description.right_source_alias
-                        ),
-                        prefix=SqlRenderingConstants.INDENT,
-                    )
+                table = self._render_aliased_table_expression(
+                    table_sql=right_source_rendered.sql, alias=join_description.right_source_alias
                 )
+                join_section_lines.append(f"{join_description.join_type.value} {table}")
             else:
                 join_section_lines.append(f"{join_description.join_type.value} (")
                 join_section_lines.append(
-                    textwrap.indent(right_source_rendered.sql, prefix=SqlRenderingConstants.INDENT)
+                    ehat_indent(right_source_rendered.sql, indent_prefix=SqlRenderingConstants.INDENT)
                 )
                 join_section_lines.append(f") {join_description.right_source_alias}")
 
             if on_condition_rendered:
-                join_section_lines.append("ON")
                 join_section_lines.append(
-                    textwrap.indent(on_condition_rendered.sql, prefix=SqlRenderingConstants.INDENT)
+                    ehat_indent(f"ON {on_condition_rendered.sql}", indent_prefix=SqlRenderingConstants.INDENT)
                 )
+            if join_description.using_column_names:
+                column_names = ", ".join(
+                    self.EXPR_RENDERER.render_column_name(name) for name in join_description.using_column_names
+                )
+                join_section_lines.append(f"{SqlRenderingConstants.INDENT}USING ({column_names})")
 
         return SqlPlanRenderResult("\n".join(join_section_lines), params)
 
@@ -284,35 +288,14 @@ class DefaultSqlPlanRenderer(SqlPlanRenderer):
         return SqlPlanRenderResult(where_section, where_expression_render_result.bind_parameter_set)
 
     def _render_group_by_section(self, group_by_columns: Sequence[SqlSelectColumn]) -> Optional[SqlPlanRenderResult]:
-        """Convert the group by columns into a "GROUP BY" section.
-
-        e.g.
-        GROUP BY
-          a.ds
-
-        Returns a tuple of the "GROUP BY" section as a string and the associated execution parameters.
-        """
+        """Convert the group by columns into a "GROUP BY" section, e.g. `GROUP BY a.ds, a.country`."""
         if len(group_by_columns) == 0:
             return None
-
-        group_by_section_lines: List[str] = []
-        params = SqlBindParameterSet()
-        first = True
-        for group_by_column in group_by_columns:
-            group_by_expr_rendered = self.EXPR_RENDERER.render_group_by_expr(group_by_column)
-            params = params.merge(group_by_expr_rendered.bind_parameter_set)
-            if first:
-                first = False
-                group_by_section_lines.append("GROUP BY")
-                group_by_section_lines.append(
-                    textwrap.indent(group_by_expr_rendered.sql, prefix=SqlRenderingConstants.INDENT)
-                )
-            else:
-                group_by_section_lines.append(
-                    textwrap.indent(f", {group_by_expr_rendered.sql}", prefix=SqlRenderingConstants.INDENT)
-                )
-
-        return SqlPlanRenderResult("\n".join(group_by_section_lines), params)
+        rendered = tuple(self.EXPR_RENDERER.render_group_by_expr(column) for column in group_by_columns)
+        return SqlPlanRenderResult(
+            sql=render_clause("GROUP BY", [x.sql for x in rendered]),
+            bind_parameter_set=SqlBindParameterSet.merge_iterable([x.bind_parameter_set for x in rendered]),
+        )
 
     def _render_order_by_section(self, order_bys: Sequence[SqlOrderByDescription]) -> Optional[SqlPlanRenderResult]:
         """Convert the group by columns into a "GROUP BY" section.
@@ -356,7 +339,7 @@ class DefaultSqlPlanRenderer(SqlPlanRenderer):
         sql = f"WHERE EXISTS (\n{inner}\n)"
         if where:
             condition = self.EXPR_RENDERER.render_sql_expr(where)
-            sql += f" AND ({condition.sql})"
+            sql += f"\n  AND (\n{ehat_indent(condition.sql, indent_level=2)}\n  )"
             params = params.merge(condition.bind_parameter_set)
         return SqlPlanRenderResult(sql, params)
 

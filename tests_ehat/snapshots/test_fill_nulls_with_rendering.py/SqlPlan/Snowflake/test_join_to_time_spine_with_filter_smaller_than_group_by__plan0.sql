@@ -14,8 +14,8 @@ FROM (
   FROM (
     -- Join to Time Spine Dataset
     SELECT
-      subq_10.metric_time__day AS metric_time__day
-      , subq_5.__archived_users_join_to_time_spine AS __archived_users_join_to_time_spine
+      subq_10.metric_time__day
+      , subq_5.__archived_users_join_to_time_spine
     FROM (
       -- Select: ['metric_time__day']
       SELECT
@@ -64,14 +64,9 @@ FROM (
             ) subq_6
           ) subq_7
         ) subq_8
-        WHERE (
-          metric_time__hour > '2020-01-01 00:09:00'
-        ) AND (
-          metric_time__day = '2020-01-01'
-        )
+        WHERE metric_time__hour > '2020-01-01 00:09:00' AND metric_time__day = '2020-01-01'
       ) subq_9
-      GROUP BY
-        subq_9.metric_time__day
+      GROUP BY subq_9.metric_time__day
     ) subq_10
     LEFT OUTER JOIN (
       -- Aggregate Inputs for Simple Metrics
@@ -482,17 +477,11 @@ FROM (
               ) subq_0
             ) subq_1
           ) subq_2
-          WHERE (
-            metric_time__hour > '2020-01-01 00:09:00'
-          ) AND (
-            metric_time__day = '2020-01-01'
-          )
+          WHERE metric_time__hour > '2020-01-01 00:09:00' AND metric_time__day = '2020-01-01'
         ) subq_3
       ) subq_4
-      GROUP BY
-        subq_4.metric_time__day
+      GROUP BY subq_4.metric_time__day
     ) subq_5
-    ON
-      subq_10.metric_time__day = subq_5.metric_time__day
+      ON subq_10.metric_time__day = subq_5.metric_time__day
   ) subq_11
 ) subq_12

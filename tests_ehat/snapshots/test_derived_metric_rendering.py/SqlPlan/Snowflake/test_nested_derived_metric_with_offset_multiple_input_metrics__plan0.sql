@@ -20,8 +20,8 @@ FROM (
     FROM (
       -- Join to Time Spine Dataset
       SELECT
-        subq_10.metric_time__day AS metric_time__day
-        , subq_6.booking_fees_start_of_month AS booking_fees_start_of_month
+        subq_10.metric_time__day
+        , subq_6.booking_fees_start_of_month
       FROM (
         -- Select: ['metric_time__day']
         SELECT
@@ -305,13 +305,11 @@ FROM (
                 ) subq_1
               ) subq_2
             ) subq_3
-            GROUP BY
-              subq_3.metric_time__day
+            GROUP BY subq_3.metric_time__day
           ) subq_4
         ) subq_5
       ) subq_6
-      ON
-        DATE_TRUNC('month', subq_10.metric_time__day) = subq_6.metric_time__day
+        ON DATE_TRUNC('month', subq_10.metric_time__day) = subq_6.metric_time__day
     ) subq_11
     FULL OUTER JOIN (
       -- Compute Metrics via Expressions
@@ -553,14 +551,11 @@ FROM (
               ) subq_12
             ) subq_13
           ) subq_14
-          GROUP BY
-            subq_14.metric_time__day
+          GROUP BY subq_14.metric_time__day
         ) subq_15
       ) subq_16
     ) subq_17
-    ON
-      subq_11.metric_time__day = subq_17.metric_time__day
-    GROUP BY
-      COALESCE(subq_11.metric_time__day, subq_17.metric_time__day)
+      ON subq_11.metric_time__day = subq_17.metric_time__day
+    GROUP BY COALESCE(subq_11.metric_time__day, subq_17.metric_time__day)
   ) subq_18
 ) subq_19

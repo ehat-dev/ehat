@@ -4,8 +4,6 @@ docstring:
   Simple metric queried with a filter on a custom grain, where that grain is not used in the group by.
 sql_engine: Snowflake
 ---
--- Metric Time Dimension 'ds'
--- Join to Custom Granularity Dataset
 SELECT
   SUM(fct_bookings_rows.__bookings) AS bookings
 FROM (
@@ -15,8 +13,6 @@ FROM (
     , DATE_TRUNC('day', ds) AS ds__day
   FROM ***************************.fct_bookings
 ) fct_bookings_rows
-LEFT OUTER JOIN
-  ***************************.mf_time_spine
-ON
-  fct_bookings_rows.ds__day = mf_time_spine.ds
+INNER JOIN ***************************.mf_time_spine
+  ON fct_bookings_rows.ds__day = mf_time_spine.ds
 WHERE mf_time_spine.alien_day = '2020-01-01'

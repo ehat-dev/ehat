@@ -477,12 +477,8 @@ FROM (
                     FROM ***************************.fct_bookings bookings_source_src_28000
                   ) subq_0
                 ) subq_1
-                ON
-                  (
-                    subq_1.metric_time__day <= subq_2.metric_time__day
-                  ) AND (
-                    subq_1.metric_time__day > addDays(subq_2.metric_time__day, -2)
-                  )
+                  ON subq_1.metric_time__day <= subq_2.metric_time__day
+                    AND subq_1.metric_time__day > addDays(subq_2.metric_time__day, -2)
               ) subq_4
               LEFT OUTER JOIN (
                 SELECT
@@ -623,16 +619,13 @@ FROM (
                   ) subq_5
                 ) subq_6
               ) subq_7
-              ON
-                subq_4.listing = subq_7.listing
+                ON subq_4.listing = subq_7.listing
             ) subq_8
           ) subq_9
           WHERE booking__is_instant
         ) subq_10
       ) subq_11
-      GROUP BY
-        subq_11.metric_time__day
-        , subq_11.listing__country_latest
+      GROUP BY subq_11.metric_time__day, subq_11.listing__country_latest
     ) subq_12
   ) subq_13
 ) subq_14

@@ -6,8 +6,7 @@ WITH distinct_month AS (
   SELECT
     toStartOfMonth(ds) AS metric_time__month
   FROM ***************************.mf_time_spine
-  GROUP BY
-    toStartOfMonth(ds)
+  GROUP BY toStartOfMonth(ds)
 )
 
 , bookings_fill_nulls_with_0_by_month AS (
@@ -15,23 +14,13 @@ WITH distinct_month AS (
     toStartOfMonth(ds) AS metric_time__month
     , SUM(1) AS __bookings_fill_nulls_with_0
   FROM ***************************.fct_bookings
-  GROUP BY
-    toStartOfMonth(ds)
-)
-
-, bookings_fill_nulls_with_0_by_month_2 AS (
-  SELECT
-    distinct_month.metric_time__month AS metric_time__month
-    , bookings_fill_nulls_with_0_by_month.__bookings_fill_nulls_with_0 AS __bookings_fill_nulls_with_0
-  FROM distinct_month
-  LEFT OUTER JOIN
-    bookings_fill_nulls_with_0_by_month
-  ON
-    distinct_month.metric_time__month = bookings_fill_nulls_with_0_by_month.metric_time__month
+  GROUP BY toStartOfMonth(ds)
 )
 
 SELECT
-  metric_time__month
-  , COALESCE(__bookings_fill_nulls_with_0, 0) AS bookings_fill_nulls_with_0
-FROM bookings_fill_nulls_with_0_by_month_2
+  distinct_month.metric_time__month AS metric_time__month
+  , COALESCE(bookings_fill_nulls_with_0_by_month.__bookings_fill_nulls_with_0, 0) AS bookings_fill_nulls_with_0
+FROM distinct_month
+LEFT OUTER JOIN bookings_fill_nulls_with_0_by_month
+  ON distinct_month.metric_time__month = bookings_fill_nulls_with_0_by_month.metric_time__month
 SETTINGS join_use_nulls = 1

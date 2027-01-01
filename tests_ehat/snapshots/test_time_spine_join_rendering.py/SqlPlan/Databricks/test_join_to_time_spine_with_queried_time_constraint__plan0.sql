@@ -21,8 +21,8 @@ FROM (
     FROM (
       -- Join to Time Spine Dataset
       SELECT
-        subq_12.metric_time__day AS metric_time__day
-        , subq_7.__bookings_fill_nulls_with_0 AS __bookings_fill_nulls_with_0
+        subq_12.metric_time__day
+        , subq_7.__bookings_fill_nulls_with_0
       FROM (
         -- Select: ['metric_time__day']
         SELECT
@@ -414,11 +414,9 @@ FROM (
             ) subq_4
           ) subq_5
         ) subq_6
-        GROUP BY
-          subq_6.metric_time__day
+        GROUP BY subq_6.metric_time__day
       ) subq_7
-      ON
-        subq_12.metric_time__day = subq_7.metric_time__day
+        ON subq_12.metric_time__day = subq_7.metric_time__day
     ) subq_13
     WHERE subq_13.metric_time__day BETWEEN '2020-01-03' AND '2020-01-05'
   ) subq_14

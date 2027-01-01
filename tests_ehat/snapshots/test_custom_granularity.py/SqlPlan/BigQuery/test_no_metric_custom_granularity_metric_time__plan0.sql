@@ -59,12 +59,9 @@ FROM (
           , time_spine_src_28006.alien_day AS ds__alien_day
         FROM ***************************.mf_time_spine time_spine_src_28006
       ) subq_0
-      LEFT OUTER JOIN
-        ***************************.mf_time_spine subq_1
-      ON
-        subq_0.ds__day = subq_1.ds
+      LEFT OUTER JOIN ***************************.mf_time_spine subq_1
+        ON subq_0.ds__day = subq_1.ds
     ) subq_2
   ) subq_3
-  GROUP BY
-    metric_time__alien_day
+  GROUP BY metric_time__alien_day
 ) subq_4

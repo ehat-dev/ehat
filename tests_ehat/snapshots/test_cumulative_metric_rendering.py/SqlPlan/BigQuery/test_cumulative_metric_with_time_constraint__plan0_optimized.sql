@@ -9,7 +9,6 @@ docstring:
 sql_engine: BigQuery
 ---
 WITH filtered_mf_time_spine AS (
-  -- Read From Time Spine 'mf_time_spine'
   SELECT
     ds AS metric_time__day
   FROM ***************************.mf_time_spine
@@ -18,27 +17,19 @@ WITH filtered_mf_time_spine AS (
 
 , revenue_by_day AS (
   -- Read Elements From Semantic Model 'revenue'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(created_at, day) AS metric_time__day
     , SUM(revenue) AS __revenue
   FROM ***************************.fct_revenue
-  WHERE TIMESTAMP_TRUNC(created_at, day) BETWEEN '2019-11-01' AND '2020-01-01'
-  GROUP BY
-    metric_time__day
+  WHERE created_at >= '2019-11-01' AND created_at < '2020-01-02'
+  GROUP BY metric_time__day
 )
 
 SELECT
   filtered_mf_time_spine.metric_time__day AS metric_time__day
   , SUM(revenue_by_day.__revenue) AS trailing_2_months_revenue
 FROM filtered_mf_time_spine
-INNER JOIN
-  revenue_by_day
-ON
-  (
-    revenue_by_day.metric_time__day <= filtered_mf_time_spine.metric_time__day
-  ) AND (
-    revenue_by_day.metric_time__day > DATE_SUB(CAST(filtered_mf_time_spine.metric_time__day AS DATETIME), INTERVAL 2 month)
-  )
-GROUP BY
-  metric_time__day
+INNER JOIN revenue_by_day
+  ON revenue_by_day.metric_time__day <= filtered_mf_time_spine.metric_time__day
+    AND revenue_by_day.metric_time__day > DATE_SUB(CAST(filtered_mf_time_spine.metric_time__day AS DATETIME), INTERVAL 2 month)
+GROUP BY metric_time__day

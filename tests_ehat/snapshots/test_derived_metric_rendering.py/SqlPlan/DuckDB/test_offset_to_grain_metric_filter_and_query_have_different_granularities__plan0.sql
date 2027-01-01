@@ -21,8 +21,8 @@ FROM (
     FROM (
       -- Join to Time Spine Dataset
       SELECT
-        subq_9.metric_time__month AS metric_time__month
-        , subq_4.__bookings AS __bookings
+        subq_9.metric_time__month
+        , subq_4.__bookings
       FROM (
         -- Select: ['metric_time__month']
         SELECT
@@ -73,8 +73,7 @@ FROM (
           ) subq_7
           WHERE metric_time__day = '2020-01-01'
         ) subq_8
-        GROUP BY
-          subq_8.metric_time__month
+        GROUP BY subq_8.metric_time__month
       ) subq_9
       INNER JOIN (
         -- Aggregate Inputs for Simple Metrics
@@ -306,11 +305,9 @@ FROM (
             ) subq_1
           ) subq_2
         ) subq_3
-        GROUP BY
-          subq_3.metric_time__month
+        GROUP BY subq_3.metric_time__month
       ) subq_4
-      ON
-        DATE_TRUNC('month', subq_9.metric_time__month) = subq_4.metric_time__month
+        ON DATE_TRUNC('month', subq_9.metric_time__month) = subq_4.metric_time__month
     ) subq_10
   ) subq_11
 ) subq_12

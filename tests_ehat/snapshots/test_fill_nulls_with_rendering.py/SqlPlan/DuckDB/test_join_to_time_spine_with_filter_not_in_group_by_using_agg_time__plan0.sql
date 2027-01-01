@@ -14,8 +14,8 @@ FROM (
   FROM (
     -- Join to Time Spine Dataset
     SELECT
-      subq_10.booking__ds__day AS booking__ds__day
-      , subq_5.__bookings_join_to_time_spine_with_tiered_filters AS __bookings_join_to_time_spine_with_tiered_filters
+      subq_10.booking__ds__day
+      , subq_5.__bookings_join_to_time_spine_with_tiered_filters
     FROM (
       -- Select: ['booking__ds__day']
       SELECT
@@ -67,13 +67,9 @@ FROM (
             ) subq_6
           ) subq_7
         ) subq_8
-        WHERE (
-          metric_time__day >= '2020-01-02'
-        ) AND (
-          metric_time__day <= '2020-01-02'
-        ) AND (
-          booking__ds__month > '2020-01-01'
-        )
+        WHERE metric_time__day >= '2020-01-02'
+          AND metric_time__day <= '2020-01-02'
+          AND booking__ds__month > '2020-01-01'
       ) subq_9
     ) subq_10
     LEFT OUTER JOIN (
@@ -314,19 +310,13 @@ FROM (
               ) subq_0
             ) subq_1
           ) subq_2
-          WHERE (
-            metric_time__day >= '2020-01-02'
-          ) AND (
-            metric_time__day <= '2020-01-02'
-          ) AND (
-            booking__ds__month > '2020-01-01'
-          )
+          WHERE metric_time__day >= '2020-01-02'
+            AND metric_time__day <= '2020-01-02'
+            AND booking__ds__month > '2020-01-01'
         ) subq_3
       ) subq_4
-      GROUP BY
-        subq_4.booking__ds__day
+      GROUP BY subq_4.booking__ds__day
     ) subq_5
-    ON
-      subq_10.booking__ds__day = subq_5.booking__ds__day
+      ON subq_10.booking__ds__day = subq_5.booking__ds__day
   ) subq_11
 ) subq_12

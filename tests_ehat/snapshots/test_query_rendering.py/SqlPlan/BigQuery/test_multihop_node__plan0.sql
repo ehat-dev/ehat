@@ -554,24 +554,15 @@ FROM (
                   ) subq_7
                 ) subq_8
               ) subq_9
-              ON
-                (
-                  subq_6.customer_id = subq_9.customer_id
-                ) AND (
-                  subq_6.ds_partitioned__day = subq_9.ds_partitioned__day
-                )
+                ON subq_6.customer_id = subq_9.customer_id
+                  AND subq_6.ds_partitioned__day = subq_9.ds_partitioned__day
             ) subq_10
           ) subq_11
-          ON
-            (
-              subq_4.account_id = subq_11.account_id
-            ) AND (
-              subq_4.ds_partitioned__day = subq_11.ds_partitioned__day
-            )
+            ON subq_4.account_id = subq_11.account_id
+              AND subq_4.ds_partitioned__day = subq_11.ds_partitioned__day
         ) subq_12
       ) subq_13
     ) subq_14
-    GROUP BY
-      account_id__customer_id__customer_name
+    GROUP BY account_id__customer_id__customer_name
   ) subq_15
 ) subq_16

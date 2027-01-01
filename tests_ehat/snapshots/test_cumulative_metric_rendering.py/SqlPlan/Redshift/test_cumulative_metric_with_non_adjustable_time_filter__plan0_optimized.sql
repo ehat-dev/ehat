@@ -10,7 +10,6 @@ sql_engine: Redshift
 ---
 WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , guest_id AS __bookers
@@ -21,26 +20,17 @@ WITH fct_bookings_rows AS (
   SELECT
     metric_time__day
   FROM fct_bookings_rows
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 SELECT
   mf_time_spine.ds AS metric_time__day
   , COUNT(DISTINCT fct_bookings_rows.__bookers) AS every_two_days_bookers
 FROM ***************************.mf_time_spine
-INNER JOIN
-  distinct_day
-ON
-  (
-    distinct_day.metric_time__day <= mf_time_spine.ds
-  ) AND (
-    distinct_day.metric_time__day > DATEADD(day, -2, mf_time_spine.ds)
-  )
-INNER JOIN
-  fct_bookings_rows
-ON
-  distinct_day.metric_time__day = fct_bookings_rows.metric_time__day
+INNER JOIN distinct_day
+  ON distinct_day.metric_time__day <= mf_time_spine.ds
+    AND distinct_day.metric_time__day > DATEADD(day, -2, mf_time_spine.ds)
+INNER JOIN fct_bookings_rows
+  ON distinct_day.metric_time__day = fct_bookings_rows.metric_time__day
 WHERE mf_time_spine.ds = '2020-01-03' or mf_time_spine.ds = '2020-01-07'
-GROUP BY
-  mf_time_spine.ds
+GROUP BY mf_time_spine.ds

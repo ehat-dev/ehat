@@ -118,17 +118,14 @@ FROM (
                   , visits_source_src_28000.session_id AS visit__session
                 FROM ***************************.fct_visits visits_source_src_28000
               ) subq_0
-              LEFT OUTER JOIN
-                ***************************.mf_time_spine subq_1
-              ON
-                subq_0.ds__day = subq_1.ds
+              LEFT OUTER JOIN ***************************.mf_time_spine subq_1
+                ON subq_0.ds__day = subq_1.ds
             ) subq_2
           ) subq_3
           WHERE metric_time__alien_day = '2020-01-01'
         ) subq_4
       ) subq_5
-      GROUP BY
-        metric_time__alien_day
+      GROUP BY metric_time__alien_day
     ) subq_6
     FULL OUTER JOIN (
       -- Aggregate Inputs for Simple Metrics
@@ -162,42 +159,17 @@ FROM (
                 , subq_14.__buys AS buys
                 , subq_14.__visits AS visits
               FROM (
-                -- Dedupe the fanout with mf_internal_uuid in the conversion data set
-                SELECT DISTINCT
-                  FIRST_VALUE(subq_10.__visits) OVER (
-                    PARTITION BY
-                      subq_13.user
-                      , subq_13.metric_time__day
-                      , subq_13.mf_internal_uuid
-                    ORDER BY subq_10.metric_time__day DESC
-                    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                  ) AS __visits
-                  , FIRST_VALUE(subq_10.metric_time__alien_day) OVER (
-                    PARTITION BY
-                      subq_13.user
-                      , subq_13.metric_time__day
-                      , subq_13.mf_internal_uuid
-                    ORDER BY subq_10.metric_time__day DESC
-                    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                  ) AS metric_time__alien_day
-                  , FIRST_VALUE(subq_10.metric_time__day) OVER (
-                    PARTITION BY
-                      subq_13.user
-                      , subq_13.metric_time__day
-                      , subq_13.mf_internal_uuid
-                    ORDER BY subq_10.metric_time__day DESC
-                    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                  ) AS metric_time__day
-                  , FIRST_VALUE(subq_10.user) OVER (
-                    PARTITION BY
-                      subq_13.user
-                      , subq_13.metric_time__day
-                      , subq_13.mf_internal_uuid
-                    ORDER BY subq_10.metric_time__day DESC
-                    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                  ) AS user
-                  , subq_13.mf_internal_uuid AS mf_internal_uuid
+                -- Number the base events of each conversion, starting with the latest one
+                SELECT
+                  subq_10.metric_time__alien_day AS metric_time__alien_day
+                  , subq_10.metric_time__day AS metric_time__day
+                  , subq_10.user AS user
+                  , subq_10.__visits AS __visits
                   , subq_13.__buys AS __buys
+                  , ROW_NUMBER() OVER (
+                    PARTITION BY subq_13.mf_internal_uuid
+                    ORDER BY subq_10.metric_time__day DESC
+                  ) AS mf_internal_uuid__row_number
                 FROM (
                   -- Select: ['__visits', 'metric_time__day', 'metric_time__alien_day', 'user']
                   SELECT
@@ -293,10 +265,8 @@ FROM (
                           , visits_source_src_28000.session_id AS visit__session
                         FROM ***************************.fct_visits visits_source_src_28000
                       ) subq_0
-                      LEFT OUTER JOIN
-                        ***************************.mf_time_spine subq_7
-                      ON
-                        subq_0.ds__day = subq_7.ds
+                      LEFT OUTER JOIN ***************************.mf_time_spine subq_7
+                        ON subq_0.ds__day = subq_7.ds
                     ) subq_8
                   ) subq_9
                 ) subq_10
@@ -460,28 +430,19 @@ FROM (
                     ) subq_11
                   ) subq_12
                 ) subq_13
-                ON
-                  (
-                    subq_10.user = subq_13.user
-                  ) AND (
-                    (
-                      subq_10.metric_time__day <= subq_13.metric_time__day
-                    ) AND (
-                      subq_10.metric_time__day > DATE_SUB(CAST(subq_13.metric_time__day AS DATETIME), INTERVAL 7 day)
-                    )
-                  )
+                  ON subq_10.user = subq_13.user
+                    AND subq_10.metric_time__day <= subq_13.metric_time__day
+                    AND subq_10.metric_time__day > DATE_SUB(CAST(subq_13.metric_time__day AS DATETIME), INTERVAL 7 day)
               ) subq_14
+              WHERE subq_14.mf_internal_uuid__row_number = 1
             ) subq_15
             WHERE metric_time__alien_day = '2020-01-01'
           ) subq_16
         ) subq_17
       ) subq_18
-      GROUP BY
-        metric_time__alien_day
+      GROUP BY metric_time__alien_day
     ) subq_19
-    ON
-      subq_6.metric_time__alien_day = subq_19.metric_time__alien_day
-    GROUP BY
-      metric_time__alien_day
+      ON subq_6.metric_time__alien_day = subq_19.metric_time__alien_day
+    GROUP BY metric_time__alien_day
   ) subq_20
 ) subq_21

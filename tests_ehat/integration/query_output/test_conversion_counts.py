@@ -81,7 +81,7 @@ def test_conversion_count_without_fill_nulls_o5_matches_o1(
 
 
 @pytest.mark.duckdb_only
-@pytest.mark.parametrize("fill", [None, 0, 7])
+@pytest.mark.parametrize("fill", [None, 0, 7, -7])
 def test_conversion_count_preserves_opportunities_and_fill(
     simple_semantic_manifest: PydanticSemanticManifest,
     it_helpers: IntegrationTestHelpers,

@@ -13,6 +13,5 @@ FROM (
   SELECT
     DATE_TRUNC('quarter', paid_at) AS booking__paid_at__quarter
   FROM ***************************.fct_bookings
-  GROUP BY
-    DATE_TRUNC('quarter', paid_at)
+  GROUP BY DATE_TRUNC('quarter', paid_at)
 ) distinct_quarter

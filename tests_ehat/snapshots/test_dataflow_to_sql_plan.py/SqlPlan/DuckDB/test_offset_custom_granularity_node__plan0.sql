@@ -22,7 +22,7 @@ WITH cte_0 AS (
 )
 
 SELECT
-  cte_0.ds__day AS ds__day
+  cte_0.ds__day
   , subq_0.ds__alien_day__lead AS metric_time__alien_day
 FROM cte_0
 INNER JOIN (
@@ -31,9 +31,7 @@ INNER JOIN (
     cte_0.ds__alien_day
     , LEAD(cte_0.ds__alien_day, 3) OVER (ORDER BY MIN(cte_0.ds__day)) AS ds__alien_day__lead
   FROM cte_0
-  GROUP BY
-    cte_0.ds__alien_day
+  GROUP BY cte_0.ds__alien_day
 ) subq_0
-ON
-  cte_0.ds__alien_day = subq_0.ds__alien_day
+  ON cte_0.ds__alien_day = subq_0.ds__alien_day
 WHERE ds__alien_day__lead IS NOT NULL

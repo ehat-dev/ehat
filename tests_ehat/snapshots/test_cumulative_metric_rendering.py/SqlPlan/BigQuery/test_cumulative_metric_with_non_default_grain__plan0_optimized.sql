@@ -6,15 +6,12 @@ sql_engine: BigQuery
 ---
 WITH revenue_by_day_and_week AS (
   -- Read Elements From Semantic Model 'revenue'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(created_at, day) AS metric_time__day
     , TIMESTAMP_TRUNC(created_at, isoweek) AS metric_time__week
     , SUM(revenue) AS __revenue
   FROM ***************************.fct_revenue
-  GROUP BY
-    metric_time__day
-    , metric_time__week
+  GROUP BY metric_time__day, metric_time__week
 )
 
 , revenue_all_time_by_day_and_week AS (
@@ -24,33 +21,16 @@ WITH revenue_by_day_and_week AS (
     , TIMESTAMP_TRUNC(mf_time_spine.ds, isoweek) AS metric_time__week
     , SUM(revenue_by_day_and_week.__revenue) AS revenue_all_time
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    revenue_by_day_and_week
-  ON
-    (
-      revenue_by_day_and_week.metric_time__day <= mf_time_spine.ds
-    )
-  GROUP BY
-    metric_time__day
-    , metric_time__week
+  INNER JOIN revenue_by_day_and_week
+    ON revenue_by_day_and_week.metric_time__day <= mf_time_spine.ds
+  GROUP BY metric_time__day, metric_time__week
 )
 
-, revenue_all_time_by_week AS (
-  -- Window Function for Metric Re-aggregation
-  SELECT
-    metric_time__week
-    , LAST_VALUE(revenue_all_time) OVER (
-      PARTITION BY metric_time__week
-      ORDER BY metric_time__day
-      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-    ) AS revenue_all_time
-  FROM revenue_all_time_by_day_and_week
-)
-
-SELECT
+SELECT DISTINCT
   metric_time__week
-  , revenue_all_time
-FROM revenue_all_time_by_week
-GROUP BY
-  metric_time__week
-  , revenue_all_time
+  , LAST_VALUE(revenue_all_time) OVER (
+    PARTITION BY metric_time__week
+    ORDER BY metric_time__day
+    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+  ) AS revenue_all_time
+FROM revenue_all_time_by_day_and_week

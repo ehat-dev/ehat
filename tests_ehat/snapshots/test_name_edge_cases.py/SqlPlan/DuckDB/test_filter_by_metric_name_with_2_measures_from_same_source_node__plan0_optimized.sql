@@ -10,7 +10,6 @@ SELECT
   , SUM(homonymous_metric_and_dimension) AS homonymous_metric_and_dimension
 FROM (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , booking_value AS homonymous_metric_and_dimension
@@ -18,5 +17,4 @@ FROM (
   FROM ***************************.fct_bookings
 ) fct_bookings_rows
 WHERE homonymous_metric_and_entity IS NOT NULL
-GROUP BY
-  metric_time__day
+GROUP BY metric_time__day

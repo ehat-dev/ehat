@@ -4,60 +4,28 @@ docstring:
   Test rendering a query against a conversion metric with a window.
 sql_engine: Databricks
 ---
-WITH fct_visits_rows AS (
+WITH visits_by_day AS (
   -- Read Elements From Semantic Model 'visits_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
-    , user_id AS user
-    , 1 AS __visits
+    , SUM(1) AS __visits
   FROM ***************************.fct_visits
-)
-
-, visits_by_day AS (
-  SELECT
-    metric_time__day
-    , SUM(__visits) AS __visits
-  FROM fct_visits_rows
-  WHERE metric_time__day = '2020-01-01'
-  GROUP BY
-    metric_time__day
+  WHERE DATE_TRUNC('day', ds) = '2020-01-01'
+  GROUP BY DATE_TRUNC('day', ds)
 )
 
 , fct_buys_with_fct_visits AS (
-  -- Dedupe the fanout with mf_internal_uuid in the conversion data set
-  SELECT DISTINCT
-    FIRST_VALUE(fct_visits_rows.__visits) OVER (
-      PARTITION BY
-        fct_buys_rows.user
-        , fct_buys_rows.metric_time__day
-        , fct_buys_rows.mf_internal_uuid
-      ORDER BY fct_visits_rows.metric_time__day DESC
-      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-    ) AS __visits
-    , FIRST_VALUE(fct_visits_rows.metric_time__day) OVER (
-      PARTITION BY
-        fct_buys_rows.user
-        , fct_buys_rows.metric_time__day
-        , fct_buys_rows.mf_internal_uuid
-      ORDER BY fct_visits_rows.metric_time__day DESC
-      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-    ) AS metric_time__day
-    , FIRST_VALUE(fct_visits_rows.user) OVER (
-      PARTITION BY
-        fct_buys_rows.user
-        , fct_buys_rows.metric_time__day
-        , fct_buys_rows.mf_internal_uuid
-      ORDER BY fct_visits_rows.metric_time__day DESC
-      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-    ) AS user
-    , fct_buys_rows.mf_internal_uuid AS mf_internal_uuid
-    , fct_buys_rows.__buys AS __buys
-  FROM fct_visits_rows
+  -- Number the base events of each conversion, starting with the latest one
+  SELECT
+    DATE_TRUNC('day', fct_visits.ds) AS metric_time__day
+    , fct_buys_rows.__buys
+    , ROW_NUMBER() OVER (
+      PARTITION BY fct_buys_rows.mf_internal_uuid
+      ORDER BY DATE_TRUNC('day', fct_visits.ds) DESC
+    ) AS mf_internal_uuid__row_number
+  FROM ***************************.fct_visits
   INNER JOIN (
     -- Read Elements From Semantic Model 'buys_source'
-    -- Metric Time Dimension 'ds'
-    -- Add column with generated UUID
     SELECT
       DATE_TRUNC('day', ds) AS metric_time__day
       , user_id AS user
@@ -65,45 +33,33 @@ WITH fct_visits_rows AS (
       , UUID() AS mf_internal_uuid
     FROM ***************************.fct_buys
   ) fct_buys_rows
-  ON
-    (
-      fct_visits_rows.user = fct_buys_rows.user
-    ) AND (
-      (
-        fct_visits_rows.metric_time__day <= fct_buys_rows.metric_time__day
-      ) AND (
-        fct_visits_rows.metric_time__day > DATEADD(day, -7, fct_buys_rows.metric_time__day)
-      )
-    )
+    ON fct_visits.user_id = fct_buys_rows.user
+      AND DATE_TRUNC('day', fct_visits.ds) <= fct_buys_rows.metric_time__day
+      AND DATE_TRUNC('day', fct_visits.ds) > DATEADD(day, -7, fct_buys_rows.metric_time__day)
 )
 
-, fct_buys_with_fct_visits_by_day AS (
+, buys_by_day AS (
   -- Find conversions for user within the range of 7 day
   SELECT
     metric_time__day
     , SUM(__buys) AS __buys
   FROM fct_buys_with_fct_visits
-  WHERE metric_time__day = '2020-01-01'
-  GROUP BY
-    metric_time__day
+  WHERE metric_time__day = '2020-01-01' AND mf_internal_uuid__row_number = 1
+  GROUP BY metric_time__day
 )
 
-, visits_and_more_by_day AS (
-  -- Combine Aggregated Outputs
+, visits_and_buys_by_day AS (
   SELECT
-    COALESCE(visits_by_day.metric_time__day, fct_buys_with_fct_visits_by_day.metric_time__day) AS metric_time__day
+    metric_time__day
     , MAX(visits_by_day.__visits) AS __visits
-    , MAX(fct_buys_with_fct_visits_by_day.__buys) AS __buys
+    , MAX(buys_by_day.__buys) AS __buys
   FROM visits_by_day
-  FULL OUTER JOIN
-    fct_buys_with_fct_visits_by_day
-  ON
-    visits_by_day.metric_time__day = fct_buys_with_fct_visits_by_day.metric_time__day
-  GROUP BY
-    COALESCE(visits_by_day.metric_time__day, fct_buys_with_fct_visits_by_day.metric_time__day)
+  FULL OUTER JOIN buys_by_day
+    USING (metric_time__day)
+  GROUP BY metric_time__day
 )
 
 SELECT
   metric_time__day
   , CAST(__buys AS DOUBLE) / CAST(NULLIF(__visits, 0) AS DOUBLE) AS visit_buy_conversion_rate_7days
-FROM visits_and_more_by_day
+FROM visits_and_buys_by_day

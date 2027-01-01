@@ -4,31 +4,20 @@ docstring:
   Tests building a query that uses simple-metric inputs defined from 2 different time dimensions.
 sql_engine: ClickHouse
 ---
-WITH fct_bookings_rows AS (
+WITH bookings_by_day AS (
   SELECT
-    1 AS __bookings
-    , booking_value AS __booking_payments
-    , toStartOfDay(ds) AS ds__day
-    , toStartOfDay(paid_at) AS paid_at__day
+    toStartOfDay(ds) AS metric_time__day
+    , SUM(1) AS bookings
   FROM ***************************.fct_bookings
-)
-
-, bookings_by_day AS (
-  SELECT
-    ds__day AS metric_time__day
-    , SUM(__bookings) AS bookings
-  FROM fct_bookings_rows
-  GROUP BY
-    ds__day
+  GROUP BY toStartOfDay(ds)
 )
 
 , booking_payments_by_day AS (
   SELECT
-    paid_at__day AS metric_time__day
-    , SUM(__booking_payments) AS booking_payments
-  FROM fct_bookings_rows
-  GROUP BY
-    paid_at__day
+    toStartOfDay(paid_at) AS metric_time__day
+    , SUM(booking_value) AS booking_payments
+  FROM ***************************.fct_bookings
+  GROUP BY toStartOfDay(paid_at)
 )
 
 SELECT
@@ -36,10 +25,7 @@ SELECT
   , MAX(bookings_by_day.bookings) AS bookings
   , MAX(booking_payments_by_day.booking_payments) AS booking_payments
 FROM bookings_by_day
-FULL OUTER JOIN
-  booking_payments_by_day
-ON
-  bookings_by_day.metric_time__day = booking_payments_by_day.metric_time__day
-GROUP BY
-  COALESCE(bookings_by_day.metric_time__day, booking_payments_by_day.metric_time__day)
+FULL OUTER JOIN booking_payments_by_day
+  ON bookings_by_day.metric_time__day = booking_payments_by_day.metric_time__day
+GROUP BY COALESCE(bookings_by_day.metric_time__day, booking_payments_by_day.metric_time__day)
 SETTINGS join_use_nulls = 1

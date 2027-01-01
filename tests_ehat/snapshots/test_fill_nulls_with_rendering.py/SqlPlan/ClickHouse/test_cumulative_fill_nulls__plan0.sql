@@ -393,20 +393,14 @@ FROM (
                   FROM ***************************.fct_bookings bookings_source_src_28000
                 ) subq_0
               ) subq_1
-              ON
-                (
-                  subq_1.metric_time__day <= subq_2.metric_time__day
-                ) AND (
-                  subq_1.metric_time__day > addDays(subq_2.metric_time__day, -2)
-                )
+                ON subq_1.metric_time__day <= subq_2.metric_time__day
+                  AND subq_1.metric_time__day > addDays(subq_2.metric_time__day, -2)
             ) subq_4
           ) subq_5
         ) subq_6
-        GROUP BY
-          subq_6.metric_time__day
+        GROUP BY subq_6.metric_time__day
       ) subq_7
-      ON
-        subq_11.metric_time__day = subq_7.metric_time__day
+        ON subq_11.metric_time__day = subq_7.metric_time__day
     ) subq_12
   ) subq_13
 ) subq_14

@@ -125,8 +125,7 @@ FROM (
           WHERE visit__referrer_id = 'fb_ad_1'
         ) subq_3
       ) subq_4
-      GROUP BY
-        subq_4.metric_time__day
+      GROUP BY subq_4.metric_time__day
     ) subq_5
     FULL OUTER JOIN (
       -- Aggregate Inputs for Simple Metrics
@@ -152,50 +151,17 @@ FROM (
               , subq_13.__buys
               , subq_13.__visits
             FROM (
-              -- Dedupe the fanout with mf_internal_uuid in the conversion data set
-              SELECT DISTINCT
-                FIRST_VALUE(subq_9.__visits) OVER (
-                  PARTITION BY
-                    subq_12."user"
-                    , subq_12.metric_time__day
-                    , subq_12.mf_internal_uuid
-                  ORDER BY
-                    subq_9.metric_time__day DESC
-                    , subq_9.visit__referrer_id
-                  ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                ) AS __visits
-                , FIRST_VALUE(subq_9.visit__referrer_id) OVER (
-                  PARTITION BY
-                    subq_12."user"
-                    , subq_12.metric_time__day
-                    , subq_12.mf_internal_uuid
-                  ORDER BY
-                    subq_9.metric_time__day DESC
-                    , subq_9.visit__referrer_id
-                  ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                ) AS visit__referrer_id
-                , FIRST_VALUE(subq_9.metric_time__day) OVER (
-                  PARTITION BY
-                    subq_12."user"
-                    , subq_12.metric_time__day
-                    , subq_12.mf_internal_uuid
-                  ORDER BY
-                    subq_9.metric_time__day DESC
-                    , subq_9.visit__referrer_id
-                  ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                ) AS metric_time__day
-                , FIRST_VALUE(subq_9."user") OVER (
-                  PARTITION BY
-                    subq_12."user"
-                    , subq_12.metric_time__day
-                    , subq_12.mf_internal_uuid
-                  ORDER BY
-                    subq_9.metric_time__day DESC
-                    , subq_9.visit__referrer_id
-                  ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                ) AS "user"
-                , subq_12.mf_internal_uuid AS mf_internal_uuid
-                , subq_12.__buys AS __buys
+              -- Number the base events of each conversion, starting with the latest one
+              SELECT
+                subq_9.metric_time__day
+                , subq_9."user"
+                , subq_9.visit__referrer_id
+                , subq_9.__visits
+                , subq_12.__buys
+                , ROW_NUMBER() OVER (
+                  PARTITION BY subq_12.mf_internal_uuid
+                  ORDER BY subq_9.metric_time__day DESC, subq_9.visit__referrer_id
+                ) AS mf_internal_uuid__row_number
               FROM (
                 -- Select: ['__visits', 'visit__referrer_id', 'metric_time__day', 'user']
                 SELECT
@@ -461,26 +427,17 @@ FROM (
                   ) subq_10
                 ) subq_11
               ) subq_12
-              ON
-                (
-                  subq_9."user" = subq_12."user"
-                ) AND (
-                  (
-                    subq_9.metric_time__day <= subq_12.metric_time__day
-                  ) AND (
-                    subq_9.metric_time__day > subq_12.metric_time__day - MAKE_INTERVAL(days => 7)
-                  )
-                )
+                ON subq_9."user" = subq_12."user"
+                  AND subq_9.metric_time__day <= subq_12.metric_time__day
+                  AND subq_9.metric_time__day > subq_12.metric_time__day - MAKE_INTERVAL(days => 7)
             ) subq_13
+            WHERE subq_13.mf_internal_uuid__row_number = 1
           ) subq_14
         ) subq_15
       ) subq_16
-      GROUP BY
-        subq_16.metric_time__day
+      GROUP BY subq_16.metric_time__day
     ) subq_17
-    ON
-      subq_5.metric_time__day = subq_17.metric_time__day
-    GROUP BY
-      COALESCE(subq_5.metric_time__day, subq_17.metric_time__day)
+      ON subq_5.metric_time__day = subq_17.metric_time__day
+    GROUP BY COALESCE(subq_5.metric_time__day, subq_17.metric_time__day)
   ) subq_18
 ) subq_19

@@ -3,15 +3,12 @@ test_filename: test_custom_granularity.py
 sql_engine: BigQuery
 ---
 WITH mf_time_spine_hour_with_mf_time_spine AS (
-  -- Join to Custom Granularity Dataset
   SELECT
     mf_time_spine.alien_day AS metric_time__alien_day
     , mf_time_spine_hour.ts AS metric_time__hour
   FROM ***************************.mf_time_spine_hour
-  LEFT OUTER JOIN
-    ***************************.mf_time_spine
-  ON
-    TIMESTAMP_TRUNC(mf_time_spine_hour.ts, day) = mf_time_spine.ds
+  LEFT OUTER JOIN ***************************.mf_time_spine
+    ON TIMESTAMP_TRUNC(mf_time_spine_hour.ts, day) = mf_time_spine.ds
 )
 
 , dim_users_rows AS (
@@ -24,20 +21,14 @@ WITH mf_time_spine_hour_with_mf_time_spine AS (
 )
 
 , subdaily_join_to_time_spine_metric_by_alien_day_and_more AS (
-  -- Metric Time Dimension 'archived_at'
-  -- Join to Custom Granularity Dataset
   SELECT
     mf_time_spine.alien_day AS metric_time__alien_day
     , dim_users_rows.archived_at__hour AS metric_time__hour
     , SUM(dim_users_rows.__subdaily_join_to_time_spine_metric) AS __subdaily_join_to_time_spine_metric
   FROM dim_users_rows
-  LEFT OUTER JOIN
-    ***************************.mf_time_spine
-  ON
-    dim_users_rows.archived_at__day = mf_time_spine.ds
-  GROUP BY
-    metric_time__alien_day
-    , metric_time__hour
+  LEFT OUTER JOIN ***************************.mf_time_spine
+    ON dim_users_rows.archived_at__day = mf_time_spine.ds
+  GROUP BY metric_time__alien_day, metric_time__hour
 )
 
 SELECT
@@ -45,19 +36,12 @@ SELECT
   , mf_time_spine_hour_with_mf_time_spine.metric_time__hour AS metric_time__hour
   , subdaily_join_to_time_spine_metric_by_alien_day_and_more.__subdaily_join_to_time_spine_metric AS subdaily_join_to_time_spine_metric
 FROM mf_time_spine_hour_with_mf_time_spine
-LEFT OUTER JOIN
-  subdaily_join_to_time_spine_metric_by_alien_day_and_more
-ON
-  (
-    (
+LEFT OUTER JOIN subdaily_join_to_time_spine_metric_by_alien_day_and_more
+  ON (
       mf_time_spine_hour_with_mf_time_spine.metric_time__alien_day = subdaily_join_to_time_spine_metric_by_alien_day_and_more.metric_time__alien_day
-    ) OR (
-      (
+      OR (
         mf_time_spine_hour_with_mf_time_spine.metric_time__alien_day IS NULL
-      ) AND (
-        subdaily_join_to_time_spine_metric_by_alien_day_and_more.metric_time__alien_day IS NULL
+        AND subdaily_join_to_time_spine_metric_by_alien_day_and_more.metric_time__alien_day IS NULL
       )
     )
-  ) AND (
-    mf_time_spine_hour_with_mf_time_spine.metric_time__hour = subdaily_join_to_time_spine_metric_by_alien_day_and_more.metric_time__hour
-  )
+    AND mf_time_spine_hour_with_mf_time_spine.metric_time__hour = subdaily_join_to_time_spine_metric_by_alien_day_and_more.metric_time__hour

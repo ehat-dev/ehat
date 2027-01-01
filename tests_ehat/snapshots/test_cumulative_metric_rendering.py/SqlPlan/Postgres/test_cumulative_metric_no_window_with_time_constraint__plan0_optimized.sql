@@ -5,7 +5,6 @@ docstring:
 sql_engine: Postgres
 ---
 WITH filtered_mf_time_spine AS (
-  -- Read From Time Spine 'mf_time_spine'
   SELECT
     ds AS metric_time__day
   FROM ***************************.mf_time_spine
@@ -14,24 +13,17 @@ WITH filtered_mf_time_spine AS (
 
 , revenue_by_day AS (
   -- Read Elements From Semantic Model 'revenue'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', created_at) AS metric_time__day
     , SUM(revenue) AS __revenue
   FROM ***************************.fct_revenue
-  GROUP BY
-    DATE_TRUNC('day', created_at)
+  GROUP BY DATE_TRUNC('day', created_at)
 )
 
 SELECT
-  filtered_mf_time_spine.metric_time__day AS metric_time__day
+  filtered_mf_time_spine.metric_time__day
   , SUM(revenue_by_day.__revenue) AS revenue_all_time
 FROM filtered_mf_time_spine
-INNER JOIN
-  revenue_by_day
-ON
-  (
-    revenue_by_day.metric_time__day <= filtered_mf_time_spine.metric_time__day
-  )
-GROUP BY
-  filtered_mf_time_spine.metric_time__day
+INNER JOIN revenue_by_day
+  ON revenue_by_day.metric_time__day <= filtered_mf_time_spine.metric_time__day
+GROUP BY filtered_mf_time_spine.metric_time__day

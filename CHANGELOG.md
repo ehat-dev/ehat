@@ -64,17 +64,40 @@ Column names in the generated SQL are the same as in MetricFlow, including `mf_i
   of an order that depends on how the SQL was generated
 - Make running totals, averages, medians and distinct counts faster by matching the date range to distinct days instead
   of to every row, and by reading only the last day when an all-time total has a date range but no date column
+- Make running averages, medians and distinct counts by week, month, quarter or year faster by calculating only the days
+  that can have the first value of a period, instead of every day
+- Read a table once if a distinct count or a median is next to metrics with other filters, e.g. riders and electric trips
 - Write simple queries without subqueries, e.g. a filter on a joined column is part of the join, and a grouped count is
   `COUNT(x)` instead of the sum of a `CASE`. On DuckDB, such a count is now a `BIGINT` instead of a `HUGEINT`
 - Name tables and subqueries in the SQL by what they hold, e.g. `trips_by_day` instead of `subq_5`, and leave out comments
   about internal steps. The SQL for a query no longer depends on earlier queries, so warehouses can reuse its results
 - Write queries with several subqueries as a `WITH` list, with one step after the other
+- Write a filter that all metrics share once in the `WHERE`, instead of also in a `CASE` for each metric, and don't repeat a
+  date range that the calendar already has
+- Find the latest event before each conversion with one `ROW_NUMBER` instead of a `FIRST_VALUE` for every column
+- Compare a query's date range with the date column itself, e.g. `ds >= '2020-01-01' AND ds < '2020-02-01'`, instead of
+  with `DATE_TRUNC('day', ds)`, so that warehouses can skip partitions and use indexes. Snowflake, Redshift and
+  ClickHouse keep the truncation
+- Aggregate the same rows once when metrics in a query have the same source, filter and grouping, e.g. a metric, its value
+  last week and its rolling total. Leave out steps that only copy columns of another step
+- Read a table directly where its columns are needed, instead of in a separate step that several steps read
+- Filter a table in the same `SELECT` that joins it to other tables, instead of in a separate step before the join
+- Combine metrics with `FULL OUTER JOIN ... USING (day)` instead of a `COALESCE` of every table's `day`, on BigQuery,
+  Databricks, DuckDB and PostgreSQL
+- Leave out more comments about internal steps, such as `Combine Aggregated Outputs`. Also write `trips.fare` instead of
+  `trips.fare AS fare` next to joins, except on BigQuery and ClickHouse, and no double brackets in percentiles
+- Write `INNER JOIN` instead of `LEFT OUTER JOIN` if a filter on the joined table removes the rows without a match anyway
+- Put joins, and short conditions, `CASE` expressions, window functions and `GROUP BY` lists, on one line, and only use
+  parentheses around conditions that need them
 
 ### Fixed
 
 - Use the grain in the name of a `Dimension()`, so that `Dimension('metric_time__month')` is by month in filters, group-by
   items and saved queries, and the same for custom grains. Previously, the grain was ignored, so a filter on a month only
   matched its first day. A different grain in `.grain()` is an error
+- Fix metrics with an `offset_window` that are grouped by a custom period. With a month or another standard period as well,
+  the query could return no rows, several rows, or the value of another period. Shifts by months counted some days twice
+- Write the same SQL for a query no matter which queries the engine handled before it. An earlier query with the same metric in a filter could lead to SQL that calculates shared steps twice
 - Keep a metric apart from the same metric with a filter or a time offset when metrics share a query. One could take the other's values, or PostgreSQL could reject the query
 - Keep all snapshot dates when grouping a semi-additive metric by multiple time dimensions in any order, and keep rows whose window grouping is NULL. The source is now read once
 - Include the full final day in calendar ranges on subdaily data, down to the last fractional second supported by the source (with [@akuttig-block](https://github.com/akuttig-block))
@@ -120,6 +143,8 @@ Column names in the generated SQL are the same as in MetricFlow, including `mf_i
   without notes when grouping by `note`, `order` and `order__status`. The ID was empty, filters on it and with `EXISTS`
   were wrong, and with three tables such a row could be repeated. The ID now needs the same type in each of the tables,
   as it already did for metrics from two models. If the types differ, add a cast to the `expr` of the entity
+- Keep a line break inside a quoted value of a filter or an `expr`. Indenting the SQL added spaces to the value, so the
+  filter could find other rows
 
 ### From MetricFlow after 0.214.0
 

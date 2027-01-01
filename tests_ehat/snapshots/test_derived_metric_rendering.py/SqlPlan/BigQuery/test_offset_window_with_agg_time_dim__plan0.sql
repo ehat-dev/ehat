@@ -252,8 +252,7 @@ FROM (
             ) subq_1
           ) subq_2
         ) subq_3
-        GROUP BY
-          booking__ds__day
+        GROUP BY booking__ds__day
       ) subq_4
     ) subq_5
     FULL OUTER JOIN (
@@ -539,16 +538,12 @@ FROM (
               ) subq_6
             ) subq_7
           ) subq_8
-          GROUP BY
-            booking__ds__day
+          GROUP BY booking__ds__day
         ) subq_9
-        ON
-          DATE_SUB(CAST(subq_13.booking__ds__day AS DATETIME), INTERVAL 14 day) = subq_9.booking__ds__day
+          ON DATE_SUB(CAST(subq_13.booking__ds__day AS DATETIME), INTERVAL 14 day) = subq_9.booking__ds__day
       ) subq_14
     ) subq_15
-    ON
-      subq_5.booking__ds__day = subq_15.booking__ds__day
-    GROUP BY
-      booking__ds__day
+      ON subq_5.booking__ds__day = subq_15.booking__ds__day
+    GROUP BY booking__ds__day
   ) subq_16
 ) subq_17

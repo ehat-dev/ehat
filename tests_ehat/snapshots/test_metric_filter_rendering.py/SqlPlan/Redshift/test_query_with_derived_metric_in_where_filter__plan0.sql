@@ -32,76 +32,76 @@ FROM (
           FROM (
             -- Join Standard Outputs
             SELECT
-              subq_27.listing__views_times_booking_value AS listing__views_times_booking_value
-              , subq_12.ds__day AS ds__day
-              , subq_12.ds__week AS ds__week
-              , subq_12.ds__month AS ds__month
-              , subq_12.ds__quarter AS ds__quarter
-              , subq_12.ds__year AS ds__year
-              , subq_12.ds__extract_year AS ds__extract_year
-              , subq_12.ds__extract_quarter AS ds__extract_quarter
-              , subq_12.ds__extract_month AS ds__extract_month
-              , subq_12.ds__extract_day AS ds__extract_day
-              , subq_12.ds__extract_dow AS ds__extract_dow
-              , subq_12.ds__extract_doy AS ds__extract_doy
-              , subq_12.created_at__day AS created_at__day
-              , subq_12.created_at__week AS created_at__week
-              , subq_12.created_at__month AS created_at__month
-              , subq_12.created_at__quarter AS created_at__quarter
-              , subq_12.created_at__year AS created_at__year
-              , subq_12.created_at__extract_year AS created_at__extract_year
-              , subq_12.created_at__extract_quarter AS created_at__extract_quarter
-              , subq_12.created_at__extract_month AS created_at__extract_month
-              , subq_12.created_at__extract_day AS created_at__extract_day
-              , subq_12.created_at__extract_dow AS created_at__extract_dow
-              , subq_12.created_at__extract_doy AS created_at__extract_doy
-              , subq_12.listing__ds__day AS listing__ds__day
-              , subq_12.listing__ds__week AS listing__ds__week
-              , subq_12.listing__ds__month AS listing__ds__month
-              , subq_12.listing__ds__quarter AS listing__ds__quarter
-              , subq_12.listing__ds__year AS listing__ds__year
-              , subq_12.listing__ds__extract_year AS listing__ds__extract_year
-              , subq_12.listing__ds__extract_quarter AS listing__ds__extract_quarter
-              , subq_12.listing__ds__extract_month AS listing__ds__extract_month
-              , subq_12.listing__ds__extract_day AS listing__ds__extract_day
-              , subq_12.listing__ds__extract_dow AS listing__ds__extract_dow
-              , subq_12.listing__ds__extract_doy AS listing__ds__extract_doy
-              , subq_12.listing__created_at__day AS listing__created_at__day
-              , subq_12.listing__created_at__week AS listing__created_at__week
-              , subq_12.listing__created_at__month AS listing__created_at__month
-              , subq_12.listing__created_at__quarter AS listing__created_at__quarter
-              , subq_12.listing__created_at__year AS listing__created_at__year
-              , subq_12.listing__created_at__extract_year AS listing__created_at__extract_year
-              , subq_12.listing__created_at__extract_quarter AS listing__created_at__extract_quarter
-              , subq_12.listing__created_at__extract_month AS listing__created_at__extract_month
-              , subq_12.listing__created_at__extract_day AS listing__created_at__extract_day
-              , subq_12.listing__created_at__extract_dow AS listing__created_at__extract_dow
-              , subq_12.listing__created_at__extract_doy AS listing__created_at__extract_doy
-              , subq_12.metric_time__day AS metric_time__day
-              , subq_12.metric_time__week AS metric_time__week
-              , subq_12.metric_time__month AS metric_time__month
-              , subq_12.metric_time__quarter AS metric_time__quarter
-              , subq_12.metric_time__year AS metric_time__year
-              , subq_12.metric_time__extract_year AS metric_time__extract_year
-              , subq_12.metric_time__extract_quarter AS metric_time__extract_quarter
-              , subq_12.metric_time__extract_month AS metric_time__extract_month
-              , subq_12.metric_time__extract_day AS metric_time__extract_day
-              , subq_12.metric_time__extract_dow AS metric_time__extract_dow
-              , subq_12.metric_time__extract_doy AS metric_time__extract_doy
-              , subq_12.listing AS listing
-              , subq_12."user" AS "user"
-              , subq_12.listing__user AS listing__user
-              , subq_12.country_latest AS country_latest
-              , subq_12.is_lux_latest AS is_lux_latest
-              , subq_12.capacity_latest AS capacity_latest
-              , subq_12.listing__country_latest AS listing__country_latest
-              , subq_12.listing__is_lux_latest AS listing__is_lux_latest
-              , subq_12.listing__capacity_latest AS listing__capacity_latest
-              , subq_12.__listings AS __listings
-              , subq_12.__lux_listings AS __lux_listings
-              , subq_12.__smallest_listing AS __smallest_listing
-              , subq_12.__largest_listing AS __largest_listing
-              , subq_12.__active_listings AS __active_listings
+              subq_27.listing__views_times_booking_value
+              , subq_12.ds__day
+              , subq_12.ds__week
+              , subq_12.ds__month
+              , subq_12.ds__quarter
+              , subq_12.ds__year
+              , subq_12.ds__extract_year
+              , subq_12.ds__extract_quarter
+              , subq_12.ds__extract_month
+              , subq_12.ds__extract_day
+              , subq_12.ds__extract_dow
+              , subq_12.ds__extract_doy
+              , subq_12.created_at__day
+              , subq_12.created_at__week
+              , subq_12.created_at__month
+              , subq_12.created_at__quarter
+              , subq_12.created_at__year
+              , subq_12.created_at__extract_year
+              , subq_12.created_at__extract_quarter
+              , subq_12.created_at__extract_month
+              , subq_12.created_at__extract_day
+              , subq_12.created_at__extract_dow
+              , subq_12.created_at__extract_doy
+              , subq_12.listing__ds__day
+              , subq_12.listing__ds__week
+              , subq_12.listing__ds__month
+              , subq_12.listing__ds__quarter
+              , subq_12.listing__ds__year
+              , subq_12.listing__ds__extract_year
+              , subq_12.listing__ds__extract_quarter
+              , subq_12.listing__ds__extract_month
+              , subq_12.listing__ds__extract_day
+              , subq_12.listing__ds__extract_dow
+              , subq_12.listing__ds__extract_doy
+              , subq_12.listing__created_at__day
+              , subq_12.listing__created_at__week
+              , subq_12.listing__created_at__month
+              , subq_12.listing__created_at__quarter
+              , subq_12.listing__created_at__year
+              , subq_12.listing__created_at__extract_year
+              , subq_12.listing__created_at__extract_quarter
+              , subq_12.listing__created_at__extract_month
+              , subq_12.listing__created_at__extract_day
+              , subq_12.listing__created_at__extract_dow
+              , subq_12.listing__created_at__extract_doy
+              , subq_12.metric_time__day
+              , subq_12.metric_time__week
+              , subq_12.metric_time__month
+              , subq_12.metric_time__quarter
+              , subq_12.metric_time__year
+              , subq_12.metric_time__extract_year
+              , subq_12.metric_time__extract_quarter
+              , subq_12.metric_time__extract_month
+              , subq_12.metric_time__extract_day
+              , subq_12.metric_time__extract_dow
+              , subq_12.metric_time__extract_doy
+              , subq_12.listing
+              , subq_12."user"
+              , subq_12.listing__user
+              , subq_12.country_latest
+              , subq_12.is_lux_latest
+              , subq_12.capacity_latest
+              , subq_12.listing__country_latest
+              , subq_12.listing__is_lux_latest
+              , subq_12.listing__capacity_latest
+              , subq_12.__listings
+              , subq_12.__lux_listings
+              , subq_12.__smallest_listing
+              , subq_12.__largest_listing
+              , subq_12.__active_listings
             FROM (
               -- Metric Time Dimension 'ds'
               SELECT
@@ -489,8 +489,7 @@ FROM (
                           ) subq_14
                         ) subq_15
                       ) subq_16
-                      GROUP BY
-                        subq_16.listing
+                      GROUP BY subq_16.listing
                     ) subq_17
                   ) subq_18
                   FULL OUTER JOIN (
@@ -633,19 +632,15 @@ FROM (
                           ) subq_20
                         ) subq_21
                       ) subq_22
-                      GROUP BY
-                        subq_22.listing
+                      GROUP BY subq_22.listing
                     ) subq_23
                   ) subq_24
-                  ON
-                    subq_18.listing = subq_24.listing
-                  GROUP BY
-                    COALESCE(subq_18.listing, subq_24.listing)
+                    ON subq_18.listing = subq_24.listing
+                  GROUP BY COALESCE(subq_18.listing, subq_24.listing)
                 ) subq_25
               ) subq_26
             ) subq_27
-            ON
-              subq_12.listing = subq_27.listing
+              ON subq_12.listing = subq_27.listing
           ) subq_28
         ) subq_29
         WHERE listing__views_times_booking_value > 1

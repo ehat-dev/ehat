@@ -19,8 +19,8 @@ FROM (
     FROM (
       -- Join to Time Spine Dataset
       SELECT
-        subq_12.metric_time__hour AS metric_time__hour
-        , subq_7.__subdaily_join_to_time_spine_metric AS __subdaily_join_to_time_spine_metric
+        subq_12.metric_time__hour
+        , subq_7.__subdaily_join_to_time_spine_metric
       FROM (
         -- Select: ['metric_time__hour']
         SELECT
@@ -672,11 +672,9 @@ FROM (
             ) subq_4
           ) subq_5
         ) subq_6
-        GROUP BY
-          subq_6.metric_time__hour
+        GROUP BY subq_6.metric_time__hour
       ) subq_7
-      ON
-        subq_12.metric_time__hour = subq_7.metric_time__hour
+        ON subq_12.metric_time__hour = subq_7.metric_time__hour
     ) subq_13
     WHERE subq_13.metric_time__hour BETWEEN '2020-01-01 02:00:00' AND '2020-01-01 05:00:00'
   ) subq_14

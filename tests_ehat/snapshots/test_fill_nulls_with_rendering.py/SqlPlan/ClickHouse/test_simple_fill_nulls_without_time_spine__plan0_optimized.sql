@@ -3,14 +3,8 @@ test_filename: test_fill_nulls_with_rendering.py
 sql_engine: ClickHouse
 ---
 SELECT
-  metric_time__day
-  , COALESCE(__bookings_fill_nulls_with_0_without_time_spine, 0) AS bookings_fill_nulls_with_0_without_time_spine
-FROM (
-  SELECT
-    toStartOfDay(ds) AS metric_time__day
-    , SUM(1) AS __bookings_fill_nulls_with_0_without_time_spine
-  FROM ***************************.fct_bookings
-  GROUP BY
-    toStartOfDay(ds)
-) bookings_fill_nulls_with_0_without_time_spine_by_day
+  toStartOfDay(ds) AS metric_time__day
+  , COALESCE(SUM(1), 0) AS bookings_fill_nulls_with_0_without_time_spine
+FROM ***************************.fct_bookings
+GROUP BY toStartOfDay(ds)
 SETTINGS join_use_nulls = 1

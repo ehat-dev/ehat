@@ -4,15 +4,7 @@ docstring:
   Tests a query with 2 simple metrics in the query-level where filter.
 sql_engine: ClickHouse
 ---
-WITH fct_bookings_rows AS (
-  SELECT
-    listing_id AS listing
-    , 1 AS __bookings
-    , guest_id AS __bookers
-  FROM ***************************.fct_bookings
-)
-
-, dim_listings_latest_rows AS (
+WITH dim_listings_latest_rows AS (
   SELECT
     listing_id AS listing
     , 1 AS __listings
@@ -21,40 +13,26 @@ WITH fct_bookings_rows AS (
 
 , bookings_by_listing AS (
   SELECT
-    listing
-    , SUM(__bookings) AS listing__bookings
-  FROM fct_bookings_rows
-  GROUP BY
-    listing
+    listing_id AS listing
+    , SUM(1) AS listing__bookings
+  FROM ***************************.fct_bookings
+  GROUP BY listing_id
 )
 
 , bookers_by_listing AS (
   SELECT
-    listing
-    , COUNT(DISTINCT __bookers) AS listing__bookers
-  FROM fct_bookings_rows
-  GROUP BY
-    listing
+    listing_id AS listing
+    , COUNT(DISTINCT guest_id) AS listing__bookers
+  FROM ***************************.fct_bookings
+  GROUP BY listing_id
 )
 
 SELECT
   SUM(dim_listings_latest_rows.__listings) AS listings
 FROM dim_listings_latest_rows
-LEFT OUTER JOIN
-  bookings_by_listing
-ON
-  dim_listings_latest_rows.listing = bookings_by_listing.listing
-LEFT OUTER JOIN
-  bookers_by_listing
-ON
-  dim_listings_latest_rows.listing = bookers_by_listing.listing
-WHERE COALESCE(bookings_by_listing.listing__bookings, CASE
-  WHEN dim_listings_latest_rows.listing IS NULL
-    THEN NULL
-  ELSE 0
-END) > 2 AND COALESCE(bookers_by_listing.listing__bookers, CASE
-  WHEN dim_listings_latest_rows.listing IS NULL
-    THEN NULL
-  ELSE 0
-END) > 1
+LEFT OUTER JOIN bookings_by_listing
+  ON dim_listings_latest_rows.listing = bookings_by_listing.listing
+LEFT OUTER JOIN bookers_by_listing
+  ON dim_listings_latest_rows.listing = bookers_by_listing.listing
+WHERE COALESCE(bookings_by_listing.listing__bookings, CASE WHEN dim_listings_latest_rows.listing IS NULL THEN NULL ELSE 0 END) > 2 AND COALESCE(bookers_by_listing.listing__bookers, CASE WHEN dim_listings_latest_rows.listing IS NULL THEN NULL ELSE 0 END) > 1
 SETTINGS join_use_nulls = 1

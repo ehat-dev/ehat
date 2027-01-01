@@ -496,11 +496,10 @@ FROM (
                       ) subq_2
                     ) subq_3
                   ) subq_4
-                  ON
-                    subq_1.listing = subq_4.listing
+                    ON subq_1.listing = subq_4.listing
                 ) subq_5
               ) subq_6
-              WHERE (listing__is_lux_latest) AND (booking__is_instant)
+              WHERE listing__is_lux_latest AND booking__is_instant
             ) subq_7
           ) subq_8
         ) subq_9
@@ -984,11 +983,10 @@ FROM (
                       ) subq_2
                     ) subq_12
                   ) subq_13
-                  ON
-                    subq_11.listing = subq_13.listing
+                    ON subq_11.listing = subq_13.listing
                 ) subq_14
               ) subq_15
-              WHERE (listing__is_lux_latest) AND (booking__is_instant)
+              WHERE listing__is_lux_latest AND booking__is_instant
             ) subq_16
           ) subq_17
         ) subq_18

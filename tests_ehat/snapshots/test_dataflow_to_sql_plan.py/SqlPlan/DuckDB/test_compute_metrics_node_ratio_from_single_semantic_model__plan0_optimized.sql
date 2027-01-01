@@ -13,11 +13,7 @@ FROM (
     fct_bookings.listing_id AS listing
     , dim_listings_latest.country AS listing__country_latest
   FROM ***************************.fct_bookings
-  LEFT OUTER JOIN
-    ***************************.dim_listings_latest
-  ON
-    fct_bookings.listing_id = dim_listings_latest.listing_id
-  GROUP BY
-    fct_bookings.listing_id
-    , dim_listings_latest.country
+  LEFT OUTER JOIN ***************************.dim_listings_latest
+    ON fct_bookings.listing_id = dim_listings_latest.listing_id
+  GROUP BY fct_bookings.listing_id, dim_listings_latest.country
 ) distinct_listing_and_country_latest

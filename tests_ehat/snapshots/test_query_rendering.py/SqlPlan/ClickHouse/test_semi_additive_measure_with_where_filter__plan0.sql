@@ -152,8 +152,7 @@ FROM (
         WHERE account__account_type = 'savings'
       ) subq_5
     ) subq_6
-    GROUP BY
-      subq_6.user
+    GROUP BY subq_6.user
   ) subq_7
 ) subq_8
 SETTINGS join_use_nulls = 1

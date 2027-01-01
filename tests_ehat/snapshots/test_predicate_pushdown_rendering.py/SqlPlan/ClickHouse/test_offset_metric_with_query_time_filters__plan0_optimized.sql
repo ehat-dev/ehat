@@ -21,14 +21,10 @@ WITH fct_bookings_rows AS (
     , dim_listings_latest.country AS listing__country_latest
     , SUM(fct_bookings_rows.__bookings) AS __bookings
   FROM fct_bookings_rows
-  LEFT OUTER JOIN
-    ***************************.dim_listings_latest
-  ON
-    fct_bookings_rows.listing = dim_listings_latest.listing_id
+  LEFT OUTER JOIN ***************************.dim_listings_latest
+    ON fct_bookings_rows.listing = dim_listings_latest.listing_id
   WHERE fct_bookings_rows.booking__is_instant
-  GROUP BY
-    fct_bookings_rows.metric_time__day
-    , dim_listings_latest.country
+  GROUP BY fct_bookings_rows.metric_time__day, dim_listings_latest.country
 )
 
 , bookings_2_weeks_ago_by_day_and_more AS (
@@ -37,35 +33,19 @@ WITH fct_bookings_rows AS (
     , bookings_by_day_and_country_latest.listing__country_latest AS listing__country_latest
     , bookings_by_day_and_country_latest.__bookings AS bookings_2_weeks_ago
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    bookings_by_day_and_country_latest
-  ON
-    addDays(mf_time_spine.ds, -14) = bookings_by_day_and_country_latest.metric_time__day
-)
-
-, bookings_and_more_by_day_and_country_latest AS (
-  SELECT
-    COALESCE(bookings_by_day_and_country_latest.metric_time__day, bookings_2_weeks_ago_by_day_and_more.metric_time__day) AS metric_time__day
-    , COALESCE(bookings_by_day_and_country_latest.listing__country_latest, bookings_2_weeks_ago_by_day_and_more.listing__country_latest) AS listing__country_latest
-    , MAX(bookings_by_day_and_country_latest.__bookings) AS bookings
-    , MAX(bookings_2_weeks_ago_by_day_and_more.bookings_2_weeks_ago) AS bookings_2_weeks_ago
-  FROM bookings_by_day_and_country_latest
-  FULL OUTER JOIN
-    bookings_2_weeks_ago_by_day_and_more
-  ON
-    (
-      bookings_by_day_and_country_latest.listing__country_latest = bookings_2_weeks_ago_by_day_and_more.listing__country_latest
-    ) AND (
-      bookings_by_day_and_country_latest.metric_time__day = bookings_2_weeks_ago_by_day_and_more.metric_time__day
-    )
-  GROUP BY
-    COALESCE(bookings_by_day_and_country_latest.metric_time__day, bookings_2_weeks_ago_by_day_and_more.metric_time__day)
-    , COALESCE(bookings_by_day_and_country_latest.listing__country_latest, bookings_2_weeks_ago_by_day_and_more.listing__country_latest)
+  INNER JOIN bookings_by_day_and_country_latest
+    ON addDays(mf_time_spine.ds, -14) = bookings_by_day_and_country_latest.metric_time__day
 )
 
 SELECT
-  metric_time__day
-  , listing__country_latest
-  , bookings - bookings_2_weeks_ago AS bookings_growth_2_weeks
-FROM bookings_and_more_by_day_and_country_latest
+  COALESCE(bookings_by_day_and_country_latest.metric_time__day, bookings_2_weeks_ago_by_day_and_more.metric_time__day) AS metric_time__day
+  , COALESCE(bookings_by_day_and_country_latest.listing__country_latest, bookings_2_weeks_ago_by_day_and_more.listing__country_latest) AS listing__country_latest
+  , MAX(bookings_by_day_and_country_latest.__bookings) - MAX(bookings_2_weeks_ago_by_day_and_more.bookings_2_weeks_ago) AS bookings_growth_2_weeks
+FROM bookings_by_day_and_country_latest
+FULL OUTER JOIN bookings_2_weeks_ago_by_day_and_more
+  ON bookings_by_day_and_country_latest.listing__country_latest = bookings_2_weeks_ago_by_day_and_more.listing__country_latest
+    AND bookings_by_day_and_country_latest.metric_time__day = bookings_2_weeks_ago_by_day_and_more.metric_time__day
+GROUP BY
+  COALESCE(bookings_by_day_and_country_latest.metric_time__day, bookings_2_weeks_ago_by_day_and_more.metric_time__day)
+  , COALESCE(bookings_by_day_and_country_latest.listing__country_latest, bookings_2_weeks_ago_by_day_and_more.listing__country_latest)
 SETTINGS join_use_nulls = 1

@@ -5,11 +5,9 @@ docstring:
 sql_engine: DuckDB
 ---
 -- Read Elements From Semantic Model 'bookings_source'
--- Metric Time Dimension 'ds'
 SELECT
   is_instant AS aliased_is_instant
   , SUM(1) AS bookings
 FROM ***************************.fct_bookings
-GROUP BY
-  is_instant
+GROUP BY is_instant
 ORDER BY aliased_is_instant

@@ -209,16 +209,13 @@ FROM (
                   FROM ***************************.dim_users_latest users_latest_src_28000
                 ) subq_2
               ) subq_3
-              ON
-                subq_1.user = subq_3.user
+                ON subq_1.user = subq_3.user
             ) subq_4
           ) subq_5
           WHERE visit__referrer_id = '123456'
         ) subq_6
       ) subq_7
-      GROUP BY
-        metric_time__day
-        , user__home_state_latest
+      GROUP BY metric_time__day, user__home_state_latest
     ) subq_8
     FULL OUTER JOIN (
       -- Aggregate Inputs for Simple Metrics
@@ -257,65 +254,21 @@ FROM (
                 , subq_18.__buys AS buys
                 , subq_18.__visits AS visits
               FROM (
-                -- Dedupe the fanout with mf_internal_uuid in the conversion data set
-                SELECT DISTINCT
-                  FIRST_VALUE(subq_14.__visits) OVER (
-                    PARTITION BY
-                      subq_17.user
-                      , subq_17.metric_time__day
-                      , subq_17.mf_internal_uuid
-                    ORDER BY
-                      subq_14.metric_time__day DESC
-                      , subq_14.user__home_state_latest
-                      , subq_14.visit__referrer_id
-                    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                  ) AS __visits
-                  , FIRST_VALUE(subq_14.visit__referrer_id) OVER (
-                    PARTITION BY
-                      subq_17.user
-                      , subq_17.metric_time__day
-                      , subq_17.mf_internal_uuid
-                    ORDER BY
-                      subq_14.metric_time__day DESC
-                      , subq_14.user__home_state_latest
-                      , subq_14.visit__referrer_id
-                    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                  ) AS visit__referrer_id
-                  , FIRST_VALUE(subq_14.user__home_state_latest) OVER (
-                    PARTITION BY
-                      subq_17.user
-                      , subq_17.metric_time__day
-                      , subq_17.mf_internal_uuid
-                    ORDER BY
-                      subq_14.metric_time__day DESC
-                      , subq_14.user__home_state_latest
-                      , subq_14.visit__referrer_id
-                    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                  ) AS user__home_state_latest
-                  , FIRST_VALUE(subq_14.metric_time__day) OVER (
-                    PARTITION BY
-                      subq_17.user
-                      , subq_17.metric_time__day
-                      , subq_17.mf_internal_uuid
-                    ORDER BY
-                      subq_14.metric_time__day DESC
-                      , subq_14.user__home_state_latest
-                      , subq_14.visit__referrer_id
-                    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                  ) AS metric_time__day
-                  , FIRST_VALUE(subq_14.user) OVER (
-                    PARTITION BY
-                      subq_17.user
-                      , subq_17.metric_time__day
-                      , subq_17.mf_internal_uuid
-                    ORDER BY
-                      subq_14.metric_time__day DESC
-                      , subq_14.user__home_state_latest
-                      , subq_14.visit__referrer_id
-                    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                  ) AS user
-                  , subq_17.mf_internal_uuid AS mf_internal_uuid
+                -- Number the base events of each conversion, starting with the latest one
+                SELECT
+                  subq_14.metric_time__day AS metric_time__day
+                  , subq_14.user AS user
+                  , subq_14.visit__referrer_id AS visit__referrer_id
+                  , subq_14.user__home_state_latest AS user__home_state_latest
+                  , subq_14.__visits AS __visits
                   , subq_17.__buys AS __buys
+                  , ROW_NUMBER() OVER (
+                    PARTITION BY subq_17.mf_internal_uuid
+                    ORDER BY
+                      subq_14.metric_time__day DESC
+                      , subq_14.user__home_state_latest
+                      , subq_14.visit__referrer_id
+                  ) AS mf_internal_uuid__row_number
                 FROM (
                   -- Select: ['__visits', 'visit__referrer_id', 'user__home_state_latest', 'metric_time__day', 'user']
                   SELECT
@@ -493,8 +446,7 @@ FROM (
                           FROM ***************************.dim_users_latest users_latest_src_28000
                         ) subq_10
                       ) subq_11
-                      ON
-                        subq_9.user = subq_11.user
+                        ON subq_9.user = subq_11.user
                     ) subq_12
                   ) subq_13
                 ) subq_14
@@ -658,34 +610,20 @@ FROM (
                     ) subq_15
                   ) subq_16
                 ) subq_17
-                ON
-                  (
-                    subq_14.user = subq_17.user
-                  ) AND (
-                    (
-                      subq_14.metric_time__day <= subq_17.metric_time__day
-                    ) AND (
-                      subq_14.metric_time__day > DATE_SUB(CAST(subq_17.metric_time__day AS DATETIME), INTERVAL 7 day)
-                    )
-                  )
+                  ON subq_14.user = subq_17.user
+                    AND subq_14.metric_time__day <= subq_17.metric_time__day
+                    AND subq_14.metric_time__day > DATE_SUB(CAST(subq_17.metric_time__day AS DATETIME), INTERVAL 7 day)
               ) subq_18
+              WHERE subq_18.mf_internal_uuid__row_number = 1
             ) subq_19
             WHERE visit__referrer_id = '123456'
           ) subq_20
         ) subq_21
       ) subq_22
-      GROUP BY
-        metric_time__day
-        , user__home_state_latest
+      GROUP BY metric_time__day, user__home_state_latest
     ) subq_23
-    ON
-      (
-        subq_8.user__home_state_latest = subq_23.user__home_state_latest
-      ) AND (
-        subq_8.metric_time__day = subq_23.metric_time__day
-      )
-    GROUP BY
-      metric_time__day
-      , user__home_state_latest
+      ON subq_8.user__home_state_latest = subq_23.user__home_state_latest
+        AND subq_8.metric_time__day = subq_23.metric_time__day
+    GROUP BY metric_time__day, user__home_state_latest
   ) subq_24
 ) subq_25

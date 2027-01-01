@@ -40,10 +40,8 @@ sql_before_optimizing:
     cte_source_0_alias.cte_source_0__col_0 AS top_level__col_0
     , right_source_alias.right_source__col_1 AS top_level__col_1
   FROM cte_source_0 cte_source_0_alias
-  INNER JOIN
-    cte_source_1 right_source_alias
-  ON
-    cte_source_0_alias.cte_source_0__col_1 = right_source_alias.right_source__col_1
+  INNER JOIN cte_source_1 right_source_alias
+    ON cte_source_0_alias.cte_source_0__col_1 = right_source_alias.right_source__col_1
 
 sql_after_optimizing:
   -- Top-level SELECT
@@ -79,7 +77,5 @@ sql_after_optimizing:
     cte_source_0_alias.cte_source_0__col_0 AS top_level__col_0
     , right_source_alias.right_source__col_1 AS top_level__col_1
   FROM cte_source_0 cte_source_0_alias
-  INNER JOIN
-    cte_source_1 right_source_alias
-  ON
-    cte_source_0_alias.cte_source_0__col_1 = right_source_alias.right_source__col_1
+  INNER JOIN cte_source_1 right_source_alias
+    ON cte_source_0_alias.cte_source_0__col_1 = right_source_alias.right_source__col_1

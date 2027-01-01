@@ -6,8 +6,8 @@ docstring:
 -- query
 SELECT
   SUM(bookings_src.bookings) AS bookings
-  , listings_src.listing__country_latest AS listing__country_latest
-  , bookings_src.ds AS ds
+  , listings_src.listing__country_latest
+  , bookings_src.ds
 FROM (
   -- bookings_src
   SELECT
@@ -23,8 +23,6 @@ LEFT OUTER JOIN (
     , colliding_alias.listing_id AS listing
   FROM demo.dim_listings colliding_alias
 ) listings_src
-ON
-  bookings_src.listing = listings_src.listing
+  ON bookings_src.listing = listings_src.listing
 WHERE bookings_src.ds <= '2020-01-05'
-GROUP BY
-  bookings_src.ds
+GROUP BY bookings_src.ds

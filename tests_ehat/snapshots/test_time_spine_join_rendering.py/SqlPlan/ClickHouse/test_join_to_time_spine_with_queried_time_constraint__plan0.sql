@@ -399,11 +399,9 @@ FROM (
             ) subq_4
           ) subq_5
         ) subq_6
-        GROUP BY
-          subq_6.metric_time__day
+        GROUP BY subq_6.metric_time__day
       ) subq_7
-      ON
-        subq_12.metric_time__day = subq_7.metric_time__day
+        ON subq_12.metric_time__day = subq_7.metric_time__day
     ) subq_13
     WHERE subq_13.metric_time__day BETWEEN '2020-01-03' AND '2020-01-05'
   ) subq_14

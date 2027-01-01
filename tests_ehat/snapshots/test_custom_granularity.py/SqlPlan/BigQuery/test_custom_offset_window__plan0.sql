@@ -173,10 +173,7 @@ FROM (
                           ORDER BY subq_6.ds__day
                           ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                         ) AS ds__alien_day__last_value
-                        , ROW_NUMBER() OVER (
-                          PARTITION BY subq_6.ds__alien_day
-                          ORDER BY subq_6.ds__day
-                        ) AS ds__day__row_number
+                        , ROW_NUMBER() OVER (PARTITION BY subq_6.ds__alien_day ORDER BY subq_6.ds__day) AS ds__day__row_number
                       FROM (
                         -- Read From Time Spine 'mf_time_spine'
                         SELECT
@@ -208,8 +205,12 @@ FROM (
                       -- Offset Custom Granularity Bounds
                       SELECT
                         subq_7.ds__alien_day
-                        , LEAD(subq_7.ds__alien_day__first_value, 1) OVER (ORDER BY subq_7.ds__alien_day__first_value) AS ds__alien_day__first_value__lead
-                        , LEAD(subq_7.ds__alien_day__last_value, 1) OVER (ORDER BY subq_7.ds__alien_day__first_value) AS ds__alien_day__last_value__lead
+                        , LEAD(subq_7.ds__alien_day__first_value, 1) OVER (
+                          ORDER BY subq_7.ds__alien_day__first_value
+                        ) AS ds__alien_day__first_value__lead
+                        , LEAD(subq_7.ds__alien_day__last_value, 1) OVER (
+                          ORDER BY subq_7.ds__alien_day__first_value
+                        ) AS ds__alien_day__last_value__lead
                       FROM (
                         -- Get Unique Rows for Custom Granularity Bounds
                         SELECT
@@ -217,14 +218,10 @@ FROM (
                           , cte_2.ds__alien_day__first_value
                           , cte_2.ds__alien_day__last_value
                         FROM cte_2
-                        GROUP BY
-                          ds__alien_day
-                          , ds__alien_day__first_value
-                          , ds__alien_day__last_value
+                        GROUP BY ds__alien_day, ds__alien_day__first_value, ds__alien_day__last_value
                       ) subq_7
                     ) subq_8
-                    ON
-                      cte_2.ds__alien_day = subq_8.ds__alien_day
+                      ON cte_2.ds__alien_day = subq_8.ds__alien_day
                     WHERE ds__alien_day__first_value__lead IS NOT NULL
                   ) subq_9
                 ) subq_10
@@ -443,13 +440,11 @@ FROM (
                 FROM ***************************.fct_bookings bookings_source_src_28000
               ) subq_4
             ) subq_5
-            ON
-              subq_12.ds__day = subq_5.metric_time__day
+              ON subq_12.ds__day = subq_5.metric_time__day
           ) subq_13
         ) subq_14
       ) subq_15
-      GROUP BY
-        metric_time__day
+      GROUP BY metric_time__day
     ) subq_16
   ) subq_17
 ) subq_18

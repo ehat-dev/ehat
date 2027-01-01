@@ -9,8 +9,8 @@ docstring:
 ---
 -- outer_query
 SELECT
-  visits_src.visits AS visits
-  , uuid_src.mf_internal_uuid AS mf_internal_uuid
+  visits_src.visits
+  , uuid_src.mf_internal_uuid
 FROM demo.fct_visits visits_src
 LEFT OUTER JOIN (
   -- uuid_source
@@ -19,5 +19,4 @@ LEFT OUTER JOIN (
     , src0.visit_id
   FROM demo.fct_buys src0
 ) uuid_src
-ON
-  visits_src.visit_id = uuid_src.visit_id
+  ON visits_src.visit_id = uuid_src.visit_id

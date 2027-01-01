@@ -259,8 +259,7 @@ FROM (
             WHERE metric_time__day = '2020-01-01' or metric_time__day = '2020-01-14'
           ) subq_3
         ) subq_4
-        GROUP BY
-          subq_4.metric_time__day
+        GROUP BY subq_4.metric_time__day
       ) subq_5
     ) subq_6
     FULL OUTER JOIN (
@@ -271,8 +270,8 @@ FROM (
       FROM (
         -- Join to Time Spine Dataset
         SELECT
-          subq_15.metric_time__day AS metric_time__day
-          , subq_10.__bookings AS __bookings
+          subq_15.metric_time__day
+          , subq_10.__bookings
         FROM (
           -- Select: ['metric_time__day']
           SELECT
@@ -552,16 +551,12 @@ FROM (
               ) subq_7
             ) subq_8
           ) subq_9
-          GROUP BY
-            subq_9.metric_time__day
+          GROUP BY subq_9.metric_time__day
         ) subq_10
-        ON
-          DATEADD(day, -14, subq_15.metric_time__day) = subq_10.metric_time__day
+          ON DATEADD(day, -14, subq_15.metric_time__day) = subq_10.metric_time__day
       ) subq_16
     ) subq_17
-    ON
-      subq_6.metric_time__day = subq_17.metric_time__day
-    GROUP BY
-      COALESCE(subq_6.metric_time__day, subq_17.metric_time__day)
+      ON subq_6.metric_time__day = subq_17.metric_time__day
+    GROUP BY COALESCE(subq_6.metric_time__day, subq_17.metric_time__day)
   ) subq_18
 ) subq_19

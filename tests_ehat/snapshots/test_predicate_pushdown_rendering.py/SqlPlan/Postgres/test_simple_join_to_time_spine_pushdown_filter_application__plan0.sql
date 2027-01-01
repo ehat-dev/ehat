@@ -26,8 +26,8 @@ FROM (
     FROM (
       -- Join to Time Spine Dataset
       SELECT
-        subq_9.metric_time__day AS metric_time__day
-        , subq_5.booking__is_instant AS booking__is_instant
+        subq_9.metric_time__day
+        , subq_5.booking__is_instant
         , subq_5.__bookings_join_to_time_spine AS bookings_join_to_time_spine
       FROM (
         -- Select: ['metric_time__day']
@@ -313,12 +313,9 @@ FROM (
             WHERE booking__is_instant
           ) subq_3
         ) subq_4
-        GROUP BY
-          subq_4.metric_time__day
-          , subq_4.booking__is_instant
+        GROUP BY subq_4.metric_time__day, subq_4.booking__is_instant
       ) subq_5
-      ON
-        subq_9.metric_time__day = subq_5.metric_time__day
+        ON subq_9.metric_time__day = subq_5.metric_time__day
     ) subq_10
     WHERE booking__is_instant
   ) subq_11

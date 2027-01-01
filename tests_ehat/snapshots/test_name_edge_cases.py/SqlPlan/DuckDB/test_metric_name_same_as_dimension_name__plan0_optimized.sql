@@ -9,11 +9,9 @@ SELECT
   , SUM(__homonymous_metric_and_dimension) AS homonymous_metric_and_dimension
 FROM (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     'dummy_dimension_value' AS booking__homonymous_metric_and_dimension
     , booking_value AS __homonymous_metric_and_dimension
   FROM ***************************.fct_bookings
 ) fct_bookings_rows
-GROUP BY
-  booking__homonymous_metric_and_dimension
+GROUP BY booking__homonymous_metric_and_dimension

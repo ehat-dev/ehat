@@ -11,8 +11,13 @@ def ehat_newline_join(*args: str) -> str:
     return "\n".join(args)
 
 
-def ehat_indent(message: str, indent_level: int = 1, indent_prefix: str = EHAT_INDENT_2_SPACE) -> str:  # noqa: D103
-    return textwrap.indent(message, prefix=indent_prefix * indent_level)
+def ehat_indent(message: str, indent_level: int = 1, indent_prefix: str = EHAT_INDENT_2_SPACE) -> str:
+    """Indent all lines that aren't blank.
+
+    `textwrap.indent()` also adds spaces after other characters, e.g. a carriage return in a quoted SQL value.
+    """
+    prefix = indent_prefix * indent_level
+    return "\n".join(prefix + line if line.strip() else line for line in message.split("\n"))
 
 
 def ehat_dedent(text: str) -> str:

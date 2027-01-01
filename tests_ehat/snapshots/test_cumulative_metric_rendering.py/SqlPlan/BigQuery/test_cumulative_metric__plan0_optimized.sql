@@ -5,10 +5,8 @@ docstring:
 sql_engine: BigQuery
 ---
 -- Read Elements From Semantic Model 'revenue'
--- Metric Time Dimension 'ds'
 SELECT
   TIMESTAMP_TRUNC(created_at, day) AS ds__day
   , SUM(revenue) AS trailing_2_months_revenue
 FROM ***************************.fct_revenue
-GROUP BY
-  ds__day
+GROUP BY ds__day

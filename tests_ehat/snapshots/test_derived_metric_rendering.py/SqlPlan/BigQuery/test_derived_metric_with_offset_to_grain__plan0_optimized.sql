@@ -4,43 +4,26 @@ sql_engine: BigQuery
 ---
 WITH bookings_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , SUM(1) AS __bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 , bookings_at_start_of_month_by_day AS (
-  -- Join to Time Spine Dataset
   SELECT
     mf_time_spine.ds AS metric_time__day
     , bookings_by_day.__bookings AS bookings_at_start_of_month
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    bookings_by_day
-  ON
-    TIMESTAMP_TRUNC(mf_time_spine.ds, month) = bookings_by_day.metric_time__day
-)
-
-, bookings_and_more_by_day AS (
-  -- Combine Aggregated Outputs
-  SELECT
-    COALESCE(bookings_by_day.metric_time__day, bookings_at_start_of_month_by_day.metric_time__day) AS metric_time__day
-    , MAX(bookings_by_day.__bookings) AS bookings
-    , MAX(bookings_at_start_of_month_by_day.bookings_at_start_of_month) AS bookings_at_start_of_month
-  FROM bookings_by_day
-  FULL OUTER JOIN
-    bookings_at_start_of_month_by_day
-  ON
-    bookings_by_day.metric_time__day = bookings_at_start_of_month_by_day.metric_time__day
-  GROUP BY
-    metric_time__day
+  INNER JOIN bookings_by_day
+    ON TIMESTAMP_TRUNC(mf_time_spine.ds, month) = bookings_by_day.metric_time__day
 )
 
 SELECT
   metric_time__day
-  , bookings - bookings_at_start_of_month AS bookings_growth_since_start_of_month
-FROM bookings_and_more_by_day
+  , MAX(bookings_by_day.__bookings) - MAX(bookings_at_start_of_month_by_day.bookings_at_start_of_month) AS bookings_growth_since_start_of_month
+FROM bookings_by_day
+FULL OUTER JOIN bookings_at_start_of_month_by_day
+  USING (metric_time__day)
+GROUP BY metric_time__day

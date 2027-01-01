@@ -5,10 +5,8 @@ docstring:
 sql_engine: Databricks
 ---
 -- Read Elements From Semantic Model 'revenue'
--- Metric Time Dimension 'ds'
 SELECT
   DATE_TRUNC('day', created_at) AS ds__day
   , SUM(revenue) AS trailing_2_months_revenue
 FROM ***************************.fct_revenue
-GROUP BY
-  DATE_TRUNC('day', created_at)
+GROUP BY DATE_TRUNC('day', created_at)

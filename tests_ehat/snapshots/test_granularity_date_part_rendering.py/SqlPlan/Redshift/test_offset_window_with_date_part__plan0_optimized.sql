@@ -4,7 +4,6 @@ sql_engine: Redshift
 ---
 WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , CASE WHEN EXTRACT(dow FROM ds) = 0 THEN EXTRACT(dow FROM ds) + 7 ELSE EXTRACT(dow FROM ds) END AS metric_time__extract_dow
@@ -17,40 +16,23 @@ WITH fct_bookings_rows AS (
     metric_time__extract_dow
     , SUM(__bookings) AS bookings
   FROM fct_bookings_rows
-  GROUP BY
-    metric_time__extract_dow
+  GROUP BY metric_time__extract_dow
 )
 
 , bookings_2_weeks_ago_by_extract_dow AS (
-  -- Join to Time Spine Dataset
   SELECT
     CASE WHEN EXTRACT(dow FROM mf_time_spine.ds) = 0 THEN EXTRACT(dow FROM mf_time_spine.ds) + 7 ELSE EXTRACT(dow FROM mf_time_spine.ds) END AS metric_time__extract_dow
     , SUM(fct_bookings_rows.__bookings) AS bookings_2_weeks_ago
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    fct_bookings_rows
-  ON
-    DATEADD(day, -14, mf_time_spine.ds) = fct_bookings_rows.metric_time__day
-  GROUP BY
-    CASE WHEN EXTRACT(dow FROM mf_time_spine.ds) = 0 THEN EXTRACT(dow FROM mf_time_spine.ds) + 7 ELSE EXTRACT(dow FROM mf_time_spine.ds) END
-)
-
-, bookings_and_more_by_extract_dow AS (
-  -- Combine Aggregated Outputs
-  SELECT
-    COALESCE(bookings_by_extract_dow.metric_time__extract_dow, bookings_2_weeks_ago_by_extract_dow.metric_time__extract_dow) AS metric_time__extract_dow
-    , MAX(bookings_by_extract_dow.bookings) AS bookings
-    , MAX(bookings_2_weeks_ago_by_extract_dow.bookings_2_weeks_ago) AS bookings_2_weeks_ago
-  FROM bookings_by_extract_dow
-  FULL OUTER JOIN
-    bookings_2_weeks_ago_by_extract_dow
-  ON
-    bookings_by_extract_dow.metric_time__extract_dow = bookings_2_weeks_ago_by_extract_dow.metric_time__extract_dow
-  GROUP BY
-    COALESCE(bookings_by_extract_dow.metric_time__extract_dow, bookings_2_weeks_ago_by_extract_dow.metric_time__extract_dow)
+  INNER JOIN fct_bookings_rows
+    ON DATEADD(day, -14, mf_time_spine.ds) = fct_bookings_rows.metric_time__day
+  GROUP BY CASE WHEN EXTRACT(dow FROM mf_time_spine.ds) = 0 THEN EXTRACT(dow FROM mf_time_spine.ds) + 7 ELSE EXTRACT(dow FROM mf_time_spine.ds) END
 )
 
 SELECT
-  metric_time__extract_dow
-  , bookings - bookings_2_weeks_ago AS bookings_growth_2_weeks
-FROM bookings_and_more_by_extract_dow
+  COALESCE(bookings_by_extract_dow.metric_time__extract_dow, bookings_2_weeks_ago_by_extract_dow.metric_time__extract_dow) AS metric_time__extract_dow
+  , MAX(bookings_by_extract_dow.bookings) - MAX(bookings_2_weeks_ago_by_extract_dow.bookings_2_weeks_ago) AS bookings_growth_2_weeks
+FROM bookings_by_extract_dow
+FULL OUTER JOIN bookings_2_weeks_ago_by_extract_dow
+  ON bookings_by_extract_dow.metric_time__extract_dow = bookings_2_weeks_ago_by_extract_dow.metric_time__extract_dow
+GROUP BY COALESCE(bookings_by_extract_dow.metric_time__extract_dow, bookings_2_weeks_ago_by_extract_dow.metric_time__extract_dow)

@@ -11,18 +11,15 @@ SELECT
   , bookings_join_to_time_spine_by_day_and_more.booking__is_instant AS booking__is_instant
   , bookings_join_to_time_spine_by_day_and_more.__bookings_join_to_time_spine AS bookings_join_to_time_spine
 FROM ***************************.mf_time_spine
-LEFT OUTER JOIN (
+INNER JOIN (
   SELECT
     toStartOfDay(ds) AS metric_time__day
     , is_instant AS booking__is_instant
     , SUM(1) AS __bookings_join_to_time_spine
   FROM ***************************.fct_bookings
   WHERE is_instant
-  GROUP BY
-    toStartOfDay(ds)
-    , is_instant
+  GROUP BY toStartOfDay(ds), is_instant
 ) bookings_join_to_time_spine_by_day_and_more
-ON
-  mf_time_spine.ds = bookings_join_to_time_spine_by_day_and_more.metric_time__day
+  ON mf_time_spine.ds = bookings_join_to_time_spine_by_day_and_more.metric_time__day
 WHERE bookings_join_to_time_spine_by_day_and_more.booking__is_instant
 SETTINGS join_use_nulls = 1

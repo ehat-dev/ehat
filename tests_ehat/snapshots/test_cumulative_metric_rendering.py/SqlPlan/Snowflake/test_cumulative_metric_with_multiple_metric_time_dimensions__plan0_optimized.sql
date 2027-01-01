@@ -12,22 +12,13 @@ SELECT
 FROM ***************************.mf_time_spine
 INNER JOIN (
   -- Read Elements From Semantic Model 'revenue'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', created_at) AS metric_time__day
     , DATE_TRUNC('month', created_at) AS metric_time__month
     , SUM(revenue) AS __revenue
   FROM ***************************.fct_revenue
-  GROUP BY
-    DATE_TRUNC('day', created_at)
-    , DATE_TRUNC('month', created_at)
+  GROUP BY DATE_TRUNC('day', created_at), DATE_TRUNC('month', created_at)
 ) revenue_by_day_and_month
-ON
-  (
-    revenue_by_day_and_month.metric_time__day <= mf_time_spine.ds
-  ) AND (
-    revenue_by_day_and_month.metric_time__day > DATEADD(month, -2, mf_time_spine.ds)
-  )
-GROUP BY
-  mf_time_spine.ds
-  , DATE_TRUNC('month', mf_time_spine.ds)
+  ON revenue_by_day_and_month.metric_time__day <= mf_time_spine.ds
+    AND revenue_by_day_and_month.metric_time__day > DATEADD(month, -2, mf_time_spine.ds)
+GROUP BY mf_time_spine.ds, DATE_TRUNC('month', mf_time_spine.ds)

@@ -4,7 +4,6 @@ sql_engine: Redshift
 ---
 WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , guest_id AS __bookers_fill_nulls_with_0_join_to_timespine
@@ -15,8 +14,7 @@ WITH fct_bookings_rows AS (
   SELECT
     metric_time__day
   FROM fct_bookings_rows
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 , bookers_fill_nulls_with_0_join_to_timespine_by_day AS (
@@ -25,35 +23,17 @@ WITH fct_bookings_rows AS (
     mf_time_spine.ds AS metric_time__day
     , COUNT(DISTINCT fct_bookings_rows.__bookers_fill_nulls_with_0_join_to_timespine) AS __bookers_fill_nulls_with_0_join_to_timespine
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    distinct_day
-  ON
-    (
-      distinct_day.metric_time__day <= mf_time_spine.ds
-    ) AND (
-      distinct_day.metric_time__day > DATEADD(day, -2, mf_time_spine.ds)
-    )
-  INNER JOIN
-    fct_bookings_rows
-  ON
-    distinct_day.metric_time__day = fct_bookings_rows.metric_time__day
-  GROUP BY
-    mf_time_spine.ds
-)
-
-, bookers_fill_nulls_with_0_join_to_timespine_by_day_2 AS (
-  -- Join to Time Spine Dataset
-  SELECT
-    mf_time_spine.ds AS metric_time__day
-    , bookers_fill_nulls_with_0_join_to_timespine_by_day.__bookers_fill_nulls_with_0_join_to_timespine AS __bookers_fill_nulls_with_0_join_to_timespine
-  FROM ***************************.mf_time_spine
-  LEFT OUTER JOIN
-    bookers_fill_nulls_with_0_join_to_timespine_by_day
-  ON
-    mf_time_spine.ds = bookers_fill_nulls_with_0_join_to_timespine_by_day.metric_time__day
+  INNER JOIN distinct_day
+    ON distinct_day.metric_time__day <= mf_time_spine.ds
+      AND distinct_day.metric_time__day > DATEADD(day, -2, mf_time_spine.ds)
+  INNER JOIN fct_bookings_rows
+    ON distinct_day.metric_time__day = fct_bookings_rows.metric_time__day
+  GROUP BY mf_time_spine.ds
 )
 
 SELECT
-  metric_time__day
-  , COALESCE(__bookers_fill_nulls_with_0_join_to_timespine, 0) AS every_two_days_bookers_fill_nulls_with_0
-FROM bookers_fill_nulls_with_0_join_to_timespine_by_day_2
+  mf_time_spine.ds AS metric_time__day
+  , COALESCE(bookers_fill_nulls_with_0_join_to_timespine_by_day.__bookers_fill_nulls_with_0_join_to_timespine, 0) AS every_two_days_bookers_fill_nulls_with_0
+FROM ***************************.mf_time_spine
+LEFT OUTER JOIN bookers_fill_nulls_with_0_join_to_timespine_by_day
+  ON mf_time_spine.ds = bookers_fill_nulls_with_0_join_to_timespine_by_day.metric_time__day

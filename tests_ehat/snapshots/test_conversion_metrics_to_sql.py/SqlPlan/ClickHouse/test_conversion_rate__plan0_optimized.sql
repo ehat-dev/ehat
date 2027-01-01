@@ -4,69 +4,23 @@ docstring:
   Test conversion metric data flow plan rendering.
 sql_engine: ClickHouse
 ---
-WITH fct_visits_rows AS (
+WITH visits_by_referrer_id AS (
   SELECT
-    toStartOfDay(ds) AS metric_time__day
-    , user_id AS user
-    , referrer_id AS visit__referrer_id
-    , 1 AS __visits
+    referrer_id AS visit__referrer_id
+    , SUM(1) AS __visits
   FROM ***************************.fct_visits
+  GROUP BY referrer_id
 )
 
-, visits_by_referrer_id AS (
+, fct_visits_with_fct_buys AS (
   SELECT
-    visit__referrer_id
-    , SUM(__visits) AS __visits
-  FROM fct_visits_rows
-  GROUP BY
-    visit__referrer_id
-)
-
-, fct_buys_with_fct_visits AS (
-  SELECT DISTINCT
-    FIRST_VALUE(fct_visits_rows.__visits) OVER (
-      PARTITION BY
-        fct_buys_rows.user
-        , fct_buys_rows.metric_time__day
-        , fct_buys_rows.mf_internal_uuid
-      ORDER BY
-        fct_visits_rows.metric_time__day DESC
-        , fct_visits_rows.visit__referrer_id
-      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-    ) AS __visits
-    , FIRST_VALUE(fct_visits_rows.visit__referrer_id) OVER (
-      PARTITION BY
-        fct_buys_rows.user
-        , fct_buys_rows.metric_time__day
-        , fct_buys_rows.mf_internal_uuid
-      ORDER BY
-        fct_visits_rows.metric_time__day DESC
-        , fct_visits_rows.visit__referrer_id
-      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-    ) AS visit__referrer_id
-    , FIRST_VALUE(fct_visits_rows.metric_time__day) OVER (
-      PARTITION BY
-        fct_buys_rows.user
-        , fct_buys_rows.metric_time__day
-        , fct_buys_rows.mf_internal_uuid
-      ORDER BY
-        fct_visits_rows.metric_time__day DESC
-        , fct_visits_rows.visit__referrer_id
-      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-    ) AS metric_time__day
-    , FIRST_VALUE(fct_visits_rows.user) OVER (
-      PARTITION BY
-        fct_buys_rows.user
-        , fct_buys_rows.metric_time__day
-        , fct_buys_rows.mf_internal_uuid
-      ORDER BY
-        fct_visits_rows.metric_time__day DESC
-        , fct_visits_rows.visit__referrer_id
-      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-    ) AS user
-    , fct_buys_rows.mf_internal_uuid AS mf_internal_uuid
+    fct_visits.referrer_id AS visit__referrer_id
     , fct_buys_rows.__buys AS __buys
-  FROM fct_visits_rows
+    , ROW_NUMBER() OVER (
+      PARTITION BY fct_buys_rows.mf_internal_uuid
+      ORDER BY toStartOfDay(fct_visits.ds) DESC, fct_visits.referrer_id
+    ) AS mf_internal_uuid__row_number
+  FROM ***************************.fct_visits
   INNER JOIN (
     SELECT
       toStartOfDay(ds) AS metric_time__day
@@ -75,41 +29,32 @@ WITH fct_visits_rows AS (
       , generateUUIDv4() AS mf_internal_uuid
     FROM ***************************.fct_buys
   ) fct_buys_rows
-  ON
-    (
-      fct_visits_rows.user = fct_buys_rows.user
-    ) AND (
-      (
-        fct_visits_rows.metric_time__day <= fct_buys_rows.metric_time__day
-      )
-    )
+    ON fct_visits.user_id = fct_buys_rows.user
+      AND toStartOfDay(fct_visits.ds) <= fct_buys_rows.metric_time__day
 )
 
-, fct_buys_with_fct_visits_by_referrer_id AS (
+, buys_by_referrer_id AS (
   SELECT
     visit__referrer_id
     , SUM(__buys) AS __buys
-  FROM fct_buys_with_fct_visits
-  GROUP BY
-    visit__referrer_id
+  FROM fct_visits_with_fct_buys
+  WHERE mf_internal_uuid__row_number = 1
+  GROUP BY visit__referrer_id
 )
 
-, visits_and_more_by_referrer_id AS (
+, visits_and_buys_by_referrer_id AS (
   SELECT
-    COALESCE(visits_by_referrer_id.visit__referrer_id, fct_buys_with_fct_visits_by_referrer_id.visit__referrer_id) AS visit__referrer_id
+    COALESCE(visits_by_referrer_id.visit__referrer_id, buys_by_referrer_id.visit__referrer_id) AS visit__referrer_id
     , MAX(visits_by_referrer_id.__visits) AS __visits
-    , MAX(fct_buys_with_fct_visits_by_referrer_id.__buys) AS __buys
+    , MAX(buys_by_referrer_id.__buys) AS __buys
   FROM visits_by_referrer_id
-  FULL OUTER JOIN
-    fct_buys_with_fct_visits_by_referrer_id
-  ON
-    visits_by_referrer_id.visit__referrer_id = fct_buys_with_fct_visits_by_referrer_id.visit__referrer_id
-  GROUP BY
-    COALESCE(visits_by_referrer_id.visit__referrer_id, fct_buys_with_fct_visits_by_referrer_id.visit__referrer_id)
+  FULL OUTER JOIN buys_by_referrer_id
+    ON visits_by_referrer_id.visit__referrer_id = buys_by_referrer_id.visit__referrer_id
+  GROUP BY COALESCE(visits_by_referrer_id.visit__referrer_id, buys_by_referrer_id.visit__referrer_id)
 )
 
 SELECT
   visit__referrer_id
   , CAST(__buys AS Nullable(Float64)) / CAST(NULLIF(__visits, 0) AS Nullable(Float64)) AS visit_buy_conversion_rate
-FROM visits_and_more_by_referrer_id
+FROM visits_and_buys_by_referrer_id
 SETTINGS join_use_nulls = 1

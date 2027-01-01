@@ -423,7 +423,6 @@ FROM (
         WHERE metric_time__extract_day = '2020-01-01'
       ) subq_3
     ) subq_4
-    GROUP BY
-      subq_4.metric_time__extract_year
+    GROUP BY subq_4.metric_time__extract_year
   ) subq_5
 ) subq_6

@@ -371,19 +371,14 @@ FROM (
                   FROM ***************************.fct_bookings bookings_source_src_28000
                 ) subq_0
               ) subq_1
-              ON
-                (
-                  subq_1.metric_time__day <= subq_2.metric_time__day
-                ) AND (
-                  subq_1.metric_time__day > DATE_SUB(CAST(subq_2.metric_time__day AS DATETIME), INTERVAL 2 day)
-                )
+                ON subq_1.metric_time__day <= subq_2.metric_time__day
+                  AND subq_1.metric_time__day > DATE_SUB(CAST(subq_2.metric_time__day AS DATETIME), INTERVAL 2 day)
             ) subq_4
           ) subq_5
           WHERE metric_time__day = '2020-01-03' or metric_time__day = '2020-01-07'
         ) subq_6
       ) subq_7
-      GROUP BY
-        metric_time__day
+      GROUP BY metric_time__day
     ) subq_8
   ) subq_9
 ) subq_10

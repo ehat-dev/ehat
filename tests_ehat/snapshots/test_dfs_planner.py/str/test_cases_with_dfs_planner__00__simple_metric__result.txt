@@ -40,5 +40,4 @@ Query for a simple metric.
       DATE_TRUNC('day', ds) AS metric_time__day
       , SUM(booking_value) AS booking_value
     FROM ***************************.fct_bookings
-    GROUP BY
-      DATE_TRUNC('day', ds)
+    GROUP BY DATE_TRUNC('day', ds)

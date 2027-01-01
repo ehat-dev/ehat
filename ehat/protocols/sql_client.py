@@ -55,15 +55,29 @@ class SqlEngine(Enum):
     def features(self) -> SqlEngineFeatures:
         """What this engine can do, and whether ehat's optimizers were tested on it."""
         if self is SqlEngine.BIGQUERY:
-            return SqlEngineFeatures(has_tested_optimizers=True, use_column_alias_in_group_by=True)
+            return SqlEngineFeatures(
+                has_tested_optimizers=True,
+                use_column_alias_in_group_by=True,
+                truncates_in_one_time_zone=True,
+                can_merge_join_keys=True,
+                # It can't partition by a FLOAT64.
+                can_partition_by_any_type=False,
+            )
         elif self is SqlEngine.CLICKHOUSE:
             return SqlEngineFeatures(
                 has_tested_optimizers=True, has_ambiguous_alias_resolution=True, empty_sum_is_null=False
             )
         elif self is SqlEngine.DATABRICKS:
             # Tested on open-source Spark.
-            return SqlEngineFeatures(has_tested_optimizers=True)
-        elif self is SqlEngine.DUCKDB or self is SqlEngine.POSTGRES or self is SqlEngine.SNOWFLAKE:
+            return SqlEngineFeatures(
+                has_tested_optimizers=True, truncates_in_one_time_zone=True, can_merge_join_keys=True
+            )
+        elif self is SqlEngine.DUCKDB or self is SqlEngine.POSTGRES:
+            return SqlEngineFeatures(
+                has_tested_optimizers=True, truncates_in_one_time_zone=True, can_merge_join_keys=True
+            )
+        elif self is SqlEngine.SNOWFLAKE:
+            # A TIMESTAMP_TZ value has its own time zone.
             return SqlEngineFeatures(has_tested_optimizers=True)
         elif self is SqlEngine.REDSHIFT:
             return SqlEngineFeatures()

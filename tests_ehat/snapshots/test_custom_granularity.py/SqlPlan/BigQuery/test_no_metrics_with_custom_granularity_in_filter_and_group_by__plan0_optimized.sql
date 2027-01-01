@@ -5,14 +5,10 @@ docstring:
 sql_engine: BigQuery
 ---
 -- Read Elements From Semantic Model 'listings_latest'
--- Join to Custom Granularity Dataset
 SELECT
   mf_time_spine.alien_day AS listing__ds__alien_day
 FROM ***************************.dim_listings_latest
-LEFT OUTER JOIN
-  ***************************.mf_time_spine
-ON
-  TIMESTAMP_TRUNC(dim_listings_latest.created_at, day) = mf_time_spine.ds
+INNER JOIN ***************************.mf_time_spine
+  ON TIMESTAMP_TRUNC(dim_listings_latest.created_at, day) = mf_time_spine.ds
 WHERE mf_time_spine.alien_day = '2020-01-01'
-GROUP BY
-  listing__ds__alien_day
+GROUP BY listing__ds__alien_day

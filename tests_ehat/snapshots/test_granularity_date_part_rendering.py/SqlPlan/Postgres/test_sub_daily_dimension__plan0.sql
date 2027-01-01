@@ -202,6 +202,5 @@ FROM (
       FROM ***************************.dim_users users_ds_source_src_28000
     ) subq_0
   ) subq_1
-  GROUP BY
-    subq_1.user__bio_added_ts__second
+  GROUP BY subq_1.user__bio_added_ts__second
 ) subq_2

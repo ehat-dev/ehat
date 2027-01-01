@@ -241,7 +241,6 @@ FROM (
         ) subq_1
       ) subq_2
     ) subq_3
-    GROUP BY
-      booking__paid_at__day
+    GROUP BY booking__paid_at__day
   ) subq_4
 ) subq_5

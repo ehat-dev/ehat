@@ -7,7 +7,6 @@ docstring:
 sql_engine: DuckDB
 ---
 WITH filtered_mf_time_spine AS (
-  -- Read From Time Spine 'mf_time_spine'
   SELECT
     ds AS metric_time__day
   FROM ***************************.mf_time_spine
@@ -16,30 +15,19 @@ WITH filtered_mf_time_spine AS (
 
 , instant_bookings_with_measure_filter_by_day_and_more AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , is_instant AS booking__is_instant
     , SUM(1) AS __instant_bookings_with_measure_filter
   FROM ***************************.fct_bookings
-  WHERE (
-    is_instant
-  ) AND (
-    listing_id IS NOT NULL
-  ) AND (
-    DATE_TRUNC('day', ds) > '2020-01-01'
-  )
-  GROUP BY
-    DATE_TRUNC('day', ds)
-    , is_instant
+  WHERE is_instant AND listing_id IS NOT NULL AND DATE_TRUNC('day', ds) > '2020-01-01'
+  GROUP BY DATE_TRUNC('day', ds), is_instant
 )
 
 SELECT
-  filtered_mf_time_spine.metric_time__day AS metric_time__day
-  , instant_bookings_with_measure_filter_by_day_and_more.booking__is_instant AS booking__is_instant
+  filtered_mf_time_spine.metric_time__day
+  , instant_bookings_with_measure_filter_by_day_and_more.booking__is_instant
   , instant_bookings_with_measure_filter_by_day_and_more.__instant_bookings_with_measure_filter AS instant_bookings_with_measure_filter
 FROM filtered_mf_time_spine
-LEFT OUTER JOIN
-  instant_bookings_with_measure_filter_by_day_and_more
-ON
-  filtered_mf_time_spine.metric_time__day = instant_bookings_with_measure_filter_by_day_and_more.metric_time__day
+LEFT OUTER JOIN instant_bookings_with_measure_filter_by_day_and_more
+  ON filtered_mf_time_spine.metric_time__day = instant_bookings_with_measure_filter_by_day_and_more.metric_time__day

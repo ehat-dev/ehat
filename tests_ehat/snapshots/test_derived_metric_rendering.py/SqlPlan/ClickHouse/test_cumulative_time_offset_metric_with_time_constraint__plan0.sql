@@ -194,7 +194,7 @@ FROM (
                     SELECT
                       subq_6.ds AS metric_time__day
                     FROM ***************************.mf_time_spine subq_6
-                    WHERE subq_6.ds BETWEEN '2019-12-17' AND '2020-01-02'
+                    WHERE subq_6.ds BETWEEN '2019-12-17' AND '2019-12-31'
                   ) subq_5
                   INNER JOIN (
                     SELECT
@@ -516,22 +516,16 @@ FROM (
                         FROM ***************************.fct_bookings bookings_source_src_28000
                       ) subq_2
                     ) subq_3
-                    WHERE subq_3.metric_time__day BETWEEN '2019-12-15' AND '2020-01-02'
+                    WHERE subq_3.metric_time__day BETWEEN '2019-12-15' AND '2019-12-31'
                   ) subq_4
-                  ON
-                    (
-                      subq_4.metric_time__day <= subq_5.metric_time__day
-                    ) AND (
-                      subq_4.metric_time__day > addDays(subq_5.metric_time__day, -2)
-                    )
+                    ON subq_4.metric_time__day <= subq_5.metric_time__day
+                      AND subq_4.metric_time__day > addDays(subq_5.metric_time__day, -2)
                 ) subq_7
               ) subq_8
             ) subq_9
-            GROUP BY
-              subq_9.metric_time__day
+            GROUP BY subq_9.metric_time__day
           ) subq_10
-          ON
-            addDays(subq_15.metric_time__day, -2) = subq_10.metric_time__day
+            ON addDays(subq_15.metric_time__day, -2) = subq_10.metric_time__day
         ) subq_16
         WHERE subq_16.metric_time__day BETWEEN '2019-12-19' AND '2020-01-02'
       ) subq_17

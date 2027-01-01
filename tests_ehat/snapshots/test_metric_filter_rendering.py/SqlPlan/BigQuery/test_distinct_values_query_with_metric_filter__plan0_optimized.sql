@@ -9,20 +9,16 @@ SELECT
 FROM ***************************.dim_lux_listing_id_mapping
 FULL OUTER JOIN (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     listing_id AS listing
     , SUM(1) AS listing__bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    listing
+  GROUP BY listing
 ) bookings_by_listing
-ON
-  dim_lux_listing_id_mapping.listing_id = bookings_by_listing.listing
+  ON dim_lux_listing_id_mapping.listing_id = bookings_by_listing.listing
 WHERE COALESCE(bookings_by_listing.listing__bookings, CASE
   WHEN COALESCE(dim_lux_listing_id_mapping.listing_id, bookings_by_listing.listing) IS NULL
     THEN NULL
   ELSE 0
 END) > 2
-GROUP BY
-  listing
+GROUP BY listing

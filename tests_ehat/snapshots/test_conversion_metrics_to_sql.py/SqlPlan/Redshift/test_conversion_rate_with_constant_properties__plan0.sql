@@ -122,9 +122,7 @@ FROM (
           ) subq_1
         ) subq_2
       ) subq_3
-      GROUP BY
-        subq_3.metric_time__day
-        , subq_3.visit__referrer_id
+      GROUP BY subq_3.metric_time__day, subq_3.visit__referrer_id
     ) subq_4
     FULL OUTER JOIN (
       -- Aggregate Inputs for Simple Metrics
@@ -154,70 +152,18 @@ FROM (
               , subq_11.__buys
               , subq_11.__visits
             FROM (
-              -- Dedupe the fanout with mf_internal_uuid in the conversion data set
-              SELECT DISTINCT
-                FIRST_VALUE(subq_7.__visits) OVER (
-                  PARTITION BY
-                    subq_10."user"
-                    , subq_10.metric_time__day
-                    , subq_10.mf_internal_uuid
-                    , subq_10.session_id
-                  ORDER BY
-                    subq_7.metric_time__day DESC
-                    , subq_7.session
-                    , subq_7.visit__referrer_id
-                  ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                ) AS __visits
-                , FIRST_VALUE(subq_7.visit__referrer_id) OVER (
-                  PARTITION BY
-                    subq_10."user"
-                    , subq_10.metric_time__day
-                    , subq_10.mf_internal_uuid
-                    , subq_10.session_id
-                  ORDER BY
-                    subq_7.metric_time__day DESC
-                    , subq_7.session
-                    , subq_7.visit__referrer_id
-                  ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                ) AS visit__referrer_id
-                , FIRST_VALUE(subq_7.metric_time__day) OVER (
-                  PARTITION BY
-                    subq_10."user"
-                    , subq_10.metric_time__day
-                    , subq_10.mf_internal_uuid
-                    , subq_10.session_id
-                  ORDER BY
-                    subq_7.metric_time__day DESC
-                    , subq_7.session
-                    , subq_7.visit__referrer_id
-                  ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                ) AS metric_time__day
-                , FIRST_VALUE(subq_7."user") OVER (
-                  PARTITION BY
-                    subq_10."user"
-                    , subq_10.metric_time__day
-                    , subq_10.mf_internal_uuid
-                    , subq_10.session_id
-                  ORDER BY
-                    subq_7.metric_time__day DESC
-                    , subq_7.session
-                    , subq_7.visit__referrer_id
-                  ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                ) AS "user"
-                , FIRST_VALUE(subq_7.session) OVER (
-                  PARTITION BY
-                    subq_10."user"
-                    , subq_10.metric_time__day
-                    , subq_10.mf_internal_uuid
-                    , subq_10.session_id
-                  ORDER BY
-                    subq_7.metric_time__day DESC
-                    , subq_7.session
-                    , subq_7.visit__referrer_id
-                  ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                ) AS session
-                , subq_10.mf_internal_uuid AS mf_internal_uuid
-                , subq_10.__buys AS __buys
+              -- Number the base events of each conversion, starting with the latest one
+              SELECT
+                subq_7.metric_time__day
+                , subq_7."user"
+                , subq_7.session
+                , subq_7.visit__referrer_id
+                , subq_7.__visits
+                , subq_10.__buys
+                , ROW_NUMBER() OVER (
+                  PARTITION BY subq_10.mf_internal_uuid
+                  ORDER BY subq_7.metric_time__day DESC, subq_7.session, subq_7.visit__referrer_id
+                ) AS mf_internal_uuid__row_number
               FROM (
                 -- Select: ['__visits', 'visit__referrer_id', 'metric_time__day', 'user', 'session']
                 SELECT
@@ -371,7 +317,7 @@ FROM (
                   , subq_9.__buys_null_filled
                   , subq_9.__buys
                   , subq_9.__buys_fill_nulls_with_0
-                  , CONCAT(CAST(RANDOM()*100000000 AS INT)::VARCHAR,CAST(RANDOM()*100000000 AS INT)::VARCHAR) AS mf_internal_uuid
+                  , CAST(RANDOM()*100000000 AS INT)::VARCHAR || '-' || CAST(RANDOM()*100000000 AS INT)::VARCHAR || '-' || CAST(RANDOM()*100000000 AS INT)::VARCHAR AS mf_internal_uuid
                 FROM (
                   -- Metric Time Dimension 'ds'
                   SELECT
@@ -476,32 +422,19 @@ FROM (
                   ) subq_8
                 ) subq_9
               ) subq_10
-              ON
-                (
-                  subq_7."user" = subq_10."user"
-                ) AND (
-                  subq_7.session = subq_10.session_id
-                ) AND (
-                  (
-                    subq_7.metric_time__day <= subq_10.metric_time__day
-                  ) AND (
-                    subq_7.metric_time__day > DATEADD(day, -7, subq_10.metric_time__day)
-                  )
-                )
+                ON subq_7."user" = subq_10."user"
+                  AND subq_7.session = subq_10.session_id
+                  AND subq_7.metric_time__day <= subq_10.metric_time__day
+                  AND subq_7.metric_time__day > DATEADD(day, -7, subq_10.metric_time__day)
             ) subq_11
+            WHERE subq_11.mf_internal_uuid__row_number = 1
           ) subq_12
         ) subq_13
       ) subq_14
-      GROUP BY
-        subq_14.metric_time__day
-        , subq_14.visit__referrer_id
+      GROUP BY subq_14.metric_time__day, subq_14.visit__referrer_id
     ) subq_15
-    ON
-      (
-        subq_4.visit__referrer_id = subq_15.visit__referrer_id
-      ) AND (
-        subq_4.metric_time__day = subq_15.metric_time__day
-      )
+      ON subq_4.visit__referrer_id = subq_15.visit__referrer_id
+        AND subq_4.metric_time__day = subq_15.metric_time__day
     GROUP BY
       COALESCE(subq_4.metric_time__day, subq_15.metric_time__day)
       , COALESCE(subq_4.visit__referrer_id, subq_15.visit__referrer_id)

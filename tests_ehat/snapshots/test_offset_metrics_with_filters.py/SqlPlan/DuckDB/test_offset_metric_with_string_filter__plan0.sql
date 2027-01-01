@@ -25,8 +25,8 @@ FROM (
     FROM (
       -- Join to Time Spine Dataset
       SELECT
-        subq_9.metric_time__day AS metric_time__day
-        , subq_5.__bookings AS __bookings
+        subq_9.metric_time__day
+        , subq_5.__bookings
       FROM (
         -- Select: ['metric_time__day']
         SELECT
@@ -307,11 +307,9 @@ FROM (
             WHERE TRUE
           ) subq_3
         ) subq_4
-        GROUP BY
-          subq_4.metric_time__day
+        GROUP BY subq_4.metric_time__day
       ) subq_5
-      ON
-        subq_9.metric_time__day - INTERVAL 5 day = subq_5.metric_time__day
+        ON subq_9.metric_time__day - INTERVAL 5 day = subq_5.metric_time__day
     ) subq_10
   ) subq_11
 ) subq_12

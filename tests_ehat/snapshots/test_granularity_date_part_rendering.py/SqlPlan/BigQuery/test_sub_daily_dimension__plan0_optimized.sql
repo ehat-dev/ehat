@@ -6,5 +6,4 @@ sql_engine: BigQuery
 SELECT
   TIMESTAMP_TRUNC(bio_added_ts, second) AS user__bio_added_ts__second
 FROM ***************************.dim_users
-GROUP BY
-  user__bio_added_ts__second
+GROUP BY user__bio_added_ts__second

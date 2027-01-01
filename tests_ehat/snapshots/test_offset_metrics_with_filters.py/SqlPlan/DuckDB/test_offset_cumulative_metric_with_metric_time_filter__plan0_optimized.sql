@@ -9,7 +9,6 @@ expectation_description:
   rather than inside the pre-offset cumulative input.
 ---
 WITH filtered_mf_time_spine AS (
-  -- Read From Time Spine 'mf_time_spine'
   SELECT
     ds AS metric_time__day
   FROM ***************************.mf_time_spine
@@ -18,13 +17,11 @@ WITH filtered_mf_time_spine AS (
 
 , bookings_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , SUM(1) AS __bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    DATE_TRUNC('day', ds)
+  GROUP BY DATE_TRUNC('day', ds)
 )
 
 , bookings_by_day_2 AS (
@@ -33,31 +30,15 @@ WITH filtered_mf_time_spine AS (
     mf_time_spine.ds AS metric_time__day
     , SUM(bookings_by_day.__bookings) AS __bookings
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    bookings_by_day
-  ON
-    (
-      bookings_by_day.metric_time__day <= mf_time_spine.ds
-    ) AND (
-      bookings_by_day.metric_time__day > mf_time_spine.ds - INTERVAL 7 day
-    )
-  GROUP BY
-    mf_time_spine.ds
-)
-
-, trailing_7_days_bookings_1_week_ago_by_day AS (
-  -- Join to Time Spine Dataset
-  SELECT
-    filtered_mf_time_spine.metric_time__day AS metric_time__day
-    , bookings_by_day_2.__bookings AS trailing_7_days_bookings_1_week_ago
-  FROM filtered_mf_time_spine
-  INNER JOIN
-    bookings_by_day_2
-  ON
-    filtered_mf_time_spine.metric_time__day - INTERVAL 1 week = bookings_by_day_2.metric_time__day
+  INNER JOIN bookings_by_day
+    ON bookings_by_day.metric_time__day <= mf_time_spine.ds
+      AND bookings_by_day.metric_time__day > mf_time_spine.ds - INTERVAL 7 day
+  GROUP BY mf_time_spine.ds
 )
 
 SELECT
-  metric_time__day
-  , trailing_7_days_bookings_1_week_ago AS trailing_7_days_bookings_offset_1_week
-FROM trailing_7_days_bookings_1_week_ago_by_day
+  filtered_mf_time_spine.metric_time__day
+  , bookings_by_day_2.__bookings AS trailing_7_days_bookings_offset_1_week
+FROM filtered_mf_time_spine
+INNER JOIN bookings_by_day_2
+  ON filtered_mf_time_spine.metric_time__day - INTERVAL 1 week = bookings_by_day_2.metric_time__day

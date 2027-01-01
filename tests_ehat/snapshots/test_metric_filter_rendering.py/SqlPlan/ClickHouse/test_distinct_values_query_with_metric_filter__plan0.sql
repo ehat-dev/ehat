@@ -19,11 +19,7 @@ FROM (
         , subq_12.listing__bookings
       FROM (
         SELECT
-          COALESCE(subq_11.listing__bookings, CASE
-            WHEN COALESCE(subq_4.listing, subq_11.listing) IS NULL
-              THEN NULL
-            ELSE 0
-          END) AS listing__bookings
+          COALESCE(subq_11.listing__bookings, CASE WHEN COALESCE(subq_4.listing, subq_11.listing) IS NULL THEN NULL ELSE 0 END) AS listing__bookings
           , COALESCE(subq_4.listing, subq_11.listing) AS listing
           , subq_4.lux_listing AS lux_listing
           , subq_4.listing__lux_listing AS listing__lux_listing
@@ -267,18 +263,15 @@ FROM (
                   ) subq_6
                 ) subq_7
               ) subq_8
-              GROUP BY
-                subq_8.listing
+              GROUP BY subq_8.listing
             ) subq_9
           ) subq_10
         ) subq_11
-        ON
-          subq_4.listing = subq_11.listing
+          ON subq_4.listing = subq_11.listing
       ) subq_12
     ) subq_13
     WHERE listing__bookings > 2
   ) subq_14
-  GROUP BY
-    subq_14.listing
+  GROUP BY subq_14.listing
 ) subq_15
 SETTINGS join_use_nulls = 1

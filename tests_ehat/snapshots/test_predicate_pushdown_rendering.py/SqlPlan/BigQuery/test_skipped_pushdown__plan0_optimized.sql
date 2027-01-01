@@ -14,17 +14,13 @@ SELECT
   , SUM(fct_bookings_rows.__bookings) AS bookings
 FROM (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     listing_id AS listing
     , is_instant AS booking__is_instant
     , 1 AS __bookings
   FROM ***************************.fct_bookings
 ) fct_bookings_rows
-LEFT OUTER JOIN
-  ***************************.dim_listings_latest
-ON
-  fct_bookings_rows.listing = dim_listings_latest.listing_id
+LEFT OUTER JOIN ***************************.dim_listings_latest
+  ON fct_bookings_rows.listing = dim_listings_latest.listing_id
 WHERE fct_bookings_rows.booking__is_instant OR dim_listings_latest.is_lux
-GROUP BY
-  listing__country_latest
+GROUP BY listing__country_latest

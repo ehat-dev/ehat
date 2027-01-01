@@ -11,7 +11,6 @@ expectation_description:
   stay on the pre-offset metric input.
 ---
 WITH filtered_mf_time_spine AS (
-  -- Read From Time Spine 'mf_time_spine'
   SELECT
     ds AS metric_time__day
   FROM ***************************.mf_time_spine
@@ -20,7 +19,6 @@ WITH filtered_mf_time_spine AS (
 
 , fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , listing_id AS listing
@@ -30,31 +28,18 @@ WITH filtered_mf_time_spine AS (
 
 , bookings_by_day AS (
   SELECT
-    fct_bookings_rows.metric_time__day AS metric_time__day
+    fct_bookings_rows.metric_time__day
     , SUM(fct_bookings_rows.__bookings) AS __bookings
   FROM fct_bookings_rows
-  LEFT OUTER JOIN
-    ***************************.dim_listings_latest
-  ON
-    fct_bookings_rows.listing = dim_listings_latest.listing_id
+  INNER JOIN ***************************.dim_listings_latest
+    ON fct_bookings_rows.listing = dim_listings_latest.listing_id
   WHERE dim_listings_latest.country == 'us'
-  GROUP BY
-    fct_bookings_rows.metric_time__day
-)
-
-, bookings_by_day_2 AS (
-  -- Join to Time Spine Dataset
-  SELECT
-    filtered_mf_time_spine.metric_time__day AS metric_time__day
-    , bookings_by_day.__bookings AS bookings
-  FROM filtered_mf_time_spine
-  INNER JOIN
-    bookings_by_day
-  ON
-    filtered_mf_time_spine.metric_time__day - INTERVAL 5 day = bookings_by_day.metric_time__day
+  GROUP BY fct_bookings_rows.metric_time__day
 )
 
 SELECT
-  metric_time__day
-  , 2 * bookings AS bookings_offset_once
-FROM bookings_by_day_2
+  filtered_mf_time_spine.metric_time__day
+  , 2 * bookings_by_day.__bookings AS bookings_offset_once
+FROM filtered_mf_time_spine
+INNER JOIN bookings_by_day
+  ON filtered_mf_time_spine.metric_time__day - INTERVAL 5 day = bookings_by_day.metric_time__day

@@ -9,7 +9,6 @@ SELECT
   country AS listing__country_latest
 FROM ***************************.dim_listings_latest
 WHERE country = 'us'
-GROUP BY
-  listing__country_latest
+GROUP BY listing__country_latest
 ORDER BY listing__country_latest DESC
 LIMIT 100

@@ -252,8 +252,7 @@ FROM (
             ) subq_1
           ) subq_2
         ) subq_3
-        GROUP BY
-          metric_time__quarter
+        GROUP BY metric_time__quarter
       ) subq_4
     ) subq_5
     FULL OUTER JOIN (
@@ -644,18 +643,14 @@ FROM (
                   FROM ***************************.fct_bookings bookings_source_src_28000
                 ) subq_0
               ) subq_6
-              ON
-                DATE_SUB(CAST(subq_10.metric_time__day AS DATETIME), INTERVAL 14 day) = subq_6.metric_time__day
+                ON DATE_SUB(CAST(subq_10.metric_time__day AS DATETIME), INTERVAL 14 day) = subq_6.metric_time__day
             ) subq_11
           ) subq_12
         ) subq_13
-        GROUP BY
-          metric_time__quarter
+        GROUP BY metric_time__quarter
       ) subq_14
     ) subq_15
-    ON
-      subq_5.metric_time__quarter = subq_15.metric_time__quarter
-    GROUP BY
-      metric_time__quarter
+      ON subq_5.metric_time__quarter = subq_15.metric_time__quarter
+    GROUP BY metric_time__quarter
   ) subq_16
 ) subq_17

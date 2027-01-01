@@ -121,9 +121,7 @@ FROM (
           WHERE visit__referrer_id = 'ref_id_01'
         ) subq_3
       ) subq_4
-      GROUP BY
-        subq_4.metric_time__day
-        , subq_4.visit__referrer_id
+      GROUP BY subq_4.metric_time__day, subq_4.visit__referrer_id
     ) subq_5
     FULL OUTER JOIN (
       SELECT
@@ -155,49 +153,16 @@ FROM (
                 , subq_12.__buys AS buys
                 , subq_12.__visits AS visits
               FROM (
-                SELECT DISTINCT
-                  FIRST_VALUE(subq_8.__visits) OVER (
-                    PARTITION BY
-                      subq_11.user
-                      , subq_11.metric_time__day
-                      , subq_11.mf_internal_uuid
-                    ORDER BY
-                      subq_8.metric_time__day DESC
-                      , subq_8.visit__referrer_id
-                    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                  ) AS __visits
-                  , FIRST_VALUE(subq_8.visit__referrer_id) OVER (
-                    PARTITION BY
-                      subq_11.user
-                      , subq_11.metric_time__day
-                      , subq_11.mf_internal_uuid
-                    ORDER BY
-                      subq_8.metric_time__day DESC
-                      , subq_8.visit__referrer_id
-                    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                  ) AS visit__referrer_id
-                  , FIRST_VALUE(subq_8.metric_time__day) OVER (
-                    PARTITION BY
-                      subq_11.user
-                      , subq_11.metric_time__day
-                      , subq_11.mf_internal_uuid
-                    ORDER BY
-                      subq_8.metric_time__day DESC
-                      , subq_8.visit__referrer_id
-                    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                  ) AS metric_time__day
-                  , FIRST_VALUE(subq_8.user) OVER (
-                    PARTITION BY
-                      subq_11.user
-                      , subq_11.metric_time__day
-                      , subq_11.mf_internal_uuid
-                    ORDER BY
-                      subq_8.metric_time__day DESC
-                      , subq_8.visit__referrer_id
-                    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                  ) AS user
-                  , subq_11.mf_internal_uuid AS mf_internal_uuid
+                SELECT
+                  subq_8.metric_time__day AS metric_time__day
+                  , subq_8.user AS user
+                  , subq_8.visit__referrer_id AS visit__referrer_id
+                  , subq_8.__visits AS __visits
                   , subq_11.__buys AS __buys
+                  , ROW_NUMBER() OVER (
+                    PARTITION BY subq_11.mf_internal_uuid
+                    ORDER BY subq_8.metric_time__day DESC, subq_8.visit__referrer_id
+                  ) AS mf_internal_uuid__row_number
                 FROM (
                   SELECT
                     subq_7.metric_time__day
@@ -447,28 +412,19 @@ FROM (
                     ) subq_9
                   ) subq_10
                 ) subq_11
-                ON
-                  (
-                    subq_8.user = subq_11.user
-                  ) AND (
-                    (subq_8.metric_time__day <= subq_11.metric_time__day)
-                  )
+                  ON subq_8.user = subq_11.user
+                    AND subq_8.metric_time__day <= subq_11.metric_time__day
               ) subq_12
+              WHERE subq_12.mf_internal_uuid__row_number = 1
             ) subq_13
             WHERE visit__referrer_id = 'ref_id_01'
           ) subq_14
         ) subq_15
       ) subq_16
-      GROUP BY
-        subq_16.metric_time__day
-        , subq_16.visit__referrer_id
+      GROUP BY subq_16.metric_time__day, subq_16.visit__referrer_id
     ) subq_17
-    ON
-      (
-        subq_5.visit__referrer_id = subq_17.visit__referrer_id
-      ) AND (
-        subq_5.metric_time__day = subq_17.metric_time__day
-      )
+      ON subq_5.visit__referrer_id = subq_17.visit__referrer_id
+        AND subq_5.metric_time__day = subq_17.metric_time__day
     GROUP BY
       COALESCE(subq_5.metric_time__day, subq_17.metric_time__day)
       , COALESCE(subq_5.visit__referrer_id, subq_17.visit__referrer_id)

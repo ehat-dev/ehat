@@ -4,7 +4,6 @@ sql_engine: Snowflake
 ---
 WITH overall_bookings AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     SUM(1) AS bookings
   FROM ***************************.fct_bookings
@@ -13,7 +12,6 @@ WITH overall_bookings AS (
 
 , overall_listings AS (
   -- Read Elements From Semantic Model 'listings_latest'
-  -- Metric Time Dimension 'ds'
   SELECT
     SUM(1) AS listings
   FROM ***************************.dim_listings_latest
@@ -24,5 +22,4 @@ SELECT
   MAX(overall_bookings.bookings) AS bookings
   , MAX(overall_listings.listings) AS listings
 FROM overall_bookings
-CROSS JOIN
-  overall_listings
+CROSS JOIN overall_listings

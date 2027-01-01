@@ -19,8 +19,8 @@ FROM (
     -- Join Standard Outputs
     SELECT
       subq_3.country_latest AS listing__country_latest
-      , subq_1.listing AS listing
-      , subq_1.__bookings AS __bookings
+      , subq_1.listing
+      , subq_1.__bookings
     FROM (
       -- Select: ['__bookings', 'listing']
       SELECT
@@ -198,10 +198,7 @@ FROM (
         FROM ***************************.dim_listings_latest listings_latest_src_28000
       ) subq_2
     ) subq_3
-    ON
-      subq_1.listing = subq_3.listing
+      ON subq_1.listing = subq_3.listing
   ) subq_4
-  GROUP BY
-    subq_4.listing
-    , subq_4.listing__country_latest
+  GROUP BY subq_4.listing, subq_4.listing__country_latest
 ) subq_5

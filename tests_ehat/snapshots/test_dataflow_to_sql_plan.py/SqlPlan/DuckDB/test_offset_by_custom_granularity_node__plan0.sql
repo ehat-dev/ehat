@@ -23,10 +23,7 @@ FROM (
         ORDER BY subq_0.ds__day
         ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
       ) AS ds__alien_day__last_value
-      , ROW_NUMBER() OVER (
-        PARTITION BY subq_0.ds__alien_day
-        ORDER BY subq_0.ds__day
-      ) AS ds__day__row_number
+      , ROW_NUMBER() OVER (PARTITION BY subq_0.ds__alien_day ORDER BY subq_0.ds__day) AS ds__day__row_number
     FROM (
       -- Read From Time Spine 'mf_time_spine'
       SELECT
@@ -47,7 +44,7 @@ FROM (
   )
 
   SELECT
-    cte_0.ds__day AS ds__day
+    cte_0.ds__day
     , CASE
       WHEN (subq_2.ds__alien_day__first_value__lead + INTERVAL (cte_0.ds__day__row_number - 1) day) <= subq_2.ds__alien_day__last_value__lead
         THEN subq_2.ds__alien_day__first_value__lead + INTERVAL (cte_0.ds__day__row_number - 1) day
@@ -58,8 +55,12 @@ FROM (
     -- Offset Custom Granularity Bounds
     SELECT
       subq_1.ds__alien_day
-      , LEAD(subq_1.ds__alien_day__first_value, 3) OVER (ORDER BY subq_1.ds__alien_day__first_value) AS ds__alien_day__first_value__lead
-      , LEAD(subq_1.ds__alien_day__last_value, 3) OVER (ORDER BY subq_1.ds__alien_day__first_value) AS ds__alien_day__last_value__lead
+      , LEAD(subq_1.ds__alien_day__first_value, 3) OVER (
+        ORDER BY subq_1.ds__alien_day__first_value
+      ) AS ds__alien_day__first_value__lead
+      , LEAD(subq_1.ds__alien_day__last_value, 3) OVER (
+        ORDER BY subq_1.ds__alien_day__first_value
+      ) AS ds__alien_day__last_value__lead
     FROM (
       -- Get Unique Rows for Custom Granularity Bounds
       SELECT
@@ -73,7 +74,6 @@ FROM (
         , cte_0.ds__alien_day__last_value
     ) subq_1
   ) subq_2
-  ON
-    cte_0.ds__alien_day = subq_2.ds__alien_day
+    ON cte_0.ds__alien_day = subq_2.ds__alien_day
   WHERE ds__alien_day__first_value__lead IS NOT NULL
 ) subq_3

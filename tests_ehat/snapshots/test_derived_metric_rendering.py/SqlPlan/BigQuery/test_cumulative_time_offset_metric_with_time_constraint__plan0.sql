@@ -210,10 +210,10 @@ FROM (
                     SELECT
                       subq_6.ds AS metric_time__day
                     FROM ***************************.mf_time_spine subq_6
-                    WHERE subq_6.ds BETWEEN '2019-12-17' AND '2020-01-02'
+                    WHERE subq_6.ds BETWEEN '2019-12-17' AND '2019-12-31'
                   ) subq_5
                   INNER JOIN (
-                    -- Constrain Time Range to [2019-12-15T00:00:00, 2020-01-02T00:00:00]
+                    -- Constrain Time Range to [2019-12-15T00:00:00, 2019-12-31T23:59:59]
                     SELECT
                       subq_3.ds__day
                       , subq_3.ds__week
@@ -535,22 +535,16 @@ FROM (
                         FROM ***************************.fct_bookings bookings_source_src_28000
                       ) subq_2
                     ) subq_3
-                    WHERE subq_3.metric_time__day BETWEEN '2019-12-15' AND '2020-01-02'
+                    WHERE subq_3.metric_time__day BETWEEN '2019-12-15' AND '2019-12-31'
                   ) subq_4
-                  ON
-                    (
-                      subq_4.metric_time__day <= subq_5.metric_time__day
-                    ) AND (
-                      subq_4.metric_time__day > DATE_SUB(CAST(subq_5.metric_time__day AS DATETIME), INTERVAL 2 day)
-                    )
+                    ON subq_4.metric_time__day <= subq_5.metric_time__day
+                      AND subq_4.metric_time__day > DATE_SUB(CAST(subq_5.metric_time__day AS DATETIME), INTERVAL 2 day)
                 ) subq_7
               ) subq_8
             ) subq_9
-            GROUP BY
-              metric_time__day
+            GROUP BY metric_time__day
           ) subq_10
-          ON
-            DATE_SUB(CAST(subq_15.metric_time__day AS DATETIME), INTERVAL 2 day) = subq_10.metric_time__day
+            ON DATE_SUB(CAST(subq_15.metric_time__day AS DATETIME), INTERVAL 2 day) = subq_10.metric_time__day
         ) subq_16
         WHERE subq_16.metric_time__day BETWEEN '2019-12-19' AND '2020-01-02'
       ) subq_17

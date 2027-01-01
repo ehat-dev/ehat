@@ -182,11 +182,9 @@ FROM (
                         ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                       ) AS ds__alien_day__lead
                     FROM cte_2
-                    GROUP BY
-                      cte_2.ds__alien_day
+                    GROUP BY cte_2.ds__alien_day
                   ) subq_3
-                  ON
-                    cte_2.ds__alien_day = subq_3.ds__alien_day
+                    ON cte_2.ds__alien_day = subq_3.ds__alien_day
                   WHERE ds__alien_day__lead IS NOT NULL
                 ) subq_4
               ) subq_5
@@ -402,14 +400,11 @@ FROM (
                 FROM ***************************.fct_bookings bookings_source_src_28000
               ) subq_1
             ) subq_2
-            ON
-              subq_6.ds__day = subq_2.metric_time__day
+              ON subq_6.ds__day = subq_2.metric_time__day
           ) subq_7
         ) subq_8
       ) subq_9
-      GROUP BY
-        subq_9.metric_time__alien_day
-        , subq_9.booking__ds__alien_day
+      GROUP BY subq_9.metric_time__alien_day, subq_9.booking__ds__alien_day
     ) subq_10
   ) subq_11
 ) subq_12

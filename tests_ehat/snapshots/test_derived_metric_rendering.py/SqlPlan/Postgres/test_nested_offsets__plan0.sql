@@ -14,8 +14,8 @@ FROM (
   FROM (
     -- Join to Time Spine Dataset
     SELECT
-      subq_15.metric_time__day AS metric_time__day
-      , subq_11.bookings_offset_once AS bookings_offset_once
+      subq_15.metric_time__day
+      , subq_11.bookings_offset_once
     FROM (
       -- Select: ['metric_time__day']
       SELECT
@@ -72,8 +72,8 @@ FROM (
         FROM (
           -- Join to Time Spine Dataset
           SELECT
-            subq_8.metric_time__day AS metric_time__day
-            , subq_4.__bookings AS __bookings
+            subq_8.metric_time__day
+            , subq_4.__bookings
           FROM (
             -- Select: ['metric_time__day']
             SELECT
@@ -347,15 +347,12 @@ FROM (
                 ) subq_1
               ) subq_2
             ) subq_3
-            GROUP BY
-              subq_3.metric_time__day
+            GROUP BY subq_3.metric_time__day
           ) subq_4
-          ON
-            subq_8.metric_time__day - MAKE_INTERVAL(days => 5) = subq_4.metric_time__day
+            ON subq_8.metric_time__day - MAKE_INTERVAL(days => 5) = subq_4.metric_time__day
         ) subq_9
       ) subq_10
     ) subq_11
-    ON
-      subq_15.metric_time__day - MAKE_INTERVAL(days => 2) = subq_11.metric_time__day
+      ON subq_15.metric_time__day - MAKE_INTERVAL(days => 2) = subq_11.metric_time__day
   ) subq_16
 ) subq_17

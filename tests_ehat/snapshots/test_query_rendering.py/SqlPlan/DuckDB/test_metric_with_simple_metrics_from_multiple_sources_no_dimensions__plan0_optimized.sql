@@ -4,7 +4,6 @@ sql_engine: DuckDB
 ---
 WITH overall_bookings AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     SUM(1) AS bookings
   FROM ***************************.fct_bookings
@@ -12,7 +11,6 @@ WITH overall_bookings AS (
 
 , overall_listings AS (
   -- Read Elements From Semantic Model 'listings_latest'
-  -- Metric Time Dimension 'ds'
   SELECT
     SUM(1) AS listings
   FROM ***************************.dim_listings_latest
@@ -21,5 +19,4 @@ WITH overall_bookings AS (
 SELECT
   CAST(MAX(overall_bookings.bookings) AS DOUBLE) / CAST(NULLIF(MAX(overall_listings.listings), 0) AS DOUBLE) AS bookings_per_listing
 FROM overall_bookings
-CROSS JOIN
-  overall_listings
+CROSS JOIN overall_listings

@@ -6,7 +6,6 @@ sql_engine: DuckDB
 ---
 WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds_partitioned) AS ds_partitioned__day
     , listing_id AS listing
@@ -20,27 +19,17 @@ WITH fct_bookings_rows AS (
     , DATE_TRUNC('day', dim_users.ds_partitioned) AS user__ds_partitioned__day
     , dim_listings_latest.listing_id AS listing
   FROM ***************************.dim_listings_latest
-  LEFT OUTER JOIN
-    ***************************.dim_users
-  ON
-    dim_listings_latest.user_id = dim_users.user_id
+  LEFT OUTER JOIN ***************************.dim_users
+    ON dim_listings_latest.user_id = dim_users.user_id
 )
 
 SELECT
   mf_time_spine.alien_day AS listing__user__ds__alien_day
   , SUM(fct_bookings_rows.__bookings) AS bookings
 FROM fct_bookings_rows
-LEFT OUTER JOIN
-  dim_listings_latest_with_dim_users
-ON
-  (
-    fct_bookings_rows.listing = dim_listings_latest_with_dim_users.listing
-  ) AND (
-    fct_bookings_rows.ds_partitioned__day = dim_listings_latest_with_dim_users.user__ds_partitioned__day
-  )
-LEFT OUTER JOIN
-  ***************************.mf_time_spine
-ON
-  dim_listings_latest_with_dim_users.user__ds__day = mf_time_spine.ds
-GROUP BY
-  mf_time_spine.alien_day
+LEFT OUTER JOIN dim_listings_latest_with_dim_users
+  ON fct_bookings_rows.listing = dim_listings_latest_with_dim_users.listing
+    AND fct_bookings_rows.ds_partitioned__day = dim_listings_latest_with_dim_users.user__ds_partitioned__day
+LEFT OUTER JOIN ***************************.mf_time_spine
+  ON dim_listings_latest_with_dim_users.user__ds__day = mf_time_spine.ds
+GROUP BY mf_time_spine.alien_day

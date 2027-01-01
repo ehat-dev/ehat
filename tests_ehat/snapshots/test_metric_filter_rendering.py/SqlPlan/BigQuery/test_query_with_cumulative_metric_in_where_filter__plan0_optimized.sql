@@ -8,7 +8,6 @@ sql_engine: BigQuery
 ---
 WITH dim_listings_latest_rows AS (
   -- Read Elements From Semantic Model 'listings_latest'
-  -- Metric Time Dimension 'ds'
   SELECT
     user_id AS user
     , 1 AS __listings
@@ -17,24 +16,16 @@ WITH dim_listings_latest_rows AS (
 
 , revenue_all_time_by_user AS (
   -- Read Elements From Semantic Model 'revenue'
-  -- Metric Time Dimension 'ds'
   SELECT
     user_id AS user
     , SUM(revenue) AS user__revenue_all_time
   FROM ***************************.fct_revenue
-  GROUP BY
-    user
+  GROUP BY user
 )
 
 SELECT
   SUM(dim_listings_latest_rows.__listings) AS listings
 FROM dim_listings_latest_rows
-LEFT OUTER JOIN
-  revenue_all_time_by_user
-ON
-  dim_listings_latest_rows.user = revenue_all_time_by_user.user
-WHERE COALESCE(revenue_all_time_by_user.user__revenue_all_time, CASE
-  WHEN dim_listings_latest_rows.user IS NULL
-    THEN NULL
-  ELSE 0
-END) > 1
+LEFT OUTER JOIN revenue_all_time_by_user
+  ON dim_listings_latest_rows.user = revenue_all_time_by_user.user
+WHERE COALESCE(revenue_all_time_by_user.user__revenue_all_time, CASE WHEN dim_listings_latest_rows.user IS NULL THEN NULL ELSE 0 END) > 1
