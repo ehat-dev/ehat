@@ -9,6 +9,7 @@ from ehat_semantics.sql.sql_exprs import (
     SqlColumnAliasReferenceExpression,
     SqlColumnReference,
     SqlColumnReplacements,
+    SqlComparison,
     SqlExpressionNode,
     SqlExpressionTreeLineage,
     SqlFunction,
@@ -230,7 +231,7 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         raise RuntimeError(f"Column alias {repr(column_alias)} not in SELECT columns: {select_columns}")
 
     @staticmethod
-    def _is_simple_source(node: SqlSelectStatementNode, *, nullable: bool) -> bool:
+    def _is_simple_source(node: SqlSelectStatementNode, *, nullable: bool, can_move_filter: bool) -> bool:
         """Returns true if the node is simple.
 
         Simple is defined as having no DISTINCT, JOINs, WHERE, GROUP BYs, ORDER BYs, LIMIT, functions or strings in the column
@@ -287,7 +288,8 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
             and len(node.group_bys) == 0
             and len(node.order_bys) == 0
             and node.limit is None
-            and not node.where
+            # Names in the text of a filter could mean a column of another table after the join.
+            and (not node.where or (can_move_filter and not nullable and not node.where.lineage.string_exprs))
         )
 
     def _current_node_can_be_reduced(self, node: SqlSelectStatementNode) -> bool:
@@ -668,6 +670,13 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         column_replacements_from_all_joins = []
 
         has_full_join = any(join.join_type is SqlJoinType.FULL_OUTER for join in node.join_descs)
+        # Without a separate step for the filtered rows, DuckDB can join a range of dates last, with many more rows.
+        can_move_filters = not any(
+            comparison is not None and comparison.comparison is not SqlComparison.EQUALS
+            for join in node.join_descs
+            if join.join_type is SqlJoinType.INNER and join.on_condition is not None
+            for comparison in (expr.as_comparison_expression for expr in join.on_condition.lineage.other_exprs)
+        )
         for join_desc in node.join_descs:
             join_select_node = join_desc.right_source.as_select_node
 
@@ -675,7 +684,9 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
             if (
                 not join_select_node
                 or not self._is_simple_source(
-                    join_select_node, nullable=has_full_join or join_desc.join_type is SqlJoinType.LEFT_OUTER
+                    join_select_node,
+                    nullable=has_full_join or join_desc.join_type is SqlJoinType.LEFT_OUTER,
+                    can_move_filter=can_move_filters,
                 )
                 or any(col.expr.is_verbose for col in join_select_node.select_columns)
                 # Same reasoning as in _current_node_can_be_reduced: substituting a
@@ -703,7 +714,8 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
             )
 
             if join_select_node.where:
-                additional_where_clauses.append(join_select_node.where)
+                # Other tables can have a column with the same name.
+                additional_where_clauses.append(join_select_node.where.rewrite(should_render_table_alias=True))
 
             clauses_to_rewrite.rewrite(column_replacements)
 
@@ -722,14 +734,16 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
                 for x in new_join_descs
             ]
 
-        if from_source_select and self._is_simple_source(from_source_select, nullable=has_full_join):
+        if from_source_select and self._is_simple_source(
+            from_source_select, nullable=has_full_join, can_move_filter=can_move_filters
+        ):
             column_replacements = SqlRewritingSubQueryReducerVisitor._get_column_replacements(
                 parent_node=from_source_select,
                 parent_node_alias=node.from_source_alias,
             )
 
             if from_source_select.where:
-                additional_where_clauses.append(from_source_select.where)
+                additional_where_clauses.append(from_source_select.where.rewrite(should_render_table_alias=True))
 
             clauses_to_rewrite.rewrite(column_replacements=column_replacements)
             # This was already checked in _is_simple_source().

@@ -77,6 +77,11 @@ class SqlExpressionNode(DagNode["SqlExpressionNode"], Visitable, ABC):
         return None
 
     @property
+    def as_comparison_expression(self) -> Optional[SqlComparisonExpression]:
+        """If this is a comparison expression, return self."""
+        return None
+
+    @property
     def as_window_function_expression(self) -> Optional[SqlWindowFunctionExpression]:
         """If this is a window function expression, return self."""
         return None
@@ -775,6 +780,11 @@ class SqlComparisonExpression(SqlExpressionNode):
         if not isinstance(other, SqlComparisonExpression):
             return False
         return self.comparison == other.comparison and self._parents_match(other)
+
+    @property
+    @override
+    def as_comparison_expression(self) -> Optional[SqlComparisonExpression]:
+        return self
 
 
 class SqlFunction(Enum):
