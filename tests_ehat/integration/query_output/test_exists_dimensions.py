@@ -396,9 +396,9 @@ def _create_engine_with_order_dimension(it_helpers: IntegrationTestHelpers, expr
         ),
         ("$is_gift -- not the status\n", ((True, 31), (False, 64))),
         ("$is_gift /* not the status */ OR FALSE", ((True, 31), (False, 64))),
-        # Can be NULL for an order as well.
-        ("CASE WHEN $is_gift THEN 'gift' END", (("gift", 31), (None, 64))),
-        ("CASE WHEN $is_gift THEN 'gift' ELSE NULL END", (("gift", 31), (None, 64))),
+        # NULL for a gift order, which isn't a missing order. So there's no value for a missing one either.
+        ("CASE WHEN NOT $is_gift THEN 'other' END", (("other", 34), (None, 61))),
+        ("CASE WHEN $is_gift THEN NULL ELSE 'other' END", (("other", 34), (None, 61))),
         # Has something else. None of these is an error.
         ("CASE WHEN $is_gift THEN 'gift' ELSE \"status\" END", (("gift", 31), ("open", 34), (None, 30))),
         ("CASE WHEN $is_gift THEN 'gift' ELSE upper('other') END", (("gift", 31), ("OTHER", 34), (None, 30))),
