@@ -8,7 +8,6 @@ from ehat_semantics.toolkit.ehat_logging.lazy_formattable import LazyFormat
 from typing_extensions import override
 
 from ehat.sql.optimizer.column_pruning.cte_alias_to_cte_node_mapping import SqlCteAliasMappingLookup
-from ehat.sql.sql_ctas_node import SqlCreateTableAsNode
 from ehat.sql.sql_cte_node import SqlCteAliasMapping, SqlCteNode
 from ehat.sql.sql_plan import (
     SqlPlanNode,
@@ -81,10 +80,6 @@ class SqlCteAliasMappingLookupBuilderVisitor(SqlPlanNodeVisitor[None]):
 
     @override
     def visit_query_from_clause_node(self, node: SqlSelectTextNode) -> None:
-        self._default_handler(node)
-
-    @override
-    def visit_create_table_as_node(self, node: SqlCreateTableAsNode) -> None:  # noqa: D102
         self._default_handler(node)
 
     @property

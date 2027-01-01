@@ -141,5 +141,7 @@ class SequentialIdGenerator:
         On exit, resume ID numbering from prior to entering the context.
         """
         _IdGenerationStateStack.push_state(_IdGenerationState.create(default_start_value=start_value))
-        yield None
-        _IdGenerationStateStack.pop_state()
+        try:
+            yield None
+        finally:
+            _IdGenerationStateStack.pop_state()

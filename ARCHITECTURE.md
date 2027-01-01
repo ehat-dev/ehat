@@ -25,6 +25,7 @@ definitions to their consumers.
 | Which relational operations produce the answer? | The [dataflow builder](ehat/dataflow/builder/) constructs a graph of [nodes](ehat/dataflow/nodes/). A [dataflow optimizer](ehat/dataflow/optimizer/) rewrites that graph. |
 | How does a node become SQL? | [Plan conversion](ehat/plan_conversion/to_sql_plan/) maps instances to columns, builds joins and chooses subqueries or common table expressions (CTEs). Shared expression types live in [semantics](ehat_semantics/sql/). |
 | Can the SQL plan be simplified? How is it spelled on this engine? | [SQL optimizers](ehat/sql/optimizer/) rewrite SQL nodes. [Renderers](ehat/sql/render/) handle dialect syntax, quoting and parameters. |
+| What do callers use? | [`EhatCompiler`](ehat/compiler.py) is the public API. It compiles queries without a client and returns [typed results](ehat/compiler_models.py). Its errors and logs must not contain values from a filter. |
 | How is a request compiled or run end to end? | The [engine](ehat/engine/ehat_engine.py) coordinates parsing, planning and rendering, then passes the SQL to a caller-supplied [client](ehat/protocols/sql_client.py). Keep command lines, warehouse adapters and serving out of this repository. |
 
 Some stages share information. For example, the builder
@@ -77,6 +78,9 @@ Use [ComputeMetricsNode](ehat/dataflow/nodes/compute_metrics.py) as an example.
 Give a rewrite an explicit eligibility check and preserve the original plan when its
 preconditions cannot be proved. Register it in the [dataflow factory](ehat/dataflow/optimizer/dataflow_optimizer_factory.py)
 or [SQL generation options](ehat/sql/optimizer/optimization_levels.py) for the plan it transforms.
+If it only works on some engines, check a field of [SqlEngineFeatures](ehat/protocols/sql_engine_features.py), not the
+name of the engine. Before an engine gets `has_tested_optimizers`, run the same queries on it with and without the
+optimizers and compare the rows.
 When multiple consumers share a node, gather their requirements before removing anything.
 The [column pruner](ehat/sql/optimizer/column_pruning/) illustrates how to
 [separate analysis from rewriting](https://github.com/dbt-labs/metricflow/pull/1501).

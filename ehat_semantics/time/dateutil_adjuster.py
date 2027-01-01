@@ -179,3 +179,15 @@ class DateutilTimePeriodAdjuster(TimePeriodAdjuster):
                 "Specify a later start time."
             ) from error
         return TimeRangeConstraint(start_time=start_time, end_time=time_constraint.end_time)
+
+    @override
+    def shift_time_constraint_back(
+        self, time_constraint: TimeRangeConstraint, granularity: TimeGranularity, count: int
+    ) -> Optional[TimeRangeConstraint]:
+        shift = self._relative_delta_for_window(granularity, count)
+        try:
+            return TimeRangeConstraint(
+                start_time=time_constraint.start_time - shift, end_time=time_constraint.end_time - shift
+            )
+        except (OverflowError, ValueError):
+            return None

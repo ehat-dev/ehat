@@ -527,7 +527,7 @@ class DefaultSqlExpressionRenderer(SqlExpressionRenderer):
         )
 
     def _render_window_call(self, function: SqlWindowFunction, args: tuple[str, ...]) -> tuple[str, bool]:
-        """Return the function call and whether an ordered window should span the whole partition."""
+        """Return the function call and whether an ordered window needs a frame clause."""
         return f"{function.value}({', '.join(args)})", function.allows_frame_clause
 
     def visit_window_function_expr(self, node: SqlWindowFunctionExpression) -> SqlExpressionRenderResult:  # noqa: D102
@@ -546,7 +546,7 @@ class DefaultSqlExpressionRenderer(SqlExpressionRenderer):
         for arg_rendered in args_rendered:
             combined_params = combined_params.merge(arg_rendered.bind_parameter_set)
 
-        call, use_full_frame = self._render_window_call(
+        call, use_frame_clause = self._render_window_call(
             node.sql_function, tuple(x.sql for x in sql_function_args_rendered)
         )
         window_string_lines: List[str] = []
@@ -579,8 +579,10 @@ class DefaultSqlExpressionRenderer(SqlExpressionRenderer):
                 )
             )
 
-        if order_by_args_rendered and use_full_frame:
-            window_string_lines.append("ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING")
+        if order_by_args_rendered and use_frame_clause:
+            # An order only matters to e.g. SUM() if it adds up the rows so far.
+            frame_end = "UNBOUNDED FOLLOWING" if node.sql_function.requires_ordering else "CURRENT ROW"
+            window_string_lines.append(f"ROWS BETWEEN UNBOUNDED PRECEDING AND {frame_end}")
 
         window_string = "\n".join(window_string_lines)
 

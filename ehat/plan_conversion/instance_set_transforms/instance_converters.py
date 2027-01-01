@@ -33,7 +33,7 @@ from ehat_semantics.sql.sql_exprs import (
     SqlExpressionNode,
     SqlFunction,
     SqlFunctionExpression,
-    SqlStringExpression,
+    SqlIntegerExpression,
 )
 from ehat_semantics.toolkit.assert_one_arg import assert_exactly_one_arg_set
 from ehat_semantics.toolkit.ehat_logging.lazy_formattable import LazyFormat
@@ -494,42 +494,6 @@ class RemoveMetrics(InstanceSetTransform[InstanceSet]):
         )
 
 
-class CreateSqlColumnReferencesForInstances(InstanceSetTransform[Tuple[SqlColumnReferenceExpression, ...]]):
-    """Create select column expressions that will express all instances in the set.
-
-    It assumes that the column names of the instances are represented by the supplied column association resolver and
-    come from the given table alias.
-    """
-
-    def __init__(
-        self,
-        table_alias: str,
-        column_resolver: ColumnAssociationResolver,
-    ) -> None:
-        """Initializer.
-
-        Args:
-            table_alias: the table alias to select columns from
-            column_resolver: resolver to name columns.
-        """
-        self._table_alias = table_alias
-        self._column_resolver = column_resolver
-
-    def transform(self, instance_set: InstanceSet) -> Tuple[SqlColumnReferenceExpression, ...]:  # noqa: D102
-        column_names = [
-            self._column_resolver.resolve_spec(spec).column_name for spec in instance_set.spec_set.all_specs
-        ]
-        return tuple(
-            SqlColumnReferenceExpression.create(
-                SqlColumnReference(
-                    table_alias=self._table_alias,
-                    column_name=column_name,
-                ),
-            )
-            for column_name in column_names
-        )
-
-
 class CreateSelectColumnForCombineOutputNode(InstanceSetTransform[SelectColumnSet]):
     """Create select column expressions for the instance for joining outputs.
 
@@ -564,7 +528,7 @@ class CreateSelectColumnForCombineOutputNode(InstanceSetTransform[SelectColumnSe
                 sql_function=SqlFunction.COALESCE,
                 sql_function_args=[
                     select_expression,
-                    SqlStringExpression.create(str(fill_nulls_with)),
+                    SqlIntegerExpression.create(fill_nulls_with),
                 ],
             )
         return SqlSelectColumn(
