@@ -57,6 +57,7 @@ from ehat_semantics.sql.sql_exprs import (
     SqlFunctionExpression,
     SqlGenerateUuidExpression,
     SqlIntegerExpression,
+    SqlIsNullExpression,
     SqlLogicalExpression,
     SqlLogicalOperator,
     SqlNullExpression,
@@ -598,7 +599,20 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         semantic_models = self._semantic_model_lookup.model_reference_to_model
         # A table with a validity window has no values for rows without a valid match, so other tables come first. That way,
         # they provide the names that both have, like a partition column.
-        for join_description in sorted(node.join_targets, key=lambda target: target.validity_window is not None):
+        # In a FULL OUTER JOIN, the metric of a filter comes last. Its ID can be in any of the other tables, in several rows if
+        # they have partitions, and each of those needs the value. e.g. for two titles of a page, from different days.
+        # Only the calendar is joined after it, as the rows that are only in the metric's table need the dates too.
+        has_metric_in_full_join = any(
+            target.join_type is SqlJoinType.FULL_OUTER and target.is_metric for target in node.join_targets
+        )
+        for join_description in sorted(
+            node.join_targets,
+            key=lambda target: (
+                has_metric_in_full_join and target.join_type is SqlJoinType.CROSS_JOIN,
+                has_metric_in_full_join and target.is_metric,
+                target.validity_window is not None,
+            ),
+        ):
             join_on_entity = join_description.join_on_entity
             right_node_to_join = join_description.join_node
             right_data_set: SqlDataSet = self.get_output_data_set(right_node_to_join)
@@ -674,6 +688,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 # required to reach the spec. If the "country" dimension was joined and "user_id" is the join_on_entity,
                 # then the joined data set should have the "user__country" dimension.
                 new_instances: Tuple[MdoInstance, ...] = ()
+                group_by_metric_specs = right_instance_set_filtered.spec_set.group_by_metric_specs
                 exists_dimensions = self._get_exists_dimensions(right_data_set.instance_set)
                 for original_instance in right_instance_set_filtered.linkable_instances:
                     new_instance = original_instance.with_entity_prefix(
@@ -686,6 +701,18 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                         column_alias=new_instance.associated_column.column_name,
                         exists_dimension=exists_dimensions.get(original_instance.spec),
                     )
+                    if original_instance.spec in group_by_metric_specs:
+                        (left_entity_column,) = from_data_set.column_associations_for_entity(join_on_entity)
+                        select_column = replace(
+                            select_column,
+                            expr=self._fill_metric_without_rows(
+                                metric_expr=select_column.expr,
+                                metric_reference=MetricReference(original_instance.spec.element_name),
+                                entity_expr=SqlColumnReferenceExpression.from_column_reference(
+                                    table_alias=from_data_set_alias, column_name=left_entity_column.column_name
+                                ),
+                            ),
+                        )
                     new_instances += (new_instance,)
                     select_columns += (select_column,)
                 right_instance_set_after_join = group_instances_by_type(new_instances)
@@ -708,17 +735,17 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                     create_joined_column(from_data_set_alias, column_name, column_name, exists_dimension),
                 )
 
-        left_select_columns = create_simple_select_columns_for_instance_sets(
+        select_columns += create_simple_select_columns_for_instance_sets(
             column_resolver=self._column_association_resolver,
             table_alias_to_instance_set=instances_to_build_simple_select_columns_for,
         )
         if left_column_to_equal_columns:
+            # Also in the value of a metric that depends on the ID. See `_fill_metric_without_rows`.
             id_replacements = self._coalesce_equal_columns(left_column_to_equal_columns)
-            left_select_columns = tuple(
+            select_columns = tuple(
                 SqlSelectColumn(expr=column.expr.rewrite(id_replacements), column_alias=column.column_alias)
-                for column in left_select_columns
+                for column in select_columns
             )
-        select_columns += left_select_columns
         # Multiple tables can provide the same name. Use the first one, as columns from joined tables come before those from
         # the left table. e.g. when joining `accounts` to `riders`, `account__country` is the country in `accounts`, even if
         # `riders` has the `account` entity and a `country` dimension as well.
@@ -735,6 +762,28 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 from_source_alias=from_data_set_alias,
                 join_descs=tuple(sql_join_descs),
             ),
+        )
+
+    def _fill_metric_without_rows(
+        self, metric_expr: SqlExpressionNode, metric_reference: MetricReference, entity_expr: SqlExpressionNode
+    ) -> SqlExpressionNode:
+        """Return the metric's value for an entity, including for an entity that the metric has no rows for.
+
+        e.g. the number of tags is 0 for an order without tags. It's still NULL in a row without an order, as the metric
+        isn't about any entity then.
+        """
+        value_without_rows = self._metric_lookup.get_value_without_rows(metric_reference)
+        if value_without_rows is None:
+            return metric_expr
+        return SqlAggregateFunctionExpression.create(
+            sql_function=SqlFunction.COALESCE,
+            sql_function_args=[
+                metric_expr,
+                SqlCaseExpression.create(
+                    when_to_then_exprs={SqlIsNullExpression.create(entity_expr): SqlNullExpression.create()},
+                    else_expr=SqlIntegerExpression.create(value_without_rows),
+                ),
+            ],
         )
 
     @staticmethod

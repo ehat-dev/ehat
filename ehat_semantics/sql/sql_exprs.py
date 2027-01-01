@@ -371,7 +371,9 @@ class SqlStringExpression(SqlExpressionNode):
         should_render_table_alias: Optional[bool] = None,
     ) -> SqlExpressionNode:
         if not self.has_known_columns:
-            if column_replacements and not column_replacements.only_table_aliases:
+            # e.g. `FALSE` has no columns to replace.
+            uses_no_columns = self.used_columns is not None and len(self.used_columns) == 0
+            if column_replacements and not column_replacements.only_table_aliases and not uses_no_columns:
                 raise NotImplementedError()
             return self
         return SqlStringExpression.create(

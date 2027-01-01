@@ -114,6 +114,7 @@ Column names in the generated SQL are the same as in MetricFlow, including `mf_i
 - Apply a query's column filters to the latest value instead of letting them change which value is the latest
 - Match each conversion with its latest event before applying the query's column filters
 - Quote column names that are reserved words, such as `order`, and `user` where the engine reads it as the logged-in user
+- Count missing rows as 0 when filtering by a metric. `{{ Metric('tag_count', ['order']) }} < 3` left out orders without tags. In a filter, a count or sum with nothing to add up is now 0, or the metric's `fill_nulls_with`, so use `= 0` instead of `IS NULL` to find them. Averages, minimums, maximums, percentiles, ratios and derived metrics still have no value there. A sum that isn't a number, such as an `INTERVAL` in PostgreSQL, is now an error in a filter, so convert it in the `expr`, e.g. to seconds
 - Keep the ID of a row that's in only one of the joined tables in a query without metrics, such as `order` for an order
   without notes when grouping by `note`, `order` and `order__status`. The ID was empty, filters on it and with `EXISTS`
   were wrong, and with three tables such a row could be repeated. The ID now needs the same type in each of the tables,

@@ -19,6 +19,10 @@ FULL OUTER JOIN (
 ) bookings_by_listing
 ON
   dim_lux_listing_id_mapping.listing_id = bookings_by_listing.listing
-WHERE bookings_by_listing.listing__bookings > 2
+WHERE COALESCE(bookings_by_listing.listing__bookings, CASE
+  WHEN COALESCE(dim_lux_listing_id_mapping.listing_id, bookings_by_listing.listing) IS NULL
+    THEN NULL
+  ELSE 0
+END) > 2
 GROUP BY
   listing
