@@ -24,11 +24,11 @@ _DATE_WORDS = frozenset(
         *(grain.value for grain in TimeGranularity),
         *(date_part.value for date_part in DatePart),
         *("epoch", "isoweek", "isoyear", "isodow", "dayofweek", "dayofyear", "weekday"),
-        # BigQuery has e.g. `DATE_TRUNC(created_at, WEEK(MONDAY))`.
-        *("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"),
     )
     for suffix in ("", "s")
 )
+# BigQuery has e.g. `DATE_TRUNC(created_at, WEEK(MONDAY))`.
+_WEEKDAYS = frozenset(("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"))
 _NAME_TOKEN_TYPES = (TokenType.VAR, TokenType.IDENTIFIER)
 # SQL such as `tag_name ~ 'gift'` or `payload:key` is only valid in some of them. The first one is the default dialect.
 _DIALECTS = ("", "postgres", "snowflake", "databricks", "bigquery")
@@ -108,6 +108,8 @@ def parse_field_condition(condition_sql: str, field_names: Collection[str]) -> F
             sql_part_start = token.end + 1
         # e.g. `day` is fine in `DATEDIFF(day, created_at, closed_at)`, but not in `day = 1`.
         elif is_date_word and is_argument:
+            continue
+        elif name in _WEEKDAYS and is_argument and index >= 2 and tokens[index - 2].text.lower() == "week":
             continue
         # A word that's a part of the SQL, e.g. `AT` and `ZONE` in `tagged_at AT TIME ZONE 'UTC'`.
         elif (
