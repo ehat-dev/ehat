@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from dataclasses import dataclass
 from typing import List, Optional, Sequence, Tuple
 
@@ -443,17 +444,29 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         if self._has_ambiguous_alias_resolution and _captures_raw_sql_alias(node, from_source_node_as_select_node):
             return False
 
-        # If the parent has a GROUP BY, merge only if that doesn't repeat an aggregate, e.g. `trips / NULLIF(trips, 0)` ->
-        # `SUM(ones) / NULLIF(SUM(ones), 0)`. With joins, only the formula of a user stays readable, e.g. `a - b` ->
-        # `MAX(x.a) - MAX(y.b)`. The division for a ratio has casts as well.
-        if len(from_source_node_as_select_node.group_bys) > 0:
-            used_columns = [
-                column.col_ref
+        if not self._select_columns_are_column_references(node.select_columns):
+            # Merge only if that doesn't repeat an aggregate or a formula, e.g. `trips / NULLIF(trips, 0)` ->
+            # `SUM(ones) / NULLIF(SUM(ones), 0)`.
+            column_name_to_use_count = Counter(
+                column.col_ref.column_name
                 for select in node.select_columns
                 for column in select.expr.lineage.column_reference_exprs
-            ]
-            if len(used_columns) > len(set(used_columns)) or (
-                from_source_node_as_select_node.join_descs
+            )
+            if any(
+                column_name_to_use_count[column.column_alias] > 1
+                and (
+                    column.expr.lineage.contains_aggregate_exprs
+                    or any(not x.is_row_level for x in column.expr.lineage.string_exprs)
+                )
+                for column in from_source_node_as_select_node.select_columns
+            ):
+                return False
+
+            # After joining metrics, only the formula of a user stays readable, e.g. `a - b` -> `MAX(x.a) - MAX(y.b)`. The
+            # division for a ratio has casts as well.
+            if (
+                from_source_node_as_select_node.group_bys
+                and from_source_node_as_select_node.join_descs
                 and not all(
                     select.expr.as_column_reference_expression or select.expr.as_string_expression
                     for select in node.select_columns

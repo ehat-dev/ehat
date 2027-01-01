@@ -42,6 +42,8 @@ logger = logging.getLogger(__name__)
         ("a + RANDOM()", ()),
         ("a + my_function(b)", ()),
         ("a - (SELECT MAX(b) FROM a)", ()),
+        # The second `a` is a unit.
+        ("DATE '2025-01-01' + a * INTERVAL '1' a", ()),
         # No column.
         ("1", ()),
     ),
@@ -53,21 +55,23 @@ def test_split_at_columns(formula: str, expected_result: Tuple[str, ...]) -> Non
 
 
 def _query_and_check_rows(
-    manifest: PydanticSemanticManifest, it_helpers: IntegrationTestHelpers, formulas: Mapping[str, str]
+    manifest: PydanticSemanticManifest,
+    it_helpers: IntegrationTestHelpers,
+    formulas: Mapping[str, Tuple[str, Tuple[str, ...]]],
 ) -> str:
-    """Return the SQL for the last formula, after checking that it gives the same rows as unoptimized SQL."""
+    """Return the SQL for the last formula, after checking that it gives the same rows as unoptimized SQL.
+
+    `formulas` has the formula and the names of its inputs for each new metric.
+    """
     manifest = deepcopy(manifest)
-    for name, formula in formulas.items():
-        known_names = (metric.name for metric in manifest.metrics)
+    for name, (formula, input_names) in formulas.items():
         manifest.metrics.append(
             PydanticMetric(
                 name=name,
                 type=MetricType.DERIVED,
                 type_params=PydanticMetricTypeParams(
                     expr=formula,
-                    metrics=[
-                        PydanticMetricInput(name=x) for x in known_names if x in formula.replace("(", " ").split()
-                    ],
+                    metrics=[PydanticMetricInput(name=input_name) for input_name in input_names],
                 ),
             )
         )
@@ -91,7 +95,9 @@ def test_formula_is_part_of_the_join(
     simple_semantic_manifest: PydanticSemanticManifest, it_helpers: IntegrationTestHelpers
 ) -> None:
     """The metrics are from different tables, so they are joined. Some listings have only views."""
-    sql = _query_and_check_rows(simple_semantic_manifest, it_helpers, {"difference": "views - bookings"})
+    sql = _query_and_check_rows(
+        simple_semantic_manifest, it_helpers, {"difference": ("views - bookings", ("views", "bookings"))}
+    )
     if ") - MAX(" not in sql:
         pytest.fail(f"Expected the difference of two aggregates in:\n{sql}")
 
@@ -101,27 +107,40 @@ def test_formula_in_formula_keeps_order_of_operations(
 ) -> None:
     """`10 - (views - bookings)` must not become `10 - views - bookings`."""
     sql = _query_and_check_rows(
-        simple_semantic_manifest, it_helpers, {"difference": "views - bookings", "rest": "10 - difference"}
+        simple_semantic_manifest,
+        it_helpers,
+        {"difference": ("views - bookings", ("views", "bookings")), "rest": ("10 - difference", ("difference",))},
     )
     if "10 - (MAX(" not in sql:
         pytest.fail(f"Expected brackets around the inner formula in:\n{sql}")
 
 
-def test_repeated_input_is_aggregated_once(
+def test_repeated_input_is_calculated_once(
     simple_semantic_manifest: PydanticSemanticManifest, it_helpers: IntegrationTestHelpers
 ) -> None:
-    """An input that the formula uses twice stays in its own step, as the query would repeat the aggregate."""
+    """An input that a formula uses twice stays in its own step, as the query would repeat the aggregate or formula."""
+    inputs = ("views", "bookings")
     sql = _query_and_check_rows(
-        simple_semantic_manifest, it_helpers, {"growth": "( views - bookings ) / NULLIF( bookings , 0)"}
+        simple_semantic_manifest, it_helpers, {"growth": ("(views - bookings) / NULLIF(bookings, 0)", inputs)}
     )
-    if "(views - bookings" not in sql.replace("( ", "("):
+    if "(views - bookings) / NULLIF(bookings, 0)" not in sql:
         pytest.fail(f"Expected the formula to use the names of its inputs in:\n{sql}")
+
+    sql = _query_and_check_rows(
+        simple_semantic_manifest,
+        it_helpers,
+        {"twice": ("bookings + bookings", ("bookings",)), "four_times": ("twice + twice", ("twice",))},
+    )
+    if "twice + twice" not in sql:
+        pytest.fail(f"Expected the formula to use the name of its input in:\n{sql}")
 
 
 def test_unknown_function_stays_outside(
     simple_semantic_manifest: PydanticSemanticManifest, it_helpers: IntegrationTestHelpers
 ) -> None:
     """A window function needs the finished rows, so the step before stays."""
-    sql = _query_and_check_rows(simple_semantic_manifest, it_helpers, {"share": "views - MIN( bookings ) OVER ()"})
-    if "views - MIN( bookings ) OVER ()" not in sql:
+    sql = _query_and_check_rows(
+        simple_semantic_manifest, it_helpers, {"share": ("views - MIN(bookings) OVER ()", ("views", "bookings"))}
+    )
+    if "views - MIN(bookings) OVER ()" not in sql:
         pytest.fail(f"The formula changed:\n{sql}")

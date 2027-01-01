@@ -236,7 +236,9 @@ def split_at_columns(formula: str, column_names: Collection[str]) -> Tuple[str, 
             split_formula += [formula[end_of_last_name : token.start], token.text]
             end_of_last_name = token.end + 1
     split_formula.append(formula[end_of_last_name:])
-    return tuple(split_formula) if set(split_formula[1::2]) == found_names else ()
+    # A name can also be something else, e.g. the unit in `days * INTERVAL '1' days`.
+    column_count = sum(1 for _ in sqlglot.parse_one(formula).find_all(sqlglot.exp.Column))
+    return tuple(split_formula) if len(split_formula[1::2]) == column_count else ()
 
 
 def extract_safe_sql_columns(
