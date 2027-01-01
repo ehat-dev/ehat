@@ -4,7 +4,7 @@ import logging
 import re
 from collections.abc import Collection
 from dataclasses import dataclass
-from typing import List, Optional, Sequence, Tuple
+from typing import List, Optional, Sequence, Tuple, Union
 
 from ehat_semantics.aggregation_properties import AggregationState
 from ehat_semantics.dag.id_prefix import DynamicIdPrefix, StaticIdPrefix
@@ -39,7 +39,7 @@ from ehat_semantics.time.granularity import ExpandedTimeGranularity
 from ehat_semantics.time.time_spine_source import TimeSpineSource
 from ehat_semantics.toolkit.ehat_logging.lazy_formattable import LazyFormat
 
-from ehat.dataset.exists_match_sql import ExistsMatchSqlBuilder
+from ehat.dataset.exists_match_sql import ORDER_COLUMN_NAME, ExistsMatchSqlBuilder
 from ehat.dataset.semantic_model_adapter import SemanticModelDataSet
 from ehat.dataset.sql_dataset import SqlDataSet
 from ehat.sql.sql_plan import (
@@ -453,11 +453,11 @@ class SemanticModelToDataSetConverter:
     def _create_exists_joins(
         self, semantic_model: SemanticModel, dimensions: Sequence[Dimension], table_alias: str
     ) -> Tuple[SqlJoinDescription, ...]:
-        """Create a join for each of the `EXISTS` in the dimensions. See `ExistsDimension.sql_expr`."""
+        """Create the joins for each `EXISTS` and `MAX_BY` in the dimensions. See `ExistsDimension.sql_expr`."""
         exists_dimensions = (
             self._exists_dimension_lookup.get(semantic_model.reference, dimension.name) for dimension in dimensions
         )
-        matches = dict.fromkeys(
+        matches = tuple(
             match for exists_dimension in exists_dimensions if exists_dimension for match in exists_dimension.matches
         )
         entity_reference_to_entity = {entity.reference: entity for entity in semantic_model.entities}
@@ -466,22 +466,29 @@ class SemanticModelToDataSetConverter:
         )
         return tuple(
             sql_builder.create_optional_join(
-                match,
+                join_matches,
                 entity_expr=self._make_element_sql_expr(
                     table_alias=table_alias,
-                    element_name=entity_reference_to_entity[match.row_entity.reference].name,
-                    element_expr=entity_reference_to_entity[match.row_entity.reference].expr,
+                    element_name=entity_reference_to_entity[join_matches[0].row_entity.reference].name,
+                    element_expr=entity_reference_to_entity[join_matches[0].row_entity.reference].expr,
                 ),
             )
-            for match in matches
+            for join_matches in sql_builder.group_by_join(matches)
         )
 
     def create_sql_source_data_set(
-        self, model_reference: SemanticModelReference, exists_dimension_names: Optional[Collection[str]] = None
+        self,
+        model_reference: SemanticModelReference,
+        exists_dimension_names: Optional[Collection[str]] = None,
+        order_element_name: Optional[str] = None,
     ) -> SemanticModelDataSet:
         """Create an SQL source data set from a semantic model in the model.
 
-        If `exists_dimension_names` is set, other dimensions that are defined with an `EXISTS` are left out.
+        Args:
+            model_reference: The semantic model.
+            exists_dimension_names: If set, other dimensions that are defined with an `EXISTS` or `MAX_BY` are left out.
+            order_element_name: If set, add a column with the value of this dimension or entity to order by. The normal column
+            of a time dimension isn't enough, as it's truncated to e.g. the day.
         """
         # Gather all instances and columns from all semantic models.
         all_simple_metric_input_instances: List[SimpleMetricInputInstance] = []
@@ -570,6 +577,21 @@ class SemanticModelToDataSetConverter:
             )
             all_entity_instances.extend(entity_instances)
             all_select_columns.extend(select_columns)
+
+        elements: Tuple[Union[Dimension, Entity], ...] = (*dimensions, *semantic_model.entities)
+        for element in elements:
+            if element.reference.element_name == order_element_name:
+                exists_dimension = self._exists_dimension_lookup.get(model_reference, order_element_name)
+                all_select_columns.append(
+                    SqlSelectColumn(
+                        expr=self._make_element_sql_expr(
+                            table_alias=from_source_alias,
+                            element_name=element.name,
+                            element_expr=exists_dimension.sql_expr if exists_dimension is not None else element.expr,
+                        ),
+                        column_alias=ORDER_COLUMN_NAME,
+                    )
+                )
 
         # Generate the "from" clause depending on whether it's an SQL query or an SQL table.
         from_source = SqlTableNode.create(sql_table=SqlTable.from_string(semantic_model.node_relation.relation_name))

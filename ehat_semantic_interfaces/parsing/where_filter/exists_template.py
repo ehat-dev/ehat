@@ -17,7 +17,9 @@ logger = logging.getLogger(__name__)
 
 # The start of what ehat reads between the parentheses, e.g. `order__tags` or `order__tags WHERE weight > 2`. Anything else is
 # SQL for the warehouse, e.g. `SELECT 1 FROM tags`, `FROM tags` in DuckDB, or `tags, tag -> tag = 'gift'` in Databricks.
-_EXISTS_BODY_START = r"\s*(?!(?:SELECT|WITH|VALUES|TABLE|FROM|CASE)\b)[A-Za-z_]\w*\b(?!\s*[,.(:\[|])"
+_EXISTS_BODY_START = r"\s*(?!(?:SELECT|WITH|VALUES|TABLE|FROM|CASE)\b)[A-Za-z_]\w*\b"
+# Also if there's a comment before the comma.
+_EXISTS_BODY_START += r"(?!(?:\s|--[^\n]*\n|/\*[\s\S]*?\*/)*[,.(:\[|])"
 # e.g. `MAX_BY(order__shipments.`. Others are SQL for the warehouse, e.g. `MAX_BY(status, shipped_at)`.
 _MAX_BY_START = r"\bM(?:AX|IN)_BY\s*\((?=\s*[A-Za-z_]\w*__\w+\s*\.)"
 _CALL_START = re.compile(rf"\bEXISTS\s*\({_EXISTS_BODY_START}|{_MAX_BY_START}", re.IGNORECASE)
@@ -200,5 +202,7 @@ def _check_condition(condition: Optional[str], function_name: str) -> Optional[s
                 f"dimension with it in the other semantic model, and use its name."
             )
         if token.lastgroup == "comment":
-            raise InvalidExistsException(f"{function_name}(... WHERE{condition}) can't have a comment in the condition.")
+            raise InvalidExistsException(
+                f"{function_name}(... WHERE{condition}) can't have a comment in the condition."
+            )
     return condition.strip()

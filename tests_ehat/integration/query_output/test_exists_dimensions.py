@@ -13,6 +13,7 @@ The orders and tags are the ones in `test_exists_filters.py`. Items 1 and 2 are 
 from __future__ import annotations
 
 import datetime
+import json
 import logging
 import re
 from collections.abc import Iterator, Sequence
@@ -93,7 +94,8 @@ _MANIFEST_WITH_DIMENSIONS_YAML = (
     .replace(
         _CUSTOMER_REGION,
         _CUSTOMER_REGION
-        + '    - {name: has_gift, type: categorical, expr: "EXISTS(customer__orders WHERE is_gift)"}\n',
+        + '    - {name: has_gift, type: categorical, expr: "EXISTS(customer__orders WHERE is_gift)"}\n'
+        + '    - {name: has_review, type: categorical, expr: "EXISTS(customer__reviews)"}\n',
     )
     .replace(
         _LABEL_GROUP,
@@ -113,6 +115,17 @@ semantic_model:
     - {name: item_amount, expr: amount, agg: sum, create_metric: true}
   dimensions:
     - {name: sold_at, type: time, expr: "TIMESTAMP '2020-01-01'", type_params: {time_granularity: day}}
+---
+# The only key in the table is NULL for an event without a customer.
+semantic_model:
+  name: events
+  node_relation: {schema_name: $schema, alias: fo_events}
+  primary_entity: event
+  entities:
+    - {name: customer, type: foreign, expr: customer_id}
+  dimensions:
+    - {name: is_new, type: categorical, expr: "NOT EXISTS(customer__orders)"}
+    - {name: is_known_or_in_store, type: categorical, expr: "EXISTS(customer__orders) OR channel = 'store'"}
 ---
 metric:
   name: daily_item_amount
@@ -154,20 +167,24 @@ def engine(
 ) -> Iterator[EhatEngine]:
     """An engine for the tables in the description of this file."""
     table = f"{it_helpers.source_schema}.fo_items"
+    events_table = f"{it_helpers.source_schema}.fo_events"
     it_helpers.sql_client.execute(f"DROP TABLE IF EXISTS {table}")
     it_helpers.sql_client.execute(
         f"CREATE TABLE {table} AS SELECT * FROM (VALUES (1, 1, 5), (2, 1, 7), (3, 4, 11), (4, NULL, 13)) "
         "AS t (item_id, order_id, amount)"
     )
+    it_helpers.sql_client.execute(f"CREATE OR REPLACE TABLE {events_table} (customer_id VARCHAR, channel VARCHAR)")
     yield _create_engine(it_helpers, _MANIFEST_WITH_DIMENSIONS_YAML)
     it_helpers.sql_client.execute(f"DROP TABLE {table}")
+    it_helpers.sql_client.execute(f"DROP TABLE {events_table}")
 
 
 @pytest.fixture
 def engine_with_missing_rows(engine: EhatEngine, it_helpers: IntegrationTestHelpers) -> EhatEngine:
     """Adds rows that link to nothing. Item 4 has no order, and the order of item 5 isn't in the table.
 
-    Order 6 is a gift without a customer, and the customer of order 7 isn't in the table. Customer c9 has no orders.
+    Order 6 is a gift without a customer, and the customer of order 7 isn't in the table. Customer c9 has a review and no
+    orders. An event in a store has no customer.
 
         item  order  amount        order  customer  status  amount
         5     99     17            6      NULL      NULL    320
@@ -182,6 +199,8 @@ def engine_with_missing_rows(engine: EhatEngine, it_helpers: IntegrationTestHelp
         ),
         ("fo_order_tags", "(9, 6, 'gift', 1, TIMESTAMP '2020-01-05')"),
         ("fo_customers", "('c9', 'north')"),
+        ("fo_reviews", "(3, 'c9', TIMESTAMP '2020-01-05')"),
+        ("fo_events", "('c1', 'web'), (NULL, 'store')"),
     ):
         it_helpers.sql_client.execute(f"INSERT INTO {it_helpers.source_schema}.{table_name} VALUES {rows}")
     return engine
@@ -280,14 +299,14 @@ def test_results(  # noqa: D103
         (("item_amount",), ("order__is_gift",), (), ((True, 31), (False, 64))),
         (("item_amount",), ("order__is_not_gift",), (), ((False, 31), (True, 64))),
         (("item_amount",), ("order__gift_or_other",), (), (("gift", 31), ("other", 64))),
-        # The status of a missing order is NULL. Order 6 has tags and no status.
+        # With a field of the order in the `expr`, there's no value without an order. Order 6 has tags and no status.
         (("item_amount",), ("order__gift_or_status",), (), (("gift", 31), ("open", 34), (None, 30))),
         (("item_amount",), ("order__is_gift_or_closed",), (), ((True, 31), (False, 34), (None, 30))),
         (
             ("item_amount",),
             ("order__kind",),
             (),
-            (("large gift", 12), ("no tags (EXISTS(order__tags))", 64), (None, 19)),
+            (("large gift", 12), ("no tags (EXISTS(order__tags))", 34), (None, 49)),
         ),
         # With two joins, the order or the customer can be missing.
         (("item_amount",), ("order__customer__has_gift",), (), ((True, 12), (False, 83))),
@@ -297,6 +316,7 @@ def test_results(  # noqa: D103
         (("item_amount",), (), (f"NOT {_IS_GIFT}",), ((64,),)),
         (("item_amount",), (), ("{{ Dimension('order__is_gift') }} = false",), ((64,),)),
         (("item_amount",), (), ("{{ Dimension('order__is_not_gift') }}",), ((64,),)),
+        (("item_amount",), (), ("NOT {{ Dimension('order__is_gift_or_closed') }}",), ((34,),)),
         (("item_amount",), (), (f"NOT {_IS_GIFT} OR {{{{ Entity('item') }}}} = 1",), ((69,),)),
         (("item_amount",), ("order__status",), (f"NOT {_IS_GIFT}",), (("open", 34), (None, 30))),
         (("item_amount",), (), ("NOT {{ Dimension('customer__has_gift', entity_path=['order']) }}",), ((83,),)),
@@ -317,6 +337,29 @@ def test_results(  # noqa: D103
             ("{{ Entity('item') }} > 3",),
             ((4, False), (5, False), (6, True), (7, False)),
         ),
+        # Customer c9 has no order, but is a row with a value. Order 6 has no customer, and the customer of order 7 is missing.
+        (
+            (),
+            ("order", "customer__region", "customer__has_review"),
+            (),
+            (
+                *((1, "east", True), (2, "east", True), (3, "west", True), (4, "west", True), (5, "west", False)),
+                *((6, None, False), (7, None, False), (None, "north", True)),
+            ),
+        ),
+        # The same for an event without a customer. The regions `west` and `north` have no events.
+        (
+            (),
+            ("event__is_known_or_in_store", "customer__region"),
+            (),
+            ((True, "east"), (True, None), (None, "west"), (None, "north")),
+        ),
+        (
+            (),
+            ("event__is_new", "customer__region"),
+            (),
+            ((False, "east"), (True, None), (True, "west"), (True, "north")),
+        ),
     ),
 )
 def test_missing_rows(  # noqa: D103
@@ -328,6 +371,60 @@ def test_missing_rows(  # noqa: D103
     expected_rows: Sequence[_Row],
 ) -> None:
     _check_rows(engine_with_missing_rows, it_helpers.sql_client, metric_names, where, expected_rows, group_by_names)
+
+
+def _create_engine_with_order_dimension(it_helpers: IntegrationTestHelpers, expr: str) -> EhatEngine:
+    """Adds `order__tested`. In the `expr`, `$is_gift` stands for the `EXISTS`."""
+    other_dimension = "    - {name: is_order_1_or_2,"
+    # `$$` stands for `$` in the manifest, which is a template.
+    expr = expr.replace("$$", "$$$$").replace("$is_gift", "EXISTS(order__tags WHERE tag_name = 'gift')")
+    dimension = f"    - {{name: tested, type: categorical, expr: {json.dumps(expr)}}}\n"
+    return _create_engine(
+        it_helpers, _MANIFEST_WITH_DIMENSIONS_YAML.replace(other_dimension, dimension + other_dimension)
+    )
+
+
+@pytest.mark.parametrize(
+    "expr, expected_rows",
+    (
+        # Only depends on `EXISTS`, so the 30 from items without an order have a value.
+        ("$is_gift AND NOT EXISTS(order__order_notes)", ((True, 19), (False, 76))),
+        ("CASE WHEN ($is_gift) = TRUE THEN 1.5 ELSE 0 END", ((1.5, 31), (0, 64))),
+        (
+            "CASE WHEN $is_gift THEN 'gift' ELSE CASE WHEN 1 < 2 THEN 'it''s' ELSE '' END END",
+            (("gift", 31), ("it's", 64)),
+        ),
+        ("$is_gift -- not the status\n", ((True, 31), (False, 64))),
+        ("$is_gift /* not the status */ OR FALSE", ((True, 31), (False, 64))),
+        # NULL for a gift order, which isn't a missing order. So there's no value for a missing one either.
+        ("CASE WHEN NOT $is_gift THEN 'other' END", (("other", 34), (None, 61))),
+        ("CASE WHEN $is_gift THEN NULL ELSE 'other' END", (("other", 34), (None, 61))),
+        # Has something else. None of these is an error.
+        ("CASE WHEN $is_gift THEN 'gift' ELSE \"status\" END", (("gift", 31), ("open", 34), (None, 30))),
+        ("CASE WHEN $is_gift THEN 'gift' ELSE upper('other') END", (("gift", 31), ("OTHER", 34), (None, 30))),
+        ("CASE WHEN $is_gift THEN 'gift' ELSE $$other$$ END", (("gift", 31), ("other", 34), (None, 30))),
+        ("$is_gift OR date_diff('day', ordered_at, ordered_at) > 0", ((True, 31), (False, 34), (None, 30))),
+        ("$is_gift OR (SELECT FALSE)", ((True, 31), (False, 34), (None, 30))),
+    ),
+)
+def test_value_without_order(
+    engine_with_missing_rows: EhatEngine, it_helpers: IntegrationTestHelpers, expr: str, expected_rows: Sequence[_Row]
+) -> None:
+    """An `expr` that only depends on `EXISTS` has a value for an item without an order."""
+    engine = _create_engine_with_order_dimension(it_helpers, expr)
+    _check_rows(engine, it_helpers.sql_client, ("item_amount",), (), expected_rows, ("order__tested",))
+
+
+def test_comment_in_comment(engine: EhatEngine, it_helpers: IntegrationTestHelpers) -> None:
+    """In BigQuery, this comment ends at the first `*/`. DuckDB can't run it, and ehat leaves it as it is."""
+    expr = "$is_gift /* a /* b */"
+    sql = (
+        _create_engine_with_order_dimension(it_helpers, expr)
+        .explain(EhatQueryRequest.create(metric_names=("item_amount",), group_by_names=("order__tested",)))
+        .sql_statement.sql
+    )
+    if "/* a /* b */" not in sql or "COALESCE" in sql:
+        pytest.fail(f"Expected the `expr` without a value for a missing order in\n{sql}")
 
 
 @pytest.mark.parametrize(
@@ -440,11 +537,6 @@ def test_tags_are_only_read_for_queries_that_need_them(engine: EhatEngine) -> No
             "EXISTS(customer__orders WHERE is_gift)",
             "EXISTS(customer__orders WHERE customer_has_gift)",
             "use each other",
-        ),
-        (
-            "OR status = 'closed'",
-            "OR DATEDIFF(day, ordered_at, closed_at) > 1",
-            "Dimension `is_gift_or_closed`(.|\n)*can't tell if `closed_at` is a column",
         ),
         ("expr: amount, agg: average", 'expr: "EXISTS(order__tags)", agg: sum_boolean', "`average_amount`"),
         ("expr: customer_id}\n  measures", 'expr: "EXISTS(order__tags)"}\n  measures', "Entity `customer`"),

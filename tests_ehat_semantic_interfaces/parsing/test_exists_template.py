@@ -55,10 +55,14 @@ logger = logging.getLogger(__name__)
         ("EXISTS(ARRAY[1, 2], x -> x = 1) OR EXISTS(tags::INT[], x -> x = 1)", (), None),
         ("EXISTS(CASE WHEN a THEN b ELSE c END, x -> x = 1)", (), None),
         ("EXISTS(tags || more_tags, x -> x = 1)", (), None),
+        ("EXISTS(tags /* a */ -- b\n, x -> x = 1)", (), None),
         ("utils.exists(tags)", (), None),
         ("EXISTS(SELECT 1 FROM t WHERE c = 2 -- (\n) AND EXISTS(a__b)", (("a__b", None),), None),
         ("EXISTS(SELECT 1 FROM t WHERE EXISTS(SELECT 2)) AND EXISTS(a__b)", (("a__b", None),), None),
         ("not_exists(a__b) = 'it", (), None),
+        ("MAX_BY(status, shipped_at) || min_by(s.status, s.shipped_at, 3) || utils.max_by(a__b.c, d)", (), None),
+        # A comment or text isn't a call, and the SQL for the warehouse next to one doesn't change.
+        ("'MAX_BY(a__b.c, d)' || MAX_BY(c, (d)) || EXISTS(a__b)", (("a__b", None),), None),
     ),
 )
 def test_valid_templates(
@@ -69,6 +73,20 @@ def test_valid_templates(
     assert [(call.path, call.condition) for call in exists_template.calls] == list(expected_calls)
     rendered = exists_template.render([f"x{index}" for index in range(len(exists_template.calls))])
     assert rendered == (expected_rendered or template.replace("EXISTS(a__b)", "x0"))
+
+
+def test_max_by() -> None:
+    """The names can have any case and any space around them, and the condition is the same as in an `EXISTS`."""
+    template = ExistsTemplate.parse(
+        "COALESCE(MAX_BY(order__shipments.status, shipped_at), 'x') || EXISTS(a__b) || "
+        "min_by( Order__Shipments .\n Carrier__Name , Shipped_At where note = '), (' )"
+    )
+    assert template.render(("x0", "x1", "x2")) == "COALESCE(x0, 'x') || x1 || x2"
+    assert [call.sql for call in template.calls] == [
+        "MAX_BY(order__shipments.status, shipped_at)",
+        "EXISTS(a__b)",
+        "MIN_BY(order__shipments.carrier__name, shipped_at WHERE note = '), (')",
+    ]
 
 
 @pytest.mark.parametrize(
@@ -85,6 +103,14 @@ def test_valid_templates(
         ("EXISTS(a__b WHERE EXISTS(c__d))", "can't have another EXISTS"),
         ("EXISTS(a__b WHERE {{ Dimension('a__c') }} = 1)", "without braces"),
         ("{{ EXISTS(a__b) }}", "isn't in braces"),
+        ("EXISTS(a__b WHERE MAX_BY(c__d.e, f) = 1)", "can't have another EXISTS or MAX_BY"),
+        ("MAX_BY(a__b.c, d WHERE MIN_BY(c__d.e, f) = 1)", "can't have another EXISTS or MAX_BY"),
+        ("MAX_BY(a__b.c)", "It needs a field, and a field to order by: MAX_BY("),
+        ("MIN_BY(a__b.c, d, 2)", "It needs a field, and a field to order by: MIN_BY("),
+        ("MAX_BY(a__b.c, d DESC)", "It needs a field, and a field to order by"),
+        ("MAX_BY(a__b.c + 1, d)", "It needs a field, and a field to order by"),
+        ("MAX_BY(a__b.c, d WHERE )", "needs a condition after WHERE"),
+        ("MAX_BY(a__b.c, d", "no closing parenthesis"),
     ),
 )
 def test_invalid_templates(template: str, message: str) -> None:  # noqa: D103

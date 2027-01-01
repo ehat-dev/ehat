@@ -7,11 +7,13 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import Optional, Tuple
 
+import sqlglot
 from ehat_semantics.errors.error_classes import SemanticManifestConfigurationError
 from ehat_semantics.model.semantics.collection_lookup import CollectionLookup
 from ehat_semantics.query.group_by_item.filter_spec_resolution.exists_resolver import ExistsResolver
 from ehat_semantics.specs.where_filter.exists_match import ExistsMatch
-from ehat_semantics.sql.field_condition import FieldConditionError, replace_columns_with_null
+from sqlglot.errors import SqlglotError
+from sqlglot.tokens import TokenType
 
 from ehat_semantic_interfaces.call_parameter_sets import InvalidExistsException
 from ehat_semantic_interfaces.parsing.where_filter.exists_template import ExistsTemplate
@@ -21,31 +23,60 @@ from ehat_semantic_interfaces.type_enums import DimensionType
 
 logger = logging.getLogger(__name__)
 
+# SQL with only these has the same value for each row, and can't be NULL if each `CASE` has an `ELSE`.
+_CONSTANT_TOKEN_TYPES = frozenset(
+    (
+        *(TokenType.TRUE, TokenType.FALSE, TokenType.STRING, TokenType.NUMBER),
+        *(TokenType.AND, TokenType.OR, TokenType.NOT, TokenType.L_PAREN, TokenType.R_PAREN),
+        *(TokenType.CASE, TokenType.WHEN, TokenType.THEN, TokenType.ELSE, TokenType.END),
+        *(TokenType.EQ, TokenType.NEQ, TokenType.LT, TokenType.LTE, TokenType.GT, TokenType.GTE),
+    )
+)
+
 
 @dataclass(frozen=True)
 class ExistsDimension:
-    """A dimension with an `EXISTS(order__tags WHERE ...)` in its `expr`.
+    """A dimension with an `EXISTS(order__tags WHERE ...)`, `MAX_BY` or `MIN_BY` in its `expr`.
 
-    e.g. `CASE WHEN EXISTS(order__tags WHERE tag_name = 'gift') THEN 'gift' ELSE status END`
+    e.g. `CASE WHEN EXISTS(order__tags WHERE tag_name = 'gift') THEN 'gift' ELSE status END` or
+    `COALESCE(MAX_BY(order__shipments.status, shipped_at), 'not shipped')`.
     """
 
     template: ExistsTemplate
     # One for each of the calls in the template.
     matches: Tuple[ExistsMatch, ...]
-    # The value if a join finds no row of the model, e.g. for an item without an order. As in a filter, `EXISTS` is false then,
-    # and the columns are NULL. e.g. `CASE WHEN FALSE THEN 'gift' ELSE 'other' END`. It's `None` if the value is NULL.
-    sql_expr_without_row: Optional[str]
 
     @cached_property
     def sql_expr(self) -> str:
-        """The `expr` for a query that has the column of each match, which is NULL if there is none."""
-        return self.template.render(tuple(f"({match.column_name} IS NOT NULL)" for match in self.matches))
+        """The `expr` for a query that has the column of each match."""
+        return self.template.render(tuple(match.dimension_sql for match in self.matches))
+
+    @cached_property
+    def sql_expr_without_row(self) -> Optional[str]:
+        """The value if a join finds no row, e.g. for an item without an order. Each `EXISTS` is false then.
+
+        If the `expr` depends on nothing else, its value is never NULL for a row that exists:
+
+            `CASE WHEN EXISTS(order__tags) THEN 'tags' ELSE 'none' END` -> `CASE WHEN FALSE THEN 'tags' ELSE 'none' END`
+
+        Otherwise, this is `None`, as the dimension is NULL without a row, like others. e.g. with `ELSE status` or `MAX_BY`.
+        """
+        if any(match.as_max_by_match is not None for match in self.matches):
+            return None
+        sql = self.template.render(("FALSE",) * len(self.matches))
+        try:
+            token_types = [token.token_type for token in sqlglot.Tokenizer().tokenize(sql)]
+        except SqlglotError:
+            return None
+        if not _CONSTANT_TOKEN_TYPES.issuperset(token_types):
+            return None
+        return sql if token_types.count(TokenType.ELSE) == token_types.count(TokenType.CASE) else None
 
 
 class ExistsDimensionLookup:
-    """Finds the dimensions that are defined with an `EXISTS`, and checks them.
+    """Finds the dimensions that are defined with an `EXISTS` or `MAX_BY`, and checks them.
 
-    Raises a `SemanticManifestConfigurationError` if an `EXISTS` in the semantic manifest can't be used. Those in filters
+    Raises a `SemanticManifestConfigurationError` if one of them in the semantic manifest can't be used. Those in filters
     are checked with the query.
     """
 
@@ -88,20 +119,11 @@ class ExistsDimensionLookup:
                 raise SemanticManifestConfigurationError(
                     f"Dimension `{dimension.name}` in semantic model `{semantic_model.name}` isn't valid. {e}"
                 ) from e
-            if len(matches) == 0:
-                continue
-            try:
-                sql_expr_without_row = replace_columns_with_null(template.render(("FALSE",) * len(matches)))
-            except FieldConditionError as e:
-                raise SemanticManifestConfigurationError(
-                    f"Dimension `{dimension.name}` in semantic model `{semantic_model.name}` isn't valid. With an EXISTS in "
-                    f"the `expr`, ehat has to find the columns in the rest of it. {e} Use simpler SQL next to the EXISTS, or "
-                    f"a dimension with only the EXISTS. The `expr` is: {dimension.expr}"
-                ) from e
-            yield (
-                SemanticModelElementReference.create_from_references(semantic_model.reference, dimension.reference),
-                ExistsDimension(template=template, matches=matches, sql_expr_without_row=sql_expr_without_row),
-            )
+            if len(matches) > 0:
+                yield (
+                    SemanticModelElementReference.create_from_references(semantic_model.reference, dimension.reference),
+                    ExistsDimension(template=template, matches=matches),
+                )
 
     @staticmethod
     def _check_has_no_exists(description: str, expr: Optional[str]) -> None:
@@ -113,14 +135,14 @@ class ExistsDimensionLookup:
             has_exists = True
         if has_exists:
             raise SemanticManifestConfigurationError(
-                f"{description} can't have an EXISTS in its `expr`. Define a categorical dimension with it, and use the "
+                f"{description} can't have an EXISTS or MAX_BY over other rows in its `expr`. Define a categorical dimension with it, and use the "
                 f"dimension in a filter. The `expr` is: {expr}"
             )
 
     def _get_used_dimensions(
         self, model_reference: SemanticModelReference, dimension_name: str
     ) -> Iterable[SemanticModelElementReference]:
-        """Return the dimensions in the conditions of this one, if it's defined with an `EXISTS`."""
+        """Return the fields that this one reads, if it's defined with an `EXISTS` or `MAX_BY`."""
         dimension = self.get(model_reference, dimension_name)
         for match in dimension.matches if dimension is not None else ():
             for field in match.fields:
@@ -133,11 +155,13 @@ class ExistsDimensionLookup:
                     f"`{reference.semantic_model_name}.{reference.element_name}`"
                     for reference in (*path[path.index(used_dimension) :], used_dimension)
                 )
-                raise SemanticManifestConfigurationError(f"These dimensions use each other in an EXISTS: {names}")
+                raise SemanticManifestConfigurationError(
+                    f"These dimensions use each other in an EXISTS or MAX_BY: {names}"
+                )
             self._check_cycle((*path, used_dimension))
 
     def get(self, model_reference: SemanticModelReference, dimension_name: str) -> Optional[ExistsDimension]:
-        """Return the definition, or `None` if the dimension has no `EXISTS`."""
+        """Return the definition, or `None` if the dimension has no `EXISTS` or `MAX_BY`."""
         return self._reference_to_dimension.get(
             SemanticModelElementReference(model_reference.semantic_model_name, dimension_name)
         )
@@ -145,7 +169,7 @@ class ExistsDimensionLookup:
     def get_read_models(
         self, model_reference: SemanticModelReference, element_name: str
     ) -> Sequence[SemanticModelReference]:
-        """Return the other models that are read for an element. It's empty for those without an `EXISTS`."""
+        """Return the other models that are read for an element. It's empty for those without an `EXISTS` or `MAX_BY`."""
         dimension = self.get(model_reference, element_name)
         if dimension is None:
             return ()

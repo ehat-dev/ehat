@@ -29,8 +29,8 @@ class SqlJoinDescription:
     right_source_alias: str
     join_type: SqlJoinType
     on_condition: Optional[SqlExpressionNode] = None
-    # Set if this join doesn't change the rows, so that it can be left out if nothing uses this column of the right source.
-    only_for_column: Optional[str] = None
+    # Set if this join doesn't change the rows, so that it can be left out if nothing uses these columns of the right source.
+    only_for_columns: Tuple[str, ...] = ()
 
     def with_right_source(self, new_right_source: SqlPlanNode) -> SqlJoinDescription:
         """Return a copy of this but with the right source replaced."""

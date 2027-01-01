@@ -3,7 +3,8 @@ from __future__ import annotations
 import dataclasses
 import logging
 import typing
-from collections.abc import Sequence
+from collections import defaultdict
+from collections.abc import Iterable, Sequence
 from typing import Optional, Tuple
 
 from ehat_semantics.dag.id_prefix import StaticIdPrefix
@@ -11,17 +12,22 @@ from ehat_semantics.dag.sequential_id import SequentialIdGenerator
 from ehat_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 from ehat_semantics.model.semantics.exists_dimension_lookup import ExistsDimension
 from ehat_semantics.specs.column_assoc import ColumnAssociationResolver
-from ehat_semantics.specs.where_filter.exists_match import ExistsMatch
+from ehat_semantics.specs.where_filter.exists_match import ExistsMatch, MaxByMatch
+from ehat_semantics.sql.reserved_words import mark_name_in_filter
 from ehat_semantics.sql.sql_exprs import (
+    SqlAggregateFunctionExpression,
     SqlCaseExpression,
     SqlColumnReferenceExpression,
     SqlComparison,
     SqlComparisonExpression,
     SqlExpressionNode,
+    SqlFunction,
+    SqlIntegerExpression,
     SqlIsNullExpression,
-    SqlLogicalExpression,
-    SqlLogicalOperator,
     SqlStringExpression,
+    SqlWindowFunction,
+    SqlWindowFunctionExpression,
+    SqlWindowOrderByArgument,
 )
 from ehat_semantics.sql.sql_join_type import SqlJoinType
 
@@ -35,43 +41,25 @@ if typing.TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+# Columns that only exist in the subqueries for `MAX_BY`. The first one is also in the source of the model with the field.
+ORDER_COLUMN_NAME = "ehat_order"
+_KEY_COLUMN_PREFIX = "ehat_key"
+_ROW_NUMBER_COLUMN_NAME = "ehat_row_number"
 
-def create_joined_column_expr(
-    exists_dimension: Optional[ExistsDimension],
-    table_alias: str,
-    column_name: str,
-    key_column_names: Sequence[str],
-) -> SqlExpressionNode:
-    """Select a dimension from the side of an outer join that can have no row.
 
-    A dimension with an `EXISTS` has a value without a row too. e.g. for an item without an order:
+def create_joined_column(
+    table_alias: str, column_name: str, column_alias: str, exists_dimension: Optional[ExistsDimension]
+) -> SqlSelectColumn:
+    """Select a column from the side of an outer join that can have no row.
 
-        CASE WHEN subq_1.order IS NULL THEN FALSE ELSE subq_1.is_gift END
-
-    Args:
-        exists_dimension: The definition, or `None` for other dimensions. Those are NULL without a row.
-        table_alias: The alias of that side.
-        column_name: The column with the dimension.
-        key_column_names: There's no row if all of these are NULL.
+    If it's a dimension that only depends on an `EXISTS`, NULL means that there's no row, so use the value for that. e.g.
+    `COALESCE(subq_1.is_gift, FALSE)`.
     """
-    column_expr = SqlColumnReferenceExpression.from_column_reference(table_alias=table_alias, column_name=column_name)
-    if exists_dimension is None or exists_dimension.sql_expr_without_row is None:
-        return column_expr
-    is_null_exprs = tuple(
-        SqlIsNullExpression.create(
-            SqlColumnReferenceExpression.from_column_reference(table_alias=table_alias, column_name=key_column_name)
-        )
-        for key_column_name in key_column_names
-    )
-    has_no_row_expr = (
-        SqlLogicalExpression.create(operator=SqlLogicalOperator.AND, args=is_null_exprs)
-        if len(is_null_exprs) > 1
-        else is_null_exprs[0]
-    )
-    return SqlCaseExpression.create(
-        {has_no_row_expr: SqlStringExpression.create(exists_dimension.sql_expr_without_row, used_columns=())},
-        else_expr=column_expr,
-    )
+    expr: SqlExpressionNode = SqlColumnReferenceExpression.from_column_reference(table_alias, column_name)
+    if exists_dimension is not None and exists_dimension.sql_expr_without_row is not None:
+        value_expr = SqlStringExpression.create(exists_dimension.sql_expr_without_row, used_columns=())
+        expr = SqlAggregateFunctionExpression.create(SqlFunction.COALESCE, (expr, value_expr))
+    return SqlSelectColumn(expr=expr, column_alias=column_alias)
 
 
 class ExistsMatchSqlBuilder:
@@ -162,19 +150,136 @@ class ExistsMatchSqlBuilder:
             join_descs=tuple(join_descs),
         )
 
-    def create_optional_join(self, exists_match: ExistsMatch, entity_expr: SqlExpressionNode) -> SqlJoinDescription:
-        """Join a column with the name `ExistsMatch.column_name`, which is NULL if there is no match.
+    def group_by_join(self, exists_matches: Iterable[ExistsMatch]) -> Sequence[Sequence[ExistsMatch]]:
+        """Group the matches that `create_optional_join` can read with one join.
+
+        Those are the `MAX_BY` with the same rows, condition and order. If a field needs other tables, it has its own join, so
+        that they're only read for that field.
+        """
+        join_key_to_matches: dict[ExistsMatch, dict[ExistsMatch, None]] = defaultdict(dict)
+        for match in exists_matches:
+            join_key = match
+            max_by_match = match.as_max_by_match
+            if max_by_match is not None:
+                field = max_by_match.value_field
+                if field.link is None and self._exists_dimension_lookup.get(field.model_reference, field.name) is None:
+                    join_key = dataclasses.replace(max_by_match, fields=(), value_field=max_by_match.order_field)
+            join_key_to_matches[join_key][match] = None
+        return tuple(tuple(matches) for matches in join_key_to_matches.values())
+
+    def create_optional_join(
+        self, exists_matches: Sequence[ExistsMatch], entity_expr: SqlExpressionNode
+    ) -> SqlJoinDescription:
+        """Join a column with the name `ExistsMatch.column_name` for each match, which is NULL if there is no row.
 
         This is for the SELECT that reads a model, as the SQL in an `expr` is written for the columns of the table. The join
-        is left out if that column isn't used.
+        is left out if those columns aren't used.
+
+        Args:
+            exists_matches: One of the groups from `group_by_join`.
+            entity_expr: The entity in the table.
         """
+        max_by_matches = tuple(match.as_max_by_match for match in exists_matches if match.as_max_by_match is not None)
+        right_source = (
+            self._select_first_rows(max_by_matches)
+            if len(max_by_matches) > 0
+            else self._select_matching_entities(exists_matches[0], entity_column_name=exists_matches[0].column_name)
+        )
         join_desc = self._create_join(
             left_expr=entity_expr,
-            right_source=self._select_matching_entities(exists_match, entity_column_name=exists_match.column_name),
+            right_source=right_source,
             right_alias=self._next_table_alias(),
-            right_column_name=exists_match.column_name,
+            right_column_name=right_source.select_columns[0].column_alias,
         )
-        return dataclasses.replace(join_desc, only_for_column=exists_match.column_name)
+        return dataclasses.replace(join_desc, only_for_columns=tuple(match.column_name for match in exists_matches))
+
+    def _select_first_rows(self, matches: Sequence[MaxByMatch]) -> SqlSelectStatementNode:
+        """Select one row for each entity. The matches only differ in the field.
+
+        e.g. for `MAX_BY(order__shipments.status, shipped_at WHERE weight > 2)`:
+
+            SELECT subq_3.max_by_1_entity, subq_3.max_by_1
+            FROM (
+              SELECT
+                subq_2.order AS max_by_1_entity
+                , subq_2.status AS max_by_1
+                , ROW_NUMBER() OVER (
+                    PARTITION BY subq_2.order
+                    ORDER BY CASE WHEN subq_2.ehat_order IS NULL THEN 1 ELSE 0 END, subq_2.ehat_order DESC, subq_2.ehat_key_0 DESC
+                  ) AS ehat_row_number
+              FROM (
+                SELECT subq_1.order, subq_1.weight, subq_1.ehat_order, subq_1.status, subq_1.shipment AS ehat_key_0
+                FROM (<shipments>) subq_1
+              ) subq_2
+              WHERE order IS NOT NULL AND (weight > 2)
+            ) subq_3
+            WHERE subq_3.ehat_row_number = 1
+
+        The `MAX_BY` of a warehouse isn't used, as some skip rows where the field is NULL, and ties can have any result.
+        """
+        # All fields, so that one source has them.
+        match = dataclasses.replace(
+            matches[0], fields=tuple(dict.fromkeys(field for match in matches for field in match.fields))
+        )
+        fields_node = self._select_fields(match)
+        fields_alias = self._next_table_alias()
+        entity_column_name = fields_node.select_columns[0].column_alias
+
+        def create_reference(column_name: str) -> SqlExpressionNode:
+            return SqlColumnReferenceExpression.from_column_reference(fields_alias, column_name)
+
+        order_expr = create_reference(ORDER_COLUMN_NAME)
+        output_columns = (
+            # The name has to differ from the columns of the table that this is joined to.
+            SqlSelectColumn(create_reference(entity_column_name), f"{match.column_name}_entity"),
+            *(SqlSelectColumn(create_reference(match.value_field.name), match.column_name) for match in matches),
+        )
+        row_number_expr = SqlWindowFunctionExpression.create(
+            sql_function=SqlWindowFunction.ROW_NUMBER,
+            partition_by_args=(create_reference(entity_column_name),),
+            order_by_args=(
+                # BigQuery doesn't document `NULLS LAST` for window functions, and the default differs between engines.
+                SqlWindowOrderByArgument(
+                    SqlCaseExpression.create(
+                        {SqlIsNullExpression.create(order_expr): SqlIntegerExpression.create(1)},
+                        else_expr=SqlIntegerExpression.create(0),
+                    )
+                ),
+                SqlWindowOrderByArgument(order_expr, descending=match.descending),
+                *(
+                    SqlWindowOrderByArgument(
+                        create_reference(f"{_KEY_COLUMN_PREFIX}_{index}"), descending=match.descending
+                    )
+                    for index in range(len(match.key_references))
+                ),
+            ),
+        )
+        condition_sql = f"{mark_name_in_filter(entity_column_name)} IS NOT NULL"
+        if match.condition_sql is not None:
+            condition_sql += f" AND ({match.condition_sql})"
+        numbered_node = SqlSelectStatementNode.create(
+            description="Number the Rows of Each Entity",
+            select_columns=(*output_columns, SqlSelectColumn(row_number_expr, _ROW_NUMBER_COLUMN_NAME)),
+            from_source=fields_node,
+            from_source_alias=fields_alias,
+            where=SqlStringExpression.create(
+                condition_sql, used_columns=(entity_column_name, *(field.name for field in match.fields))
+            ),
+        )
+        numbered_alias = self._next_table_alias()
+        return SqlSelectStatementNode.create(
+            description=f"Use the First Row in '{match.model_reference.semantic_model_name}'",
+            select_columns=tuple(
+                SqlSelectColumn(column.reference_from(numbered_alias), column.column_alias) for column in output_columns
+            ),
+            from_source=numbered_node,
+            from_source_alias=numbered_alias,
+            where=SqlComparisonExpression.create(
+                left_expr=SqlColumnReferenceExpression.from_column_reference(numbered_alias, _ROW_NUMBER_COLUMN_NAME),
+                comparison=SqlComparison.EQUALS,
+                right_expr=SqlIntegerExpression.create(1),
+            ),
+        )
 
     def _select_matching_entities(
         self, exists_match: ExistsMatch, entity_column_name: Optional[str] = None
@@ -210,7 +315,7 @@ class ExistsMatchSqlBuilder:
         )
 
     def _select_fields(self, exists_match: ExistsMatch) -> SqlSelectStatementNode:
-        """Select the entity, and the fields in the condition by their name there.
+        """Select the entity, and the fields by their name. For a `MAX_BY`, also select what it orders by.
 
         e.g. for `EXISTS(order__items WHERE product__color = 'red')`:
 
@@ -224,21 +329,20 @@ class ExistsMatchSqlBuilder:
         entity_column_name = self._find_column_name(row_data_set, exists_match.entity_reference.element_name)
         select_columns = [self._create_column(row_alias, entity_column_name, entity_column_name)]
         join_descs: list[SqlJoinDescription] = []
-        # The data set, its alias, and the column that it's joined on.
-        link_to_data_set: dict[Tuple[EntityReference, SemanticModelReference], Tuple[SqlDataSet, str, str]] = {}
+        max_by_match = exists_match.as_max_by_match
+        link_to_data_set: dict[Tuple[EntityReference, SemanticModelReference], Tuple[SqlDataSet, str]] = {}
         for field in exists_match.fields:
             if field.link is None:
-                column_name = self._find_column_name(row_data_set, field.element_name)
-                select_columns.append(self._create_column(row_alias, column_name, field.name))
-                continue
-            if (field.link, field.model_reference) not in link_to_data_set:
+                data_set, alias = row_data_set, row_alias
+            elif (field.link, field.model_reference) in link_to_data_set:
+                data_set, alias = link_to_data_set[(field.link, field.model_reference)]
+            else:
                 data_set = self._create_data_set(exists_match, field.link, field.model_reference)
                 alias = self._next_table_alias()
+                link_to_data_set[(field.link, field.model_reference)] = (data_set, alias)
                 linked_entity = self._semantic_model_lookup.get_joined_entity_reference(
                     SemanticModelElementReference.create_from_references(exists_match.model_reference, field.link)
                 )
-                key_column_name = self._find_column_name(data_set, linked_entity.element_name)
-                link_to_data_set[(field.link, field.model_reference)] = (data_set, alias, key_column_name)
                 join_descs.append(
                     self._create_join(
                         left_expr=SqlColumnReferenceExpression.from_column_reference(
@@ -247,21 +351,23 @@ class ExistsMatchSqlBuilder:
                         ),
                         right_source=data_set.checked_sql_select_node,
                         right_alias=alias,
-                        right_column_name=key_column_name,
+                        right_column_name=self._find_column_name(data_set, linked_entity.element_name),
                     )
                 )
-            data_set, alias, key_column_name = link_to_data_set[(field.link, field.model_reference)]
+            exists_dimension = self._exists_dimension_lookup.get(field.model_reference, field.element_name)
             select_columns.append(
-                SqlSelectColumn(
-                    expr=create_joined_column_expr(
-                        self._exists_dimension_lookup.get(field.model_reference, field.element_name),
-                        table_alias=alias,
-                        column_name=self._find_column_name(data_set, field.element_name),
-                        key_column_names=(key_column_name,),
-                    ),
+                create_joined_column(
+                    alias,
+                    self._find_column_name(data_set, field.element_name),
                     column_alias=field.name,
+                    exists_dimension=exists_dimension if field.link is not None else None,
                 )
             )
+            if max_by_match is not None and field == max_by_match.order_field:
+                select_columns.append(self._create_column(alias, ORDER_COLUMN_NAME, ORDER_COLUMN_NAME))
+        for index, key_reference in enumerate(max_by_match.key_references if max_by_match is not None else ()):
+            key_column_name = self._find_column_name(row_data_set, key_reference.element_name)
+            select_columns.append(self._create_column(row_alias, key_column_name, f"{_KEY_COLUMN_PREFIX}_{index}"))
         return SqlSelectStatementNode.create(
             description=f"Select Fields of '{exists_match.model_reference.semantic_model_name}'",
             select_columns=select_columns,
@@ -273,12 +379,21 @@ class ExistsMatchSqlBuilder:
     def _create_data_set(
         self, exists_match: ExistsMatch, link: Optional[EntityReference], model_reference: SemanticModelReference
     ) -> SqlDataSet:
-        """Read a model, with only those dimensions with an `EXISTS` that are fields in the condition.
+        """Read a model, with only those dimensions with an `EXISTS` that are used as fields.
 
         The others could need the rows that are read here, which would never end.
         """
+        max_by_match = exists_match.as_max_by_match
+        order_field = max_by_match.order_field if max_by_match is not None else None
         return self._data_set_converter.create_sql_source_data_set(
             model_reference,
+            order_element_name=(
+                order_field.element_name
+                if order_field is not None
+                and order_field.link == link
+                and order_field.model_reference == model_reference
+                else None
+            ),
             exists_dimension_names=tuple(
                 field.element_name
                 for field in exists_match.fields

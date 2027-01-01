@@ -51,11 +51,6 @@ class ExistsMatch(SerializableDataclass):
         return f"({self.column_name} IS NOT NULL)"
 
     @property
-    def dimension_sql_without_row(self) -> str:
-        """Similar to `dimension_sql`, for a join that finds no row. e.g. for an item without an order."""
-        return "FALSE"
-
-    @property
     def as_max_by_match(self) -> Optional[MaxByMatch]:  # noqa: D102
         return None
 
@@ -91,11 +86,6 @@ class MaxByMatch(ExistsMatch):
     @override
     def dimension_sql(self) -> str:
         return f"({self.column_name})"
-
-    @property
-    @override
-    def dimension_sql_without_row(self) -> str:
-        return "NULL"
 
     @property
     @override

@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 
 import pytest
-from ehat_semantics.sql.field_condition import FieldConditionError, parse_field_condition, replace_columns_with_null
+from ehat_semantics.sql.field_condition import FieldConditionError, parse_field_condition
 
 logger = logging.getLogger(__name__)
 
@@ -86,44 +86,4 @@ def test_fields(condition_sql: str, expected_sql: str | None, expected_field_nam
 def test_errors(condition_sql: str, message: str) -> None:  # noqa: D103
     with pytest.raises(FieldConditionError) as exception_info:
         parse_field_condition(condition_sql, _FIELD_NAMES)
-    assert message in str(exception_info.value)
-
-
-@pytest.mark.parametrize(
-    "expr_sql, expected_sql",
-    (
-        ("FALSE", "FALSE"),
-        ("NOT FALSE", "NOT FALSE"),
-        ("FALSE OR status = 'status'", "FALSE OR NULL = 'status'"),
-        ("CASE WHEN FALSE THEN 'gift' ELSE 'other' END", "CASE WHEN FALSE THEN 'gift' ELSE 'other' END"),
-        ("CASE WHEN FALSE THEN status ELSE 'other' END", "CASE WHEN FALSE THEN NULL ELSE 'other' END"),
-        ("FALSE OR lower(orders.status) = 'x' OR date > 3", "FALSE OR lower(NULL) = 'x' OR NULL > 3"),
-        ("FALSE OR `my status` = 'x'", "FALSE OR NULL = 'x'"),
-        ("FALSE OR status ~ 'x'", "FALSE OR NULL ~ 'x'"),
-        ("COALESCE(status, 'none') || 'x'", "COALESCE(NULL, 'none') || 'x'"),
-        # The value is always NULL.
-        ("CASE WHEN FALSE THEN amount END", None),
-        ("(CASE WHEN FALSE THEN amount ELSE (CASE WHEN FALSE THEN NULL ELSE weight END) END)", None),
-    ),
-)
-def test_replace_columns_with_null(expr_sql: str, expected_sql: str | None) -> None:  # noqa: D103
-    assert replace_columns_with_null(expr_sql) == expected_sql
-
-
-@pytest.mark.parametrize(
-    "expr_sql, message",
-    (
-        # It's a text in BigQuery, and a column in PostgreSQL.
-        ("CASE WHEN FALSE THEN 'gift' ELSE \"other\" END", '"other" can be a text or a column'),
-        ("FALSE OR DATEDIFF(day, created_at, closed_at) > 1", "can't tell if `closed_at` is a column"),
-        ("FALSE OR payload.a.b.c.d.e = 1", "can't tell if `d` is a column"),
-        ("FALSE OR any_match(tags, t -> t = 'x')", "can't tell if `t` is a column"),
-        # The columns of the other table aren't NULL.
-        ("FALSE OR EXISTS (SELECT 1 FROM tags WHERE tag_id = id)", "can't have a SELECT"),
-        ("FALSE OR status <<<>>> 1", "can't read the SQL"),
-    ),
-)
-def test_replace_columns_with_null_errors(expr_sql: str, message: str) -> None:  # noqa: D103
-    with pytest.raises(FieldConditionError) as exception_info:
-        replace_columns_with_null(expr_sql)
     assert message in str(exception_info.value)
