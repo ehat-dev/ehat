@@ -41,14 +41,15 @@ logger = logging.getLogger(__name__)
 
 # Supported simple-metric aggregation types for single-pass conditional aggregation (`AGG(CASE WHEN ... THEN x END)`).
 # Note: `COUNT` and `SUM_BOOLEAN` are already transformed to `SUM` during semantic manifest parsing.
-# `COUNT_DISTINCT` and `PERCENTILE` are excluded because `COUNT(DISTINCT CASE ...)` returns 0 instead of NULL
-# for unmatched groups.
+# `_find_branches_to_merge` has extra rules for `COUNT_DISTINCT` and `PERCENTILE`.
 _SUPPORTED_CONDITIONAL_AGG_TYPES: FrozenSet[AggregationType] = frozenset(
     (
         AggregationType.SUM,
         AggregationType.MIN,
         AggregationType.MAX,
         AggregationType.AVERAGE,
+        AggregationType.COUNT_DISTINCT,
+        AggregationType.PERCENTILE,
     )
 )
 
@@ -429,6 +430,34 @@ class ConditionalAggregationOptimizer(
             required_base_specs=required_base_specs,
         )
 
+    def _find_branches_to_merge(self, branches: Sequence[_SimpleFilteredBranch]) -> Sequence[_SimpleFilteredBranch]:
+        """Leave out branches with a distinct count or a percentile that can't be calculated next to the others.
+
+        * `COUNT(DISTINCT CASE ...)` is 0 instead of NULL if a group has no matching rows. So the filters of a distinct
+          count have to apply to all branches, e.g. all riders next to electric trips, but not the other way around.
+        * Redshift can't calculate percentiles of different values, or a percentile and a distinct count, in one SELECT.
+          So only one branch can have them.
+        """
+        filter_key_sets = tuple(
+            frozenset(_filter_spec_dedup_key(filter_spec) for filter_spec in branch.filter_specs) for branch in branches
+        )
+        shared_filter_keys = frozenset.intersection(*filter_key_sets)
+        branches_to_merge: List[_SimpleFilteredBranch] = []
+        has_distinct_count_or_percentile = False
+        for branch, filter_keys in zip(branches, filter_key_sets):
+            aggregation_types = {
+                self._manifest_object_lookup.simple_metric_name_to_input[spec.simple_metric_input_spec.element_name].agg
+                for spec in branch.conditional_metric_specs
+            }
+            if AggregationType.COUNT_DISTINCT in aggregation_types and filter_keys != shared_filter_keys:
+                continue
+            if aggregation_types & {AggregationType.COUNT_DISTINCT, AggregationType.PERCENTILE}:
+                if has_distinct_count_or_percentile:
+                    continue
+                has_distinct_count_or_percentile = True
+            branches_to_merge.append(branch)
+        return branches_to_merge
+
     def _can_merge_group(self, branches: Sequence[_SimpleFilteredBranch]) -> bool:
         """Verify all safety guards across the candidate merged group before emitting a single-pass node."""
         if len(branches) < 2:
@@ -604,10 +633,12 @@ class ConditionalAggregationOptimizer(
                 new_parents.append(passthrough_node)
                 continue
             assert group_branches is not None
-            if len(group_branches) >= 2 and self._can_merge_group(group_branches):
-                new_parents.append(self._build_merged_node(group_branches))
+            branches_to_merge = self._find_branches_to_merge(group_branches)
+            if self._can_merge_group(branches_to_merge):
+                new_parents.append(self._build_merged_node(branches_to_merge))
             else:
-                new_parents.extend(branch.original_node for branch in group_branches)
+                branches_to_merge = ()
+            new_parents.extend(branch.original_node for branch in group_branches if branch not in branches_to_merge)
 
         if len(new_parents) == 1:
             result = new_parents[0]

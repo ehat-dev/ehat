@@ -890,7 +890,7 @@ class SqlFunctionExpression(SqlExpressionNode):
     @staticmethod
     def build_expression_for_non_percentile_aggregation(
         aggregation_type: NonPercentileAggregationType,
-        sql_column_expression: SqlColumnReferenceExpression,
+        sql_column_expression: SqlExpressionNode,
     ) -> SqlFunctionExpression:
         """Build a SQL expression for an aggregation that does not require percentile-specific syntax."""
         return SqlAggregateFunctionExpression.from_aggregation_type(aggregation_type, sql_column_expression)
@@ -898,7 +898,7 @@ class SqlFunctionExpression(SqlExpressionNode):
     @staticmethod
     def build_expression_for_percentile_aggregation(
         percentile_args: SqlPercentileExpressionArgument,
-        sql_column_expression: SqlColumnReferenceExpression,
+        sql_column_expression: SqlExpressionNode,
     ) -> SqlFunctionExpression:
         """Build a SQL expression for a percentile aggregation."""
         return SqlPercentileExpression.create(sql_column_expression, percentile_args)
@@ -919,7 +919,7 @@ class SqlAggregateFunctionExpression(SqlFunctionExpression):
 
     @staticmethod
     def from_aggregation_type(
-        aggregation_type: AggregationType, sql_column_expression: SqlColumnReferenceExpression
+        aggregation_type: AggregationType, sql_column_expression: SqlExpressionNode
     ) -> SqlAggregateFunctionExpression:
         """Given the aggregation type, return an SQL function expression that does that aggregation on the given col."""
         return SqlAggregateFunctionExpression.create(

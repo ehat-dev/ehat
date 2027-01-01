@@ -261,10 +261,10 @@ def test_scalar_totals_replaces_cross_join(
     assert len(_collect(ex_opt.dataflow_plan.sink_node).conditional_nodes) == 1
 
 
-def test_partial_merge_with_count_distinct_metric(
+def test_merge_with_count_distinct_metric(
     ehat_engine_test_fixture_mapping: Mapping[SemanticManifestSetup, EhatEngineTestFixture],
 ) -> None:
-    """`COUNT_DISTINCT` (`bookers`) stays separate while compatible simple metrics merge under `CombineAggregatedOutputsNode`."""
+    """`bookers` is a distinct count without a filter, so it's calculated in the same step as the filtered metrics."""
     fixture = ehat_engine_test_fixture_mapping[SemanticManifestSetup.SIMPLE_MANIFEST]
     opt_opts = frozenset((DataflowPlanOptimization.SOURCE_SCAN,)) | frozenset(
         (DataflowPlanOptimization.CONDITIONAL_AGGREGATION,)
@@ -278,10 +278,8 @@ def test_partial_merge_with_count_distinct_metric(
         )
     )
     collected = _collect(ex_opt.dataflow_plan.sink_node)
-    # `instant_booking_value` + `booking_value_for_non_null_listing_id` merge into one conditional node; `bookers` stays separate.
     assert len(collected.conditional_nodes) == 1
-    assert len(collected.combine_nodes) == 1
-    assert len(collected.combine_nodes[0].parent_nodes) == 2
+    assert len(collected.combine_nodes) == 0
 
 
 def test_shared_dimension_join_merges_structurally_without_pr2(
@@ -620,10 +618,10 @@ def test_bind_parameter_propagation_conflict_and_unsafe_filter_guards(
     assert len(collected_five.combine_nodes) == 0
 
 
-def test_negative_fallbacks_semi_additive_and_percentile(
+def test_negative_fallback_semi_additive(
     ehat_engine_test_fixture_mapping: Mapping[SemanticManifestSetup, EhatEngineTestFixture],
 ) -> None:
-    """Semi-additive ratio (`regional_starting_balance_ratios`) and percentile metrics fall back safely."""
+    """A semi-additive ratio (`regional_starting_balance_ratios`) falls back safely."""
     fixture = ehat_engine_test_fixture_mapping[SemanticManifestSetup.SIMPLE_MANIFEST]
     opt_opts = frozenset((DataflowPlanOptimization.SOURCE_SCAN,)) | frozenset(
         (DataflowPlanOptimization.CONDITIONAL_AGGREGATION,)
@@ -637,15 +635,6 @@ def test_negative_fallbacks_semi_additive_and_percentile(
         )
     )
     assert len(_collect(ex_semi.dataflow_plan.sink_node).conditional_nodes) == 0
-
-    ex_p99 = fixture.ehat_engine.explain(
-        EhatQueryRequest.create(
-            metric_names=("booking_value_p99", "instant_booking_value"),
-            group_by_names=(METRIC_TIME_ELEMENT_NAME,),
-            dataflow_plan_optimizations=opt_opts,
-        )
-    )
-    assert len(_collect(ex_p99.dataflow_plan.sink_node).conditional_nodes) == 0
 
 
 def test_unsafe_source_expressions_order_by_limit_and_diamond_dag_scaling(

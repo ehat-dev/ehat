@@ -105,6 +105,7 @@ from ehat.dataset.dataset_classes import DataSet
 from ehat.dataset.sql_dataset import AnnotatedSqlDataSet, SqlDataSet
 from ehat.plan_conversion.instance_set_transforms.aggregated_simple_metric_input import (
     CreateAggregatedSimpleMetricInputsTransform,
+    create_aggregation_expression,
 )
 from ehat.plan_conversion.instance_set_transforms.instance_converters import (
     AddGroupByMetric,
@@ -1037,10 +1038,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 measure_col_ref = SqlColumnReferenceExpression.create(
                     SqlColumnReference(table_alias=inner_alias, column_name=intermediate_measure_col)
                 )
-                agg_expr: SqlExpressionNode = SqlAggregateFunctionExpression.create(
-                    sql_function=SqlFunction.from_aggregation_type(simple_metric_input.agg),
-                    sql_function_args=(measure_col_ref,),
-                )
+                agg_expr: SqlExpressionNode = create_aggregation_expression(simple_metric_input, measure_col_ref)
                 if cond_spec.null_fill_value is not None:
                     agg_expr = SqlAggregateFunctionExpression.create(
                         sql_function=SqlFunction.COALESCE,
@@ -1257,10 +1255,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             else:
                 agg_arg_expr = measure_col_ref
 
-            metric_expr: SqlExpressionNode = SqlAggregateFunctionExpression.create(
-                sql_function=SqlFunction.from_aggregation_type(simple_metric_input.agg),
-                sql_function_args=(agg_arg_expr,),
-            )
+            metric_expr: SqlExpressionNode = create_aggregation_expression(simple_metric_input, agg_arg_expr)
             if cond_spec.null_fill_value is not None:
                 metric_expr = SqlAggregateFunctionExpression.create(
                     sql_function=SqlFunction.COALESCE,
