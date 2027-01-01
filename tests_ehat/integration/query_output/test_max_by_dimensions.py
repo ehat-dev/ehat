@@ -29,7 +29,7 @@ from ehat_semantics.errors.error_classes import (
 from ehat_semantics.test_helpers.config_helpers import EhatTestConfiguration
 
 from ehat.engine.ehat_engine import EhatEngine, EhatQueryRequest
-from ehat.protocols.sql_client import SqlClient
+from ehat.protocols.sql_client import SqlClient, SqlEngine
 from ehat.sql.optimizer.optimization_levels import SqlOptimizationLevel
 from ehat.sql.render.big_query import BigQuerySqlPlanRenderer
 from ehat.sql.render.clickhouse import ClickHouseSqlPlanRenderer
@@ -46,8 +46,6 @@ from tests_ehat.integration.query_output.test_exists_filters_with_roles import _
 from tests_ehat.integration.query_output.test_exists_filters_with_roles import engine as engine_with_roles  # noqa: F401
 
 logger = logging.getLogger(__name__)
-
-pytestmark = pytest.mark.duckdb_only
 
 _TABLES: Mapping[str, str] = {
     "shipments": """(shipment_id, order_id, status, shipped_at, weight, carrier_id) AS (VALUES
@@ -96,8 +94,6 @@ _DIMENSIONS = """    - {name: latest_status, type: categorical, expr: "MAX_BY(or
     - {name: main_contact, type: categorical, expr: "MAX_BY(customer__contacts.contact_name, added_at WHERE type = 'main' OR type = 'boss')"}
     # Reads the orders of the customer to find the rows of the same model.
     - {name: latest_order, type: categorical, expr: "MAX_BY(customer__orders.order, ordered_at)"}
-    # For the warehouse.
-    - {name: sql_of_the_warehouse, type: categorical, expr: "(SELECT MAX_BY(weight, shipment_id) FROM $schema.mb_shipments)"}
 """
 _MANIFEST_YAML = """
 project_configuration:
@@ -256,17 +252,15 @@ def schema(
                 ORDER BY s.shipped_at DESC NULLS LAST, s.shipment_id DESC LIMIT 1
             ) AS stored_status"""
         sql_client.execute(
-            f"CREATE OR REPLACE TABLE {schema}.mb_{name} AS WITH source_rows {rows} SELECT {columns} FROM source_rows"
+            f"CREATE TABLE {schema}.mb_{name} AS WITH source_rows {rows} SELECT {columns} FROM source_rows"
         )
-    sql_client.execute(
-        f"CREATE OR REPLACE TABLE {schema}.mb_customers AS SELECT DISTINCT customer_id FROM {schema}.mb_orders"
-    )
+    sql_client.execute(f"CREATE TABLE {schema}.mb_customers AS SELECT DISTINCT customer_id FROM {schema}.mb_orders")
     # `_check_rows` runs queries for PostgreSQL, and this is the only function in them that DuckDB doesn't have.
-    sql_client.execute("CREATE OR REPLACE MACRO make_interval(days := 0) AS to_days(CAST(days AS INTEGER))")
+    if sql_client.sql_engine_type is SqlEngine.DUCKDB:
+        sql_client.execute("CREATE OR REPLACE MACRO make_interval(days := 0) AS to_days(CAST(days AS INTEGER))")
     yield schema
     for name in (*_TABLES, "customers"):
         sql_client.execute(f"DROP TABLE {schema}.mb_{name}")
-    sql_client.execute("DROP MACRO IF EXISTS make_interval")
 
 
 @pytest.fixture(scope="module")
@@ -298,7 +292,6 @@ def engine(sql_client: SqlClient, schema: str) -> EhatEngine:
         # Cat was added last, but isn't a main contact. Customer c2 has none.
         ("main_contact", ("Bob", "Bob", None, None, None)),
         ("latest_order", (2, 2, 4, 4, 4)),
-        ("sql_of_the_warehouse", (9, 9, 9, 9, 9)),
     ),
 )
 def test_values(
@@ -312,6 +305,14 @@ def test_values(
     group_by_names = ("order", f"order__{dimension_name}")
     _check_rows(engine, sql_client, ("revenue",), (), expected_rows, group_by_names)
     _check_rows(engine, sql_client, (), (), tuple(row[:2] for row in expected_rows), group_by_names)
+
+
+@pytest.mark.duckdb_only
+def test_max_by_of_the_warehouse(sql_client: SqlClient, schema: str) -> None:
+    """The weight of the last shipment is 9. PostgreSQL has no `MAX_BY`."""
+    dimension = '    - {name: last_weight, type: categorical, expr: "(SELECT MAX_BY(weight, shipment_id) FROM $schema.mb_shipments)"}'
+    engine = _create_engine(_MANIFEST_YAML.replace("$dimensions", f"{_DIMENSIONS}{dimension}\n"), sql_client, schema)
+    _check_rows(engine, sql_client, ("revenue",), (), ((9, 310),), ("order__last_weight",))
 
 
 @pytest.mark.parametrize(
