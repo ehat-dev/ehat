@@ -601,10 +601,15 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         # they provide the names that both have, like a partition column.
         # In a FULL OUTER JOIN, the metric of a filter comes last. Its ID can be in any of the other tables, in several rows if
         # they have partitions, and each of those needs the value. e.g. for two titles of a page, from different days.
+        # Only the calendar is joined after it, as the rows that are only in the metric's table need the dates too.
+        has_metric_in_full_join = any(
+            target.join_type is SqlJoinType.FULL_OUTER and target.is_metric for target in node.join_targets
+        )
         for join_description in sorted(
             node.join_targets,
             key=lambda target: (
-                target.join_type is SqlJoinType.FULL_OUTER and target.is_metric,
+                has_metric_in_full_join and target.join_type is SqlJoinType.CROSS_JOIN,
+                has_metric_in_full_join and target.is_metric,
                 target.validity_window is not None,
             ),
         ):

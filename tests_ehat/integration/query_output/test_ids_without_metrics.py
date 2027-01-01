@@ -17,6 +17,7 @@ Note 4 has no order. Customer c4 has no orders.
 
 from __future__ import annotations
 
+import datetime
 import logging
 import textwrap
 from collections.abc import Sequence
@@ -197,6 +198,8 @@ WHERE customer_id NOT IN (SELECT customer_id FROM $schema.ids_orders WHERE custo
 """
 
 _IS_PAGE_C = "{{ Dimension('page__title') }} = 'c' OR {{ Dimension('page__size') }} = 4"
+_IS_JANUARY_1_OR_2 = "{{ TimeDimension('metric_time', 'day') }} BETWEEN '2020-01-01' AND '2020-01-02'"
+_JANUARY_1_AND_2 = (datetime.datetime(2020, 1, 1), datetime.datetime(2020, 1, 2))
 _IS_GIFT = "EXISTS(order__tags WHERE tag_name = 'gift')"
 _IS_GIFT_SQL = """EXISTS (SELECT 1 FROM $schema.ids_tags t WHERE t.order_id = r."order" AND t.tag_name = 'gift')"""
 
@@ -357,6 +360,21 @@ def _check_rows(
             ("{{ Metric('size_count', ['page']) }} = 1",),
             ((None, None, None, "b", "b"), (None, None, None, "c", "c")),
         ),
+        # Each order is there for each day, also orders 2, 3 and 7 without notes.
+        (
+            ("metric_time__day", "note", "order"),
+            ("{{ Metric('tag_count', ['order']) }} >= 1", _IS_JANUARY_1_OR_2),
+            tuple((day, *row) for day in _JANUARY_1_AND_2 for row in ((1, 1), (None, 2), (None, 3), (None, 7))),
+        ),
+        (
+            ("metric_time__day", "note", "order", "order__status"),
+            ("{{ Metric('tag_count', ['order']) }} = 0", _IS_JANUARY_1_OR_2),
+            tuple(
+                (day, *row)
+                for day in _JANUARY_1_AND_2
+                for row in ((2, 4, "open"), (3, 4, "open"), (5, 8, None), (6, 9, None), (None, 5, "closed"))
+            ),
+        ),
         # Every page has a size, also the ones without a visit, and no page has two values for the count.
         (
             ("visit", "page", "page__title"),
@@ -386,6 +404,8 @@ def _check_rows(
         "partitions_not_in_first_table_without_id",
         "metric_filter_with_partitions",
         "partitions_for_different_ids",
+        "metric_filter_with_dates",
+        "metric_filter_without_rows_with_dates",
         "no_count_of_0_with_partitions",
         "count_of_1_with_partitions",
         "count_of_0_with_partitions_not_in_first_table",

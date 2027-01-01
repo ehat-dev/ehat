@@ -125,6 +125,7 @@ class JoinOnEntitiesNode(DataflowPlanNode):
                 or self.join_targets[i].join_on_partition_time_dimensions
                 != other_node.join_targets[i].join_on_partition_time_dimensions
                 or self.join_targets[i].validity_window != other_node.join_targets[i].validity_window
+                or self.join_targets[i].is_metric != other_node.join_targets[i].is_metric
             ):
                 return False
         return True
