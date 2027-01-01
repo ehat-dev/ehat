@@ -1,0 +1,74 @@
+# BigQuery and Snowflake only run in the cloud and cost money, so these tests don't run for pull requests. To start them,
+# open "BigQuery and Snowflake Tests" in the Actions tab and select "Run workflow". See CONTRIBUTING.md.
+name: BigQuery and Snowflake Tests
+on:
+  workflow_dispatch:
+    inputs:
+      warehouse:
+        description: "Warehouse"
+        type: choice
+        options:
+          - both
+          - bigquery
+          - snowflake
+        default: both
+      tests:
+        description: "Only tests with this in their name, such as: offset or conversion. Leave it empty for all tests"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+# A second run waits, so that two runs don't use the warehouses at the same time.
+concurrency:
+  group: warehouse-tests
+
+jobs:
+  bigquery:
+    name: ehat Tests (BigQuery)
+    if: ${{ inputs.warehouse != 'snowflake' }}
+    runs-on: ubuntu-latest
+    environment: warehouses
+    timeout-minutes: 30
+    steps:
+      - name: Check-out the repo
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # actions/checkout@v4
+
+      - uses: ./.github/actions/run-ehat-tests
+        with:
+          ehat_sql_engine_url: "bigquery://"
+          ehat_sql_engine_password: ${{ secrets.BIGQUERY_KEY }}
+          make-target: "test-bigquery"
+          parallelism: "8"
+          additional-pytest-options: "-k '${{ inputs.tests }}'"
+          hatch-environment-cache-config-json: >-
+            {
+              "configs": [
+                {"hatch_project_directory": ".", "hatch_environment_name": "bigquery-env"}
+              ]
+            }
+
+  snowflake:
+    name: ehat Tests (Snowflake)
+    if: ${{ inputs.warehouse != 'bigquery' }}
+    runs-on: ubuntu-latest
+    environment: warehouses
+    timeout-minutes: 30
+    steps:
+      - name: Check-out the repo
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # actions/checkout@v4
+
+      - uses: ./.github/actions/run-ehat-tests
+        with:
+          ehat_sql_engine_url: ${{ secrets.SNOWFLAKE_URL }}
+          ehat_sql_engine_password: ${{ secrets.SNOWFLAKE_KEY }}
+          make-target: "test-snowflake"
+          parallelism: "8"
+          additional-pytest-options: "-k '${{ inputs.tests }}'"
+          hatch-environment-cache-config-json: >-
+            {
+              "configs": [
+                {"hatch_project_directory": ".", "hatch_environment_name": "snowflake-env"}
+              ]
+            }

@@ -38,7 +38,7 @@ class SqlAlchemyUrlBuilder:
         elif dialect is SqlDialect.POSTGRESQL:
             return SqlAlchemyUrlBuilder._build_postgresql_url(connection_params, password, schema)
         elif dialect is SqlDialect.SNOWFLAKE:
-            return SqlAlchemyUrlBuilder._build_snowflake_url(connection_params, password, schema)
+            return SqlAlchemyUrlBuilder._build_snowflake_url(connection_params, schema)
         elif dialect is SqlDialect.REDSHIFT:
             return SqlAlchemyUrlBuilder._build_redshift_url(connection_params, password)
         elif dialect is SqlDialect.BIGQUERY:
@@ -139,10 +139,9 @@ class SqlAlchemyUrlBuilder:
     @staticmethod
     def _build_snowflake_url(
         connection_params: SqlEngineConnectionParameterSet,
-        password: str,
         schema: Optional[str] = None,
     ) -> SqlAlchemyURL:
-        """Build Snowflake URL."""
+        """Build Snowflake URL. The private key isn't part of it."""
         query_params = {}
 
         # Snowflake requires warehouse parameter
@@ -161,7 +160,6 @@ class SqlAlchemyUrlBuilder:
         return SqlAlchemyURL.create(
             drivername="snowflake",
             username=connection_params.username,
-            password=password,
             host=connection_params.hostname,
             port=connection_params.port,
             database=connection_params.database,

@@ -66,6 +66,11 @@ def make_test_sql_client(url: str, password: str, schema: str) -> SqlClientWithD
             echo=False,  # Set to True for SQL logging
             credentials_info=bq_credentials,
         )
+    elif dialect is SqlDialect.SNOWFLAKE:
+        # Service users can't have a password. They log in with a private key: unencrypted PKCS #8 DER in Base64, which
+        # is a `.p8` file without its first and last line.
+        engine = create_engine(sqlalchemy_url, pool_pre_ping=True, connect_args={"private_key": password})
+        dry_run_engine = engine
     else:
         # Create engine with connection pooling
         engine = create_engine(

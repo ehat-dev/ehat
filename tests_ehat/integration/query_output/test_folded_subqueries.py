@@ -88,6 +88,8 @@ def test_count_is_folded_only_with_group_by(it_helpers: IntegrationTestHelpers) 
 )
 def test_filter_on_joined_column(it_helpers: IntegrationTestHelpers, where: str, is_folded: bool) -> None:
     """A filter is folded only if the places of its column names are certain."""
+    if "''" in where and it_helpers.sql_client.sql_engine_type is SqlEngine.BIGQUERY:
+        pytest.skip("BigQuery doesn't support two quotes for a quote in text")
     sql, row_count = _query_and_check_rows(it_helpers, ("listing",), where)
     if (sql.count("SELECT") == 1) is not is_folded or row_count == 0:
         pytest.fail(f"Expected {is_folded=} and some rows, got {row_count} rows from:\n{sql}")
@@ -380,7 +382,8 @@ def test_filter_on_aggregate_stays_outside(it_helpers: IntegrationTestHelpers) -
 
 def test_text_used_twice_is_evaluated_once(it_helpers: IntegrationTestHelpers) -> None:
     """Text from a model can be random, so both columns have to come from the same evaluation."""
-    random_function = "rand()" if it_helpers.sql_client.sql_engine_type is SqlEngine.CLICKHOUSE else "RANDOM()"
+    engines_with_rand = (SqlEngine.BIGQUERY, SqlEngine.CLICKHOUSE)
+    random_function = "rand()" if it_helpers.sql_client.sql_engine_type in engines_with_rand else "RANDOM()"
     random = SqlStringExpression.create(random_function, used_columns=(), is_row_level=True)
     node = SqlSelectStatementNode.create(
         description="Use twice",

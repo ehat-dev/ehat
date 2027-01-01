@@ -1624,7 +1624,7 @@ class SqlAddTimeExpression(SqlExpressionNode):
     def matches(self, other: SqlExpressionNode) -> bool:  # noqa: D102
         if not isinstance(other, SqlAddTimeExpression):
             return False
-        return self.count_expr == other.count_expr and self.granularity == other.granularity and self.arg == other.arg
+        return self.granularity == other.granularity and self._parents_match(other)
 
 
 @dataclass(frozen=True, eq=False)

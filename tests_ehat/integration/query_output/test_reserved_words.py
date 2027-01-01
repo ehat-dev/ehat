@@ -43,5 +43,7 @@ def test_entity_named_like_sql_word(
     if result is None:
         pytest.fail("Expected a result")
     expected_rows = (("u0005432", 2), ("u0004114", 3))
-    if result.column_names != (entity_name, "visits") or result.rows != expected_rows:
-        pytest.fail(f"{result.column_names=} {result.rows=} {expected_rows=}")
+    # For a word that is reserved in Snowflake, SQLAlchemy gives the name in upper case.
+    column_names = tuple(column_name.lower() for column_name in result.column_names)
+    if column_names != (entity_name, "visits") or result.rows != expected_rows:
+        pytest.fail(f"{column_names=} {result.rows=} {expected_rows=}")

@@ -70,7 +70,7 @@ def test_snowflake_url_with_warehouse() -> None:
 
     assert url.drivername == "snowflake"
     assert url.username == "user"
-    assert url.password == "secret"
+    assert url.password is None
     assert url.host == "account.us-east-1"
     assert url.database == "database"
     assert url.query["warehouse"] == "compute_wh"
