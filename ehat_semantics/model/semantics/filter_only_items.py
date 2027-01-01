@@ -18,7 +18,7 @@ from ehat_semantics.time.granularity import ExpandedTimeGranularity
 
 from ehat_semantic_interfaces.enum_extension import assert_values_exhausted
 from ehat_semantic_interfaces.protocols import Dimension, SemanticModel
-from ehat_semantic_interfaces.references import EntityReference
+from ehat_semantic_interfaces.references import EntityReference, SemanticModelElementReference
 from ehat_semantic_interfaces.type_enums import DatePart, DimensionType, EntityType, TimeGranularity
 
 logger = logging.getLogger(__name__)
@@ -37,6 +37,7 @@ class FilterOnlyItemResolver:
         self, manifest_object_lookup: ManifestObjectLookup, semantic_model_lookup: SemanticModelLookup
     ) -> None:
         self._manifest_object_lookup = manifest_object_lookup
+        self._semantic_model_lookup = semantic_model_lookup
         self._join_evaluator = SemanticModelJoinEvaluator(semantic_model_lookup)
 
     def resolve(self, base_model_id: SemanticModelId, reachable_names: Set[Tuple[str, ...]]) -> GroupByItemSet:
@@ -76,6 +77,13 @@ class FilterOnlyItemResolver:
         return GroupByItemSet(annotated_specs=tuple(items), ambiguous_specs=tuple(ambiguous_items))
 
     def _is_child(self, model: SemanticModel, base_model: SemanticModel, entity: EntityReference) -> bool:
+        # The filter compares the entity of this name in both models. If it's the role of an entity in the child, it joins to
+        # another entity of the base model. e.g. an `order` that is the role of a `purchase` isn't the `order` in `orders`.
+        joined_entity = self._semantic_model_lookup.get_joined_entity_reference(
+            SemanticModelElementReference.create_from_references(model.reference, entity)
+        )
+        if joined_entity != entity:
+            return False
         return self._join_evaluator.is_valid_semantic_model_join(
             left_semantic_model_reference=model.reference,
             right_semantic_model_reference=base_model.reference,
