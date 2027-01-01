@@ -2185,8 +2185,8 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
 
         This node takes the conversion and base data set and joins them against an entity and
         a valid time range to get successful conversions. It then numbers the opportunities of each
-        conversion, and keeps the first one, which is the closest to the conversion. Then it returns a data set with each row representing a
-        successful conversion. Duplication may exist in the result due to a single base event
+        conversion, and keeps the first one, which is the closest to the conversion. Then it returns
+        a data set with each row representing a successful conversion. Duplication may exist in the result due to a single base event
         being able to link to multiple conversion events.
         """
         base_data_set: SqlDataSet = self.get_output_data_set(node.base_node)

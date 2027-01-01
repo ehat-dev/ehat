@@ -4,46 +4,15 @@ docstring:
   Test conversion metric with no group by data flow plan rendering.
 sql_engine: Snowflake
 ---
-WITH fct_visits_rows AS (
-  -- Read Elements From Semantic Model 'visits_source'
-  -- Metric Time Dimension 'ds'
+WITH fct_buys_with_fct_visits AS (
+  -- Number the base events of each conversion, starting with the latest one
   SELECT
-    DATE_TRUNC('day', ds) AS metric_time__day
-    , user_id AS user
-    , 1 AS __visits
+    fct_buys_rows.__buys_fill_nulls_with_0 AS __buys_fill_nulls_with_0
+    , ROW_NUMBER() OVER (
+      PARTITION BY fct_buys_rows.mf_internal_uuid
+      ORDER BY DATE_TRUNC('day', fct_visits.ds) DESC
+    ) AS mf_internal_uuid__row_number
   FROM ***************************.fct_visits
-)
-
-, fct_buys_with_fct_visits AS (
-  -- Dedupe the fanout with mf_internal_uuid in the conversion data set
-  SELECT DISTINCT
-    FIRST_VALUE(fct_visits_rows.__visits) OVER (
-      PARTITION BY
-        fct_buys_rows.user
-        , fct_buys_rows.metric_time__day
-        , fct_buys_rows.mf_internal_uuid
-      ORDER BY fct_visits_rows.metric_time__day DESC
-      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-    ) AS __visits
-    , FIRST_VALUE(fct_visits_rows.metric_time__day) OVER (
-      PARTITION BY
-        fct_buys_rows.user
-        , fct_buys_rows.metric_time__day
-        , fct_buys_rows.mf_internal_uuid
-      ORDER BY fct_visits_rows.metric_time__day DESC
-      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-    ) AS metric_time__day
-    , FIRST_VALUE(fct_visits_rows.user) OVER (
-      PARTITION BY
-        fct_buys_rows.user
-        , fct_buys_rows.metric_time__day
-        , fct_buys_rows.mf_internal_uuid
-      ORDER BY fct_visits_rows.metric_time__day DESC
-      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-    ) AS user
-    , fct_buys_rows.mf_internal_uuid AS mf_internal_uuid
-    , fct_buys_rows.__buys_fill_nulls_with_0 AS __buys_fill_nulls_with_0
-  FROM fct_visits_rows
   INNER JOIN (
     -- Read Elements From Semantic Model 'buys_source'
     -- Metric Time Dimension 'ds'
@@ -57,23 +26,24 @@ WITH fct_visits_rows AS (
   ) fct_buys_rows
   ON
     (
-      fct_visits_rows.user = fct_buys_rows.user
+      fct_visits.user_id = fct_buys_rows.user
     ) AND (
       (
-        fct_visits_rows.metric_time__day <= fct_buys_rows.metric_time__day
+        DATE_TRUNC('day', fct_visits.ds) <= fct_buys_rows.metric_time__day
       ) AND (
-        fct_visits_rows.metric_time__day > DATEADD(day, -7, fct_buys_rows.metric_time__day)
+        DATE_TRUNC('day', fct_visits.ds) > DATEADD(day, -7, fct_buys_rows.metric_time__day)
       )
     )
 )
 
-, overall_fct_buys_with_fct_visits AS (
+, overall_buys_fill_nulls_with_0 AS (
   -- Find conversions for user within the range of 7 day
   SELECT
     SUM(__buys_fill_nulls_with_0) AS __buys_fill_nulls_with_0
   FROM fct_buys_with_fct_visits
+  WHERE mf_internal_uuid__row_number = 1
 )
 
 SELECT
   COALESCE(__buys_fill_nulls_with_0, 0) AS visit_buy_conversions
-FROM overall_fct_buys_with_fct_visits
+FROM overall_buys_fill_nulls_with_0

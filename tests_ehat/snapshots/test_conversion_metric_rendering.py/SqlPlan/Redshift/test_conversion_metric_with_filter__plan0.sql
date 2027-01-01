@@ -146,34 +146,16 @@ FROM (
                 , subq_12.__buys AS buys
                 , subq_12.__visits AS visits
               FROM (
-                -- Dedupe the fanout with mf_internal_uuid in the conversion data set
-                SELECT DISTINCT
-                  FIRST_VALUE(subq_8.__visits) OVER (
-                    PARTITION BY
-                      subq_11."user"
-                      , subq_11.metric_time__day
-                      , subq_11.mf_internal_uuid
-                    ORDER BY subq_8.metric_time__day DESC
-                    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                  ) AS __visits
-                  , FIRST_VALUE(subq_8.metric_time__day) OVER (
-                    PARTITION BY
-                      subq_11."user"
-                      , subq_11.metric_time__day
-                      , subq_11.mf_internal_uuid
-                    ORDER BY subq_8.metric_time__day DESC
-                    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                  ) AS metric_time__day
-                  , FIRST_VALUE(subq_8."user") OVER (
-                    PARTITION BY
-                      subq_11."user"
-                      , subq_11.metric_time__day
-                      , subq_11.mf_internal_uuid
-                    ORDER BY subq_8.metric_time__day DESC
-                    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                  ) AS "user"
-                  , subq_11.mf_internal_uuid AS mf_internal_uuid
+                -- Number the base events of each conversion, starting with the latest one
+                SELECT
+                  subq_8.metric_time__day AS metric_time__day
+                  , subq_8."user" AS "user"
+                  , subq_8.__visits AS __visits
                   , subq_11.__buys AS __buys
+                  , ROW_NUMBER() OVER (
+                    PARTITION BY subq_11.mf_internal_uuid
+                    ORDER BY subq_8.metric_time__day DESC
+                  ) AS mf_internal_uuid__row_number
                 FROM (
                   -- Select: ['__visits', 'metric_time__day', 'user']
                   SELECT
@@ -435,6 +417,7 @@ FROM (
                     (subq_8.metric_time__day <= subq_11.metric_time__day)
                   )
               ) subq_12
+              WHERE subq_12.mf_internal_uuid__row_number = 1
             ) subq_13
             WHERE metric_time__day = '2020-01-01'
           ) subq_14
