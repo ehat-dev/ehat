@@ -10,13 +10,15 @@ from typing import Optional
 
 import pytest
 from ehat_semantics.filters.time_constraint import TimeRangeConstraint
+from ehat_semantics.sql.sql_table import SqlTable
 from ehat_semantics.test_helpers.config_helpers import EhatTestConfiguration
 
+from ehat.data_table.ehat_table import EhatDataTable
 from ehat.engine.ehat_engine import EhatEngine, EhatQueryRequest
-from ehat.protocols.sql_client import SqlClient
 from ehat_semantic_interfaces.parsing.dir_to_model import parse_yaml_files_to_validation_ready_semantic_manifest
 from ehat_semantic_interfaces.parsing.objects import YamlConfigFile
 from tests_ehat.fixtures.manifest_fixtures import EhatEngineTestFixture
+from tests_ehat.fixtures.sql_clients.ddl_sql_client import SqlClientWithDDLMethods
 
 logger = logging.getLogger(__name__)
 
@@ -94,29 +96,31 @@ _FEBRUARY = (datetime.datetime(2020, 2, 1), datetime.datetime(2020, 2, 29))
 
 @pytest.fixture(scope="module")
 def engine(
-    sql_client: SqlClient, create_source_tables: None, ehat_test_configuration: EhatTestConfiguration
+    ddl_sql_client: SqlClientWithDDLMethods,
+    create_source_tables: None,
+    ehat_test_configuration: EhatTestConfiguration,
 ) -> Iterator[EhatEngine]:
     """An engine for a table with one order per day from 2019-01-01 until 2020-12-30. Each has a different amount.
 
     Each order is paid at 23:00 on the same day. The calendar of hours has only February 2020. Only the first one is from the shop 'closed'.
     """
     schema = ehat_test_configuration.ehat_source_schema
-    table = f"{schema}.{_TABLE}"
-    first_day = datetime.date(2019, 1, 1)
-    rows = ", ".join(
-        f"({i}, {i * i + 1}, '{'open' if i else 'closed'}', TIMESTAMP '{day} 00:00:00', TIMESTAMP '{day} 23:00:00')"
-        for i, day in ((i, first_day + datetime.timedelta(days=i)) for i in range(730))
+    first_day = datetime.datetime(2019, 1, 1)
+    days = tuple(first_day + datetime.timedelta(days=i) for i in range(730))
+    orders = EhatDataTable.create_from_rows(
+        ("order_id", "amount", "shop", "ordered_at", "paid_at"),
+        (
+            (i, i * i + 1, "open" if i else "closed", day, day + datetime.timedelta(hours=23))
+            for i, day in enumerate(days)
+        ),
     )
-    sql_client.execute(f"DROP TABLE IF EXISTS {table}")
-    sql_client.execute(
-        f"CREATE TABLE {table} (order_id INT, amount INT, shop VARCHAR, ordered_at TIMESTAMP, paid_at TIMESTAMP)"
+    hours = EhatDataTable.create_from_rows(
+        ("ts",), ((_FEBRUARY[0] + datetime.timedelta(hours=i),) for i in range(29 * 24))
     )
-    sql_client.execute(f"INSERT INTO {table} VALUES {rows}")
-    hours_table = f"{schema}.{_HOURS_TABLE}"
-    hours = ", ".join(f"(TIMESTAMP '{_FEBRUARY[0] + datetime.timedelta(hours=i)}')" for i in range(29 * 24))
-    sql_client.execute(f"DROP TABLE IF EXISTS {hours_table}")
-    sql_client.execute(f"CREATE TABLE {hours_table} (ts TIMESTAMP)")
-    sql_client.execute(f"INSERT INTO {hours_table} VALUES {hours}")
+    tables = {SqlTable(schema, _TABLE): orders, SqlTable(schema, _HOURS_TABLE): hours}
+    for table, data in tables.items():
+        ddl_sql_client.execute(f"DROP TABLE IF EXISTS {table.sql}")
+        ddl_sql_client.create_table_from_data_table(table, data)
     shifted_metrics = "".join(
         f"""
 ---
@@ -134,9 +138,9 @@ metric:
     manifest = parse_yaml_files_to_validation_ready_semantic_manifest(
         [YamlConfigFile(filepath="orders.yaml", contents=contents)]
     ).semantic_manifest
-    yield EhatEngineTestFixture.from_parameters(sql_client, manifest).ehat_engine
-    sql_client.execute(f"DROP TABLE {table}")
-    sql_client.execute(f"DROP TABLE {hours_table}")
+    yield EhatEngineTestFixture.from_parameters(ddl_sql_client, manifest).ehat_engine
+    for table in tables:
+        ddl_sql_client.execute(f"DROP TABLE {table.sql}")
 
 
 def _query(
@@ -182,9 +186,18 @@ def test_same_values_as_without_a_limit(engine: EhatEngine, input_metric: str, s
 
 
 def _check_table_limit(sql: str, first_date: str, last_date: str) -> None:
-    """Checks for e.g. `ordered_at >= '2020-02-03' AND ordered_at < '2020-02-23'` if the last date is February 22."""
+    """Checks the limit on the rows that are read from the table.
+
+    E.g. for a last date of February 22, `ordered_at >= '2020-02-03' AND ordered_at < '2020-02-23'`. Engines that can't
+    compare the column itself have `DATE_TRUNC('day', ordered_at) BETWEEN '2020-02-03' AND '2020-02-22'`. By hour, the
+    dates in it have a time.
+    """
     next_date = (datetime.date.fromisoformat(last_date) + datetime.timedelta(days=1)).isoformat()
-    if re.search(rf"(\w+) >= '{first_date}' AND \1 < '{next_date}'", sql) is None:
+    limit_on_column = rf"(\w+) >= '{first_date}' AND \1 < '{next_date}'"
+    limit_on_period = rf"_at\) BETWEEN '{first_date}( 00:00:00)?' AND '{last_date}( 23:59:59)?'"
+    # E.g. `CAST('2020-02-03' AS TIMESTAMP)` -> `'2020-02-03'`, as some engines need the type.
+    sql_without_casts = re.sub(r"CAST\(('[^']*') AS \w+\)", r"\1", sql)
+    if re.search(f"{limit_on_column}|{limit_on_period}", sql_without_casts) is None:
         pytest.fail(f"Expected a limit from {first_date} until {last_date} in:\n{sql}")
 
 

@@ -252,6 +252,9 @@ def test_same_name_for_different_values(it_helpers: IntegrationTestHelpers) -> N
 
 def test_random_values_are_not_shared(it_helpers: IntegrationTestHelpers) -> None:
     """Each step has its own random values, as it did before."""
+    if it_helpers.sql_client.sql_engine_type in (SqlEngine.BIGQUERY, SqlEngine.CLICKHOUSE, SqlEngine.DATABRICKS):
+        pytest.skip("The engine doesn't have RANDOM(), or can't add up random values")
+
     random = SqlStringExpression.create("RANDOM()", used_columns=(), is_row_level=True)
     total = SqlAggregateFunctionExpression.create(SqlFunction.SUM, (random,))
     steps = (_step(it_helpers, {"a": total}, False), _step(it_helpers, {"b": total}, False))
@@ -267,6 +270,9 @@ def test_random_values_are_not_shared(it_helpers: IntegrationTestHelpers) -> Non
 
 def test_name_in_raw_sql_is_kept(it_helpers: IntegrationTestHelpers) -> None:
     """`AGAIN + 1` can't be rewritten to `total + 1`, so the step has the sum under both names."""
+    if it_helpers.sql_client.sql_engine_type is SqlEngine.CLICKHOUSE:
+        pytest.skip("In ClickHouse, `AGAIN` isn't the column `again`")
+
     first = _step(it_helpers, {"total": _aggregate(SqlFunction.SUM)}, False)
     second = _step(it_helpers, {"again": _aggregate(SqlFunction.SUM)}, False)
     add_one = SqlSelectStatementNode.create(
