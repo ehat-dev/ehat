@@ -11,7 +11,6 @@ from sqlglot.errors import ErrorLevel, SqlglotError
 from typing_extensions import override
 
 from ehat.protocols.sql_client import SqlEngine
-from ehat.sql.sql_ctas_node import SqlCreateTableAsNode
 from ehat.sql.sql_cte_node import SqlCteNode
 from ehat.sql.sql_plan import SqlPlan, SqlPlanNode, SqlPlanNodeVisitor
 from ehat.sql.sql_select_node import SqlSelectStatementNode
@@ -100,10 +99,6 @@ class SqlTableCollector(SqlPlanNodeVisitor[None]):
     @override
     def visit_query_from_clause_node(self, node: SqlSelectTextNode) -> None:
         self._add_tables_in_text(node.select_query)
-
-    @override
-    def visit_create_table_as_node(self, node: SqlCreateTableAsNode) -> None:
-        self._visit_parents(node)
 
     @override
     def visit_cte_node(self, node: SqlCteNode) -> None:

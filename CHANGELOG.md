@@ -10,6 +10,7 @@ MetricFlow 0.214.0. The first section lists what changed in the fork. The sectio
 
 - Everything except the compiler: the dbt command line, sidecar, OSI converters, telemetry, warehouse validation and
   execution plans
+- The plan nodes that wrote the result of a query to a table with `CREATE TABLE AS`, which no query used
 - The Trino, Vertica and Athena engines
 - Support for Python versions before 3.15
 - `DataflowPlanOptimization.enabled_optimizations()`. Use `all_optimizations()`
