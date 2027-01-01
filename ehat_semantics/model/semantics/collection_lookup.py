@@ -9,6 +9,7 @@ from functools import cached_property
 from typing import Optional, Tuple
 
 from ehat_semantics.model.semantics.linkable_element_set_base import AnnotatedSpec
+from ehat_semantics.model.semantics.semantic_model_helper import SemanticModelHelper
 from ehat_semantics.model.semantics.semantic_model_join_evaluator import SemanticModelJoinEvaluator
 from ehat_semantics.model.semantics.semantic_model_lookup import SemanticModelLookup
 from ehat_semantics.specs.dimension_spec import DimensionSpec
@@ -25,7 +26,7 @@ from ehat_semantic_interfaces.references import (
     SemanticModelElementReference,
     SemanticModelReference,
 )
-from ehat_semantic_interfaces.type_enums import DatePart, EntityType, TimeGranularity
+from ehat_semantic_interfaces.type_enums import DatePart, DimensionType, EntityType, TimeGranularity
 
 logger = logging.getLogger(__name__)
 
@@ -123,7 +124,7 @@ class CollectionLookup:
             # A field of the order is the same for all of its tags, so a condition on it belongs outside of the `EXISTS`.
             if link.reference == entity_reference:
                 continue
-            for linked_model in self._semantic_models:
+            for linked_model in self._semantic_model_lookup.entity_index.get(EntityReference(link.name), ()):
                 if (
                     # With a role, a link to the same model is to another row, e.g. to the manager of an employee.
                     (linked_model.reference != model.reference or link.role is not None)
@@ -178,6 +179,44 @@ class CollectionLookup:
             for collection in self._joined_entity_to_collections.get(joined_entity, ()):
                 path_to_collections[DUNDER.join((entity_name, collection.name))].append(collection)
         return path_to_collections
+
+    def is_date(self, field: CollectionField) -> bool:
+        """Whether the field is a time dimension."""
+        model = self._semantic_model_lookup.get_by_reference(field.model_reference)
+        return model is not None and any(
+            dimension.name == field.element_name and dimension.type is DimensionType.TIME
+            for dimension in model.dimensions
+        )
+
+    @staticmethod
+    def has_one_row(collection: Collection, entity: AnnotatedSpec) -> bool:
+        """Whether a metric that has the entity already has one row of the collection for each of its rows.
+
+        e.g. a metric that counts tags gets to `order` through the entity that makes the tags a collection of the order.
+        The entity matters for a model that links to itself. An employee is one of the reports of the `manager`, and has
+        many reports as an `employee`.
+        """
+        return (
+            collection.model_reference in entity.origin_semantic_model_references
+            and collection.entity_reference.element_name == entity.element_name
+        )
+
+    def get_each_fields(self, collection: Collection) -> Sequence[CollectionField]:
+        """The fields that can be used in `EACH(...)`."""
+        clear_names = set(collection.clear_field_names)
+        return tuple(field for field in collection.fields if field.name in clear_names and not self.is_date(field))
+
+    def get_group_by_name(self, collection: Collection, field: CollectionField) -> str:
+        """The normal name of a field, for metrics that have one row of the collection for each of their rows.
+
+        e.g. `tag__tag_name` for the field `tag_name` of `order__tags`.
+        """
+        model = self._semantic_model_lookup.get_by_reference(collection.model_reference)
+        assert model is not None
+        primary_entity_name = SemanticModelHelper.resolved_primary_entity(model).element_name
+        if field.link is not None or field.name == primary_entity_name:
+            return field.name
+        return DUNDER.join((primary_entity_name, field.name))
 
     def find_field(self, spec_pattern: SpecPattern) -> Optional[Tuple[str, CollectionField]]:
         """Find a field that was used like a normal one, e.g. `order__tag_name` or `order__tags__tag_name`.

@@ -7,9 +7,9 @@ from typing import Optional, Sequence, Tuple
 
 import pytest
 
-from ehat_semantic_interfaces.call_parameter_sets import InvalidExistsException
+from ehat_semantic_interfaces.call_parameter_sets import EachCallParameterSet, InvalidExistsException
 from ehat_semantic_interfaces.implementations.filters.where_filter import PydanticWhereFilter
-from ehat_semantic_interfaces.parsing.where_filter.exists_template import ExistsTemplate
+from ehat_semantic_interfaces.parsing.where_filter.exists_template import ExistsTemplate, parse_each
 
 logger = logging.getLogger(__name__)
 
@@ -104,3 +104,104 @@ def test_call_parameter_sets() -> None:
     assert [entity.element_name for entity in exists_call.entity.entity_path] == ["order"]
     assert exists_call.collection_name == "tags"
     assert len(call_parameter_sets.dimension_call_parameter_sets) == 1
+
+
+@pytest.mark.parametrize(
+    "group_by_item, expected_path, expected_field_name, expected_condition, expected_text",
+    (
+        ("EACH(order__tags.tag_name)", "order__tags", "tag_name", None, "EACH(order__tags.tag_name)"),
+        (
+            " each ( Order__Tags . Tag_Name\n where a = ')' ) ",
+            "order__tags",
+            "tag_name",
+            "a = ')'",
+            "EACH(order__tags.tag_name WHERE a = ')')",
+        ),
+        # A field of a model that the tag links to
+        ("EACH(a__b__c.d__e)", "a__b__c", "d__e", None, "EACH(a__b__c.d__e)"),
+    ),
+)
+def test_valid_each(
+    group_by_item: str,
+    expected_path: str,
+    expected_field_name: str,
+    expected_condition: Optional[str],
+    expected_text: str,
+) -> None:
+    """The path and the name of the field are in lower case, like in the manifest."""
+    call = parse_each(group_by_item)
+    assert call is not None
+    assert (call.rows.path, call.field_name, call.rows.condition) == (
+        expected_path,
+        expected_field_name,
+        expected_condition,
+    )
+    assert call.text == expected_text
+
+
+@pytest.mark.parametrize("group_by_item", ("order__each", "each", "Dimension('order__status')", "metric_time__day"))
+def test_other_group_by_items(group_by_item: str) -> None:  # noqa: D103
+    assert parse_each(group_by_item) is None
+
+
+@pytest.mark.parametrize(
+    "group_by_item, message",
+    (
+        ("EACH(tags.a)", "needs the entity"),
+        ("EACH(a__b)", "Can't read EACH(a__b). Write EACH("),
+        ("EACH(a__b.c.d)", "Can't read EACH("),
+        ("EACH(a__b.c) DESC", "Can't read EACH("),
+        ("EACH(a__b.c", "no closing parenthesis"),
+        ("EACH(a__b.c WHERE )", "needs a condition after WHERE"),
+        ("EACH(a__b.c WHERE d = 'x)", "Can't find the end of a text in EXISTS or EACH"),
+        ("EACH(a__b.c WHERE d = 1 /* x */)", "can't have a comment"),
+        ("EACH(a__b.c WHERE {{ Dimension('a__c') }} = 1)", "in EACH by their name, without braces"),
+        ("EXISTS(a__b)", "In a group-by, write EACH(a__b"),
+        ("EACH(a__b.c WHERE EXISTS(d__e))", "EACH(a__b.c WHERE ...) can't have another EXISTS"),
+    ),
+)
+def test_invalid_each(group_by_item: str, message: str) -> None:  # noqa: D103
+    with pytest.raises(InvalidExistsException) as exception_info:
+        parse_each(group_by_item)
+    assert message in str(exception_info.value)
+
+
+@pytest.mark.parametrize(
+    "condition, order_by_condition",
+    (
+        ("weight > 2", "weight>2"),
+        ("weight > 2 AND tag_name = 'A'", "Weight > 2 and tag_name = 'A'"),
+        ("weight > 1.E-3", "weight > 1.e-3"),
+        ("payload.Score > 0", "payload. Score > 0"),
+        ("payload:Key = 1", "payload:key = 1"),
+        ("tag_name = 'gift'", "tag_name = 'Gift'"),
+        ("tag_name IN ($$men's$$, $$women's$$)", "tag_name IN ($$men's$$,$$women's$$)"),
+        ('"Weight" = 1', '"weight" = 1'),
+    ),
+)
+def test_almost_the_same_condition_in_order_by(condition: str, order_by_condition: str) -> None:
+    """The error says what to write."""
+    call, order_by_call = (parse_each(f"EACH(a__b.c WHERE {text})") for text in (condition, order_by_condition))
+    assert call is not None and order_by_call is not None
+    with pytest.raises(InvalidExistsException) as exception_info:
+        order_by_call.find_for_order_by((call,))
+    assert str(exception_info.value).endswith(f"Write it as in the group-by: EACH(a__b.c WHERE {condition}).")
+
+
+@pytest.mark.parametrize(
+    "group_by_item", ("EACH(a__b.c WHERE d > 3)", "EACH(a__b.c)", "EACH(a__b.d WHERE d>2)", "EACH(a__c.c WHERE d>2)")
+)
+def test_order_by_something_else(group_by_item: str) -> None:  # noqa: D103
+    call, order_by_call = parse_each(group_by_item), parse_each("EACH(a__b.c WHERE d > 2)")
+    assert call is not None and order_by_call is not None
+    assert order_by_call.find_for_order_by((call,)) is None
+
+
+def test_each_column_names() -> None:
+    """Two paths and fields can have the same text when they're joined."""
+    calls = tuple(
+        parse_each(text) for text in ("EACH(a__b.c__d)", "EACH(a__b__c.d)", "EACH(a__b.c)", "EACH(a__b.c__d)")
+    )
+    column_names = tuple(EachCallParameterSet.get_column_names([call for call in calls if call is not None]).values())
+    if column_names != ("each_a__b__c__d", "each_a__b__c__d__2", "each_a__b__c"):
+        pytest.fail(f"Unexpected names: {column_names}")
