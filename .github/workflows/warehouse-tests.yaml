@@ -1,7 +1,12 @@
-# BigQuery and Snowflake only run in the cloud and cost money, so these tests don't run for pull requests. To start them,
-# open "BigQuery and Snowflake Tests" in the Actions tab and select "Run workflow". See CONTRIBUTING.md.
+# BigQuery and Snowflake only run in the cloud and cost money, so these tests don't run for pull requests. They run on a
+# schedule, and with "Run workflow" in the Actions tab. See CONTRIBUTING.md.
 name: BigQuery and Snowflake Tests
 on:
+  schedule:
+    # BigQuery, each day. The daily limit starts again at midnight in California, which is 7:00 or 8:00 UTC.
+    - cron: "17 9 * * *"
+    # Snowflake, each Sunday.
+    - cron: "17 10 * * 0"
   workflow_dispatch:
     inputs:
       warehouse:
@@ -27,7 +32,7 @@ concurrency:
 jobs:
   bigquery:
     name: ehat Tests (BigQuery)
-    if: ${{ inputs.warehouse != 'snowflake' }}
+    if: ${{ inputs.warehouse != 'snowflake' && github.event.schedule != '17 10 * * 0' }}
     runs-on: ubuntu-latest
     environment: warehouses
     timeout-minutes: 30
@@ -51,7 +56,7 @@ jobs:
 
   snowflake:
     name: ehat Tests (Snowflake)
-    if: ${{ inputs.warehouse != 'bigquery' }}
+    if: ${{ inputs.warehouse != 'bigquery' && github.event.schedule != '17 9 * * *' }}
     runs-on: ubuntu-latest
     environment: warehouses
     timeout-minutes: 30
