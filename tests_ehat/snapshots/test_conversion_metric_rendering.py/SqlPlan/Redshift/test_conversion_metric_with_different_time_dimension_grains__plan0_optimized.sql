@@ -38,7 +38,7 @@ WITH fct_visits_rows AS (
       DATE_TRUNC('month', ds_month) AS metric_time__month
       , user_id AS "user"
       , 1 AS __buys_month
-      , CONCAT(CAST(RANDOM()*100000000 AS INT)::VARCHAR,CAST(RANDOM()*100000000 AS INT)::VARCHAR) AS mf_internal_uuid
+      , CAST(RANDOM()*100000000 AS INT)::VARCHAR || '-' || CAST(RANDOM()*100000000 AS INT)::VARCHAR || '-' || CAST(RANDOM()*100000000 AS INT)::VARCHAR AS mf_internal_uuid
     FROM ***************************.fct_buys
   ) fct_buys_rows
   ON
