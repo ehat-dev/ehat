@@ -9,7 +9,12 @@ import pytest
 from ehat_semantics.errors.error_classes import InvalidQueryException
 from ehat_semantics.test_helpers.config_helpers import EhatTestConfiguration
 
-from ehat.engine.ehat_engine import EhatEngine, EhatQueryRequest, OutputColumnOrderMode
+from ehat.engine.ehat_engine import (
+    EhatEngine,
+    EhatQueryRequest,
+    GroupByOrderByAttribute,
+    OutputColumnOrderMode,
+)
 from ehat.protocols.sql_client import SqlClient
 from ehat.sql.optimizer.optimization_levels import SqlOptimizationLevel
 from ehat_semantic_interfaces.implementations.semantic_manifest import PydanticSemanticManifest
@@ -399,6 +404,21 @@ def test_joined_entity_in_group_by(
         entity_role_engine.query(
             EhatQueryRequest.create(metric_names=("order_total",), group_by_names=("buyer__user",))
         )
+
+
+def test_list_group_bys_is_sorted_by_role(sql_client: SqlClient, source_schema_with_tables: str) -> None:
+    """Tests that `buyer` comes before `order`. Sorted by the name of the entity, `user` would be the last one."""
+    engine = _create_engine(sql_client, source_schema_with_tables, (_ORDERS_AND_USERS_YAML,))
+    for order_by in GroupByOrderByAttribute:
+        group_bys = engine.list_group_bys(metric_names=["order_total"], order_by=order_by)
+        names = [
+            group_by.default_search_and_sort_attribute
+            for group_by in group_bys
+            if order_by is GroupByOrderByAttribute.DUNDER_NAME
+            or (group_by.semantic_model_reference and group_by.semantic_model_reference.semantic_model_name == "orders")
+        ]
+        if "buyer" not in names or names != sorted(names):
+            pytest.fail(f"With {order_by}, got {names}")
 
 
 def test_same_role_for_different_entities(sql_client: SqlClient, source_schema_with_tables: str) -> None:

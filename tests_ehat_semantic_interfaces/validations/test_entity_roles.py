@@ -179,6 +179,14 @@ def test_invalid_role(orders_entities: Sequence[str], expected_text: str) -> Non
     _check_has_error(_load(orders_entities=orders_entities), "semantic model `orders`", "shop.yaml", expected_text)
 
 
+def test_role_with_name_of_custom_granularity() -> None:
+    """Otherwise, it isn't clear if `ds__martian_week` is a grain or an entity."""
+    _check_has_error(
+        _load(orders_entities=(_BUYER.replace("role: buyer", "role: martian_week"),)),
+        "Can't use name `martian_week` for a custom granularity when it was already used for a entity",
+    )
+
+
 @pytest.mark.parametrize(
     "visits_entity, users_entities, accounts_primary_entity, other_entity, other_model",
     (

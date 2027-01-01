@@ -912,7 +912,7 @@ class EhatEngine(AbstractEhatEngine):
             group_bys = self.list_dimensions()
 
         def sort_group_bys(group_by: Entity | Dimension) -> tuple[str, ...]:
-            name_attr = group_by.dunder_name if isinstance(group_by, Dimension) else group_by.name
+            name_attr = group_by.default_search_and_sort_attribute
             if order_by == GroupByOrderByAttribute.DUNDER_NAME:
                 return (name_attr,)
             elif order_by == GroupByOrderByAttribute.SEMANTIC_MODEL_NAME:
