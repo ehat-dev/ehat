@@ -4,10 +4,13 @@ sql_engine: Snowflake
 ---
 -- Compute Metrics via Expressions
 -- Write to DataTable
-WITH rss_28018_cte AS (
+WITH pfe_9_cte AS (
   -- Read From Time Spine 'mf_time_spine'
+  -- Change Column Aliases
+  -- Select: ['metric_time__day']
+  -- Select: ['metric_time__day']
   SELECT
-    ds AS ds__day
+    ds AS metric_time__day
   FROM ***************************.mf_time_spine time_spine_src_28006
 )
 
@@ -17,9 +20,9 @@ SELECT
 FROM (
   -- Join to Time Spine Dataset
   SELECT
-    rss_28018_cte.ds__day AS metric_time__day
+    pfe_9_cte.metric_time__day AS metric_time__day
     , subq_29.bookings_offset_once AS bookings_offset_once
-  FROM rss_28018_cte
+  FROM pfe_9_cte
   INNER JOIN (
     -- Compute Metrics via Expressions
     SELECT
@@ -29,9 +32,9 @@ FROM (
       -- Join to Time Spine Dataset
       -- Compute Metrics via Expressions
       SELECT
-        rss_28018_cte.ds__day AS metric_time__day
+        pfe_9_cte.metric_time__day AS metric_time__day
         , subq_22.__bookings AS bookings
-      FROM rss_28018_cte
+      FROM pfe_9_cte
       INNER JOIN (
         -- Aggregate Inputs for Simple Metrics
         SELECT
@@ -51,9 +54,9 @@ FROM (
           metric_time__day
       ) subq_22
       ON
-        DATEADD(day, -5, rss_28018_cte.ds__day) = subq_22.metric_time__day
+        DATEADD(day, -5, pfe_9_cte.metric_time__day) = subq_22.metric_time__day
     ) subq_28
   ) subq_29
   ON
-    DATEADD(day, -2, rss_28018_cte.ds__day) = subq_29.metric_time__day
-) subq_34
+    DATEADD(day, -2, pfe_9_cte.metric_time__day) = subq_29.metric_time__day
+) subq_31

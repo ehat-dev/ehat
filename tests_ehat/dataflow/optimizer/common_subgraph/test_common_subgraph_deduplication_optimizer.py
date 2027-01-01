@@ -879,15 +879,10 @@ def test_deep_diamond_dag_linear_traversal_debug_logging_and_column_pruner_seman
     assert tuple(c.column_alias for c in pruned_opaque_stmt.select_columns) == ("col_a", "col_b")
 
 
-def test_idempotency_and_opt_in_registration(
+def test_idempotency(
     ehat_engine_test_fixture_mapping: Mapping[SemanticManifestSetup, EhatEngineTestFixture],
 ) -> None:
-    """Running `CommonSubgraphDeduplicationOptimizer` twice is idempotent and opt-in registration is respected."""
-    assert DataflowPlanOptimization.COMMON_SUBGRAPH_DEDUPLICATION in DataflowPlanOptimization.all_optimizations()
-    assert (
-        DataflowPlanOptimization.COMMON_SUBGRAPH_DEDUPLICATION not in DataflowPlanOptimization.enabled_optimizations()
-    )
-
+    """Running `CommonSubgraphDeduplicationOptimizer` twice is idempotent."""
     fixture = ehat_engine_test_fixture_mapping[SemanticManifestSetup.SIMPLE_MANIFEST]
     query_spec = fixture.query_parser.parse_and_validate_query(
         metric_names=("bookings_growth_2_weeks",),

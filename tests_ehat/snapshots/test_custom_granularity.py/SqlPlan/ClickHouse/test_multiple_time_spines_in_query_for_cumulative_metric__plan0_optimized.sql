@@ -3,27 +3,37 @@ test_filename: test_custom_granularity.py
 sql_engine: ClickHouse
 ---
 SELECT
-  subq_15.alien_day AS metric_time__alien_day
-  , subq_14.ts AS metric_time__hour
-  , SUM(subq_12.__simple_subdaily_metric_default_day) AS subdaily_cumulative_window_metric
-FROM ***************************.mf_time_spine_hour subq_14
+  subq_17.alien_day AS metric_time__alien_day
+  , subq_16.ts AS metric_time__hour
+  , SUM(subq_14.__simple_subdaily_metric_default_day) AS subdaily_cumulative_window_metric
+FROM ***************************.mf_time_spine_hour subq_16
 INNER JOIN (
   SELECT
-    toStartOfHour(archived_at) AS metric_time__hour
-    , 1 AS __simple_subdaily_metric_default_day
-  FROM ***************************.dim_users users_ds_source_src_28000
-) subq_12
+    metric_time__hour
+    , metric_time__day
+    , SUM(__simple_subdaily_metric_default_day) AS __simple_subdaily_metric_default_day
+  FROM (
+    SELECT
+      toStartOfHour(archived_at) AS metric_time__hour
+      , toStartOfDay(archived_at) AS metric_time__day
+      , 1 AS __simple_subdaily_metric_default_day
+    FROM ***************************.dim_users users_ds_source_src_28000
+  ) subq_13
+  GROUP BY
+    metric_time__hour
+    , metric_time__day
+) subq_14
 ON
   (
-    subq_12.metric_time__hour <= subq_14.ts
+    subq_14.metric_time__hour <= subq_16.ts
   ) AND (
-    subq_12.metric_time__hour > addHours(subq_14.ts, -3)
+    subq_14.metric_time__hour > addHours(subq_16.ts, -3)
   )
 LEFT OUTER JOIN
-  ***************************.mf_time_spine subq_15
+  ***************************.mf_time_spine subq_17
 ON
-  toStartOfDay(subq_14.ts) = subq_15.ds
+  toStartOfDay(subq_16.ts) = subq_17.ds
 GROUP BY
-  subq_15.alien_day
-  , subq_14.ts
+  subq_17.alien_day
+  , subq_16.ts
 SETTINGS join_use_nulls = 1

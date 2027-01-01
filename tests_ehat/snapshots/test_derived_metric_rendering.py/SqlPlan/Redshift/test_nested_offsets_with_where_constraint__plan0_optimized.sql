@@ -4,10 +4,13 @@ sql_engine: Redshift
 ---
 -- Compute Metrics via Expressions
 -- Write to DataTable
-WITH rss_28018_cte AS (
+WITH pfe_9_cte AS (
   -- Read From Time Spine 'mf_time_spine'
+  -- Change Column Aliases
+  -- Select: ['metric_time__day']
+  -- Select: ['metric_time__day']
   SELECT
-    ds AS ds__day
+    ds AS metric_time__day
   FROM ***************************.mf_time_spine time_spine_src_28006
 )
 
@@ -22,9 +25,9 @@ FROM (
   FROM (
     -- Join to Time Spine Dataset
     SELECT
-      rss_28018_cte.ds__day AS metric_time__day
+      pfe_9_cte.metric_time__day AS metric_time__day
       , subq_30.bookings_offset_once AS bookings_offset_once
-    FROM rss_28018_cte
+    FROM pfe_9_cte
     INNER JOIN (
       -- Compute Metrics via Expressions
       SELECT
@@ -34,9 +37,9 @@ FROM (
         -- Join to Time Spine Dataset
         -- Compute Metrics via Expressions
         SELECT
-          rss_28018_cte.ds__day AS metric_time__day
+          pfe_9_cte.metric_time__day AS metric_time__day
           , subq_23.__bookings AS bookings
-        FROM rss_28018_cte
+        FROM pfe_9_cte
         INNER JOIN (
           -- Aggregate Inputs for Simple Metrics
           SELECT
@@ -56,11 +59,11 @@ FROM (
             metric_time__day
         ) subq_23
         ON
-          DATEADD(day, -5, rss_28018_cte.ds__day) = subq_23.metric_time__day
+          DATEADD(day, -5, pfe_9_cte.metric_time__day) = subq_23.metric_time__day
       ) subq_29
     ) subq_30
     ON
-      DATEADD(day, -2, rss_28018_cte.ds__day) = subq_30.metric_time__day
-  ) subq_35
+      DATEADD(day, -2, pfe_9_cte.metric_time__day) = subq_30.metric_time__day
+  ) subq_32
   WHERE metric_time__day = '2020-01-12' or metric_time__day = '2020-01-13'
-) subq_36
+) subq_33

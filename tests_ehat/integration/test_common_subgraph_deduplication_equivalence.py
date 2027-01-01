@@ -119,7 +119,7 @@ def test_common_subgraph_deduplication_output_equivalence(
 ) -> None:
     """Verifies identical ordered outputs, zero errors, no nested CTEs, distinct UUIDs, and GROUP BY reduction."""
     fixture = ehat_engine_test_fixture_mapping[SemanticManifestSetup.SIMPLE_MANIFEST]
-    base_opts = DataflowPlanOptimization.enabled_optimizations()
+    base_opts = frozenset((DataflowPlanOptimization.SOURCE_SCAN,))
     opt_opts = base_opts | frozenset((DataflowPlanOptimization.COMMON_SUBGRAPH_DEDUPLICATION,))
 
     base_request = EhatQueryRequest.create(
@@ -188,7 +188,7 @@ def test_volatile_sequence_filter_not_deduplicated_in_duckdb(
 ) -> None:
     """Regression: volatile `nextval(...)` filter retains per-branch evaluation multiplicity on DuckDB."""
     fixture = ehat_engine_test_fixture_mapping[SemanticManifestSetup.SIMPLE_MANIFEST]
-    base_opts = DataflowPlanOptimization.enabled_optimizations()
+    base_opts = frozenset((DataflowPlanOptimization.SOURCE_SCAN,))
     opt_opts = base_opts | frozenset((DataflowPlanOptimization.COMMON_SUBGRAPH_DEDUPLICATION,))
 
     seq_name = "eh_test_dedup_volatile_seq"
@@ -237,7 +237,7 @@ def test_volatile_mod_macro_filter_not_deduplicated_in_duckdb(
 ) -> None:
     """Regression: DuckDB user macro `mod(a, b)` calling `nextval` is not normalized to a shareable operator."""
     fixture = ehat_engine_test_fixture_mapping[SemanticManifestSetup.SIMPLE_MANIFEST]
-    base_opts = DataflowPlanOptimization.enabled_optimizations()
+    base_opts = frozenset((DataflowPlanOptimization.SOURCE_SCAN,))
     opt_opts = base_opts | frozenset((DataflowPlanOptimization.COMMON_SUBGRAPH_DEDUPLICATION,))
 
     seq_name = "eh_test_dedup_mod_macro_seq"

@@ -3,45 +3,45 @@ test_filename: test_custom_granularity.py
 sql_engine: ClickHouse
 ---
 SELECT
-  COALESCE(subq_21.metric_time__alien_day, subq_28.metric_time__alien_day) AS metric_time__alien_day
-  , MAX(subq_21.bookings) AS bookings
-  , MAX(subq_28.listings) AS listings
+  COALESCE(subq_23.metric_time__alien_day, subq_30.metric_time__alien_day) AS metric_time__alien_day
+  , MAX(subq_23.bookings) AS bookings
+  , MAX(subq_30.listings) AS listings
 FROM (
   SELECT
-    subq_16.alien_day AS metric_time__alien_day
-    , SUM(subq_15.__bookings) AS bookings
+    subq_18.alien_day AS metric_time__alien_day
+    , SUM(subq_17.__bookings) AS bookings
   FROM (
     SELECT
       1 AS __bookings
       , toStartOfDay(ds) AS ds__day
     FROM ***************************.fct_bookings bookings_source_src_28000
-  ) subq_15
+  ) subq_17
   LEFT OUTER JOIN
-    ***************************.mf_time_spine subq_16
+    ***************************.mf_time_spine subq_18
   ON
-    subq_15.ds__day = subq_16.ds
+    subq_17.ds__day = subq_18.ds
   GROUP BY
-    subq_16.alien_day
-) subq_21
+    subq_18.alien_day
+) subq_23
 FULL OUTER JOIN (
   SELECT
-    subq_23.alien_day AS metric_time__alien_day
-    , SUM(subq_22.__listings) AS listings
+    subq_25.alien_day AS metric_time__alien_day
+    , SUM(subq_24.__listings) AS listings
   FROM (
     SELECT
       1 AS __listings
       , toStartOfDay(created_at) AS ds__day
     FROM ***************************.dim_listings_latest listings_latest_src_28000
-  ) subq_22
+  ) subq_24
   LEFT OUTER JOIN
-    ***************************.mf_time_spine subq_23
+    ***************************.mf_time_spine subq_25
   ON
-    subq_22.ds__day = subq_23.ds
+    subq_24.ds__day = subq_25.ds
   GROUP BY
-    subq_23.alien_day
-) subq_28
+    subq_25.alien_day
+) subq_30
 ON
-  subq_21.metric_time__alien_day = subq_28.metric_time__alien_day
+  subq_23.metric_time__alien_day = subq_30.metric_time__alien_day
 GROUP BY
-  COALESCE(subq_21.metric_time__alien_day, subq_28.metric_time__alien_day)
+  COALESCE(subq_23.metric_time__alien_day, subq_30.metric_time__alien_day)
 SETTINGS join_use_nulls = 1

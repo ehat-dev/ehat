@@ -12,6 +12,8 @@ MetricFlow 0.214.0. The first section lists what changed in the fork. The sectio
   execution plans
 - The Trino, Vertica and Athena engines
 - Support for Python versions before 3.15
+- `DataflowPlanOptimization.enabled_optimizations()`. Use `all_optimizations()`
+- `OutputColumnOrderMode.LEGACY_TYPE_GROUPED`. Use `TYPE_GROUPED` or `INPUT_ORDER`
 
 ### Renamed
 
@@ -28,15 +30,22 @@ Names in the generated SQL are the same as in MetricFlow, including `mf_internal
 
 ### Added
 
-- Optional optimizers that add up each day once in rolling metrics, reuse identical parts of a query, and compute
+- Optimizers that add up each day once in rolling metrics, reuse identical parts of a query, and compute
   share-of-total metrics in one pass
 - Filter a metric by a dimension of a model with many rows for each row of the metric, such as orders by the name of
   their tags, without counting an order more than once. These dimensions can't be used to group.
   `EhatEngine.list_dimensions(metric_names, include_filter_only=True)` lists them with `filter_only=True`. See
   [Filter by a child model](README.md#filter-by-a-child-model)
 
+### Changed
+
+- Turn on all dataflow plan optimizers by default, including for callers that build a dataflow plan directly
+- Return columns in the requested order within each type by default (dates, entities, dimensions, then metrics), instead
+  of an order that depends on how the SQL was generated
+
 ### Fixed
 
+- Keep a metric apart from the same metric with a filter or a time offset when metrics share a query. One could take the other's values, or PostgreSQL could reject the query
 - Keep all snapshot dates when grouping a semi-additive metric by multiple time dimensions in any order, and keep rows whose window grouping is NULL. The source is now read once
 - Include the full final day in calendar ranges on subdaily data, down to the last fractional second supported by the source (with [@akuttig-block](https://github.com/akuttig-block))
 - Prevent double counting when a time spine fills missing values for overlapping time groups, such as weeks that span two months

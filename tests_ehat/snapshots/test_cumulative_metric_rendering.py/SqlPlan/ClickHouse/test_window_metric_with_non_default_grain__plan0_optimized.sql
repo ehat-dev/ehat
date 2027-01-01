@@ -13,23 +13,31 @@ FROM (
     , AVG(__revenue) OVER (PARTITION BY metric_time__year) AS trailing_2_months_revenue
   FROM (
     SELECT
-      subq_15.ds AS metric_time__day
-      , toStartOfYear(subq_15.ds) AS metric_time__year
-      , SUM(revenue_src_28000.revenue) AS __revenue
-    FROM ***************************.mf_time_spine subq_15
-    INNER JOIN
-      ***************************.fct_revenue revenue_src_28000
+      subq_17.ds AS metric_time__day
+      , toStartOfYear(subq_17.ds) AS metric_time__year
+      , SUM(subq_15.__revenue) AS __revenue
+    FROM ***************************.mf_time_spine subq_17
+    INNER JOIN (
+      SELECT
+        toStartOfDay(created_at) AS metric_time__day
+        , toStartOfYear(created_at) AS metric_time__year
+        , SUM(revenue) AS __revenue
+      FROM ***************************.fct_revenue revenue_src_28000
+      GROUP BY
+        toStartOfDay(created_at)
+        , toStartOfYear(created_at)
+    ) subq_15
     ON
       (
-        toStartOfDay(revenue_src_28000.created_at) <= subq_15.ds
+        subq_15.metric_time__day <= subq_17.ds
       ) AND (
-        toStartOfDay(revenue_src_28000.created_at) > addMonths(subq_15.ds, -2)
+        subq_15.metric_time__day > addMonths(subq_17.ds, -2)
       )
     GROUP BY
-      subq_15.ds
-      , toStartOfYear(subq_15.ds)
-  ) subq_19
-) subq_22
+      subq_17.ds
+      , toStartOfYear(subq_17.ds)
+  ) subq_20
+) subq_23
 GROUP BY
   metric_time__year
   , trailing_2_months_revenue

@@ -246,5 +246,5 @@ def test_conversion_fill_preserves_payment_month(
             time_constraint_end=day,
         )
     ).result_df
-    if result is None or result.rows != ((datetime.datetime(2020, 3, 1), day, 1.0),):
+    if result is None or result.rows != ((day, datetime.datetime(2020, 3, 1), 1.0),):
         pytest.fail(f"Expected one March payment for the February booking, got {result}")

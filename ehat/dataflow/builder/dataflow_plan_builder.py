@@ -184,10 +184,14 @@ class DataflowPlanBuilder:
         query_spec: EhatQuerySpec,
         output_sql_table: Optional[SqlTable] = None,
         output_selection_specs: Optional[InstanceSpecSet] = None,
-        optimizations: FrozenSet[DataflowPlanOptimization] = frozenset(),
+        optimizations: FrozenSet[DataflowPlanOptimization] = DataflowPlanOptimization.all_optimizations(),
         me_plan_override: Optional[MetricEvaluationPlan] = None,
     ) -> DataflowPlan:
-        """Generate a plan for reading the results of a query with the given spec into a data_table or table."""
+        """Generate a plan for reading the results of a query with the given spec into a data_table or table.
+
+        All optimizations are applied by default. Pass an empty set to get the plan as built, e.g. to trace which source
+        rows feed an output row.
+        """
         option_set = DataflowPlanOptionSet(
             optimizations=frozenset(optimizations),
             output_group_by_metric_instances=False,
@@ -1004,7 +1008,9 @@ class DataflowPlanBuilder:
 
     @ehat_log_duration()
     def build_plan_for_distinct_values(
-        self, query_spec: EhatQuerySpec, optimizations: FrozenSet[DataflowPlanOptimization] = frozenset()
+        self,
+        query_spec: EhatQuerySpec,
+        optimizations: FrozenSet[DataflowPlanOptimization] = DataflowPlanOptimization.all_optimizations(),
     ) -> DataflowPlan:
         """Generate a plan that would get the distinct values of a linkable instance.
 
@@ -3117,15 +3123,18 @@ class DataflowPlanBuilder:
         @override
         def visit_derived_metrics_query_node(self, node: DerivedMetricsQueryNode) -> DataflowPlanNode:
             derived_metric_nodes = []
+            # The nodes are combined, so pass through each metric once to avoid columns with the same name.
+            passthrough_metric_specs: OrderedSet[MetricSpec] = node.passthrough_metric_specs
             for computed_metric_spec in node.computed_metric_specs:
                 result_for_one_computed_spec = self._dataflow_plan_builder._build_derived_metric_output_node(
                     metric_spec=computed_metric_spec,
-                    passthrough_metric_specs=node.passthrough_metric_specs,
+                    passthrough_metric_specs=passthrough_metric_specs,
                     query_properties=node.query_properties,
                     option_set=self._option_set,
                     input_dataflow_plan_nodes=self._input_dataflow_plan_nodes,
                 )
                 derived_metric_nodes.append(result_for_one_computed_spec)
+                passthrough_metric_specs = FrozenOrderedSet()
 
             derived_metric_node_count = len(derived_metric_nodes)
             if derived_metric_node_count == 0:

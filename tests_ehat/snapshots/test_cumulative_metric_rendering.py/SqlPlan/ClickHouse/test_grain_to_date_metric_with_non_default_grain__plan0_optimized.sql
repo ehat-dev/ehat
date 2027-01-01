@@ -17,23 +17,31 @@ FROM (
     ) AS revenue_mtd
   FROM (
     SELECT
-      subq_15.ds AS metric_time__day
-      , toStartOfMonth(subq_15.ds) AS metric_time__month
-      , SUM(revenue_src_28000.revenue) AS revenue_mtd
-    FROM ***************************.mf_time_spine subq_15
-    INNER JOIN
-      ***************************.fct_revenue revenue_src_28000
+      subq_17.ds AS metric_time__day
+      , toStartOfMonth(subq_17.ds) AS metric_time__month
+      , SUM(subq_15.__revenue) AS revenue_mtd
+    FROM ***************************.mf_time_spine subq_17
+    INNER JOIN (
+      SELECT
+        toStartOfDay(created_at) AS metric_time__day
+        , toStartOfMonth(created_at) AS metric_time__month
+        , SUM(revenue) AS __revenue
+      FROM ***************************.fct_revenue revenue_src_28000
+      GROUP BY
+        toStartOfDay(created_at)
+        , toStartOfMonth(created_at)
+    ) subq_15
     ON
       (
-        toStartOfDay(revenue_src_28000.created_at) <= subq_15.ds
+        subq_15.metric_time__day <= subq_17.ds
       ) AND (
-        toStartOfDay(revenue_src_28000.created_at) >= toStartOfMonth(subq_15.ds)
+        subq_15.metric_time__day >= toStartOfMonth(subq_17.ds)
       )
     GROUP BY
-      subq_15.ds
-      , toStartOfMonth(subq_15.ds)
-  ) subq_21
-) subq_22
+      subq_17.ds
+      , toStartOfMonth(subq_17.ds)
+  ) subq_22
+) subq_23
 GROUP BY
   metric_time__month
   , revenue_mtd

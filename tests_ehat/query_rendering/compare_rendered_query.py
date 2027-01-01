@@ -36,9 +36,11 @@ def render_and_check(
     expectation_description = ehat_wrap(expectation_description) if expectation_description is not None else None
     is_distinct_values_plan = not query_spec.metric_specs
     if is_distinct_values_plan:
-        base_plan = dataflow_plan_builder.build_plan_for_distinct_values(query_spec=query_spec)
+        base_plan = dataflow_plan_builder.build_plan_for_distinct_values(
+            query_spec=query_spec, optimizations=frozenset()
+        )
     else:
-        base_plan = dataflow_plan_builder.build_plan(query_spec)
+        base_plan = dataflow_plan_builder.build_plan(query_spec, optimizations=frozenset())
     conversion_result = dataflow_to_sql_converter.convert_to_sql_plan(
         sql_engine_type=sql_client.sql_engine_type,
         dataflow_plan_node=base_plan.sink_node,
@@ -63,11 +65,11 @@ def render_and_check(
     # Run dataflow -> sql conversion with all optimizers
     if is_distinct_values_plan:
         optimized_plan = dataflow_plan_builder.build_plan_for_distinct_values(
-            query_spec, optimizations=DataflowPlanOptimization.enabled_optimizations()
+            query_spec, optimizations=DataflowPlanOptimization.all_optimizations()
         )
     else:
         optimized_plan = dataflow_plan_builder.build_plan(
-            query_spec, optimizations=DataflowPlanOptimization.enabled_optimizations()
+            query_spec, optimizations=DataflowPlanOptimization.all_optimizations()
         )
     conversion_result = dataflow_to_sql_converter.convert_to_sql_plan(
         sql_engine_type=sql_client.sql_engine_type,

@@ -41,7 +41,7 @@ class DataflowPlanOptimization(Enum):
 
     @staticmethod
     def all_optimizations() -> FrozenSet[DataflowPlanOptimization]:
-        """Convenience method for getting a set of all available optimizations."""
+        """All available optimizations. These are applied to a query by default."""
         return frozenset(
             (
                 DataflowPlanOptimization.PASSTHROUGH_METRIC_EVALUATION,
@@ -51,14 +51,6 @@ class DataflowPlanOptimization(Enum):
                 DataflowPlanOptimization.CONDITIONAL_AGGREGATION,
             )
         )
-
-    @staticmethod
-    def enabled_optimizations() -> FrozenSet[DataflowPlanOptimization]:
-        """Set of DataflowPlanOptimization that are currently enabled.
-
-        Predicate pushdown optimizer is currently disabled.
-        """
-        return frozenset((DataflowPlanOptimization.SOURCE_SCAN,))
 
 
 class DataflowPlanOptimizerFactory:
