@@ -196,3 +196,25 @@ def test_links_to_the_same_model(
     )
     engine_with_mentors = _create_engine(yaml, sql_client, ehat_test_configuration.ehat_source_schema)
     _check_value(engine_with_mentors, "balance", where, expected_value, level)
+
+
+@pytest.mark.parametrize(
+    "expr, expected_value", (("COALESCE(inviter_id, user_id)", 10), ("user_id", 70), ("NULLIF(user_id, user_id)", None))
+)
+def test_row_that_links_to_itself(
+    sql_client: SqlClient,
+    ehat_test_configuration: EhatTestConfiguration,
+    # Creates the tables.
+    engine: EhatEngine,
+    expr: str,
+    expected_value: int | None,
+) -> None:
+    """As in SQL, a user who is their own inviter has invited someone. The `expr` can leave those out."""
+    yaml = _YAML.replace("expr: inviter_id,", f'expr: "{expr}",')
+    _check_value(
+        _create_engine(yaml, sql_client, ehat_test_configuration.ehat_source_schema),
+        "balance",
+        "EXISTS(user__invited_users)",
+        expected_value,
+        SqlOptimizationLevel.O5,
+    )

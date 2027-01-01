@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import re
 from collections.abc import Sequence
 from dataclasses import replace
 
@@ -18,17 +17,10 @@ from ehat_semantic_interfaces.call_parameter_sets import (
     ExistsCallParameterSet,
     InvalidExistsException,
 )
-from ehat_semantic_interfaces.naming.keywords import DUNDER
 from ehat_semantic_interfaces.protocols import SemanticModel
 from ehat_semantic_interfaces.references import EntityReference, SemanticModelElementReference
 
 logger = logging.getLogger(__name__)
-
-# e.g. `EXISTS (SELECT 1 FROM order__tags WHERE` -> `order__tags`. Not for a name with a schema.
-_EXISTS_WITH_SELECT = re.compile(r"\bEXISTS\s*\(\s*SELECT\b.*?\bFROM\s+(\w+)\b(?!\s*\.)", re.IGNORECASE | re.DOTALL)
-
-# e.g. `EACH(order__tags.tag_name) = 'gift'` -> `order__tags`, `tag_name`.
-_EACH_IN_FILTER = re.compile(r"\bEACH\s*\(\s*(\w+)\s*\.\s*(\w+)", re.IGNORECASE)
 
 
 class ExistsResolver:
@@ -39,20 +31,6 @@ class ExistsResolver:
 
     def __init__(self, collection_lookup: CollectionLookup) -> None:  # noqa: D107
         self._collection_lookup = collection_lookup
-
-    def check_sql(self, where_sql_template: str) -> None:
-        """Raise an `InvalidExistsException` if the name of a collection is used in a way that only looks valid."""
-        for match in _EXISTS_WITH_SELECT.finditer(where_sql_template):
-            path = match[1].lower()
-            if self._collection_lookup.has_path(path):
-                raise InvalidExistsException(f"Write EXISTS({path} WHERE ...), without SELECT.")
-        for match in _EACH_IN_FILTER.finditer(where_sql_template):
-            path, field_name = match[1].lower(), match[2].lower()
-            # e.g. `order__customer__reviews` -> `customer__reviews`
-            if self._collection_lookup.has_path(DUNDER.join(path.split(DUNDER)[-2:])):
-                raise InvalidExistsException(
-                    f"EACH is for a group-by. In a filter, write EXISTS({path} WHERE {field_name} = ...)."
-                )
 
     def resolve(self, call: ExistsCallParameterSet, entity: AnnotatedSpec) -> ExistsMatch:
         """Resolve the call, given the group-by item of the entity that it starts with."""

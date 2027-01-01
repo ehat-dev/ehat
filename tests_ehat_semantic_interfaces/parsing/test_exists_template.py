@@ -31,6 +31,7 @@ logger = logging.getLogger(__name__)
             "x0",
         ),
         ("x = 'EXISTS(a__b)' AND EXISTS(a__b)", (("a__b", None),), "x = 'EXISTS(a__b)' AND x0"),
+        ("x = $$it's EXISTS(a__b)$$ AND EXISTS(a__b)", (("a__b", None),), "x = $$it's EXISTS(a__b)$$ AND x0"),
         (
             "{{ Dimension('order__status') }} = 'open' OR EXISTS(order__tags WHERE c = '{{')",
             (("order__tags", "c = '{{'"),),
@@ -54,6 +55,7 @@ logger = logging.getLogger(__name__)
         ("EXISTS(ARRAY[1, 2], x -> x = 1) OR EXISTS(tags::INT[], x -> x = 1)", (), None),
         ("EXISTS(CASE WHEN a THEN b ELSE c END, x -> x = 1)", (), None),
         ("EXISTS(tags || more_tags, x -> x = 1)", (), None),
+        ("EXISTS(tags /* a */ -- b\n, x -> x = 1)", (), None),
         ("utils.exists(tags)", (), None),
         ("EXISTS(SELECT 1 FROM t WHERE c = 2 -- (\n) AND EXISTS(a__b)", (("a__b", None),), None),
         ("EXISTS(SELECT 1 FROM t WHERE EXISTS(SELECT 2)) AND EXISTS(a__b)", (("a__b", None),), None),

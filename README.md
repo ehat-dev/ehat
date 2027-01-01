@@ -32,7 +32,7 @@ The packages have new names, so ehat and MetricFlow can be installed side by sid
 ehat needs Python 3.15 and isn't on PyPI yet. Install it from a commit:
 
 ```sh
-pip install "ehat @ git+https://github.com/nhandel/ehat.git@<commit>"
+pip install "ehat @ git+https://github.com/ehat-dev/ehat.git@<commit>"
 ```
 
 To see how a query is compiled, start with [`EhatEngine.explain`](ehat/engine/ehat_engine.py). It needs a
@@ -73,7 +73,8 @@ semantic_model:
 ```
 
 A model can also link to itself. With `{name: employee, role: manager, type: foreign, related_name: reports}` in
-`employees`, `EXISTS(employee__reports)` is for managers with at least one report.
+`employees`, `EXISTS(employee__reports)` is for managers with at least one report. If the table has employees who are their
+own manager, they count as their own report. Leave them out with `expr: NULLIF(manager_id, employee_id)`.
 
 If a model links to the same entity twice, such as the buyer and the seller of a sale, each link needs its own
 `related_name`.
@@ -103,10 +104,16 @@ semantic_model:
     - {name: is_gift, type: categorical, expr: "EXISTS(order__tags WHERE tag_name = 'gift')"}
 ```
 
-`order__is_gift` is true or false for each order, so it works like any other field, in a group-by and in a filter, and the
-groups add up to the total. `EXISTS` can also be a part of the `expr`, such as
-`CASE WHEN EXISTS(order__tags WHERE tag_name = 'gift') THEN 'gift' ELSE status END`. Outside of the parentheses, the `expr`
-has the columns of the table, as always.
+`order__is_gift` is always true or false, so it works like any other field, in a group-by and in a filter, and the groups add
+up to the total. It's false for a row without an order, such as an item that was sold without one. That's the same as in a
+filter: `NOT order__is_gift` keeps that item, like `NOT EXISTS(...)`.
+
+`EXISTS` can also be a part of the `expr`, such as
+`CASE WHEN EXISTS(order__tags WHERE tag_name = 'gift') THEN 'gift' ELSE 'other' END`. Outside of the parentheses, the `expr`
+has the columns of the table, as always. If it depends on nothing but `EXISTS(...)`, it has a value without an order too,
+`other` in this case. If it uses anything else, such as `ELSE status`, it's empty without an order, like other fields of the
+order. "Nothing but `EXISTS(...)`" allows true, false, text in single quotes, numbers, comparisons, `AND`, `OR`, `NOT`, and
+`CASE` with an `ELSE`. A function or a name isn't allowed.
 
 `EXISTS` has to start with an entity of the model. It can't be in the `expr` of entities, time dimensions, measures or
 metrics. For those, use the dimension in a filter. Mistakes are found when the engine is created.
@@ -127,7 +134,8 @@ engine.query(EhatQueryRequest.create(metric_names=["revenue"], group_by_names=["
 
 - The row for `gift` is the same query with the filter `EXISTS(order__tags WHERE tag_name = 'gift')`. An order with three
   gift tags counts once.
-- The row with NULL has the orders that are in no other row. They have no tags, or only tags without a name.
+- The row with NULL has the orders that are in no other row. They have no tags, or only tags without a name. A row without
+  an order is there too, such as an item that was sold without one.
 
 A metric that fills missing dates works as in other group-bys: a tag has no row for a date without orders with that tag, and
 a date without any orders is 0 in the row with NULL.
@@ -139,6 +147,8 @@ show the rows as parts of a whole. It's empty if nothing can overlap.
 To use only some of the tags, add a condition: `EACH(order__tags.tag_name WHERE weight > 2)`. It works like the one in
 `EXISTS`. Orders without such a tag are in the row with NULL. A filter of the query is different, as it selects orders: with
 `EXISTS(order__tags WHERE tag_name = 'gift')`, the result still has a row for the other tags of these orders.
+
+The fields are the same as in `EXISTS`, so those of models with validity windows or partitions aren't available.
 
 `EACH` works together with other group-bys, several metrics and in saved queries. To order by it, repeat it in the order-by,
 such as `-EACH(order__tags.tag_name)`.

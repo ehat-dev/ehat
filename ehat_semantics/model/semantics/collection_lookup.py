@@ -128,7 +128,7 @@ class CollectionLookup:
                 if (
                     # With a role, a link to the same model is to another row, e.g. to the manager of an employee.
                     (linked_model.reference != model.reference or link.role is not None)
-                    and not linked_model.has_validity_dimensions
+                    and self._find_unsupported_reason(linked_model) is None
                     and self._join_evaluator.is_valid_semantic_model_join(
                         left_semantic_model_reference=model.reference,
                         right_semantic_model_reference=linked_model.reference,
@@ -179,10 +179,6 @@ class CollectionLookup:
             for collection in self._joined_entity_to_collections.get(joined_entity, ()):
                 path_to_collections[DUNDER.join((entity_name, collection.name))].append(collection)
         return path_to_collections
-
-    def has_path(self, path: str) -> bool:
-        """Whether this is the name of a collection in a query, e.g. `order__tags`."""
-        return path in self._path_to_collections
 
     def is_date(self, field: CollectionField) -> bool:
         """Whether the field is a time dimension."""
@@ -237,7 +233,9 @@ class CollectionLookup:
         spec_to_field: dict[InstanceSpec, Tuple[str, CollectionField]] = {}
         for path, collections in self._path_to_collections.items():
             path_elements = tuple(EntityReference(element_name) for element_name in path.split(DUNDER))
-            for field in itertools.chain.from_iterable(collection.fields for collection in collections):
+            for field in itertools.chain.from_iterable(
+                collection.fields for collection in collections if collection.unsupported_reason is None
+            ):
                 if field.link is not None:
                     continue
                 for entity_links in (path_elements[:-1], path_elements):

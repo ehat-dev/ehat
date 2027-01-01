@@ -7,10 +7,13 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import Optional, Tuple
 
+import sqlglot
 from ehat_semantics.errors.error_classes import SemanticManifestConfigurationError
 from ehat_semantics.model.semantics.collection_lookup import CollectionLookup
 from ehat_semantics.query.group_by_item.filter_spec_resolution.exists_resolver import ExistsResolver
 from ehat_semantics.specs.where_filter.exists_match import ExistsMatch
+from sqlglot.errors import SqlglotError
+from sqlglot.tokens import TokenType
 
 from ehat_semantic_interfaces.call_parameter_sets import InvalidExistsException
 from ehat_semantic_interfaces.parsing.where_filter.exists_template import ExistsTemplate
@@ -19,6 +22,16 @@ from ehat_semantic_interfaces.references import SemanticModelElementReference, S
 from ehat_semantic_interfaces.type_enums import DimensionType
 
 logger = logging.getLogger(__name__)
+
+# SQL with only these has the same value for each row, and can't be NULL if each `CASE` has an `ELSE`.
+_CONSTANT_TOKEN_TYPES = frozenset(
+    (
+        *(TokenType.TRUE, TokenType.FALSE, TokenType.STRING, TokenType.NUMBER),
+        *(TokenType.AND, TokenType.OR, TokenType.NOT, TokenType.L_PAREN, TokenType.R_PAREN),
+        *(TokenType.CASE, TokenType.WHEN, TokenType.THEN, TokenType.ELSE, TokenType.END),
+        *(TokenType.EQ, TokenType.NEQ, TokenType.LT, TokenType.LTE, TokenType.GT, TokenType.GTE),
+    )
+)
 
 
 @dataclass(frozen=True)
@@ -36,6 +49,25 @@ class ExistsDimension:
     def sql_expr(self) -> str:
         """The `expr` for a query that has the column of each match, which is NULL if there is none."""
         return self.template.render(tuple(f"({match.column_name} IS NOT NULL)" for match in self.matches))
+
+    @cached_property
+    def sql_expr_without_row(self) -> Optional[str]:
+        """The value if a join finds no row, e.g. for an item without an order. Each `EXISTS` is false then.
+
+        If the `expr` depends on nothing else, its value is never NULL for a row that exists:
+
+            `CASE WHEN EXISTS(order__tags) THEN 'tags' ELSE 'none' END` -> `CASE WHEN FALSE THEN 'tags' ELSE 'none' END`
+
+        Otherwise, this is `None`, as the dimension is NULL without a row, like others. e.g. with `ELSE status`.
+        """
+        sql = self.template.render(("FALSE",) * len(self.matches))
+        try:
+            token_types = [token.token_type for token in sqlglot.Tokenizer().tokenize(sql)]
+        except SqlglotError:
+            return None
+        if not _CONSTANT_TOKEN_TYPES.issuperset(token_types):
+            return None
+        return sql if token_types.count(TokenType.ELSE) == token_types.count(TokenType.CASE) else None
 
 
 class ExistsDimensionLookup:
@@ -78,7 +110,6 @@ class ExistsDimensionLookup:
             if dimension.expr is None or dimension.type is not DimensionType.CATEGORICAL:
                 continue
             try:
-                self._exists_resolver.check_sql(dimension.expr)
                 template = ExistsTemplate.parse(dimension.expr)
                 matches = tuple(self._exists_resolver.resolve_in_model(call, semantic_model) for call in template.calls)
             except InvalidExistsException as e:

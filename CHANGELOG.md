@@ -41,7 +41,8 @@ Column names in the generated SQL are the same as in MetricFlow, including `mf_i
   model. Each order still counts once. `EhatEngine.list_collections()` lists what can be used, and `related_name` of a
   foreign entity sets the name. See the README
 - Categorical dimensions with `EXISTS(order__tags WHERE tag_name = 'gift')` in the `expr`, to group by it, such as gift orders
-  compared with the rest. The tags are only read for queries that use the dimension
+  compared with the rest. The tags are only read for queries that use the dimension. A row without an order isn't a gift, as
+  in a filter. If the `expr` also uses something else, such as `ELSE status`, it's empty without an order
 - Group by `EACH(order__tags.tag_name)` to get a metric for the orders with each tag. An order counts once for each of its
   tags, so the rows can add up to more than the total. `overlapping_group_bys` of a result has the names of these columns. A
   query can have many of them, and two fields of the same table are about the same tag. `list_group_bys()` with metrics also

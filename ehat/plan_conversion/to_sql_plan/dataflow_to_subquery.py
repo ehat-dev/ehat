@@ -22,8 +22,10 @@ from ehat_semantics.instances import (
     group_instances_by_type,
 )
 from ehat_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
+from ehat_semantics.model.semantics.exists_dimension_lookup import ExistsDimension
 from ehat_semantics.naming.linkable_spec_name import DUNDER
 from ehat_semantics.specs.column_assoc import ColumnAssociation, ColumnAssociationResolver
+from ehat_semantics.specs.dimension_spec import DimensionSpec
 from ehat_semantics.specs.entity_spec import EntitySpec
 from ehat_semantics.specs.group_by_metric_spec import GroupByMetricSpec
 from ehat_semantics.specs.instance_spec import InstanceSpec
@@ -105,7 +107,7 @@ from ehat.dataflow.nodes.write_to_data_table import WriteToResultDataTableNode
 from ehat.dataflow.nodes.write_to_table import WriteToResultTableNode
 from ehat.dataset.convert_semantic_model import SemanticModelToDataSetConverter
 from ehat.dataset.dataset_classes import DataSet
-from ehat.dataset.exists_match_sql import ExistsMatchSqlBuilder
+from ehat.dataset.exists_match_sql import ExistsMatchSqlBuilder, create_joined_column
 from ehat.dataset.sql_dataset import AnnotatedSqlDataSet, SqlDataSet
 from ehat.plan_conversion.instance_set_transforms.aggregated_simple_metric_input import (
     CreateAggregatedSimpleMetricInputsTransform,
@@ -615,17 +617,17 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 # required to reach the spec. If the "country" dimension was joined and "user_id" is the join_on_entity,
                 # then the joined data set should have the "user__country" dimension.
                 new_instances: Tuple[MdoInstance, ...] = ()
+                exists_dimensions = self._get_exists_dimensions(right_data_set.instance_set)
                 for original_instance in right_instance_set_filtered.linkable_instances:
                     new_instance = original_instance.with_entity_prefix(
                         join_on_entity, column_association_resolver=self._column_association_resolver
                     )
                     # Build new select column using the old column name as the expr and the new column name as the alias.
-                    select_column = SqlSelectColumn(
-                        expr=SqlColumnReferenceExpression.from_column_reference(
-                            table_alias=right_data_set_alias,
-                            column_name=original_instance.associated_column.column_name,
-                        ),
+                    select_column = create_joined_column(
+                        right_data_set_alias,
+                        original_instance.associated_column.column_name,
                         column_alias=new_instance.associated_column.column_name,
+                        exists_dimension=exists_dimensions.get(original_instance.spec),
                     )
                     new_instances += (new_instance,)
                     select_columns += (select_column,)
@@ -640,6 +642,14 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 for instance in output_instance_set.as_tuple + right_instance_set_after_join.as_tuple
             }
             output_instance_set = group_instances_by_type(tuple(spec_to_instance.values()))
+
+        # In queries without metrics, the left side can have no row too. e.g. for a customer without an order.
+        if any(join_target.join_type is SqlJoinType.FULL_OUTER for join_target in node.join_targets):
+            for spec, exists_dimension in self._get_exists_dimensions(from_data_set.instance_set).items():
+                column_name = self._column_association_resolver.resolve_spec(spec).column_name
+                select_columns += (
+                    create_joined_column(from_data_set_alias, column_name, column_name, exists_dimension),
+                )
 
         select_columns += create_simple_select_columns_for_instance_sets(
             column_resolver=self._column_association_resolver,
@@ -1461,6 +1471,16 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             tuple(filter_spec for filter_spec in filter_specs if len(filter_spec.exists_matches) == 0),
             tuple(filter_spec for filter_spec in filter_specs if len(filter_spec.exists_matches) > 0),
         )
+
+    def _get_exists_dimensions(self, instance_set: InstanceSet) -> Mapping[DimensionSpec, ExistsDimension]:
+        """Return the definitions of the dimensions with an `EXISTS` in the `expr`."""
+        lookup = self._semantic_manifest_lookup.exists_dimension_lookup
+        return {
+            instance.spec: exists_dimension
+            for instance in instance_set.dimension_instances
+            for reference in instance.defined_from
+            if (exists_dimension := lookup.get(reference.semantic_model_reference, reference.element_name)) is not None
+        }
 
     @staticmethod
     def _get_exists_matches(filter_specs: Sequence[WhereFilterSpec]) -> Sequence[ExistsMatch]:

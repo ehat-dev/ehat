@@ -394,6 +394,8 @@ def test_order_with_many_matching_tags_is_counted_once(engine: EhatEngine, it_he
         (("EXISTS(order__tags WHERE DATE_TRUNC('month', tagged_at) = '2020-03-01')",), 20),
         (("EXISTS(order__tags WHERE DATE_DIFF('day', TIMESTAMP '2020-01-01', tagged_at) > 40)",), 20),
         (("EXISTS(order__tags WHERE extract(month from tagged_at) = 1)",), 230),
+        (("EXISTS(order__tags WHERE tagged_at AT TIME ZONE 'UTC' >= DATE '2020-02-02')",), 30),
+        (("EXISTS(order__tags WHERE TRIM(LEADING 'g' FROM tag_name) = 'ift')",), 30),
         (("EXISTS(order__tags WHERE regexp_matches(tag_name, '^s'))",), 60),
         # This operator isn't in the default dialect of the parser.
         (("EXISTS(order__tags WHERE tag_name ~ 's.*')",), 60),
@@ -449,6 +451,8 @@ def test_predicate(  # noqa: D103
         # Without metrics, and through two entities. Customers c1 and c3 have a review.
         ((), ("order__status",), (_IS_GIFT,), (("open",),)),
         (("tag_count",), (), ("EXISTS(order__customer__reviews)",), ((6,),)),
+        # Also the tag without an order.
+        (("tag_count",), (), ("NOT EXISTS(order__customer__reviews)",), ((2,),)),
         # All tags of the orders with a gift tag.
         (("tag_count",), (), (_IS_GIFT,), ((5,),)),
         # The review of c1 follows order 2 and the review of c2 follows order 4, which has no tags.
@@ -555,7 +559,6 @@ def test_same_as_filter_on_the_entity(
         ("EXISTS(order__tags WHERE {{ Dimension('order__tag_name') }} = 'gift')", "without braces"),
         ("{{ EXISTS(order__tags) }}", "isn't in braces"),
         ("EXISTS(tags WHERE tag_name = 'gift')", "needs the entity"),
-        ("EXISTS (SELECT 1 FROM order__tags WHERE tag_name = 'gift')", "without SELECT"),
         (
             "EXISTS(order__tag WHERE tag_name = 'gift')",
             "There is no `order__tag`(.|\n)*`order__tags`, `order__order_notes`",
@@ -604,6 +607,14 @@ def test_sql_of_the_warehouse(engine: EhatEngine, it_helpers: IntegrationTestHel
     table = f"{it_helpers.source_schema}.fo_order_tags"
     where = f"EXISTS (SELECT 1 FROM {table} AS t WHERE t.tag_id = {{{{ Entity('order') }}}} AND t.tag_name = 'sale')"
     _check_rows(engine, it_helpers.sql_client, ("revenue",), (where,), ((160,),))
+
+
+def test_table_with_the_name_of_a_collection(engine: EhatEngine, it_helpers: IntegrationTestHelpers) -> None:
+    """With a SELECT, `order__tags` is the table of the warehouse."""
+    it_helpers.sql_client.execute("CREATE TEMPORARY TABLE order__tags AS SELECT 4 AS order_id")
+    where = "EXISTS (SELECT 1 FROM order__tags AS t WHERE t.order_id = {{ Entity('order') }})"
+    _check_rows(engine, it_helpers.sql_client, ("revenue",), (where,), ((80,),))
+    it_helpers.sql_client.execute("DROP TABLE order__tags")
 
 
 def test_metric_without_the_entity(engine: EhatEngine) -> None:
@@ -659,6 +670,32 @@ def test_models_that_need_more_than_the_entity(
     engine = _create_engine(it_helpers, _MANIFEST_YAML.replace(old, new))
     with pytest.raises(InvalidQueryException, match=message):
         engine.explain(EhatQueryRequest.create(metric_names=("orders",), where_constraints=(_IS_GIFT,)))
+    # The hint for a field must not suggest a filter that's an error.
+    with pytest.raises(InvalidQueryException) as exception_info:
+        engine.explain(EhatQueryRequest.create(metric_names=("orders",), group_by_names=("order__tag_name",)))
+    if "EXISTS" in str(exception_info.value):
+        pytest.fail(f"Unexpected hint in {exception_info.value}")
+
+
+@pytest.mark.parametrize(
+    "new_dimension",
+    (
+        "{name: label_group, type: categorical, is_partition: true}",
+        "{name: valid_from, type: time, type_params: {time_granularity: day, validity_params: {is_start: true}}}",
+    ),
+)
+def test_linked_model_that_needs_more_than_the_entity(it_helpers: IntegrationTestHelpers, new_dimension: str) -> None:
+    """The same for a model one link further. A label of an old partition must not match."""
+    engine = _create_engine(it_helpers, _MANIFEST_YAML.replace("{name: label_group, type: categorical}", new_dimension))
+    (tags,) = (item for item in engine.list_collections(["orders"]) if item.dunder_name == "order__tags")
+    if any(field_name.startswith("label__") for field_name in tags.field_names):
+        pytest.fail(f"Unexpected fields: {tags.field_names}")
+    with pytest.raises(InvalidQueryException, match="label__status can't be used here"):
+        engine.explain(
+            EhatQueryRequest.create(
+                metric_names=("orders",), where_constraints=("EXISTS(order__tags WHERE label__status = 'old')",)
+            )
+        )
 
 
 @pytest.mark.parametrize("group_by_name", ("order__tag_name", "order__tags__tag_name", "order__tagged_at__month"))
@@ -697,6 +734,41 @@ def test_rendered_match(engine: EhatEngine, renderer: DefaultSqlPlanRenderer, le
         pytest.fail(f"Expected a match of orders and notes in\n{sql}")
     if re.search(r"([`\"])type\1 = 'public'", sql, re.IGNORECASE) is None:
         pytest.fail(f"Expected a quoted name in the condition in\n{sql}")
+
+
+def test_nodes_from_an_earlier_query(
+    engine: EhatEngine, it_helpers: IntegrationTestHelpers, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The plan of the second query has nodes of the first one, with the same IDs as new nodes. Each needs its own CTE."""
+    results = []
+    for metric_names, level in (
+        (("gift_share", "revenue_last_2_days"), SqlOptimizationLevel.O5),
+        (("review_rate", "sale_review_rate"), SqlOptimizationLevel.O5),
+        (("review_rate", "sale_review_rate"), SqlOptimizationLevel.O0),
+    ):
+        results.append(
+            engine.explain(
+                EhatQueryRequest.create(
+                    metric_names=metric_names,
+                    group_by_names=("metric_time__month", "customer__region", "order__status"),
+                    where_constraints=(_IS_GIFT,),
+                    time_constraint_start=_DAY_1,
+                    time_constraint_end=_DAY_3,
+                    sql_optimization_level=level,
+                    dataflow_plan_optimizations=frozenset(),
+                )
+            )
+        )
+    # The engine would log the exception and use SQL with fewer optimizations instead.
+    if any("Got an exception" in record.getMessage() for record in caplog.records):
+        pytest.fail("An optimizer failed")
+    _, optimized_result, expected_result = results
+    rows, expected_rows = (
+        _sorted_rows(it_helpers.sql_client.query(result.sql_statement.sql).rows)
+        for result in (optimized_result, expected_result)
+    )
+    if rows != expected_rows:
+        pytest.fail(f"Expected {expected_rows}, got {rows} from\n{optimized_result.sql_statement.sql}")
 
 
 def test_queried_models(engine: EhatEngine) -> None:

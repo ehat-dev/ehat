@@ -740,11 +740,6 @@ def test_invalid_group_by(
 @pytest.mark.parametrize(
     "parameter_name, value, message",
     (
-        (
-            "where_constraint_strs",
-            f"{_TAG} = 'gift'",
-            "In a filter, write EXISTS\\(order__tags WHERE tag_name = ...\\)",
-        ),
         ("order_by_names", _CATEGORY, "does not match exactly one of the query items"),
         # It isn't clear which condition is meant.
         ("order_by_names", _HEAVY_TAG, "does not match exactly one of the query items"),
@@ -773,15 +768,6 @@ def test_unclear_order_by(engine: EhatEngine) -> None:
         engine.explain(
             EhatQueryRequest.create(
                 metric_names=("revenue",), group_by_names=(_HEAVY_TAG, light_tag), order_by_names=(f"-{_TAG}",)
-            )
-        )
-
-
-def test_longer_path_in_filter(engine: EhatEngine) -> None:  # noqa: D103
-    with pytest.raises(InvalidQueryException, match="write EXISTS\\(order__customer__reviews WHERE review = ...\\)"):
-        engine.explain(
-            EhatQueryRequest.create(
-                metric_names=("tag_count",), where_constraints=("EACH(order__customer__reviews.review) = 1",)
             )
         )
 
@@ -819,6 +805,35 @@ semantic_model:
     item_names = {name for name in listed_names if "order__items" in name or "tag_history" in name}
     if item_names != {"EACH(order__items.item)", "EACH(order__items.product)"}:
         pytest.fail(f"Unexpected names: {item_names}")
+
+
+@pytest.mark.parametrize(
+    "new_dimension, can_be_used",
+    (
+        ("{name: label_group, type: categorical}", True),
+        ("{name: label_group, type: categorical, is_partition: true}", False),
+        (
+            "{name: valid_from, type: time, type_params: {time_granularity: day, validity_params: {is_start: true}}}",
+            False,
+        ),
+    ),
+)
+def test_linked_model_that_needs_more_than_the_entity(
+    it_helpers: IntegrationTestHelpers, new_dimension: str, can_be_used: bool
+) -> None:
+    """A model with partitions or validity windows can't be used through a link either, and isn't in the list."""
+    manifest_yaml = _create_manifest_yaml().replace("{name: label_group, type: categorical}", new_dimension)
+    engine = _create_engine(it_helpers, manifest_yaml)
+    name = "EACH(order__tags.label__status)"
+    request = EhatQueryRequest.create(metric_names=("revenue",), group_by_names=(name,))
+    if can_be_used:
+        engine.explain(request)
+    else:
+        with pytest.raises(InvalidQueryException, match="`order__tags` has no `label__status`"):
+            engine.explain(request)
+    listed_names = {group_by.name for group_by in engine.list_group_bys(metric_names=["revenue"])}
+    if _TAG not in listed_names or (name in listed_names) != can_be_used:
+        pytest.fail(f"Unexpected names: {sorted(listed_names)}")
 
 
 def test_queried_models(engine: EhatEngine) -> None:

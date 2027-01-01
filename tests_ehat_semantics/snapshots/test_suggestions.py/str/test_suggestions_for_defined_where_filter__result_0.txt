@@ -6,31 +6,6 @@ Got error(s) during query resolution.
 Error #1:
   Message:
 
-    `paid_at` is a field of `listing__bookings_source`. There can be many of those for each `listing`, so it can only be used in a filter with EXISTS:
-
-      EXISTS(listing__bookings_source WHERE paid_at = ...)       at least one has this value
-      NOT EXISTS(listing__bookings_source WHERE paid_at = ...)   none has this value
-      EXISTS(listing__bookings_source WHERE paid_at <> ...)      at least one has another value
-
-  Query Input:
-
-    WhereFilter(
-      ["{{ TimeDimension('listing__paid_at') }} > '2020-01-01'"]
-    )
-    Filter Path:
-      [Resolve Query(['listings'])]
-        -> [Resolve SimpleMetric('listings')]
-    Object Builder Input:
-      TimeDimension('listing__paid_at')
-
-  Issue Location:
-
-    [Resolve Query(['listings'])]
-      -> [Resolve SimpleMetric('listings')]
-
-Error #2:
-  Message:
-
     The given input does not match any of the available group-by-items for
     SimpleMetric('listings'). Common issues are:
 
