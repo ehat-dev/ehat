@@ -4,6 +4,7 @@ import logging
 from dataclasses import dataclass
 from typing import Iterable, Optional
 
+from ehat_semantics.specs.each_group_by import EachGroupBy
 from ehat_semantics.specs.instance_spec import LinkableInstanceSpec
 from ehat_semantics.specs.linkable_spec_set import LinkableSpecSet
 from ehat_semantics.specs.metric_spec import MetricSpec
@@ -30,6 +31,8 @@ class DataflowPlanOptionSet:
     output_group_by_metric_instances: bool
     # Keep query predicates distinct from filters inherited from metric definitions.
     query_filter_specs: AnyLengthTuple[WhereFilterSpec] = ()
+    # The `EACH(...)` in the group-by of the query, if there is one.
+    each: Optional[EachGroupBy] = None
 
     def with_output_group_by_metric_instances(self, output_group_by_metric_instances: bool) -> DataflowPlanOptionSet:
         """Return a copy with an updated `output_group_by_metric_instances` value."""
@@ -37,6 +40,7 @@ class DataflowPlanOptionSet:
             optimizations=self.optimizations,
             output_group_by_metric_instances=output_group_by_metric_instances,
             query_filter_specs=self.query_filter_specs,
+            each=self.each,
         )
 
 

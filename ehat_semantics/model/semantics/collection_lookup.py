@@ -9,6 +9,7 @@ from functools import cached_property
 from typing import Optional, Tuple
 
 from ehat_semantics.model.semantics.linkable_element_set_base import AnnotatedSpec
+from ehat_semantics.model.semantics.semantic_model_helper import SemanticModelHelper
 from ehat_semantics.model.semantics.semantic_model_join_evaluator import SemanticModelJoinEvaluator
 from ehat_semantics.model.semantics.semantic_model_lookup import SemanticModelLookup
 from ehat_semantics.specs.dimension_spec import DimensionSpec
@@ -25,7 +26,7 @@ from ehat_semantic_interfaces.references import (
     SemanticModelElementReference,
     SemanticModelReference,
 )
-from ehat_semantic_interfaces.type_enums import DatePart, EntityType, TimeGranularity
+from ehat_semantic_interfaces.type_enums import DatePart, DimensionType, EntityType, TimeGranularity
 
 logger = logging.getLogger(__name__)
 
@@ -173,6 +174,30 @@ class CollectionLookup:
     def has_path(self, path: str) -> bool:
         """Whether this is the name of a collection in a query, e.g. `order__tags`."""
         return path in self._path_to_collections
+
+    def is_date(self, field: CollectionField) -> bool:
+        """Whether the field is a time dimension."""
+        model = self._semantic_model_lookup.get_by_reference(field.model_reference)
+        return model is not None and any(
+            dimension.name == field.element_name and dimension.type is DimensionType.TIME
+            for dimension in model.dimensions
+        )
+
+    def get_each_field_names(self, collection: Collection) -> Sequence[str]:
+        """The fields that can be used in `EACH(...)`."""
+        date_names = {field.name for field in collection.fields if self.is_date(field)}
+        return tuple(name for name in collection.clear_field_names if name not in date_names)
+
+    def get_group_by_name(self, collection: Collection, field: CollectionField) -> str:
+        """The normal name of a field, for metrics that have one row of the collection for each of their rows.
+
+        e.g. `tag__tag_name` for the field `tag_name` of `order__tags`.
+        """
+        model = self._semantic_model_lookup.get_by_reference(collection.model_reference)
+        assert model is not None
+        if field.link is not None or any(entity.reference.element_name == field.name for entity in model.entities):
+            return field.name
+        return DUNDER.join((SemanticModelHelper.resolved_primary_entity(model).element_name, field.name))
 
     def find_field(self, spec_pattern: SpecPattern) -> Optional[Tuple[str, CollectionField]]:
         """Find a field that was used like a normal one, e.g. `order__tag_name` or `order__tags__tag_name`.

@@ -13,6 +13,7 @@ from ehat_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 from ehat_semantics.model.semantic_model_derivation import SemanticModelDerivation
 from ehat_semantics.model.semantics.linkable_element_set_base import BaseGroupByItemSet
 from ehat_semantics.naming.metric_scheme import MetricNamingScheme
+from ehat_semantics.query.group_by_item.each_resolver import EachResolver
 from ehat_semantics.query.group_by_item.filter_spec_resolution.filter_pattern_factory import (
     WhereFilterPatternFactory,
 )
@@ -29,6 +30,7 @@ from ehat_semantics.query.group_by_item.resolution_dag.resolution_nodes.query_re
     QueryGroupByItemResolutionNode,
 )
 from ehat_semantics.query.group_by_item.resolution_path import EhatQueryResolutionPath
+from ehat_semantics.query.issues.group_by_item_resolver.collection_issue import CollectionIssue
 from ehat_semantics.query.issues.issues_base import (
     EhatQueryResolutionIssueSet,
 )
@@ -63,6 +65,7 @@ from ehat_semantics.query.validation_rules.unique_column_names import UniqueOutp
 from ehat_semantics.semantic_graph.attribute_resolution.group_by_item_set import (
     GroupByItemSet,
 )
+from ehat_semantics.specs.each_group_by import EachGroupBy
 from ehat_semantics.specs.instance_spec import InstanceSpec, LinkableInstanceSpec
 from ehat_semantics.specs.metric_spec import MetricSpec
 from ehat_semantics.specs.order_by_spec import OrderBySpec
@@ -128,6 +131,8 @@ class ResolveGroupByItemsResult:
     group_by_item_specs: Tuple[LinkableInstanceSpec, ...]
     input_to_issue_set_mapping: InputToIssueSetMapping
     linkable_element_set: BaseGroupByItemSet
+    # Describes the item in the specs that is from an `EACH(...)`.
+    each: Optional[EachGroupBy]
 
 
 @dataclass(frozen=True)
@@ -281,8 +286,39 @@ class EhatQueryResolver:
         input_to_issue_set_mapping_items: List[InputToIssueSetMappingItem] = []
         group_by_item_specs: List[LinkableInstanceSpec] = []
         linkable_element_sets: List[BaseGroupByItemSet] = []
+        each: Optional[EachGroupBy] = None
 
         for group_by_item_input in group_by_item_inputs:
+            if group_by_item_input.each_call is not None:
+                each_resolution = EachResolver(self._manifest_lookup, resolution_dag).resolve(
+                    call=group_by_item_input.each_call, entity_pattern=group_by_item_input.spec_pattern
+                )
+                if each_resolution.issue_set.has_issues:
+                    input_to_issue_set_mapping_items.append(
+                        InputToIssueSetMappingItem(
+                            resolver_input=group_by_item_input, issue_set=each_resolution.issue_set
+                        )
+                    )
+                elif each is not None:
+                    input_to_issue_set_mapping_items.append(
+                        InputToIssueSetMappingItem(
+                            resolver_input=group_by_item_input,
+                            issue_set=EhatQueryResolutionIssueSet.from_issue(
+                                CollectionIssue.create(
+                                    description="A query can have one EACH. Use two queries.",
+                                    query_resolution_path=EhatQueryResolutionPath.from_path_item(
+                                        resolution_dag.sink_node
+                                    ),
+                                )
+                            ),
+                        )
+                    )
+                elif each_resolution.each is not None:
+                    each = each_resolution.each
+                    group_by_item_specs.append(each.spec)
+                    linkable_element_sets.append(each_resolution.entity_resolution.linkable_element_set)
+                continue
+
             resolution = EhatQueryResolver._resolve_group_by_item_input(
                 group_by_item_resolver=group_by_item_resolver,
                 group_by_item_input=group_by_item_input,
@@ -306,6 +342,7 @@ class EhatQueryResolver:
             group_by_item_specs=tuple(group_by_item_specs),
             input_to_issue_set_mapping=InputToIssueSetMapping(tuple(input_to_issue_set_mapping_items)),
             linkable_element_set=linkable_element_set,
+            each=each,
         )
 
     @staticmethod
@@ -646,6 +683,9 @@ class EhatQueryResolver:
         semantic_models_in_group_by_items = set(
             resolve_group_by_item_result.linkable_element_set.derived_from_semantic_models
         )
+        each = resolve_group_by_item_result.each
+        if each is not None:
+            semantic_models_in_group_by_items.update(each.rows.model_references)
         semantic_models_in_filters = set(
             itertools.chain.from_iterable(
                 filter_spec_resolution.resolved_group_by_item_set.derived_from_semantic_models
@@ -687,6 +727,7 @@ class EhatQueryResolver:
                 dimension_specs=linkable_spec_set.dimension_specs,
                 entity_specs=linkable_spec_set.entity_specs,
                 time_dimension_specs=linkable_spec_set.time_dimension_specs,
+                each=each,
                 order_by_specs=tuple(order_by_specs),
                 limit=limit_input.limit,
                 filter_intersection=query_level_filter_input.where_filter_intersection,

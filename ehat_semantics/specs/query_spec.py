@@ -10,6 +10,7 @@ from ehat_semantics.query.group_by_item.filter_spec_resolution.filter_spec_looku
     FilterSpecResolutionLookUp,
 )
 from ehat_semantics.specs.dimension_spec import DimensionSpec
+from ehat_semantics.specs.each_group_by import EachGroupBy
 from ehat_semantics.specs.entity_spec import EntitySpec
 from ehat_semantics.specs.group_by_metric_spec import GroupByMetricSpec
 from ehat_semantics.specs.instance_spec import InstanceSpec
@@ -59,6 +60,8 @@ class EhatQuerySpec(SerializableDataclass):
     entity_specs: Tuple[EntitySpec, ...] = ()
     time_dimension_specs: Tuple[TimeDimensionSpec, ...] = ()
     group_by_metric_specs: Tuple[GroupByMetricSpec, ...] = ()
+    # Describes the item in `dimension_specs` that is from an `EACH(...)`, if there is one.
+    each: Optional[EachGroupBy] = None
     order_by_specs: Tuple[OrderBySpec, ...] = ()
     time_range_constraint: Optional[TimeRangeConstraint] = None
     limit: Optional[int] = None
@@ -83,6 +86,14 @@ class EhatQuerySpec(SerializableDataclass):
             group_by_metric_specs=self.group_by_metric_specs,
         )
 
+    @property
+    def overlapping_group_by(self) -> Optional[str]:
+        """The column of an `EACH(...)` in the result. A row of the source can be in many of its groups.
+
+        The groups don't add up to the total, so don't show them as parts of it, e.g. in a pie chart.
+        """
+        return self.each.spec.dunder_name if self.each is not None else None
+
     def with_time_range_constraint(self, time_range_constraint: Optional[TimeRangeConstraint]) -> EhatQuerySpec:
         """Return a query spec that's the same as self but with a different time_range_constraint."""
         return EhatQuerySpec(
@@ -91,6 +102,7 @@ class EhatQuerySpec(SerializableDataclass):
             entity_specs=self.entity_specs,
             time_dimension_specs=self.time_dimension_specs,
             group_by_metric_specs=self.group_by_metric_specs,
+            each=self.each,
             order_by_specs=self.order_by_specs,
             time_range_constraint=time_range_constraint,
             limit=self.limit,

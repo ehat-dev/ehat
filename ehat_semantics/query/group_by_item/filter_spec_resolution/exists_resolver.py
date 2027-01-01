@@ -2,14 +2,22 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Sequence
+from dataclasses import replace
 
-from ehat_semantics.model.semantics.collection_lookup import CollectionField, CollectionLookup
+from ehat_semantics.model.semantics.collection_lookup import Collection, CollectionField, CollectionLookup
 from ehat_semantics.model.semantics.linkable_element_set_base import AnnotatedSpec
+from ehat_semantics.specs.dimension_spec import DimensionSpec
+from ehat_semantics.specs.each_group_by import EachGroupBy
 from ehat_semantics.specs.entity_spec import EntitySpec
 from ehat_semantics.specs.where_filter.exists_match import ExistsMatch
 from ehat_semantics.sql.field_condition import FieldConditionError, parse_field_condition
 
-from ehat_semantic_interfaces.call_parameter_sets import ExistsCallParameterSet, InvalidExistsException
+from ehat_semantic_interfaces.call_parameter_sets import (
+    EachCallParameterSet,
+    ExistsCallParameterSet,
+    InvalidExistsException,
+)
 from ehat_semantic_interfaces.references import EntityReference
 
 logger = logging.getLogger(__name__)
@@ -18,21 +26,75 @@ logger = logging.getLogger(__name__)
 _EXISTS_WITH_SELECT = re.compile(r"\bEXISTS\s*\(\s*SELECT\b.*?\bFROM\s+(\w+)\b(?!\s*\.)", re.IGNORECASE | re.DOTALL)
 
 
+# e.g. `EACH(order__tags.tag_name) = 'gift'` -> `order__tags`, `tag_name`.
+_EACH_IN_FILTER = re.compile(r"\bEACH\s*\(\s*(\w+)\s*\.\s*(\w+)", re.IGNORECASE)
+
+
 class ExistsResolver:
-    """Resolves `EXISTS(order__tags WHERE ...)` in a filter to the model and fields that it needs."""
+    """Resolves `EXISTS(order__tags WHERE ...)` in a filter to the model and fields that it needs.
+
+    Also resolves `EACH(order__tags.tag_name WHERE ...)` in a group-by, which uses the same rows.
+    """
 
     def __init__(self, collection_lookup: CollectionLookup) -> None:  # noqa: D107
         self._collection_lookup = collection_lookup
 
     def check_sql(self, where_sql_template: str) -> None:
-        """Raise an `InvalidExistsException` if the name of a collection is used like a table of the warehouse."""
+        """Raise an `InvalidExistsException` if the name of a collection is used in a way that only looks valid."""
         for match in _EXISTS_WITH_SELECT.finditer(where_sql_template):
             path = match[1].lower()
             if self._collection_lookup.has_path(path):
                 raise InvalidExistsException(f"Write EXISTS({path} WHERE ...), without SELECT.")
+        for match in _EACH_IN_FILTER.finditer(where_sql_template):
+            path, field_name = match[1].lower(), match[2].lower()
+            if self._collection_lookup.has_path(path):
+                raise InvalidExistsException(
+                    f"EACH is for a group-by. In a filter, write EXISTS({path} WHERE {field_name} = ...)."
+                )
 
     def resolve(self, call: ExistsCallParameterSet, entity: AnnotatedSpec) -> ExistsMatch:
         """Resolve the call, given the group-by item of the entity that it starts with."""
+        collection = self._find_collection("EXISTS", call, entity)
+        return self._create_match(call.text, "EXISTS", call, entity, collection)
+
+    def resolve_each(self, call: EachCallParameterSet, entity: AnnotatedSpec) -> EachGroupBy:
+        """Resolve the call, given the group-by item of the entity that it starts with."""
+        collection = self._find_collection("EACH", call.rows, entity)
+        field = self._find_each_field(call, collection)
+        rows = self._create_match(call.text, "EACH", call.rows, entity, collection)
+        return EachGroupBy(
+            spec=DimensionSpec(element_name=call.column_name, entity_links=()),
+            field_name=field.name,
+            rows=replace(rows, fields=tuple(dict.fromkeys((field, *rows.fields)))),
+        )
+
+    def _find_each_field(self, call: EachCallParameterSet, collection: Collection) -> CollectionField:
+        """Return the field that has the groups."""
+        fields = self._find_fields(call.text, collection, (call.field_name,))
+        if len(fields) == 0 or self._collection_lookup.is_date(fields[0]):
+            problem = (
+                f"`{call.rows.path}` has no `{call.field_name}`."
+                if len(fields) == 0
+                else "EACH can't group by a date yet."
+            )
+            names = ", ".join(self._collection_lookup.get_each_field_names(collection))
+            raise InvalidExistsException(f"{problem} The fields for EACH({call.rows.path}. ...) are: {names}.")
+        return fields[0]
+
+    def has_one_row(self, call: EachCallParameterSet, entity: AnnotatedSpec) -> bool:
+        """Whether the metric that has the entity already has one row of the collection for each of its rows.
+
+        e.g. a metric that counts tags gets to `order` through the model of the tags.
+        """
+        collection = self._find_collection("EACH", call.rows, entity)
+        return collection.model_reference in entity.origin_semantic_model_references
+
+    def get_normal_name(self, call: EachCallParameterSet, entity: AnnotatedSpec) -> str:
+        """Return the name of the field in a group-by without `EACH`, e.g. `tag__tag_name`."""
+        collection = self._find_collection("EACH", call.rows, entity)
+        return self._collection_lookup.get_group_by_name(collection, self._find_each_field(call, collection))
+
+    def _find_collection(self, keyword: str, call: ExistsCallParameterSet, entity: AnnotatedSpec) -> Collection:
         path = call.path
         collections = self._collection_lookup.get_collections(entity)
         matching_collections = tuple(
@@ -43,7 +105,11 @@ class ExistsResolver:
             names = ", ".join(dict.fromkeys(f"`{entity_path}{collection.name}`" for collection in collections))
             raise InvalidExistsException(
                 f"There is no `{path}`. "
-                + (f"EXISTS can be used with {names}." if names else f"`{entity.element_name}` has nothing for EXISTS.")
+                + (
+                    f"{keyword} can be used with {names}."
+                    if names
+                    else f"`{entity.element_name}` has nothing for {keyword}."
+                )
             )
         if len(matching_collections) > 1:
             links = " and ".join(
@@ -56,33 +122,43 @@ class ExistsResolver:
         (collection,) = matching_collections
         if collection.unsupported_reason is not None:
             raise InvalidExistsException(
-                f"EXISTS can't be used with `{path}`, as semantic model "
+                f"{keyword} can't be used with `{path}`, as semantic model "
                 f"`{collection.model_reference.semantic_model_name}` {collection.unsupported_reason}."
             )
+        return collection
 
-        condition_sql = None
+    @staticmethod
+    def _find_fields(written: str, collection: Collection, field_names: Sequence[str]) -> Sequence[CollectionField]:
+        """Return the fields with these names. `written` is the call in the query, for the message."""
         fields: list[CollectionField] = []
+        for field_name in field_names:
+            matching_fields = tuple(field for field in collection.fields if field.name == field_name)
+            if len(matching_fields) > 1:
+                model_names = " and ".join(
+                    f"`{field.model_reference.semantic_model_name}`" for field in matching_fields
+                )
+                raise InvalidExistsException(
+                    f"In {written}: `{field_name}` isn't clear, as it's defined in {model_names}."
+                )
+            fields.extend(matching_fields)
+        return fields
+
+    def _create_match(
+        self, written: str, keyword: str, call: ExistsCallParameterSet, entity: AnnotatedSpec, collection: Collection
+    ) -> ExistsMatch:
+        condition_sql = None
+        fields: Sequence[CollectionField] = ()
         if call.condition is not None:
             try:
                 condition = parse_field_condition(call.condition, collection.field_names)
             except FieldConditionError as e:
                 raise InvalidExistsException(
-                    f"In EXISTS({path} WHERE {call.condition}): {e}\n"
-                    f"The fields of `{path}` are: {', '.join(collection.field_names)}.\n"
-                    "Conditions on anything else go outside of EXISTS."
+                    f"In {written}: {e}\n"
+                    f"The fields of `{call.path}` are: {', '.join(collection.field_names)}.\n"
+                    f"Conditions on anything else go outside of {keyword}."
                 ) from e
             condition_sql = condition.sql
-            for field_name in condition.field_names:
-                matching_fields = tuple(field for field in collection.fields if field.name == field_name)
-                if len(matching_fields) > 1:
-                    model_names = " and ".join(
-                        f"`{field.model_reference.semantic_model_name}`" for field in matching_fields
-                    )
-                    raise InvalidExistsException(
-                        f"In EXISTS({path} WHERE {call.condition}): `{field_name}` isn't clear, as it's defined in "
-                        f"{model_names}."
-                    )
-                fields.extend(matching_fields)
+            fields = self._find_fields(written, collection, condition.field_names)
 
         return ExistsMatch(
             row_entity=EntitySpec(

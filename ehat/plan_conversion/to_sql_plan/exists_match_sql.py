@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Sequence
-from typing import Tuple
+from typing import Optional, Tuple
 
 from ehat_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 from ehat_semantics.specs.column_assoc import ColumnAssociationResolver
+from ehat_semantics.specs.each_group_by import EachGroupBy
 from ehat_semantics.specs.where_filter.exists_match import ExistsMatch
+from ehat_semantics.sql.reserved_words import mark_name_in_filter
 from ehat_semantics.sql.sql_exprs import (
     SqlCaseExpression,
     SqlColumnReferenceExpression,
@@ -112,15 +114,72 @@ class ExistsMatchSqlBuilder:
             join_descs=tuple(join_descs),
         )
 
-    def _select_matching_entities(self, exists_match: ExistsMatch) -> SqlSelectStatementNode:
-        """Select the entities with a row that meets the condition, each of them once."""
+    def add_each_column(self, select_node: SqlSelectStatementNode, each: EachGroupBy) -> SqlSelectStatementNode:
+        """Repeat each row for each of its groups, and add a column for the group. It's NULL for a row that has none.
+
+        e.g. for `EACH(order__tags.tag_name WHERE weight > 2)`:
+
+            SELECT subq_1.order, subq_1.__revenue, subq_4.tag_name AS each_order__tags__tag_name
+            FROM (<orders>) subq_1
+            LEFT OUTER JOIN (
+              SELECT subq_3.order, subq_3.tag_name
+              FROM (SELECT subq_2.order, subq_2.tag_name, subq_2.weight FROM (<order_tags>) subq_2) subq_3
+              WHERE (weight > 2) AND tag_name IS NOT NULL
+              GROUP BY subq_3.order, subq_3.tag_name
+            ) subq_4
+            ON subq_1.order = subq_4.order
+
+        An order with many `gift` tags is in `subq_4` once for `gift`, so it's counted once in that group.
+        """
+        row_alias = self._next_table_alias()
+        groups_node = self._select_matching_entities(each.rows, field_name=each.field_name)
+        entity_column, field_column = groups_node.select_columns
+        groups_alias = self._next_table_alias()
+        return SqlSelectStatementNode.create(
+            description="Add the Groups of EACH",
+            select_columns=(
+                *(
+                    SqlSelectColumn(expr=column.reference_from(row_alias), column_alias=column.column_alias)
+                    for column in select_node.select_columns
+                ),
+                SqlSelectColumn(
+                    expr=field_column.reference_from(groups_alias),
+                    column_alias=self._column_association_resolver.resolve_spec(each.spec).column_name,
+                ),
+            ),
+            from_source=select_node,
+            from_source_alias=row_alias,
+            join_descs=(
+                self._create_join(
+                    left_alias=row_alias,
+                    left_column_name=self._column_association_resolver.resolve_spec(each.rows.row_entity).column_name,
+                    right_source=groups_node,
+                    right_alias=groups_alias,
+                    right_column_name=entity_column.column_alias,
+                ),
+            ),
+        )
+
+    def _select_matching_entities(
+        self, exists_match: ExistsMatch, field_name: Optional[str] = None
+    ) -> SqlSelectStatementNode:
+        """Select the entities with a row that meets the condition, each of them once.
+
+        With a field, select each of its values for the entity once. Rows that don't have a value aren't used.
+        """
         model_name = exists_match.model_reference.semantic_model_name
         fields_node = self._select_fields(exists_match)
         fields_alias = self._next_table_alias()
         entity_column = fields_node.select_columns[0]
-        output_columns = (
-            SqlSelectColumn(expr=entity_column.reference_from(fields_alias), column_alias=entity_column.column_alias),
+        output_columns = tuple(
+            SqlSelectColumn(expr=column.reference_from(fields_alias), column_alias=column.column_alias)
+            for column in fields_node.select_columns
+            if column is entity_column or column.column_alias == field_name
         )
+        condition_sql = exists_match.condition_sql
+        if field_name is not None:
+            has_value_sql = f"{mark_name_in_filter(field_name)} IS NOT NULL"
+            condition_sql = f"({condition_sql}) AND {has_value_sql}" if condition_sql is not None else has_value_sql
         return SqlSelectStatementNode.create(
             description=f"Find Entities With a Match in '{model_name}'",
             select_columns=output_columns,
@@ -128,10 +187,10 @@ class ExistsMatchSqlBuilder:
             from_source_alias=fields_alias,
             where=(
                 SqlStringExpression.create(
-                    sql_expr=exists_match.condition_sql,
+                    sql_expr=condition_sql,
                     used_columns=tuple(field.name for field in exists_match.fields),
                 )
-                if exists_match.condition_sql is not None
+                if condition_sql is not None
                 else None
             ),
             group_bys=output_columns,

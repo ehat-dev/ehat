@@ -11,6 +11,7 @@ from ehat_semantics.dag.sequential_id import SequentialIdGenerator
 from ehat_semantics.errors.error_classes import EhatInternalError, SemanticManifestConfigurationError
 from ehat_semantics.filters.time_constraint import TimeRangeConstraint
 from ehat_semantics.instances import (
+    DimensionInstance,
     GroupByMetricInstance,
     InstanceSet,
     InstanceSetTransform,
@@ -88,6 +89,7 @@ from ehat.dataflow.nodes.join_conversion_events import JoinConversionEventsNode
 from ehat.dataflow.nodes.join_over_time import JoinOverTimeRangeNode
 from ehat.dataflow.nodes.join_to_base import JoinOnEntitiesNode
 from ehat.dataflow.nodes.join_to_custom_granularity import JoinToCustomGranularityNode
+from ehat.dataflow.nodes.join_to_each import JoinToEachNode
 from ehat.dataflow.nodes.join_to_time_spine import JoinToTimeSpineNode
 from ehat.dataflow.nodes.metric_time_transform import MetricTimeDimensionTransformNode
 from ehat.dataflow.nodes.min_max import MinMaxNode
@@ -1404,11 +1406,14 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
     ) -> SqlSelectStatementNode:
         if len(exists_matches) == 0:
             return select_node
+        return self._create_exists_match_sql_builder().add_match_columns(select_node, exists_matches)
+
+    def _create_exists_match_sql_builder(self) -> ExistsMatchSqlBuilder:
         return ExistsMatchSqlBuilder(
             column_association_resolver=self._column_association_resolver,
             semantic_manifest_lookup=self._semantic_manifest_lookup,
             next_table_alias=self._next_unique_table_alias,
-        ).add_match_columns(select_node, exists_matches)
+        )
 
     def _apply_exists_filters(
         self, select_node: SqlSelectStatementNode, filter_specs: Sequence[WhereFilterSpec]
@@ -2096,6 +2101,28 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 order_bys=parent_data_set.checked_sql_select_node.order_bys,
                 limit=parent_data_set.checked_sql_select_node.limit,
                 distinct=parent_data_set.checked_sql_select_node.distinct,
+            ),
+        )
+
+    def visit_join_to_each_node(self, node: JoinToEachNode) -> SqlDataSet:
+        """Joins the groups of an `EACH(...)`. See `ExistsMatchSqlBuilder.add_each_column` for an example."""
+        parent_data_set = self.get_output_data_set(node.parent_node)
+        each_instance = DimensionInstance(
+            associated_columns=(self._column_association_resolver.resolve_spec(node.each.spec),),
+            defined_from=(
+                SemanticModelElementReference(
+                    semantic_model_name=node.each.rows.model_reference.semantic_model_name,
+                    element_name=node.each.field_name,
+                ),
+            ),
+            spec=node.each.spec,
+        )
+        return SqlDataSet(
+            instance_set=InstanceSet.merge(
+                [parent_data_set.instance_set, InstanceSet(dimension_instances=(each_instance,))]
+            ),
+            sql_select_node=self._create_exists_match_sql_builder().add_each_column(
+                parent_data_set.checked_sql_select_node, node.each
             ),
         )
 
