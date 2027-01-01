@@ -989,8 +989,24 @@ class CumulativePreAggregationOptimizer(
             )
 
         # Rebuild JoinOverTimeRangeNode and verify preserved SCD `metric_time` spec matches the original plan.
+        range_node = chain.join_over_time_range_node
+        # Every earlier row counts in an all-time total, so those are added up once instead of again for each time. Without
+        # groups there is only one row per time, so that isn't worth another step.
+        accumulate_first = (
+            range_node.window is None
+            and range_node.grain_to_date is None
+            and any(spec not in replaced_agg_time_specs for spec in pre_agg_specs.linkable_specs)
+        )
         post_node: DataflowPlanNode = (
-            chain.join_over_time_range_node.with_new_parents((base_node,))
+            JoinOverTimeRangeNode.create(
+                parent_node=base_node,
+                queried_agg_time_dimension_specs=range_node.queried_agg_time_dimension_specs,
+                window=range_node.window,
+                grain_to_date=range_node.grain_to_date,
+                time_range_constraint=range_node.time_range_constraint,
+                time_spine_filter_specs=range_node.time_spine_filter_specs,
+                accumulate_first=accumulate_first,
+            )
             if should_pre_aggregate
             else self._add_source_times(chain.join_over_time_range_node, base_node)
         )

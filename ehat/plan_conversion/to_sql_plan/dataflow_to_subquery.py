@@ -133,6 +133,7 @@ from ehat.plan_conversion.spec_transforms import (
 from ehat.plan_conversion.to_sql_plan.intermediate_metric_column_resolver import IntermediateMetricColumnResolver
 from ehat.plan_conversion.to_sql_plan.output_column_orderer import OutputColumnOrderer
 from ehat.plan_conversion.to_sql_plan.sql_join_builder import ColumnEqualityDescription, SqlPlanJoinBuilder
+from ehat.protocols.sql_client import SqlEngine
 from ehat.sql.column_alias_renamer import ColumnAliasRenamer
 from ehat.sql.sql_ctas_node import SqlCreateTableAsNode
 from ehat.sql.sql_cte_node import SqlCteNode
@@ -160,6 +161,13 @@ from ehat_semantic_interfaces.validations.unique_valid_name import EhatReservedK
 
 logger = logging.getLogger(__name__)
 
+# The functions that add up values that are already aggregated, in the order of a window.
+_AGGREGATION_TYPE_TO_WINDOW_FUNCTION = {
+    AggregationType.SUM: SqlWindowFunction.SUM,
+    AggregationType.MIN: SqlWindowFunction.MIN,
+    AggregationType.MAX: SqlWindowFunction.MAX,
+}
+
 DEFAULT_MAX_CACHED_OUTPUT_DATA_SETS = 1000
 
 
@@ -176,7 +184,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         output_column_orderer: Optional[OutputColumnOrderer] = None,
         _retained_output_data_set_cache: Optional[Dict[DataflowPlanNode, SqlDataSet]] = None,
         max_cached_output_data_sets: int = DEFAULT_MAX_CACHED_OUTPUT_DATA_SETS,
-        avoid_nullable_scalar_case_aggregation: bool = False,
+        sql_engine_type: Optional[SqlEngine] = None,
     ) -> None:
         """Initializer.
 
@@ -187,6 +195,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             output_column_orderer: Controls the order of output columns.
             _retained_output_data_set_cache: Previously pinned data sets to retain when copying the visitor.
             max_cached_output_data_sets: Maximum number of data sets in the LRU cache. Must be positive.
+            sql_engine_type: The engine to write SQL for, if it's known.
         """
         if max_cached_output_data_sets < 1:
             raise ValueError("max_cached_output_data_sets must be positive")
@@ -208,7 +217,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         self._max_cached_output_data_sets = max_cached_output_data_sets
         self._lru_output_data_set_cache = LruCache[DataflowPlanNode, SqlDataSet](max_cached_output_data_sets)
         self._output_column_orderer = output_column_orderer
-        self._avoid_nullable_scalar_case_aggregation = avoid_nullable_scalar_case_aggregation
+        self._sql_engine_type = sql_engine_type
 
     @property
     def column_association_resolver(self) -> ColumnAssociationResolver:  # noqa: D102
@@ -257,7 +266,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             output_column_orderer=self._output_column_orderer,
             _retained_output_data_set_cache=self._retained_output_data_set_cache,
             max_cached_output_data_sets=self._max_cached_output_data_sets,
-            avoid_nullable_scalar_case_aggregation=self._avoid_nullable_scalar_case_aggregation,
+            sql_engine_type=self._sql_engine_type,
         )
 
     # TODO: replace this with a dataflow plan node for cumulative metrics - SL-3324
@@ -441,6 +450,62 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             ),
         )
 
+    def _accumulate_simple_metric_inputs(
+        self, data_set: SqlDataSet, time_spec: TimeDimensionSpec, all_time_specs: Sequence[TimeDimensionSpec]
+    ) -> Tuple[SqlSelectStatementNode, str]:
+        """Return the running totals of each group, and the name of the column with the time of the group's next row.
+
+        The running totals of a row are those of its group from `time_spec` until that next time. The inputs must be
+        aggregated by time and group, and have aggregation types that can be aggregated again.
+        """
+        alias = self._next_unique_table_alias()
+        group_instances = data_set.instance_set.without_simple_metric_inputs().transform(
+            SelectElementsTransform(exclude_specs=InstanceSpecSet(time_dimension_specs=tuple(all_time_specs)))
+        )
+        group_columns = group_instances.transform(
+            CreateSelectColumnsForInstances(alias, self._column_association_resolver)
+        ).get_columns()
+        time_column = SqlSelectColumn.from_column_reference(
+            table_alias=alias, column_name=self._column_association_resolver.resolve_spec(time_spec).column_name
+        )
+        next_time_column_name = self._column_association_resolver.resolve_spec(
+            time_spec.with_window_functions((SqlWindowFunction.LEAD,))
+        ).column_name
+
+        def over_earlier_rows(function: SqlWindowFunction, column_name: str, column_alias: str) -> SqlSelectColumn:
+            return SqlSelectColumn(
+                expr=SqlWindowFunctionExpression.create(
+                    sql_function=function,
+                    sql_function_args=(SqlColumnReferenceExpression.from_column_reference(alias, column_name),),
+                    partition_by_args=tuple(column.expr for column in group_columns),
+                    order_by_args=(SqlWindowOrderByArgument(time_column.expr),),
+                ),
+                column_alias=column_alias,
+            )
+
+        running_totals = tuple(
+            over_earlier_rows(
+                _AGGREGATION_TYPE_TO_WINDOW_FUNCTION[
+                    self._manifest_object_lookup.simple_metric_name_to_input[instance.spec.element_name].agg
+                ],
+                column_name=instance.associated_column.column_name,
+                column_alias=instance.associated_column.column_name,
+            )
+            for instance in data_set.instance_set.simple_metric_input_instances
+        )
+        next_time = over_earlier_rows(SqlWindowFunction.LEAD, time_column.column_alias, next_time_column_name)
+        select_node = SqlSelectStatementNode.create(
+            description="Running Totals",
+            select_columns=(time_column, *group_columns, *running_totals, next_time),
+            from_source=data_set.checked_sql_select_node,
+            from_source_alias=alias,
+            # Rows without a time aren't in any total. Some engines would order them first.
+            where=SqlStringExpression.create(
+                sql_expr=f"{time_column.column_alias} IS NOT NULL", used_columns=(time_column.column_alias,)
+            ),
+        )
+        return select_node, next_time_column_name
+
     def visit_join_over_time_range_node(self, node: JoinOverTimeRangeNode) -> SqlDataSet:
         """Generate time range join SQL."""
         table_alias_to_instance_set: OrderedDict[str, InstanceSet] = OrderedDict()
@@ -492,6 +557,20 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         join_desc = SqlPlanJoinBuilder.make_cumulative_metric_time_range_join_description(
             node=node, metric_data_set=range_joined_data_set, time_spine_data_set=annotated_time_spine
         )
+        # BigQuery can't partition by a FLOAT64, and the types of dimensions aren't known.
+        if node.accumulate_first and not (
+            self._sql_engine_type is SqlEngine.BIGQUERY
+            and (
+                parent_data_set.instance_set.dimension_instances
+                or parent_data_set.instance_set.group_by_metric_instances
+            )
+        ):
+            running_totals, next_time_column_name = self._accumulate_simple_metric_inputs(
+                parent_data_set, time_spec=join_spec, all_time_specs=node.queried_agg_time_dimension_specs
+            )
+            join_desc = SqlPlanJoinBuilder.make_join_to_current_row(
+                join_desc, running_totals, next_time_column_name, time_spine_data_set=annotated_time_spine
+            )
 
         # Build select columns, replacing agg_time_dimensions from the parent node with columns from the time spine.
         table_alias_to_instance_set[time_spine_data_set_alias] = time_spine_data_set.instance_set
@@ -1151,7 +1230,11 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 input_column_alias_to_intermediate_column_alias[select_col.column_alias] = select_col.column_alias
                 used_intermediate_aliases[select_col.column_alias] = select_col.column_alias
 
-        if self._avoid_nullable_scalar_case_aggregation and len(node.group_by_specs.linkable_specs) == 0:
+        # ClickHouse returns type default `0` for empty non-nullable scalar aggregates unless
+        # `aggregate_functions_null_for_empty = 1`, whereas `CASE WHEN ... THEN col END` promotes the argument to
+        # `Nullable(...)` and returns `NULL`. Use filtered scalar subqueries for ungrouped conditional aggregations so
+        # empty-input semantics match identically.
+        if self._sql_engine_type is SqlEngine.CLICKHOUSE and len(node.group_by_specs.linkable_specs) == 0:
             return self._visit_scalar_conditional_metrics_via_cross_join(
                 node=node,
                 input_dataset=input_dataset,

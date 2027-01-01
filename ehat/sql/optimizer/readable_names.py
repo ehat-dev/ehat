@@ -196,7 +196,11 @@ def _describe_select(node: SqlSelectStatementNode, sources: Mapping[str, _Source
         else:
             name = f"filtered_{table_name}" if node.where else f"{table_name}_rows"
     else:
-        keys = tuple(_short_name(x.column_alias) for x in node.select_columns if x.column_alias not in value_columns)
+        keys = tuple(
+            _short_name(x.column_alias)
+            for x in node.select_columns
+            if x.column_alias not in value_columns and not x.expr.as_window_function_expression
+        )
         if not value_columns:
             name = _join_names("distinct_", keys)
         else:

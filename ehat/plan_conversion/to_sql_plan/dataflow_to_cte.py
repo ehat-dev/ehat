@@ -42,6 +42,7 @@ from ehat.dataset.sql_dataset import SqlDataSet
 from ehat.plan_conversion.instance_set_transforms.select_columns import CreateSelectColumnsForInstances
 from ehat.plan_conversion.to_sql_plan.dataflow_to_subquery import DataflowNodeToSqlSubqueryVisitor
 from ehat.plan_conversion.to_sql_plan.output_column_orderer import OutputColumnOrderer
+from ehat.protocols.sql_client import SqlEngine
 from ehat.sql.sql_cte_node import SqlCteNode
 from ehat.sql.sql_plan import SqlSelectColumn
 from ehat.sql.sql_select_node import SqlSelectStatementNode
@@ -94,13 +95,13 @@ class DataflowNodeToSqlCteVisitor(DataflowNodeToSqlSubqueryVisitor):
         semantic_manifest_lookup: SemanticManifestLookup,
         nodes_to_convert_to_cte: FrozenSet[DataflowPlanNode],
         output_column_orderer: Optional[OutputColumnOrderer] = None,
-        avoid_nullable_scalar_case_aggregation: bool = False,
+        sql_engine_type: Optional[SqlEngine] = None,
     ) -> None:
         super().__init__(
             column_association_resolver=column_association_resolver,
             semantic_manifest_lookup=semantic_manifest_lookup,
             output_column_orderer=output_column_orderer,
-            avoid_nullable_scalar_case_aggregation=avoid_nullable_scalar_case_aggregation,
+            sql_engine_type=sql_engine_type,
         )
         self._nodes_to_convert_to_cte = nodes_to_convert_to_cte
 

@@ -104,11 +104,6 @@ class DataflowToSqlPlanConverter:
                 # guard that prevents reducing when the FROM source's WHERE contains SqlStringExpression (the only
                 # source of unqualified column references).
                 has_ambiguous_alias_resolution = sql_engine_type is SqlEngine.CLICKHOUSE
-                # ClickHouse returns type default `0` for empty non-nullable scalar aggregates unless
-                # `aggregate_functions_null_for_empty = 1`, whereas `CASE WHEN ... THEN col END` promotes the
-                # argument to `Nullable(...)` and returns `NULL`. Fall back to filtered scalar subqueries on
-                # ClickHouse for ungrouped conditional aggregations so empty-input semantics match identically.
-                avoid_nullable_scalar_case_aggregation = sql_engine_type is SqlEngine.CLICKHOUSE
 
                 option_set = SqlGenerationOptionSet.options_for_level(
                     attempted_optimization_level,
@@ -134,7 +129,7 @@ class DataflowToSqlPlanConverter:
                     nodes_to_convert_to_cte=nodes_to_convert_to_cte,
                     optimizers=option_set.optimizers,
                     output_column_orderer=output_column_orderer,
-                    avoid_nullable_scalar_case_aggregation=avoid_nullable_scalar_case_aggregation,
+                    sql_engine_type=sql_engine_type,
                 )
 
                 if retried_at_lower_optimization_level:
@@ -176,7 +171,7 @@ class DataflowToSqlPlanConverter:
         nodes_to_convert_to_cte: FrozenSet[DataflowPlanNode],
         optimizers: Sequence[SqlPlanOptimizer],
         output_column_orderer: Optional[OutputColumnOrderer] = None,
-        avoid_nullable_scalar_case_aggregation: bool = False,
+        sql_engine_type: Optional[SqlEngine] = None,
     ) -> ConvertToSqlPlanResult:
         """Helper method to convert using specific options. Main use case are tests."""
         logger.debug(
@@ -191,7 +186,7 @@ class DataflowToSqlPlanConverter:
                 column_association_resolver=self.column_association_resolver,
                 semantic_manifest_lookup=self._semantic_manifest_lookup,
                 output_column_orderer=output_column_orderer,
-                avoid_nullable_scalar_case_aggregation=avoid_nullable_scalar_case_aggregation,
+                sql_engine_type=sql_engine_type,
             )
             data_set = to_sql_subquery_visitor.get_output_data_set(dataflow_plan_node)
         else:
@@ -200,7 +195,7 @@ class DataflowToSqlPlanConverter:
                 semantic_manifest_lookup=self._semantic_manifest_lookup,
                 nodes_to_convert_to_cte=nodes_to_convert_to_cte,
                 output_column_orderer=output_column_orderer,
-                avoid_nullable_scalar_case_aggregation=avoid_nullable_scalar_case_aggregation,
+                sql_engine_type=sql_engine_type,
             )
             data_set = dataflow_plan_node.accept(to_sql_cte_visitor)
             select_statement = data_set.checked_sql_select_node
