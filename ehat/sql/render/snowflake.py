@@ -80,7 +80,7 @@ class SnowflakeSqlExpressionRenderer(DefaultSqlExpressionRenderer):
             assert_values_exhausted(node.percentile_args.function_type)
 
         return SqlExpressionRenderResult(
-            sql=f"{function_str}({percentile}) WITHIN GROUP (ORDER BY ({arg_rendered.sql}))",
+            sql=f"{function_str}({percentile}) WITHIN GROUP (ORDER BY {arg_rendered.sql})",
             bind_parameter_set=params,
         )
 

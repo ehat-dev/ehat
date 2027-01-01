@@ -81,7 +81,9 @@ def test_comments(sql_client: SqlClient, orders_table: SqlTableNode) -> None:
     """Only the comment that says where the columns are defined is left."""
     node = SqlSelectStatementNode.create(
         description="Read Elements From Semantic Model 'orders'\nMetric Time Dimension 'ordered_at'\n"
-        "Join to Time Spine Dataset\nCombine Aggregated Outputs",
+        "Read From Time Spine 'all_days'\nCombine Aggregated Outputs\nJoin to Time Spine Dataset\n"
+        "Join to Custom Granularity Dataset\nWindow Function for Metric Re-aggregation\n"
+        "Re-aggregate Metric via Group By\nAdd column with generated UUID\nRemove Duplicate Times",
         select_columns=(SqlSelectColumn(_column("s", "amount"), column_alias="total"),),
         from_source=orders_table,
         from_source_alias="s",

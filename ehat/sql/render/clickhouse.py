@@ -385,7 +385,7 @@ class ClickHouseSqlPlanRenderer(DefaultSqlPlanRenderer):
 
     EXPR_RENDERER = ClickHouseSqlExpressionRenderer()
 
-    # GROUP BY uses the names of the output columns, and the joined tables can have columns with the same names.
+    # ClickHouse's documentation doesn't say what `SELECT trips.fare` names its column if both joined tables have a `fare`.
     REQUIRES_COLUMN_ALIAS_WITH_JOINS = True
 
     @override
