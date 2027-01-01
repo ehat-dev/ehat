@@ -32,14 +32,8 @@ WITH fct_buys_with_fct_visits AS (
     )
 )
 
-, overall_buys_fill_nulls_with_0 AS (
-  SELECT
-    SUM(__buys_fill_nulls_with_0) AS __buys_fill_nulls_with_0
-  FROM fct_buys_with_fct_visits
-  WHERE mf_internal_uuid__row_number = 1
-)
-
 SELECT
-  COALESCE(__buys_fill_nulls_with_0, 0) AS visit_buy_conversions
-FROM overall_buys_fill_nulls_with_0
+  COALESCE(SUM(__buys_fill_nulls_with_0), 0) AS visit_buy_conversions
+FROM fct_buys_with_fct_visits
+WHERE mf_internal_uuid__row_number = 1
 SETTINGS join_use_nulls = 1

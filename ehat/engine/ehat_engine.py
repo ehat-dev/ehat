@@ -3,6 +3,7 @@ from __future__ import annotations
 import datetime
 import logging
 from abc import ABC, abstractmethod
+from collections import defaultdict
 from collections.abc import Iterable, Sequence, Set
 from dataclasses import dataclass
 from enum import Enum
@@ -18,6 +19,7 @@ from ehat_semantics.filters.time_constraint import TimeRangeConstraint
 from ehat_semantics.model.linkable_element_property import GroupByItemProperty
 from ehat_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 from ehat_semantics.model.semantic_model_derivation import SemanticModelDerivation
+from ehat_semantics.model.semantics.collection_lookup import Collection as EntityCollection
 from ehat_semantics.model.semantics.element_filter import GroupByItemSetFilter
 from ehat_semantics.model.semantics.linkable_element import LinkableElementType
 from ehat_semantics.model.semantics.linkable_element_set_base import AnnotatedSpec, BaseGroupByItemSet
@@ -52,7 +54,7 @@ from ehat.dataflow.optimizer.dataflow_optimizer_factory import DataflowPlanOptim
 from ehat.dataset.convert_semantic_model import SemanticModelToDataSetConverter
 from ehat.dataset.dataset_classes import DataSet
 from ehat.dataset.semantic_model_adapter import SemanticModelDataSet
-from ehat.engine.models import Dimension, Entity, Metric, SavedQuery, SearchableElement
+from ehat.engine.models import Collection, Dimension, Entity, Metric, SavedQuery, SearchableElement
 from ehat.engine.time_source import ServerTimeSource
 from ehat.plan_conversion.convert_to_sql_plan import ConvertToSqlPlanResult
 from ehat.plan_conversion.to_sql_plan.dataflow_to_sql import DataflowToSqlPlanConverter
@@ -71,7 +73,9 @@ from ehat.sql.render.sql_plan_renderer import SqlPlanRenderResult
 from ehat_semantic_interfaces.enum_extension import assert_values_exhausted
 from ehat_semantic_interfaces.implementations.elements.dimension import PydanticDimensionTypeParams
 from ehat_semantic_interfaces.implementations.filters.where_filter import PydanticWhereFilter
-from ehat_semantic_interfaces.naming.keywords import METRIC_TIME_ELEMENT_NAME
+from ehat_semantic_interfaces.naming.keywords import DUNDER, METRIC_TIME_ELEMENT_NAME
+from ehat_semantic_interfaces.protocols.dimension import Dimension as SemanticManifestDimension
+from ehat_semantic_interfaces.protocols.entity import Entity as SemanticManifestEntity
 from ehat_semantic_interfaces.references import (
     DimensionReference,
     EntityReference,
@@ -165,7 +169,8 @@ class EhatQueryRequest:
     min_max_only: bool
     apply_group_by: bool
     sql_optimization_level: SqlOptimizationLevel
-    dataflow_plan_optimizations: frozenset[DataflowPlanOptimization]
+    # If None, the default ones for the SQL engine are used.
+    dataflow_plan_optimizations: Optional[frozenset[DataflowPlanOptimization]]
     query_type: EhatQueryType
     output_column_order_mode: OutputColumnOrderMode
 
@@ -208,7 +213,7 @@ class EhatQueryRequest:
             else SqlOptimizationLevel.default_level(),
             dataflow_plan_optimizations=frozenset(dataflow_plan_optimizations)
             if dataflow_plan_optimizations is not None
-            else DataflowPlanOptimization.all_optimizations(),
+            else None,
             query_type=query_type,
             min_max_only=min_max_only,
             apply_group_by=apply_group_by,
@@ -249,6 +254,11 @@ class EhatQueryResult:
     sql: str
     result_df: Optional[EhatDataTable] = None
 
+    @property
+    def overlapping_group_bys(self) -> tuple[str, ...]:
+        """See `EhatQuerySpec.overlapping_group_bys`."""
+        return self.query_spec.overlapping_group_bys
+
 
 @dataclass(frozen=True)
 class EhatExplainResult:
@@ -259,6 +269,11 @@ class EhatExplainResult:
     convert_to_sql_plan_result: ConvertToSqlPlanResult
     # The rendered SQL and the bind parameters to run it with.
     sql_statement: SqlPlanRenderResult
+
+    @property
+    def overlapping_group_bys(self) -> tuple[str, ...]:
+        """See `EhatQuerySpec.overlapping_group_bys`."""
+        return self.query_spec.overlapping_group_bys
 
 
 class AbstractEhatEngine(ABC):
@@ -379,7 +394,18 @@ class AbstractEhatEngine(ABC):
         include_derived_time_granularities: bool = False,
         order_by: GroupByOrderByAttribute = GroupByOrderByAttribute.DUNDER_NAME,
     ) -> list[Entity | Dimension]:
-        """List all group bys in the semantic manifest, with optional filters."""
+        """List all group bys in the semantic manifest, with optional filters.
+
+        With metrics, this includes e.g. `EACH(order__tags.tag_name)`, where `groups_can_overlap` is true.
+        """
+        pass
+
+    @abstractmethod
+    def list_collections(self, metric_names: list[str]) -> list[Collection]:
+        """List what can be used with `EXISTS` in a filter of these metrics.
+
+        e.g. `order__tags` for `EXISTS(order__tags WHERE tag_name = 'gift')`. To group by the tags, see `list_group_bys()`.
+        """
         pass
 
     @abstractmethod
@@ -486,7 +512,22 @@ class EhatEngine(AbstractEhatEngine):
         )
 
     def query(self, ehat_request: EhatQueryRequest) -> EhatQueryResult:  # noqa: D102
-        logger.info(LazyFormat("Starting query request", ehat_request=ehat_request))
+        # Filters and time constraints can contain sensitive values, so only log how many filters there are.
+        logger.info(
+            LazyFormat(
+                "Starting query request",
+                request_id=ehat_request.request_id,
+                metric_names=(
+                    *(ehat_request.metric_names or ()),
+                    *(metric.name for metric in ehat_request.metrics or ()),
+                ),
+                group_by_names=(
+                    *(ehat_request.group_by_names or ()),
+                    *(item.name for item in ehat_request.group_by or ()),
+                ),
+                filter_count=len(ehat_request.where_constraints or ()),
+            )
+        )
         explain_result = self._explain(ehat_request)
         sql_statement = explain_result.sql_statement
         result_df = self._sql_client.query(sql_statement.sql, sql_bind_parameter_set=sql_statement.bind_parameter_set)
@@ -562,27 +603,28 @@ class EhatEngine(AbstractEhatEngine):
                 dimension_specs=query_spec.dimension_specs,
                 time_dimension_specs=query_spec.time_dimension_specs,
             )
-        if query_spec.metric_specs:
-            logger.info(
-                LazyFormat(
-                    "Building dataflow plan", dataflow_plan_optimizations=ehat_query_request.dataflow_plan_optimizations
-                )
+        dataflow_plan_optimizations = ehat_query_request.dataflow_plan_optimizations
+        if dataflow_plan_optimizations is None:
+            dataflow_plan_optimizations = DataflowPlanOptimization.default_optimizations(
+                self._sql_client.sql_engine_type.features
             )
+        if query_spec.metric_specs:
+            logger.info(LazyFormat("Building dataflow plan", dataflow_plan_optimizations=dataflow_plan_optimizations))
             dataflow_plan = self._dataflow_plan_builder.build_plan(
                 query_spec=query_spec,
                 output_selection_specs=output_selection_specs,
-                optimizations=ehat_query_request.dataflow_plan_optimizations,
+                optimizations=dataflow_plan_optimizations,
             )
         else:
             logger.info(
                 LazyFormat(
                     "Building dataflow plan for distinct values",
-                    dataflow_plan_optimizations=ehat_query_request.dataflow_plan_optimizations,
+                    dataflow_plan_optimizations=dataflow_plan_optimizations,
                 )
             )
 
             dataflow_plan = self._dataflow_plan_builder.build_plan_for_distinct_values(
-                query_spec=query_spec, optimizations=ehat_query_request.dataflow_plan_optimizations
+                query_spec=query_spec, optimizations=dataflow_plan_optimizations
             )
 
         if len(dataflow_plan.sink_nodes) > 1:
@@ -771,6 +813,83 @@ class EhatEngine(AbstractEhatEngine):
         entities = self._filter_linkable_entities(group_by_item_set=group_by_item_set)
         return sorted(set(entities), key=lambda x: x.default_search_and_sort_attribute)
 
+    def list_collections(self, metric_names: list[str]) -> list[Collection]:  # noqa: D102
+        return [
+            Collection(
+                dunder_name=name,
+                field_names=collection.clear_field_names,
+                semantic_model_reference=collection.model_reference,
+            )
+            for name, _, collection in self._find_collections(metric_names)
+        ]
+
+    def _find_collections(self, metric_names: Sequence[str]) -> Sequence[tuple[str, AnnotatedSpec, EntityCollection]]:
+        """Return the names of the collections that all of the metrics have, with the entity that each of them is for."""
+        group_by_item_set = self._semantic_manifest_lookup.metric_lookup.get_common_group_by_items(
+            metric_references=tuple(MetricReference(element_name=mname) for mname in metric_names),
+            set_filter=GroupByItemSetFilter.create(
+                any_properties_allowlist=ENTITY_WITH_ANY_PROPERTIES,
+            ),
+        )
+        short_names = {
+            entity.element_name for entity in group_by_item_set.annotated_specs if len(entity.spec.entity_links) == 0
+        }
+        name_to_matches: dict[str, list[tuple[AnnotatedSpec, EntityCollection]]] = defaultdict(list)
+        for entity in group_by_item_set.annotated_specs:
+            # e.g. for a metric of the orders, `order__customer` is the same as `customer`. Together with a metric of the tags,
+            # only `order__customer` can be used.
+            if (
+                GroupByItemProperty.LOCAL in entity.property_set
+                and len(entity.spec.entity_links) > 0
+                and entity.element_name in short_names
+            ):
+                continue
+            for collection in self._semantic_manifest_lookup.collection_lookup.get_collections(entity):
+                name_to_matches[DUNDER.join((entity.spec.dunder_name, collection.name))].append((entity, collection))
+        return tuple(
+            (name, *matches[0])
+            for name, matches in sorted(name_to_matches.items(), key=lambda item: item[0])
+            # The others would be an error in a query.
+            if len(matches) == 1 and matches[0][1].unsupported_reason is None
+        )
+
+    def _create_each_dimensions(self, metric_names: Sequence[str]) -> Sequence[Dimension]:
+        """Return the `EACH(...)` that can be used in a group-by of these metrics."""
+        collection_lookup = self._semantic_manifest_lookup.collection_lookup
+        dimensions: list[Dimension] = []
+        for name, entity, collection in self._find_collections(metric_names):
+            # A metric of the tags has one value for each row, so those are normal group-bys.
+            if collection_lookup.has_one_row(collection, entity):
+                continue
+            for field in collection_lookup.get_each_fields(collection):
+                semantic_model = self._semantic_manifest_lookup.semantic_model_lookup.get_by_reference(
+                    field.model_reference
+                )
+                assert semantic_model is not None
+                elements: Sequence[SemanticManifestDimension | SemanticManifestEntity] = (
+                    *semantic_model.dimensions,
+                    *semantic_model.entities,
+                )
+                (element,) = (item for item in elements if item.reference.element_name == field.element_name)
+                each_text = f"EACH({name}.{field.name})"
+                dimensions.append(
+                    Dimension(
+                        name=each_text,
+                        dunder_name=each_text,
+                        description=element.description,
+                        type=DimensionType.CATEGORICAL,
+                        entity_links=(),
+                        type_params=None,
+                        metadata=None,
+                        semantic_model_reference=field.model_reference,
+                        config=element.config,
+                        expr=element.expr,
+                        label=element.label,
+                        groups_can_overlap=True,
+                    )
+                )
+        return dimensions
+
     def _filter_linkable_entities(self, group_by_item_set: BaseGroupByItemSet) -> list[Entity]:
         entities: list[Entity] = []
 
@@ -898,9 +1017,11 @@ class EhatEngine(AbstractEhatEngine):
                     any_properties_denylist=without_any_of,
                 ),
             )
-            group_bys: Sequence = self._filter_linkable_entities(
-                group_by_item_set=group_by_item_set
-            ) + self._filter_simple_linkable_dimensions(group_by_item_set=group_by_item_set)
+            group_bys: Sequence = (
+                *self._filter_linkable_entities(group_by_item_set=group_by_item_set),
+                *self._filter_simple_linkable_dimensions(group_by_item_set=group_by_item_set),
+                *self._create_each_dimensions(metric_names),
+            )
         else:
             # TODO: better support for querying entities without metrics; include entities here at that time
             group_bys = self.list_dimensions()

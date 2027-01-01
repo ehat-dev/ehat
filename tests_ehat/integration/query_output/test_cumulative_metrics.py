@@ -126,6 +126,8 @@ def test_simple_cumulative_metric(
         ("trailing_2_months_revenue", "2020-04-01", (3000, 7000)),
         ("revenue_all_time", "2020-04-01", (8000, 12000)),
         ("revenue_mtd", "2021-01-03", (3000, 4000)),
+        # February starts again without the 1000 from January.
+        ("revenue_mtd", "2020-01-31", (1000, 4000)),
     ],
 )
 def test_bounded_cumulative_history(

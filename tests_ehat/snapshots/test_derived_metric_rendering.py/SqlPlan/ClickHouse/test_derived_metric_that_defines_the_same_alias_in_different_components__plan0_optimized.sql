@@ -12,26 +12,10 @@ WITH fct_bookings_rows AS (
   FROM ***************************.fct_bookings
 )
 
-, shared_alias_by_is_instant AS (
-  SELECT
-    booking__is_instant
-    , SUM(__bookings) AS shared_alias
-  FROM fct_bookings_rows
-  GROUP BY
-    booking__is_instant
-)
-
 , derived_shared_alias_1a_by_is_instant AS (
   SELECT
     booking__is_instant
-    , shared_alias - 10 AS derived_shared_alias_1a
-  FROM shared_alias_by_is_instant
-)
-
-, shared_alias_by_is_instant_2 AS (
-  SELECT
-    booking__is_instant
-    , SUM(__instant_bookings) AS shared_alias
+    , SUM(__bookings) - 10 AS derived_shared_alias_1a
   FROM fct_bookings_rows
   GROUP BY
     booking__is_instant
@@ -40,8 +24,10 @@ WITH fct_bookings_rows AS (
 , derived_shared_alias_2_by_is_instant AS (
   SELECT
     booking__is_instant
-    , shared_alias + 10 AS derived_shared_alias_2
-  FROM shared_alias_by_is_instant_2
+    , SUM(__instant_bookings) + 10 AS derived_shared_alias_2
+  FROM fct_bookings_rows
+  GROUP BY
+    booking__is_instant
 )
 
 SELECT

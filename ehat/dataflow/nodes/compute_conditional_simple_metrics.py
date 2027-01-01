@@ -29,7 +29,7 @@ class ConditionalSimpleMetricSpec:
     metric_spec: MetricSpec
     # The underlying simple-metric input to aggregate from the parent dataset.
     simple_metric_input_spec: SimpleMetricInputSpec
-    # Pre-aggregation row filters evaluated inside `CASE WHEN ... THEN <col> END` (empty means unfiltered).
+    # Row filters evaluated inside `CASE WHEN ... THEN <col> END`, without the ones that all metrics of the node share.
     filter_specs: Tuple[WhereFilterSpec, ...]
     # Optional integer fill value applied via `COALESCE(agg_expr, null_fill_value)`.
     null_fill_value: Optional[int]
@@ -40,15 +40,16 @@ class ComputeConditionalSimpleMetricsNode(DataflowPlanNode):
     """Computes multiple differently filtered simple metrics from one shared pre-filter source in a single pass.
 
     Renders a single `SELECT ... GROUP BY ...` using `AGG(CASE WHEN (<filter>) THEN <col> END)` for each
-    filtered metric and an optional outer `WHERE (<group_1>) OR (<group_2>) ...` when every metric is filtered.
+    filtered metric. Filters that all metrics share are only in the outer `WHERE`. If every metric has other filters as
+    well, the `WHERE` also has `(<filters_1>) OR (<filters_2>) ...`.
     """
 
     # Ordered conditional simple metrics to compute and project as `MetricInstance`s.
     conditional_metric_specs: Tuple[ConditionalSimpleMetricSpec, ...]
     # Linkable specs projected and grouped by in the single-pass aggregation.
     group_by_specs: InstanceSpecSet
-    # Per-branch filter groups combined with `OR` in the outer `WHERE`, or `None` when any metric is unfiltered.
-    union_filter_groups: Optional[Tuple[Tuple[WhereFilterSpec, ...], ...]]
+    # Row filters that apply to all metrics.
+    shared_filter_specs: Tuple[WhereFilterSpec, ...]
     # Elements that the output metrics are aggregated to (matching `ComputeMetricsNode.aggregated_to_elements`).
     _aggregated_to_elements: Tuple[LinkableInstanceSpec, ...]
 
@@ -62,17 +63,14 @@ class ComputeConditionalSimpleMetricsNode(DataflowPlanNode):
         parent_node: DataflowPlanNode,
         conditional_metric_specs: Iterable[ConditionalSimpleMetricSpec],
         group_by_specs: InstanceSpecSet,
-        union_filter_groups: Optional[Iterable[Iterable[WhereFilterSpec]]],
+        shared_filter_specs: Iterable[WhereFilterSpec],
         aggregated_to_elements: Set[LinkableInstanceSpec],
     ) -> ComputeConditionalSimpleMetricsNode:
-        normalized_groups: Optional[Tuple[Tuple[WhereFilterSpec, ...], ...]] = (
-            tuple(tuple(group) for group in union_filter_groups) if union_filter_groups is not None else None
-        )
         return ComputeConditionalSimpleMetricsNode(
             parent_nodes=(parent_node,),
             conditional_metric_specs=tuple(conditional_metric_specs),
             group_by_specs=group_by_specs,
-            union_filter_groups=normalized_groups,
+            shared_filter_specs=tuple(shared_filter_specs),
             _aggregated_to_elements=tuple(aggregated_to_elements),
         )
 
@@ -98,8 +96,8 @@ class ComputeConditionalSimpleMetricsNode(DataflowPlanNode):
             DisplayedProperty("conditional_metric_spec", spec) for spec in self.conditional_metric_specs
         )
         displayed_properties.append(DisplayedProperty("group_by_specs", self.group_by_specs))
-        if self.union_filter_groups is not None:
-            displayed_properties.append(DisplayedProperty("union_filter_groups", self.union_filter_groups))
+        if self.shared_filter_specs:
+            displayed_properties.append(DisplayedProperty("shared_filter_specs", self.shared_filter_specs))
         return displayed_properties
 
     @property
@@ -114,7 +112,7 @@ class ComputeConditionalSimpleMetricsNode(DataflowPlanNode):
         return (
             self.conditional_metric_specs == other_node.conditional_metric_specs
             and self.group_by_specs == other_node.group_by_specs
-            and self.union_filter_groups == other_node.union_filter_groups
+            and self.shared_filter_specs == other_node.shared_filter_specs
             and self.aggregated_to_elements == other_node.aggregated_to_elements
         )
 
@@ -125,7 +123,7 @@ class ComputeConditionalSimpleMetricsNode(DataflowPlanNode):
             parent_nodes=(new_parent_nodes[0],),
             conditional_metric_specs=self.conditional_metric_specs,
             group_by_specs=self.group_by_specs,
-            union_filter_groups=self.union_filter_groups,
+            shared_filter_specs=self.shared_filter_specs,
             _aggregated_to_elements=self._aggregated_to_elements,
         )
 

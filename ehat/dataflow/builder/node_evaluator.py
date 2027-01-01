@@ -141,6 +141,7 @@ class JoinLinkableInstancesRecipe:
             validity_window=self.validity_window,
             join_type=self.join_type,
             join_node_entity=self.join_node_entity,
+            is_metric=len(self.node_to_join.aggregated_to_elements) > 0,
         )
 
 

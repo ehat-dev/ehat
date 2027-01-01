@@ -32,19 +32,12 @@ WITH fct_bookings_rows AS (
   -- Join to Time Spine Dataset
   SELECT
     mf_time_spine_rows.metric_time__day AS metric_time__day
-    , bookings_fill_nulls_with_0_by_day.__bookings_fill_nulls_with_0 AS __bookings_fill_nulls_with_0
+    , COALESCE(bookings_fill_nulls_with_0_by_day.__bookings_fill_nulls_with_0, 0) AS bookings_fill_nulls_with_0
   FROM mf_time_spine_rows
   LEFT OUTER JOIN
     bookings_fill_nulls_with_0_by_day
   ON
     mf_time_spine_rows.metric_time__day = bookings_fill_nulls_with_0_by_day.metric_time__day
-)
-
-, bookings_fill_nulls_with_0_by_day_3 AS (
-  SELECT
-    metric_time__day
-    , COALESCE(__bookings_fill_nulls_with_0, 0) AS bookings_fill_nulls_with_0
-  FROM bookings_fill_nulls_with_0_by_day_2
 )
 
 , bookings_by_day AS (
@@ -68,22 +61,13 @@ WITH fct_bookings_rows AS (
     mf_time_spine_rows.metric_time__day - INTERVAL 14 day = bookings_by_day.metric_time__day
 )
 
-, bookings_fill_nulls_with_0_and_more_by_day AS (
-  -- Combine Aggregated Outputs
-  SELECT
-    COALESCE(bookings_fill_nulls_with_0_by_day_3.metric_time__day, bookings_2_weeks_ago_by_day.metric_time__day) AS metric_time__day
-    , COALESCE(MAX(bookings_fill_nulls_with_0_by_day_3.bookings_fill_nulls_with_0), 0) AS bookings_fill_nulls_with_0
-    , MAX(bookings_2_weeks_ago_by_day.bookings_2_weeks_ago) AS bookings_2_weeks_ago
-  FROM bookings_fill_nulls_with_0_by_day_3
-  FULL OUTER JOIN
-    bookings_2_weeks_ago_by_day
-  ON
-    bookings_fill_nulls_with_0_by_day_3.metric_time__day = bookings_2_weeks_ago_by_day.metric_time__day
-  GROUP BY
-    COALESCE(bookings_fill_nulls_with_0_by_day_3.metric_time__day, bookings_2_weeks_ago_by_day.metric_time__day)
-)
-
 SELECT
-  metric_time__day
-  , bookings_fill_nulls_with_0 - bookings_2_weeks_ago AS bookings_growth_2_weeks_fill_nulls_with_0_for_non_offset
-FROM bookings_fill_nulls_with_0_and_more_by_day
+  COALESCE(bookings_fill_nulls_with_0_by_day_2.metric_time__day, bookings_2_weeks_ago_by_day.metric_time__day) AS metric_time__day
+  , COALESCE(MAX(bookings_fill_nulls_with_0_by_day_2.bookings_fill_nulls_with_0), 0) - MAX(bookings_2_weeks_ago_by_day.bookings_2_weeks_ago) AS bookings_growth_2_weeks_fill_nulls_with_0_for_non_offset
+FROM bookings_fill_nulls_with_0_by_day_2
+FULL OUTER JOIN
+  bookings_2_weeks_ago_by_day
+ON
+  bookings_fill_nulls_with_0_by_day_2.metric_time__day = bookings_2_weeks_ago_by_day.metric_time__day
+GROUP BY
+  COALESCE(bookings_fill_nulls_with_0_by_day_2.metric_time__day, bookings_2_weeks_ago_by_day.metric_time__day)

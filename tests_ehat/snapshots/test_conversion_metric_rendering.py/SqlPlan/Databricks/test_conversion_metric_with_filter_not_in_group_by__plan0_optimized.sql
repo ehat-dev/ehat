@@ -39,18 +39,11 @@ WITH fct_visits_with_fct_buys AS (
     )
 )
 
-, overall_buys_fill_nulls_with_0 AS (
-  -- Find conversions for user within the range of 7 day
-  SELECT
-    SUM(__buys_fill_nulls_with_0) AS __buys_fill_nulls_with_0
-  FROM fct_visits_with_fct_buys
-  WHERE (
-    visit__referrer_id = 'ref_id_01'
-  ) AND (
-    mf_internal_uuid__row_number = 1
-  )
-)
-
 SELECT
-  COALESCE(__buys_fill_nulls_with_0, 0) AS visit_buy_conversions
-FROM overall_buys_fill_nulls_with_0
+  COALESCE(SUM(__buys_fill_nulls_with_0), 0) AS visit_buy_conversions
+FROM fct_visits_with_fct_buys
+WHERE (
+  visit__referrer_id = 'ref_id_01'
+) AND (
+  mf_internal_uuid__row_number = 1
+)

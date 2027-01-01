@@ -17,24 +17,16 @@ WITH filtered_mf_time_spine AS (
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , SUM(1) AS __bookings
   FROM ***************************.fct_bookings
+  WHERE TIMESTAMP_TRUNC(ds, day) BETWEEN '2019-12-14' AND '2019-12-28'
   GROUP BY
     metric_time__day
 )
 
-, bookings_5_days_ago_by_day AS (
-  -- Join to Time Spine Dataset
-  SELECT
-    filtered_mf_time_spine.metric_time__day AS metric_time__day
-    , bookings_by_day.__bookings AS bookings_5_days_ago
-  FROM filtered_mf_time_spine
-  INNER JOIN
-    bookings_by_day
-  ON
-    DATE_SUB(CAST(filtered_mf_time_spine.metric_time__day AS DATETIME), INTERVAL 5 day) = bookings_by_day.metric_time__day
-  WHERE filtered_mf_time_spine.metric_time__day BETWEEN '2019-12-19' AND '2020-01-02'
-)
-
 SELECT
-  metric_time__day
-  , bookings_5_days_ago AS bookings_5_day_lag
-FROM bookings_5_days_ago_by_day
+  filtered_mf_time_spine.metric_time__day AS metric_time__day
+  , bookings_by_day.__bookings AS bookings_5_day_lag
+FROM filtered_mf_time_spine
+INNER JOIN
+  bookings_by_day
+ON
+  DATE_SUB(CAST(filtered_mf_time_spine.metric_time__day AS DATETIME), INTERVAL 5 day) = bookings_by_day.metric_time__day
