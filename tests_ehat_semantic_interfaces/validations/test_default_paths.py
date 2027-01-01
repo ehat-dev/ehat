@@ -354,6 +354,45 @@ def test_invalid_type(models: Mapping[str, str], metrics_yaml: str, expected_tex
         _load(models, metrics_yaml=metrics_yaml)
 
 
+def test_inputs_with_different_paths() -> None:
+    """A derived metric can combine different customers, so that's only a warning."""
+    share_yaml = """\
+---
+metric:
+  name: share
+  type: ratio
+  type_params: {numerator: {name: total}, denominator: {name: $denominator}}
+"""
+    by_subscription_yaml = (
+        "---\n" + _TOTAL_METRIC.replace("total", "other_total") + "  default_paths: {customer: $path}\n"
+    )
+    orders_yaml = "---\n" + _TOTAL_METRIC.replace("total", "order_total").replace("events_count", "orders_count")
+    refunds_yaml = "---\n" + _TOTAL_METRIC.replace("total", "refund_total").replace("events_count", "refunds_count")
+    metrics_yaml = _TOTAL_METRIC + by_subscription_yaml + orders_yaml + refunds_yaml + share_yaml
+
+    def _find_warnings(denominator: str, path: str) -> Sequence[str]:
+        manifest = _load(
+            {
+                "events": _BY_ORDER,
+                "refunds": "[{name: refund, type: primary}, {name: subscription, type: foreign}]",
+            },
+            metrics_yaml=metrics_yaml.replace("$denominator", denominator).replace("$path", path),
+        )
+        result = SemanticManifestValidator[PydanticSemanticManifest]().validate_semantic_manifest(manifest)
+        assert not result.errors
+        return [warning.message for warning in result.warnings if "default paths" in warning.message]
+
+    assert _find_warnings("other_total", "subscription") == [
+        "Metric `share` combines metrics with different default paths to `customer`: `other_total` goes through "
+        "`subscription`, and `total` through `order`. If that isn't intended, use the same one, e.g. with `default_paths` "
+        "of a metric."
+    ]
+    assert _find_warnings("other_total", "order") == []
+    # An order and a refund only have one customer, so there is nothing to choose.
+    assert _find_warnings("order_total", "subscription") == []
+    assert _find_warnings("refund_total", "order") == []
+
+
 @pytest.mark.parametrize("value", (None, 1, ["order"], [[1, 2]], [["customer", "order"], ["customer", "subscription"]]))
 def test_invalid_type_in_json(value: object) -> None:
     """A manifest in JSON isn't checked with the YAML schema."""

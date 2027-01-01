@@ -68,6 +68,7 @@ from ehat_semantics.semantic_graph.attribute_resolution.group_by_item_set import
     GroupByItemSet,
 )
 from ehat_semantics.specs.each_group_by import EachGroupBy
+from ehat_semantics.specs.entity_spec import EntitySpec
 from ehat_semantics.specs.instance_spec import InstanceSpec, LinkableInstanceSpec
 from ehat_semantics.specs.metric_spec import MetricSpec
 from ehat_semantics.specs.order_by_spec import OrderBySpec
@@ -298,7 +299,7 @@ class EhatQueryResolver:
             )
         )
         # By what's the same for fields of the same rows, e.g. `EACH(order__tags.tag_name)` and `EACH(order__tags.color)`.
-        rows_key_to_each: Dict[Hashable, Tuple[EachCallParameterSet, EachGroupBy]] = {}
+        rows_key_to_each: Dict[Tuple[Tuple[EntitySpec, ...], Hashable], Tuple[EachCallParameterSet, EachGroupBy]] = {}
 
         for group_by_item_input in group_by_item_inputs:
             each_call = group_by_item_input.each_call
@@ -318,16 +319,32 @@ class EhatQueryResolver:
                     each = each_resolution.each
                     rows = each.rows
                     rows_key = (
-                        rows.row_entity,
-                        rows.model_reference,
-                        rows.entity_reference,
-                        each_call.rows.simplified_condition,
+                        # `customer` and `order__customer` can be the same entity.
+                        each_resolution.row_entities,
+                        (rows.model_reference, rows.entity_reference, each_call.rows.simplified_condition),
                     )
                     other_call, each_with_same_rows = rows_key_to_each.get(rows_key, (each_call, None))
+                    problems: List[str] = []
                     if other_call.rows.condition != each_call.rows.condition:
+                        problems.append(
+                            f"The conditions in {other_call.text} and {each_call.text} only differ in spaces, or "
+                            f"in upper and lower case. Write them the same way."
+                        )
+                    # Otherwise, a metric with the same entity for both would have a row for each combination of their values.
+                    problems.extend(
+                        f"{partly_same_call.text} and {each_call.text} are for the same rows in some of the metrics, but not "
+                        f"in all of them. Use the same entity in both."
+                        for (row_entities, other_rows_key), (partly_same_call, _) in rows_key_to_each.items()
+                        if other_rows_key == rows_key[1]
+                        and row_entities != each_resolution.row_entities
+                        and any(
+                            entity == other_entity
+                            for entity, other_entity in zip(each_resolution.row_entities, row_entities)
+                        )
+                    )
+                    for problem in problems:
                         issue = CollectionIssue.create(
-                            description=f"The conditions in {other_call.text} and {each_call.text} only differ in spaces, or "
-                            f"in upper and lower case. Write them the same way.",
+                            description=problem,
                             query_resolution_path=EhatQueryResolutionPath.from_path_item(resolution_dag.sink_node),
                         )
                         input_to_issue_set_mapping_items.append(
@@ -378,16 +395,38 @@ class EhatQueryResolver:
         if not name_elements or not metric_specs:
             return set(spec_pattern.match(specs))
 
-        metric_lookup = self._manifest_lookup.metric_lookup
-        full_names = {
-            metric_lookup.find_full_name(simple_metric, name_elements, available_specs=specs)
-            for metric_spec in metric_specs
-            for simple_metric in metric_lookup.get_simple_metrics(metric_spec.reference)
-        }
-        full_name = full_names.pop()
-        if full_name is None or full_names:
+        exact_matches = spec_pattern.with_name_elements(name_elements).match(
+            FullNamePattern(name_elements).match(specs)
+        )
+        if exact_matches:
+            return set(exact_matches)
+
+        # Another name matches if it's for the same path in each metric. e.g. `customer` for the group-by item `order__customer`.
+        full_names = self._find_full_names(name_elements, metric_specs)
+        if None in full_names:
             return set()
-        return set(spec_pattern.with_name_elements(full_name).match(FullNamePattern(full_name).match(specs)))
+        group_by_names = dict.fromkeys(
+            tuple(entity_link.element_name for entity_link in spec.entity_links) + (spec.element_name,)
+            for spec in group_specs_by_type(specs).linkable_specs
+        )
+        return {
+            matching_spec
+            for name in group_by_names
+            if self._find_full_names(name, metric_specs) == full_names
+            for matching_spec in spec_pattern.with_name_elements(name).match(FullNamePattern(name).match(specs))
+        }
+
+    def _find_full_names(
+        self, name_elements: Tuple[str, ...], metric_specs: Sequence[MetricSpec]
+    ) -> Sequence[Optional[Tuple[str, ...]]]:
+        """Return the full name for each of the simple metrics in the query, in the same order for each name."""
+        return tuple(
+            full_name
+            for metric_spec in metric_specs
+            for full_name in self._manifest_lookup.metric_lookup.find_full_names(
+                metric_spec.reference, name_elements
+            ).values()
+        )
 
     def _resolve_order_by(
         self,

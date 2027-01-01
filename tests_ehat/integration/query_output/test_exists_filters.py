@@ -817,9 +817,12 @@ def test_listed_collections(engine: EhatEngine) -> None:
     if common_paths != {"customer__orders", "customer__reviews"}:
         pytest.fail(f"Unexpected collections: {common_paths}")
 
-    # Only some of the metrics have `customer`. All of them have `order__customer`.
+    # A tag only has the `customer` of its order, which has both names here.
     common_paths = {collection.dunder_name for collection in engine.list_collections(["orders", "tag_count"])}
-    if common_paths != {"order__tags", "order__order_notes", "order__customer__orders", "order__customer__reviews"}:
+    if common_paths != {
+        *("order__tags", "order__order_notes", "customer__orders", "customer__reviews"),
+        *("order__customer__orders", "order__customer__reviews"),
+    }:
         pytest.fail(f"Unexpected collections: {common_paths}")
 
     for collection in engine.list_collections(["orders"]):

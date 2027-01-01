@@ -126,8 +126,8 @@ def _error_for_issue(
             if len(paths) > 1:
                 return EhatQueryError("AMBIGUOUS_JOIN_PATH", item, competing_paths=paths)
             return EhatQueryError("INVALID_DIMENSION", item, candidates=_dunder_names(issue.candidate_set.specs))
-        case NoMatchingItemsForSimpleMetric() | NoCommonItemsInParents() if issue.candidate_specs:
-            # The name is short for several paths without a default, or the metrics have different defaults.
+        case NoMatchingItemsForSimpleMetric() if issue.candidate_specs:
+            # The name is short for several paths without a default.
             return EhatQueryError("AMBIGUOUS_JOIN_PATH", item, competing_paths=join_path_names(issue.candidate_specs))
         case NoMatchingItemsForSimpleMetric():
             return EhatQueryError("INVALID_DIMENSION", item, candidates=_public_names(issue.suggestions))

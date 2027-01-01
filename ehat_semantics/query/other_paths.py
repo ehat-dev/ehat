@@ -7,7 +7,6 @@ from typing import Dict, Iterable, Optional, Sequence, Tuple
 from ehat_semantics.model.linkable_element_property import GroupByItemProperty
 from ehat_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 from ehat_semantics.model.semantics.element_filter import GroupByItemSetFilter
-from ehat_semantics.specs.instance_spec import InstanceSpec
 from ehat_semantics.specs.patterns.spec_pattern import SpecPattern
 from ehat_semantics.specs.patterns.typed_patterns import EntityPattern
 from ehat_semantics.specs.spec_set import group_specs_by_type
@@ -25,12 +24,17 @@ logger = logging.getLogger(__name__)
 class OtherPaths:
     """The other join paths for a name in a query, so that it's visible that there was a choice.
 
-    e.g. `customer__country` is `order__customer__country`, and it could be `subscription__customer__country` as well.
+    e.g. for events, `customer__country` is `order__customer__country`, and it could be `subscription__customer__country` as
+    well. Names don't have the time grain.
     """
 
-    # The full name that was used, without the time grain.
+    # The name in the query.
+    name: str
+    # The metrics that use the name for this path. A metric is in multiple items if its inputs use different paths.
+    metric_names: Tuple[str, ...]
+    # The full name for the path that was used.
     full_name: str
-    # The full names that can be used instead.
+    # The full names for the other paths of these metrics.
     other_full_names: Tuple[str, ...]
 
 
@@ -63,15 +67,9 @@ def is_same_key_in_query(
     """
     metric_lookup = manifest_lookup.metric_lookup
     return full_name[-1] == entity_name or {
-        metric_lookup.find_full_name(
-            simple_metric,
-            (entity_name,),
-            available_specs=metric_lookup.get_common_group_by_items(
-                metric_references=(MetricReference(simple_metric.name),)
-            ).specs,
-        )
+        queried_full_name
         for metric_reference in queried_metric_references
-        for simple_metric in metric_lookup.get_simple_metrics(metric_reference)
+        for queried_full_name in metric_lookup.find_full_names(metric_reference, (entity_name,)).values()
     } == {full_name[-1:]}
 
 
@@ -82,25 +80,26 @@ class OtherPathFinder:
         self._manifest_lookup = manifest_lookup
         self._metric_lookup = manifest_lookup.metric_lookup
         self._entity_name_to_roles = manifest_lookup.semantic_model_lookup.entity_name_to_roles
-        self._full_name_to_other_names: Dict[str, MutableOrderedSet[str]] = {}
+        # The name, its full name and the other full names -> the metrics.
+        self._paths_to_metric_names: Dict[Tuple[str, str, Tuple[str, ...]], MutableOrderedSet[str]] = {}
 
     def add_names(self, metric_references: Sequence[MetricReference], name_patterns: Iterable[SpecPattern]) -> None:
         """Add names that are used for all the given metrics. Without metrics, a name isn't a join path from somewhere."""
-        if not metric_references:
-            return
-        specs = self._metric_lookup.get_common_group_by_items(metric_references=metric_references).specs
-        simple_metric = self._metric_lookup.get_simple_metrics(metric_references[0])[0]
         for name_pattern in name_patterns:
             if not name_pattern.name_elements:
                 continue
-            # The query is valid, so the name is for the same path in all metrics.
-            full_name, other_names = self._find_names(simple_metric, name_pattern, specs)
-            self._add(full_name, other_names)
+            for metric_reference in metric_references:
+                for simple_metric in self._metric_lookup.get_simple_metrics(metric_reference):
+                    full_name, other_names = self._find_names(simple_metric, name_pattern)
+                    self._add(name_pattern, metric_reference, full_name, other_names)
 
     def _find_names(
-        self, simple_metric: Metric, name_pattern: SpecPattern, specs: Sequence[InstanceSpec]
+        self, simple_metric: Metric, name_pattern: SpecPattern
     ) -> Tuple[Optional[Tuple[str, ...]], Sequence[Tuple[str, ...]]]:
         """Return the full name for the name in the pattern, and the full names of the other join paths."""
+        specs = self._metric_lookup.get_common_group_by_items(
+            metric_references=(MetricReference(simple_metric.name),)
+        ).specs
         full_name = self._metric_lookup.find_full_name(simple_metric, name_pattern.name_elements, specs)
         possible_names = {
             tuple(entity_link.element_name for entity_link in spec.entity_links) + (spec.element_name,)
@@ -114,11 +113,20 @@ class OtherPathFinder:
             if name != full_name and self._metric_lookup.is_join_path(simple_metric, name)
         )
 
-    def _add(self, full_name: Optional[Tuple[str, ...]], other_names: Sequence[Tuple[str, ...]]) -> None:
+    def _add(
+        self,
+        name_pattern: SpecPattern,
+        metric_reference: MetricReference,
+        full_name: Optional[Tuple[str, ...]],
+        other_names: Sequence[Tuple[str, ...]],
+    ) -> None:
         if full_name is not None and other_names:
-            self._full_name_to_other_names.setdefault(DUNDER.join(full_name), MutableOrderedSet()).update(
-                DUNDER.join(other_name) for other_name in other_names
+            paths = (
+                DUNDER.join(name_pattern.name_elements),
+                DUNDER.join(full_name),
+                tuple(DUNDER.join(other_name) for other_name in other_names),
             )
+            self._paths_to_metric_names.setdefault(paths, MutableOrderedSet()).add(metric_reference.element_name)
 
     def add_metric_call(
         self, queried_metric_references: Sequence[MetricReference], metric_call: MetricCallParameterSet
@@ -131,7 +139,6 @@ class OtherPathFinder:
         full_name, other_names = self._find_names(
             simple_metric=self._metric_lookup.get_simple_metrics(metric_reference)[0],
             name_pattern=entity_pattern,
-            specs=self._metric_lookup.get_common_group_by_items(metric_references=(metric_reference,)).specs,
         )
         set_filter = GroupByItemSetFilter.create(any_properties_allowlist=(GroupByItemProperty.METRIC,))
         # The queried metrics need the last entity as well, as that's what the results are joined by.
@@ -146,11 +153,18 @@ class OtherPathFinder:
             if spec.element_name == metric_reference.element_name
             and spec.entity_links == spec.metric_subquery_entity_links[-1:]
         }
-        self._add(full_name, tuple(name for name in other_names if name in available_names))
+        self._add(
+            entity_pattern,
+            metric_reference,
+            full_name,
+            tuple(name for name in other_names if name in available_names),
+        )
 
     @property
     def other_paths(self) -> Tuple[OtherPaths, ...]:  # noqa: D102
         return tuple(
-            OtherPaths(full_name=full_name, other_full_names=tuple(other_names))
-            for full_name, other_names in self._full_name_to_other_names.items()
+            OtherPaths(
+                name=name, metric_names=tuple(metric_names), full_name=full_name, other_full_names=other_full_names
+            )
+            for (name, full_name, other_full_names), metric_names in self._paths_to_metric_names.items()
         )

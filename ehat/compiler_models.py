@@ -246,7 +246,7 @@ class ReachableDimension:
     """A dimension or entity that the metrics can be grouped by."""
 
     dim_name: str
-    # Entities on the way to the dimension.
+    # Entities on the way to the dimension, from the first metric.
     entity_path: tuple[str, ...]
     # Grains that the time dimension can be grouped by, without the finer ones.
     time_grains: tuple[str, ...]

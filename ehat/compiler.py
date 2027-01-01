@@ -20,6 +20,7 @@ from ehat_semantics.specs.entity_spec import EntitySpec
 from ehat_semantics.specs.group_by_metric_spec import GroupByMetricSpec
 from ehat_semantics.specs.instance_spec import LinkableInstanceSpec
 from ehat_semantics.specs.linkable_spec_set import LinkableSpecSet
+from ehat_semantics.specs.metric_spec import MetricSpec
 from ehat_semantics.specs.query_spec import EhatQuerySpec
 from ehat_semantics.specs.time_dimension_spec import TimeDimensionSpec
 from ehat_semantics.sql.sql_table import SqlTable
@@ -472,9 +473,21 @@ class EhatCompiler:
                 unreachable.append(UnreachableDimension(name, "INVALID_DIMENSION", ()))
                 continue
             (spec,) = query_spec.linkable_specs.as_tuple
-            path = tuple(link.element_name for link in spec.entity_links)
-            reachable.append(ReachableDimension(name, path, time_grains))
+            reachable.append(
+                ReachableDimension(name, self._get_entity_path(query_spec.metric_specs, spec), time_grains)
+            )
         return GraphInspectionResult(tuple(reachable), tuple(unreachable))
+
+    def _get_entity_path(self, metric_specs: Sequence[MetricSpec], spec: LinkableInstanceSpec) -> tuple[str, ...]:
+        """Return the entities that the first metric is joined by, e.g. `order` and `customer` for `customer__country`."""
+        entity_names = tuple(link.element_name for link in spec.entity_links)
+        if not metric_specs:
+            return entity_names
+        full_names = self._planner.lookup.metric_lookup.find_full_names(
+            metric_specs[0].reference, (*entity_names, spec.element_name)
+        )
+        full_name = next(iter(full_names.values()))
+        return entity_names if full_name is None else full_name[:-1]
 
     @literal_free_errors
     def map_affected_buckets(self, saved_query: str, changed_entries: Sequence[ChangedDates]) -> AffectedBucketsResult:

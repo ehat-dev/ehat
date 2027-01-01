@@ -2247,7 +2247,7 @@ integration_test:
   group_bys: ["user__last_login_ts__minute"]
   check_query: |
     SELECT
-      subq_8.user__last_login_ts__minute AS listing__user__last_login_ts__minute
+      subq_8.user__last_login_ts__minute AS user__last_login_ts__minute
       , SUM(subq_2.bookings) AS bookings
     FROM (
       SELECT

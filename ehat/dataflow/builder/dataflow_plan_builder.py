@@ -144,7 +144,7 @@ from ehat_semantic_interfaces.protocols.metric import (
     ConversionTypeParams,
     MetricType,
 )
-from ehat_semantic_interfaces.references import MetricReference
+from ehat_semantic_interfaces.references import EntityReference, MetricReference
 from ehat_semantic_interfaces.type_enums.aggregation_type import AggregationType
 from ehat_semantic_interfaces.type_enums.time_granularity import TimeGranularity
 from ehat_semantic_interfaces.validations.unique_valid_name import EhatReservedKeywords
@@ -1220,11 +1220,106 @@ class DataflowPlanBuilder:
         result = self._cache.get_find_source_node_recipe_result(find_source_node_recipe_input)
         if result is not None:
             return result.source_node_recipe
-        source_node_recipe = self._find_source_node_recipe_non_cached(find_source_node_recipe_input)
+        source_node_recipe = self._find_source_node_recipe_with_full_names(find_source_node_recipe_input)
         self._cache.set_find_source_node_recipe_result(
             find_source_node_recipe_input, FindSourceNodeRecipeResult(source_node_recipe)
         )
         return source_node_recipe
+
+    def _find_source_node_recipe_with_full_names(
+        self, find_source_node_recipe_input: FindSourceNodeRecipeInput
+    ) -> Optional[SourceNodeRecipe]:
+        """Find the joins for the full names, as those can be different for each metric. The output has the asked names.
+
+        e.g. for events by `customer__country`, the joins are the ones for `order__customer__country`. Everything after the
+        joins uses `customer__country`, such as the filters, and the other metrics in the query.
+        """
+        # Without metrics, there are only full names.
+        if not find_source_node_recipe_input.simple_metric_input_specs:
+            return self._find_source_node_recipe_non_cached(find_source_node_recipe_input)
+
+        # All inputs are for the same metric, see `SimpleMetricInputSpecProperties`.
+        metric_reference = MetricReference(find_source_node_recipe_input.simple_metric_input_specs[0].element_name)
+        # A custom grain is joined later, by the name that was asked for.
+        asked_specs = find_source_node_recipe_input.linkable_spec_set.replace_custom_granularity_with_base_granularity()
+        full_specs = {spec: self._get_spec_with_full_name(metric_reference, spec) for spec in asked_specs.as_tuple}
+        asked_names = tuple(
+            SpecToAlias(input_spec=full_spec, output_spec=spec)
+            for spec, full_spec in full_specs.items()
+            if spec != full_spec
+        )
+        if not asked_names:
+            return self._find_source_node_recipe_non_cached(find_source_node_recipe_input)
+
+        recipe = self._find_source_node_recipe_non_cached(
+            replace(
+                find_source_node_recipe_input,
+                linkable_spec_set=LinkableSpecSet.create_from_specs(tuple(full_specs.values())).dedupe(),
+            )
+        )
+        if recipe is None:
+            return None
+
+        join_recipes = tuple(
+            replace(
+                join_recipe,
+                asked_names=tuple(
+                    asked_name
+                    for asked_name in asked_names
+                    if asked_name.input_spec in join_recipe.satisfiable_linkable_specs
+                ),
+            )
+            for join_recipe in recipe.join_linkable_instances_recipes
+        )
+        joined_names = {asked_name for join_recipe in join_recipes for asked_name in join_recipe.asked_names}
+        # e.g. `customer` for the `buyer` of an order. The key is in the source node, and can be needed for a join as well.
+        local_names = tuple(asked_name for asked_name in asked_names if asked_name not in joined_names)
+        source_node = recipe.source_node
+        if local_names:
+            source_node = AliasSpecsNode.create(
+                source_node,
+                change_specs=(
+                    *(
+                        SpecToAlias(input_spec=spec, output_spec=spec)
+                        for spec in dict.fromkeys(asked_name.input_spec for asked_name in local_names)
+                    ),
+                    *local_names,
+                ),
+            )
+        return SourceNodeRecipe(
+            source_node=source_node,
+            required_local_linkable_specs=recipe.required_local_linkable_specs.merge(
+                LinkableSpecSet.create_from_specs(
+                    tuple(
+                        spec
+                        for spec, full_spec in full_specs.items()
+                        if full_spec in {n.input_spec for n in local_names}
+                    )
+                )
+            ).dedupe(),
+            join_linkable_instances_recipes=join_recipes,
+            all_linkable_specs_required_for_source_nodes=asked_specs,
+        )
+
+    def _get_spec_with_full_name(
+        self, metric_reference: MetricReference, spec: LinkableInstanceSpec
+    ) -> LinkableInstanceSpec:
+        """Return the spec with the joins that the metric uses for the name, e.g. `order__customer` for `customer`."""
+        group_specs = group_specs_by_type((spec,))
+        # The metric in a filter has its own path, and dimensions without an entity are only used inside of a plan.
+        if group_specs.group_by_metric_specs or not (spec.entity_links or group_specs.entity_specs):
+            return spec
+        (full_name,) = self._metric_lookup.find_full_names(
+            metric_reference,
+            tuple(entity_link.element_name for entity_link in spec.entity_links) + (spec.element_name,),
+        ).values()
+        if full_name is None:
+            return spec
+        return replace(
+            spec,
+            element_name=full_name[-1],
+            entity_links=tuple(EntityReference(entity_name) for entity_name in full_name[:-1]),
+        )
 
     def _find_source_node_recipe_non_cached(
         self, find_source_node_recipe_input: FindSourceNodeRecipeInput

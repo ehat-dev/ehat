@@ -25,7 +25,6 @@ from ehat_semantics.query.group_by_item.filter_spec_resolution.filter_spec_looku
 )
 from ehat_semantics.query.group_by_item.group_by_item_resolver import GroupByItemResolver
 from ehat_semantics.query.group_by_item.resolution_dag.dag import GroupByItemResolutionDag
-from ehat_semantics.query.group_by_item.resolution_dag.dag_builder import GroupByItemResolutionDagBuilder
 from ehat_semantics.query.group_by_item.resolution_dag.resolution_nodes.base_node import (
     GroupByItemResolutionNode,
     GroupByItemResolutionNodeVisitor,
@@ -520,21 +519,19 @@ def with_full_name(
     if entity_pattern is None or metric_reference not in manifest_lookup.metric_lookup.metric_references:
         return metric_call_parameter_set
 
-    resolution = GroupByItemResolver(
-        manifest_lookup=manifest_lookup,
-        resolution_dag=GroupByItemResolutionDagBuilder(manifest_lookup).build(
-            metric_references=(metric_reference,), where_filter_intersection=None
-        ),
-    ).resolve_matching_item_for_querying(spec_pattern=entity_pattern, suggestion_generator=None)
-    if resolution.spec is None:
+    # The results of the metric are joined by one key, so the metrics that it's built from can't use different ones.
+    full_names = set(
+        manifest_lookup.metric_lookup.find_full_names(metric_reference, entity_pattern.name_elements).values()
+    )
+    full_name = full_names.pop()
+    if full_name is None or full_names:
         return metric_call_parameter_set
-    full_name = tuple(resolution.spec.dunder_name.split(DUNDER))
     if not is_same_key_in_query(
         manifest_lookup, queried_metric_references, full_name, entity_name=entity_pattern.name_elements[-1]
     ):
         return metric_call_parameter_set
     return MetricCallParameterSet(
         metric_reference=metric_reference,
-        group_by=(LinkableElementReference(resolution.spec.dunder_name),),
+        group_by=(LinkableElementReference(DUNDER.join(full_name)),),
         descending=metric_call_parameter_set.descending,
     )

@@ -3,12 +3,7 @@ test_filename: test_ambiguous_entity_path.py
 ---
 EhatQuerySpec(
   metric_specs=(MetricSpec(element_name='entity_1_metric'),),
-  dimension_specs=(
-    DimensionSpec(
-      element_name='country',
-      entity_links=(EntityReference(element_name='entity_1'), EntityReference(element_name='entity_0')),
-    ),
-  ),
+  dimension_specs=(DimensionSpec(element_name='country', entity_links=(EntityReference(element_name='entity_0'),)),),
   filter_intersection=PydanticWhereFilterIntersection(),
   filter_spec_resolution_lookup=FilterSpecResolutionLookUp(),
   min_max_only=False,
@@ -17,10 +12,7 @@ EhatQuerySpec(
     group_by_item_specs=(
       DimensionSpec(
         element_name='country',
-        entity_links=(
-          EntityReference(element_name='entity_1'),
-          EntityReference(element_name='entity_0'),
-        ),
+        entity_links=(EntityReference(element_name='entity_0'),),
       ),
     ),
     metric_specs=(MetricSpec(element_name='entity_1_metric'),),

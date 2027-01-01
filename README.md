@@ -52,10 +52,13 @@ semantic_model:
   line to add. So run it in CI.
 - A name with one path needs no setting, and neither does the semantic model's own `customer`, which is always used first.
 - Other paths are available with their full names. The result of a query lists them as `other_paths`.
-- The column in the result has the full name, e.g. `order__customer__country`.
+- The column in the result has the name from the query, e.g. `customer__country`.
 - A simple metric can have a different path with `default_paths: {customer: subscription}`. A query can't change that, but
   it can use the full name.
-- If the metrics in a query have different paths for a name, the query fails with the full names to choose from.
+- Each metric in a query uses its own path. `customer__country` can be the customer of the order for events, and the one of
+  the subscription for refunds. `other_paths` has the path for each metric. For the same path in all metrics, use the full
+  name. This also applies to the inputs of a derived metric, and the validation warns if they have both paths and
+  different defaults.
 - If an order has a customer with the role `buyer` and another one with the role `seller`, `customer__country` fails with
   `buyer__country` and `seller__country` to choose from. With `default_path_to: [customer]` for the buyer, it's
   `buyer__country`.
