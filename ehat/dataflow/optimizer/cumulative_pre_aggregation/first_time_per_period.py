@@ -157,8 +157,11 @@ def join_first_time_per_period_only(
         return None
     time_spec = node.order_by_spec
     range_specs = range_node.queried_agg_time_dimension_specs
-    if any(
-        spec != time_spec and spec.base_granularity_sort_key <= time_spec.base_granularity_sort_key
+    # A custom grain or a part of a date, e.g. the day of the week, can have days of other periods between its days.
+    if time_spec not in range_specs or any(
+        spec.base_granularity is None
+        or spec.has_custom_grain
+        or (spec != time_spec and spec.base_granularity_sort_key <= time_spec.base_granularity_sort_key)
         for spec in range_specs
     ):
         return None
@@ -186,7 +189,7 @@ def join_first_time_per_period_only(
             window=range_node.window,
             grain_to_date=range_node.grain_to_date,
             time_range_constraint=range_node.time_range_constraint,
-            time_spine_filter_specs=tuple(finder.time_filter_specs),
+            time_spine_filter_specs=(*range_node.time_spine_filter_specs, *finder.time_filter_specs),
             source_times_node=source_times_node,
             first_times_node=first_times_node,
         ),

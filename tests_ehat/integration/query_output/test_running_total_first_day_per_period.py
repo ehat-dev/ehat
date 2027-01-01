@@ -56,6 +56,7 @@ semantic_model:
   entities:
     - {name: order, type: primary, expr: order_id}
     - {name: customer, type: foreign, expr: customer_id}
+    - {name: has_no_rows, type: foreign, expr: shop}
   dimensions:
     - {name: ordered_at, type: time, type_params: {time_granularity: day}}
     - {name: shop, type: categorical}
@@ -167,6 +168,8 @@ def _check_rows(
         sql = engine.explain(request).sql_statement.sql
     if results[0] != results[1]:
         pytest.fail(f"Expected {results[0]}, got {results[1]} from:\n{sql}")
+    if "subq_" in sql:
+        pytest.fail(f"An optimizer failed, as the steps don't have readable names:\n{sql}")
     if ("row_time" in sql) is not first_days_only:
         pytest.fail(f"Expected {first_days_only=} in:\n{sql}")
 
@@ -187,6 +190,16 @@ def test_first_day_with_few_orders(engine: EhatEngine, metric_name: str, grain: 
         ((_SHOP,), (_LARGE_CUSTOMER,), None),
     ):
         _check_rows(engine, metric_name, period, group_names, where_constraints, bounds)
+
+
+def test_entity_with_the_name_of_an_added_column(engine: EhatEngine) -> None:
+    """An entity can have the name that describes the column for days without rows."""
+    _check_rows(engine, "median_to_date", _BY_MONTH, ("has_no_rows",))
+    sql = engine.explain(
+        EhatQueryRequest.create(metric_names=("median_to_date",), group_by_names=("metric_time__month", "has_no_rows"))
+    ).sql_statement.sql
+    if "IS NULL AS _has_no_rows" not in sql:
+        pytest.fail(f"Expected a column that can't have the name of an entity in:\n{sql}")
 
 
 def test_first_day_has_expected_values(engine: EhatEngine) -> None:

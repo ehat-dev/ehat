@@ -443,7 +443,11 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         )
 
     def _match_first_times(
-        self, node: JoinOverTimeRangeNode, time_spine_data_set: SqlDataSet, time_spec: TimeDimensionSpec
+        self,
+        node: JoinOverTimeRangeNode,
+        time_spine_data_set: SqlDataSet,
+        source_times_data_set: SqlDataSet,
+        time_spec: TimeDimensionSpec,
     ) -> Tuple[SqlSelectStatementNode, str]:
         """Return the times that can have the first value of a period, and the name of a column with the times to add up.
 
@@ -452,7 +456,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         time of the period if the time range has rows from before the period. An outer join returns both, as the times
         without rows are then a group too.
         """
-        assert node.first_times_node is not None and node.source_times_node is not None
+        assert node.first_times_node is not None
         resolver = self._column_association_resolver
         spine = time_spine_data_set.annotate(alias=self._next_unique_table_alias(), metric_time_spec=time_spec)
         row_times_data_set = self.get_output_data_set(node.first_times_node)
@@ -481,7 +485,8 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                             table_alias=row_times.alias, column_name=time_column_name
                         )
                     ),
-                    column_alias=resolver.resolve_spec(MetadataSpec(element_name="has_no_rows")).column_name,
+                    # Names in a model start with a letter, so this can't be the name of a group.
+                    column_alias=resolver.resolve_spec(MetadataSpec(element_name="_has_no_rows")).column_name,
                 ),
             )
             join_to_rows = SqlPlanJoinBuilder.make_column_equality_sql_join_description(
@@ -537,9 +542,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
 
         # The pairs of times are already distinct. Grouping them keeps engines from joining the rows by range first,
         # which is slow, because they can't tell how few times there are.
-        source_times = self.get_output_data_set(node.source_times_node).annotate(
-            alias=self._next_unique_table_alias(), metric_time_spec=time_spec
-        )
+        source_times = source_times_data_set.annotate(alias=self._next_unique_table_alias(), metric_time_spec=time_spec)
         row_time_column_name = resolver.resolve_spec(MetadataSpec(element_name="row_time")).column_name
         select_columns = (
             *create_simple_select_columns_for_instance_sets(
@@ -613,8 +616,10 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             )
 
         join_descs: Tuple[SqlJoinDescription, ...]
-        if node.first_times_node is not None:
-            time_spine_select_node, row_time_column_name = self._match_first_times(node, time_spine_data_set, join_spec)
+        if node.first_times_node is not None and source_times_data_set is not None:
+            time_spine_select_node, row_time_column_name = self._match_first_times(
+                node, time_spine_data_set, source_times_data_set, join_spec
+            )
             join_descs = (join_parent_on_time(time_spine_data_set_alias, row_time_column_name),)
         elif source_times_data_set is not None:
             source_times = source_times_data_set.annotate(

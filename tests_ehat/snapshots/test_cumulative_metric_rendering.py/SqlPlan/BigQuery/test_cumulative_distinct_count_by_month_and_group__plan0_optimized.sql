@@ -22,7 +22,7 @@ WITH fct_bookings_rows AS (
     MIN(mf_time_spine.ds) AS metric_time__day
     , TIMESTAMP_TRUNC(mf_time_spine.ds, month) AS metric_time__month
     , fct_bookings_rows.booking__is_instant AS booking__is_instant
-    , fct_bookings_rows.metric_time__day IS NULL AS has_no_rows
+    , fct_bookings_rows.metric_time__day IS NULL AS _has_no_rows
   FROM ***************************.mf_time_spine
   LEFT OUTER JOIN
     fct_bookings_rows
@@ -31,7 +31,7 @@ WITH fct_bookings_rows AS (
   GROUP BY
     metric_time__month
     , booking__is_instant
-    , has_no_rows
+    , _has_no_rows
 )
 
 , day_by_month AS (
