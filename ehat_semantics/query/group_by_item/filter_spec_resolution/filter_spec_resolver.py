@@ -3,11 +3,12 @@ from __future__ import annotations
 import itertools
 import logging
 from collections import defaultdict
-from typing import Dict, List, Optional, Sequence, Set, Tuple, Union
+from typing import Dict, Iterable, List, Optional, Sequence, Set, Union
 
 from ehat_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 from ehat_semantics.naming.object_builder_str import ObjectBuilderNameConverter
 from ehat_semantics.query.group_by_item.candidate_push_down.push_down_visitor import DagTraversalPathTracker
+from ehat_semantics.query.group_by_item.filter_spec_resolution.exists_resolver import ExistsResolver
 from ehat_semantics.query.group_by_item.filter_spec_resolution.filter_location import (
     WhereFilterLocation,
 )
@@ -15,6 +16,7 @@ from ehat_semantics.query.group_by_item.filter_spec_resolution.filter_pattern_fa
     WhereFilterPatternFactory,
 )
 from ehat_semantics.query.group_by_item.filter_spec_resolution.filter_spec_lookup import (
+    ExistsResolution,
     FilterSpecResolution,
     FilterSpecResolutionLookUp,
     NonParsableFilterResolution,
@@ -41,16 +43,19 @@ from ehat_semantics.query.group_by_item.resolution_dag.resolution_nodes.simple_m
 )
 from ehat_semantics.query.group_by_item.resolution_path import EhatQueryResolutionPath
 from ehat_semantics.query.issues.filter_spec_resolver.invalid_where import WhereFilterParsingIssue
-from ehat_semantics.query.issues.group_by_item_resolver.filter_only_item import FilterOnlyItemIssue
+from ehat_semantics.query.issues.group_by_item_resolver.collection_issue import CollectionIssue
 from ehat_semantics.query.issues.issues_base import (
     EhatQueryResolutionIssueSet,
 )
-from ehat_semantics.specs.where_filter.where_filter_spec import ChildRowMatch
 from ehat_semantics.toolkit.ehat_logging.lazy_formattable import LazyFormat
 from ehat_semantics.toolkit.performance_helpers import ehat_log_duration
 from typing_extensions import override
 
-from ehat_semantic_interfaces.call_parameter_sets import JinjaCallParameterSets, MetricCallParameterSet
+from ehat_semantic_interfaces.call_parameter_sets import (
+    InvalidExistsException,
+    JinjaCallParameterSets,
+    MetricCallParameterSet,
+)
 from ehat_semantic_interfaces.implementations.filters.where_filter import PydanticWhereFilterIntersection
 from ehat_semantic_interfaces.protocols import Metric, MetricInput, WhereFilter
 from ehat_semantic_interfaces.references import EntityReference
@@ -105,6 +110,7 @@ class _ResolveWhereFilterSpecVisitor(GroupByItemResolutionNodeVisitor[FilterSpec
         self._manifest_lookup = manifest_lookup
         self._path_from_start_node_tracker = DagTraversalPathTracker()
         self._spec_pattern_factory = spec_pattern_factory
+        self._exists_resolver = ExistsResolver(manifest_lookup.collection_lookup)
 
     @staticmethod
     def _dedupe_filter_call_parameter_sets(
@@ -139,6 +145,14 @@ class _ResolveWhereFilterSpecVisitor(GroupByItemResolutionNodeVisitor[FilterSpec
                 dict.fromkeys(
                     itertools.chain.from_iterable(
                         filter_call_parameter_sets.metric_call_parameter_sets
+                        for filter_call_parameter_sets in filter_call_parameter_sets_sequence
+                    )
+                )
+            ),
+            exists_call_parameter_sets=tuple(
+                dict.fromkeys(
+                    itertools.chain.from_iterable(
+                        filter_call_parameter_sets.exists_call_parameter_sets
                         for filter_call_parameter_sets in filter_call_parameter_sets_sequence
                     )
                 )
@@ -181,7 +195,12 @@ class _ResolveWhereFilterSpecVisitor(GroupByItemResolutionNodeVisitor[FilterSpec
                     ),
                 )
             )
-        for entity_call_parameter_set in filter_call_parameter_sets.entity_call_parameter_sets:
+        entity_call_parameter_sets = (
+            *filter_call_parameter_sets.entity_call_parameter_sets,
+            # To find the rows, the metric needs the entity, as if the filter had `{{ Entity('order') }}`.
+            *(exists_call.entity for exists_call in filter_call_parameter_sets.exists_call_parameter_sets),
+        )
+        for entity_call_parameter_set in dict.fromkeys(entity_call_parameter_sets):
             patterns_in_filter.append(
                 PatternAssociationForWhereFilterGroupByItem(
                     call_parameter_set=entity_call_parameter_set,
@@ -329,6 +348,20 @@ class _ResolveWhereFilterSpecVisitor(GroupByItemResolutionNodeVisitor[FilterSpec
 
         return where_filters_and_locations
 
+    @staticmethod
+    def _create_invalid_exists_resolution(
+        exception: InvalidExistsException,
+        where_filters: Iterable[WhereFilter],
+        resolution_path: EhatQueryResolutionPath,
+    ) -> NonParsableFilterResolution:
+        return NonParsableFilterResolution(
+            filter_location_path=resolution_path,
+            where_filter_intersection=PydanticWhereFilterIntersection(where_filters=list(where_filters)),
+            issue_set=EhatQueryResolutionIssueSet.from_issue(
+                CollectionIssue.create(description=str(exception), query_resolution_path=resolution_path)
+            ),
+        )
+
     def _resolve_specs_for_where_filters(
         self,
         current_node: GroupByItemResolutionNode,
@@ -350,7 +383,6 @@ class _ResolveWhereFilterSpecVisitor(GroupByItemResolutionNodeVisitor[FilterSpec
         filter_call_parameter_sets_by_location: Dict[WhereFilterLocation, List[JinjaCallParameterSets]] = defaultdict(
             list
         )
-        parsed_filters: List[Tuple[WhereFilterLocation, WhereFilter, JinjaCallParameterSets]] = []
         # No input metric in locations when we get here
         for location, where_filters in where_filters_and_locations.items():
             for where_filter in where_filters:
@@ -358,6 +390,12 @@ class _ResolveWhereFilterSpecVisitor(GroupByItemResolutionNodeVisitor[FilterSpec
                     filter_call_parameter_sets = where_filter.call_parameter_sets(
                         custom_granularity_names=self._manifest_lookup.semantic_model_lookup.custom_granularity_names
                     )
+                    self._exists_resolver.check_sql(where_filter.where_sql_template)
+                except InvalidExistsException as e:
+                    non_parsable_resolutions.append(
+                        self._create_invalid_exists_resolution(e, (where_filter,), resolution_path)
+                    )
+                    continue
                 except Exception as e:
                     non_parsable_resolutions.append(
                         NonParsableFilterResolution(
@@ -382,7 +420,6 @@ class _ResolveWhereFilterSpecVisitor(GroupByItemResolutionNodeVisitor[FilterSpec
                     )
                     continue
                 filter_call_parameter_sets_by_location[location].append(filter_call_parameter_sets)
-                parsed_filters.append((location, where_filter, filter_call_parameter_sets))
 
         deduped_filter_call_parameter_sets_by_location = {
             location: _ResolveWhereFilterSpecVisitor._dedupe_filter_call_parameter_sets(filter_call_parameter_sets_list)
@@ -425,24 +462,26 @@ class _ResolveWhereFilterSpecVisitor(GroupByItemResolutionNodeVisitor[FilterSpec
                     )
                 )
 
-        lookup_key_to_resolution = {resolution.lookup_key: resolution for resolution in resolutions}
-        for location, where_filter, filter_call_parameter_sets in parsed_filters:
-            issue = self._check_items_in_filter(
-                where_filter=where_filter,
-                item_resolutions=tuple(
-                    lookup_key_to_resolution[ResolvedSpecLookUpKey(location, item.call_parameter_set)]
-                    for item in self._map_filter_parameter_sets_to_pattern(filter_call_parameter_sets)
-                ),
-                resolution_path=resolution_path,
-            )
-            if issue is not None:
-                non_parsable_resolutions.append(
-                    NonParsableFilterResolution(
-                        filter_location_path=resolution_path,
-                        where_filter_intersection=PydanticWhereFilterIntersection(where_filters=[where_filter]),
-                        issue_set=EhatQueryResolutionIssueSet.from_issue(issue),
+        lookup_key_to_resolved_spec = {resolution.lookup_key: resolution.resolved_spec for resolution in resolutions}
+        exists_resolutions: List[ExistsResolution] = []
+        for filter_location, filter_call_parameter_sets in deduped_filter_call_parameter_sets_by_location.items():
+            for exists_call in filter_call_parameter_sets.exists_call_parameter_sets:
+                entity = lookup_key_to_resolved_spec[ResolvedSpecLookUpKey(filter_location, exists_call.entity)]
+                if entity is None:
+                    # There's already an issue for the entity.
+                    continue
+                try:
+                    match = self._exists_resolver.resolve(exists_call, entity)
+                except InvalidExistsException as e:
+                    non_parsable_resolutions.append(
+                        self._create_invalid_exists_resolution(
+                            e, where_filters_and_locations[filter_location], resolution_path
+                        )
                     )
-                )
+                else:
+                    exists_resolutions.append(
+                        ExistsResolution(filter_location=filter_location, call_parameter_set=exists_call, match=match)
+                    )
 
         if any(resolution.issue_set.has_errors for resolution in resolutions) or len(non_parsable_resolutions) > 0:
             return FilterSpecResolutionLookUp(
@@ -453,34 +492,5 @@ class _ResolveWhereFilterSpecVisitor(GroupByItemResolutionNodeVisitor[FilterSpec
         return FilterSpecResolutionLookUp(
             spec_resolutions=tuple(resolutions),
             non_parsable_resolutions=tuple(non_parsable_resolutions),
+            exists_resolutions=tuple(exists_resolutions),
         )
-
-    @staticmethod
-    def _check_items_in_filter(
-        where_filter: WhereFilter,
-        item_resolutions: Sequence[FilterSpecResolution],
-        resolution_path: EhatQueryResolutionPath,
-    ) -> Optional[FilterOnlyItemIssue]:
-        """Check that a filter with an item from a child model only has items from that model.
-
-        A filter on a child model is false for a row without child rows. That's wrong for `<child item> OR <other item>`
-        when the other condition is true, so a combination isn't supported.
-        """
-        # An item without a match in a child model is in here as `None`.
-        child_match_to_resolution: Dict[Optional[ChildRowMatch], FilterSpecResolution] = {}
-        for resolution in item_resolutions:
-            annotated_spec = resolution.resolved_spec
-            if annotated_spec is None:
-                # There's already an issue for this item.
-                return None
-            child_match_to_resolution[ChildRowMatch.find_in_annotated_specs((annotated_spec,))] = resolution
-
-        for child_match, resolution in child_match_to_resolution.items():
-            if child_match is not None and len(child_match_to_resolution) > 1:
-                return FilterOnlyItemIssue.for_mixed_filter(
-                    where_sql_template=where_filter.where_sql_template,
-                    input_str=resolution.object_builder_str,
-                    model_name=child_match.model_reference.semantic_model_name,
-                    query_resolution_path=resolution_path,
-                )
-        return None

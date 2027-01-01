@@ -1,7 +1,7 @@
-"""Tests filters on a child model, i.e. one with many rows for each row of the metric's model.
+"""Tests `EXISTS(order__tags WHERE ...)` in filters, for models with many rows for each row of the metric.
 
 The tables in `_TABLES_SQL`. `gift` is on order 1 three times and on order 2 once. Order 4 has no tags, and the tag of
-order 5 has no name.
+order 5 has no name. Labels give the tag names a group: `gift` and `sale` are `promo`, and `sale` is also old.
 
     order  customer  status  amount  ordered_at  tags (name, weight, tagged_at)
     1      c1        open    10      2020-01-01  (gift, 1, 01-05) (gift, 3, 02-05) (gift, 5, 02-06)
@@ -29,7 +29,7 @@ from ehat.dataflow.dataflow_plan import DataflowPlanNode
 from ehat.dataflow.nodes.join_to_base import JoinOnEntitiesNode
 from ehat.dataflow.optimizer.dataflow_optimizer_factory import DataflowPlanOptimization
 from ehat.engine.ehat_engine import EhatEngine, EhatQueryRequest
-from ehat.protocols.sql_client import SqlClient, SqlEngine
+from ehat.protocols.sql_client import SqlClient
 from ehat.sql.optimizer.optimization_levels import SqlOptimizationLevel
 from ehat.sql.render.big_query import BigQuerySqlPlanRenderer
 from ehat.sql.render.clickhouse import ClickHouseSqlPlanRenderer
@@ -69,9 +69,12 @@ CREATE TABLE $schema.fo_order_tags AS SELECT * FROM (VALUES
     (7, 5, NULL, 1, TIMESTAMP '2020-01-07'),
     (8, NULL, 'gift', 9, TIMESTAMP '2020-01-05')
 ) AS t (tag_id, order_id, tag_name, weight, tagged_at);
+CREATE TABLE $schema.fo_labels AS SELECT * FROM (VALUES
+    ('gift', 'promo', 'new'), ('sale', 'promo', 'old')
+) AS t (label_name, label_group, status);
 CREATE TABLE $schema.fo_order_notes AS SELECT * FROM (VALUES
     (1, 1, 'a', 'internal'), (2, 4, 'b', 'internal'), (3, 4, 'b', 'public')
-) AS t (note_id, order_id, author, visibility);
+) AS t (note_id, order_id, author, type);
 CREATE TABLE $schema.fo_customers AS SELECT * FROM (VALUES
     ('c1', 'east'), ('c2', 'west'), ('c3', 'west')
 ) AS t (customer_id, region);
@@ -109,20 +112,31 @@ semantic_model:
   dimensions:
     - {name: ordered_at, type: time, type_params: {time_granularity: day}}
     - {name: status, type: categorical}
-    # Also the name of a dimension of `order_notes`.
-    - {name: visibility, type: categorical, expr: "'from orders'"}
 ---
 semantic_model:
   name: order_tags
   node_relation: {schema_name: $schema, alias: fo_order_tags}
   entities:
     - {name: tag, type: primary, expr: tag_id}
-    - {name: order, type: foreign, expr: order_id}
+    - {name: order, type: foreign, expr: order_id, related_name: tags}
+    - {name: label, type: foreign, expr: tag_name}
+  defaults: {agg_time_dimension: tagged_at}
+  measures:
+    - {name: tag_count, expr: "1", agg: sum, create_metric: true}
   dimensions:
     - {name: tag_name, type: categorical}
     - {name: weight, type: categorical}
     - {name: is_heavy, type: categorical, expr: weight > 2}
     - {name: tagged_at, type: time, type_params: {time_granularity: day}}
+---
+semantic_model:
+  name: labels
+  node_relation: {schema_name: $schema, alias: fo_labels}
+  entities:
+    - {name: label, type: primary, expr: label_name}
+  dimensions:
+    - {name: label_group, type: categorical}
+    - {name: status, type: categorical}
 ---
 semantic_model:
   name: order_notes
@@ -132,7 +146,8 @@ semantic_model:
     - {name: order, type: foreign, expr: order_id}
   dimensions:
     - {name: author, type: categorical}
-    - {name: visibility, type: categorical}
+    # A SQL word in some engines.
+    - {name: type, type: categorical}
 ---
 semantic_model:
   name: customers
@@ -164,29 +179,23 @@ semantic_model:
   dimensions:
     - {name: direction, type: categorical}
 ---
-# As an item of a filter, this has the same column name as the dimension of `order_tags`: `order__weight`
-metric:
-  name: weight
-  type: simple
-  type_params: {measure: revenue}
----
 metric:
   name: gift_revenue
   type: simple
   type_params: {measure: revenue}
-  filter: "{{ Dimension('order__tag_name') }} = 'gift'"
+  filter: "EXISTS(order__tags WHERE tag_name = 'gift')"
 ---
 metric:
   name: sale_revenue
   type: simple
   type_params: {measure: revenue}
-  filter: "{{ Dimension('order__tag_name') }} = 'sale'"
+  filter: "EXISTS(order__tags WHERE tag_name = 'sale')"
 ---
 metric:
   name: gift_share
   type: ratio
   type_params:
-    numerator: {name: orders, alias: gift_orders, filter: "{{ Dimension('order__tag_name') }} = 'gift'"}
+    numerator: {name: orders, alias: gift_orders, filter: "EXISTS(order__tags WHERE tag_name = 'gift')"}
     denominator: {name: orders}
 ---
 metric:
@@ -198,7 +207,7 @@ metric:
   name: gift_revenue_per_order
   type: ratio
   type_params: {numerator: {name: revenue}, denominator: {name: orders}}
-  filter: "{{ Dimension('order__tag_name') }} = 'gift'"
+  filter: "EXISTS(order__tags WHERE tag_name = 'gift')"
 ---
 metric:
   name: revenue_change
@@ -250,17 +259,15 @@ metric:
   type: conversion
   type_params:
     conversion_type_params:
-      base_measure: {name: orders, filter: "{{ Dimension('order__tag_name') }} = 'sale'"}
-      conversion_measure: {name: reviews, filter: "{{ Dimension('review__direction') }} = 'up'"}
+      base_measure: {name: orders, filter: "EXISTS(order__tags WHERE tag_name = 'sale')"}
+      conversion_measure: {name: reviews, filter: "EXISTS(review__review_votes WHERE direction = 'up')"}
       entity: customer
       window: 7 days
 """
 
-_TAG_NAME = "{{ Dimension('order__tag_name') }}"
-_WEIGHT = "{{ Dimension('order__weight') }}"
-_METRIC_WEIGHT = "{{ Metric('weight', ['order']) }}"
-_IS_GIFT = f"{_TAG_NAME} = 'gift'"
-_IS_SALE = f"{_TAG_NAME} = 'sale'"
+_IS_GIFT = "EXISTS(order__tags WHERE tag_name = 'gift')"
+_IS_SALE = "EXISTS(order__tags WHERE tag_name = 'sale')"
+_IS_OPEN = "{{ Dimension('order__status') }} = 'open'"
 _UNTIL_DAY_4 = "{{ TimeDimension('metric_time', 'day') }} <= '2020-01-04'"
 
 _DAY_1, _DAY_2, _DAY_3 = (datetime.datetime(2020, 1, day) for day in (1, 2, 3))
@@ -270,7 +277,7 @@ _DAY_1, _DAY_2, _DAY_3 = (datetime.datetime(2020, 1, day) for day in (1, 2, 3))
 def engine(it_helpers: IntegrationTestHelpers) -> Iterator[EhatEngine]:
     """An engine for the orders and tags in the description of this file."""
     schema = it_helpers.source_schema
-    table_names = ("orders", "order_tags", "order_notes", "customers", "reviews", "review_votes")
+    table_names = ("orders", "order_tags", "labels", "order_notes", "customers", "reviews", "review_votes")
 
     def drop_tables() -> None:
         for table_name in table_names:
@@ -290,7 +297,7 @@ def _create_engine(it_helpers: IntegrationTestHelpers, manifest_yaml: str) -> Eh
     manifest = parse_yaml_files_to_validation_ready_semantic_manifest(
         [
             YamlConfigFile(
-                filepath="filter_only_items.yaml",
+                filepath="orders.yaml",
                 contents=Template(textwrap.dedent(manifest_yaml)).substitute(schema=it_helpers.source_schema),
             )
         ]
@@ -314,11 +321,7 @@ def _check_rows(
     group_by_names: Sequence[str] = (),
     last_day: Optional[datetime.datetime] = None,
 ) -> None:
-    """Check the result with and without optimizers.
-
-    The query for DuckDB has a `SEMI JOIN`. Most engines don't have those, so this also runs the query for one that uses
-    `EXISTS`, as DuckDB can run that too.
-    """
+    """Check the result with and without optimizers, and for the SQL of another engine that DuckDB can run too."""
     for level, optimizations in (
         (SqlOptimizationLevel.O0, frozenset[DataflowPlanOptimization]()),
         (SqlOptimizationLevel.O5, frozenset((DataflowPlanOptimization.SOURCE_SCAN,))),
@@ -361,33 +364,53 @@ def test_order_with_many_matching_tags_is_counted_once(engine: EhatEngine, it_he
 @pytest.mark.parametrize(
     "where, expected_revenue",
     (
-        # One filter is about one tag. Order 2 has a gift tag and a heavy tag, but no heavy gift tag.
-        ((f"{_IS_GIFT} AND {_WEIGHT} > 2",), 10),
-        ((_IS_GIFT, f"{_WEIGHT} > 2"), 30),
-        ((_IS_GIFT, _IS_SALE), 20),
+        ((_IS_GIFT,), 30),
+        # Orders 3, 4 and 5. Order 2 also has a sale tag, but it's tagged gift.
+        ((f"NOT {_IS_GIFT}",), 280),
+        (("EXISTS(order__tags)",), 230),
+        (("NOT EXISTS(order__tags)",), 80),
+        # Some tag other than gift. The name of the tag of order 5 isn't known.
+        (("EXISTS(order__tags WHERE tag_name <> 'gift')",), 60),
+        (("EXISTS(order__tags WHERE tag_name <> 'gift' OR tag_name IS NULL)",), 220),
+        # Only gift tags.
+        (("EXISTS(order__tags) AND NOT EXISTS(order__tags WHERE tag_name <> 'gift' OR tag_name IS NULL)",), 10),
+        # One `EXISTS` is about one tag. Order 2 has a gift tag and a heavy tag, but no heavy gift tag.
+        (("EXISTS(order__tags WHERE tag_name = 'gift' AND weight > 2)",), 10),
+        ((f"{_IS_GIFT} AND EXISTS(order__tags WHERE weight > 2)",), 30),
+        ((_IS_GIFT, "EXISTS(order__tags WHERE weight > 2)"), 30),
+        ((f"{_IS_GIFT} AND {_IS_SALE}",), 20),
         ((f"{_IS_GIFT} OR {_IS_SALE}",), 70),
-        # There is a tag that isn't a gift. That's true for order 2, which also has a gift tag.
-        ((f"{_TAG_NAME} != 'gift'",), 60),
-        ((f"NOT ({_IS_GIFT})",), 60),
-        # There is a tag without a name. Order 4 has no tags at all.
-        ((f"{_TAG_NAME} IS NULL",), 160),
-        ((f"COALESCE({_TAG_NAME}, 'none') = 'none'",), 160),
-        (("{{ Dimension('order__is_heavy') }}",), 30),
-        (("{{ TimeDimension('order__tagged_at', 'month') }} = '2020-02-01'",), 10),
-        (("{{ Dimension('order__tagged_at').grain('month') }} = '2020-03-01'",), 20),
-        (("{{ Dimension('order__tagged_at').date_part('month') }} = 1",), 230),
-        (("{{ TimeDimension('order__tagged_at') }} = '2020-01-06'",), 40),
-        (("DATE_DIFF('day', TIMESTAMP '2020-01-01', {{ TimeDimension('order__tagged_at', 'day') }}) > 40",), 20),
-        ((f"regexp_matches({_TAG_NAME}, '^s')",), 60),
-        # The metric and the dimension have the same column name.
-        ((_METRIC_WEIGHT + " > 15", f"{_WEIGHT} > 2"), 20),
-        # Two child models.
-        ((_IS_GIFT, "{{ Dimension('order__author') }} = 'a'"), 10),
-        # With filters on the order and the customer.
-        ((_IS_SALE, "{{ Dimension('order__status') }} = 'open'"), 20),
-        ((_IS_SALE, "{{ Dimension('customer__region') }} = 'west'"), 40),
-        # The order's own dimension takes precedence over the one of the notes.
-        (("{{ Dimension('order__visibility') }} = 'internal'",), None),
+        ((f"NOT ({_IS_GIFT} OR {_IS_SALE})",), 240),
+        (("EXISTS(order__tags WHERE tag_name IN ('gift', 'sale'))",), 70),
+        # Order 4 is open and has no tags.
+        ((f"{_IS_GIFT} OR {_IS_OPEN}",), 110),
+        ((f"{_IS_GIFT} AND {_IS_OPEN}",), 30),
+        ((f"{_IS_SALE} OR {_IS_OPEN}", "{{ Dimension('customer__region') }} = 'west'"), 120),
+        ((f"CASE WHEN {_IS_GIFT} THEN 'gift' ELSE {{{{ Dimension('order__status') }}}} END = 'closed'",), 200),
+        ((f"({_IS_GIFT}) = ({_IS_SALE})",), 260),
+        (("EXISTS(order__tags WHERE is_heavy)",), 30),
+        (("EXISTS(order__tags WHERE tagged_at >= '2020-02-01' AND tagged_at < '2020-03-01')",), 10),
+        (("EXISTS(order__tags WHERE tagged_at = '2020-01-06')",), 40),
+        (("EXISTS(order__tags WHERE DATE_TRUNC('month', tagged_at) = '2020-03-01')",), 20),
+        (("EXISTS(order__tags WHERE DATE_DIFF('day', TIMESTAMP '2020-01-01', tagged_at) > 40)",), 20),
+        (("EXISTS(order__tags WHERE extract(month from tagged_at) = 1)",), 230),
+        (("EXISTS(order__tags WHERE regexp_matches(tag_name, '^s'))",), 60),
+        # This operator isn't in the default dialect of the parser.
+        (("EXISTS(order__tags WHERE tag_name ~ 's.*')",), 60),
+        (("exists ( ORDER__TAGS where TAG_NAME = 'gift' and \"tag_name\" <> ') -- it''s' )",), 30),
+        # The entities of a tag.
+        (("EXISTS(order__tags WHERE tag = 6 AND label = 'sale')",), 40),
+        # One link further.
+        (("EXISTS(order__tags WHERE label__label_group = 'promo')",), 70),
+        (("EXISTS(order__tags WHERE label__status = 'old' AND label__label_group = 'promo' AND weight = 1)",), 40),
+        # Two collections, and the entity of another model.
+        ((f"{_IS_GIFT} AND EXISTS(order__order_notes WHERE author = 'a')",), 10),
+        (("EXISTS(order__order_notes WHERE type = 'public')",), 80),
+        (("EXISTS(customer__reviews)",), 150),
+        # Customers that have a closed order. This is about the metric's own table.
+        (("EXISTS(customer__orders WHERE status = 'closed')",), 280),
+        (("{{ Metric('tag_count', ['order']) }} >= 3",), 10),
+        (("{{ Metric('tag_count', ['order']) }} >= 2", _IS_SALE), 20),
     ),
 )
 def test_predicate(  # noqa: D103
@@ -404,7 +427,7 @@ def test_predicate(  # noqa: D103
         (("revenue",), ("order",), (_IS_GIFT,), ((1, 10), (2, 20))),
         # Different filters in the definitions of the metrics. The shared query must not mix them.
         (("gift_revenue", "sale_revenue", "revenue"), (), (), ((30, 60, 310),)),
-        (("gift_revenue", "sale_revenue"), (), ("{{ Dimension('order__status') }} = 'open'",), ((30, 20),)),
+        (("gift_revenue", "sale_revenue"), (), (_IS_OPEN,), ((30, 20),)),
         (
             ("gift_revenue", "sale_revenue"),
             ("order__status",),
@@ -417,12 +440,17 @@ def test_predicate(  # noqa: D103
         (("revenue_per_order",), (), (_IS_SALE,), ((30,),)),
         # The latest day is chosen first, as with other filters in a query. Orders 4 and 5 are from that day.
         (("latest_revenue",), (), (_IS_GIFT,), ((None,),)),
-        (("latest_revenue",), (), (f"{_WEIGHT} = 1",), ((160,),)),
+        (("latest_revenue",), (), ("EXISTS(order__tags WHERE weight = 1)",), ((160,),)),
         (("revenue_to_date",), (), (_IS_GIFT,), ((30,),)),
         (("revenue_last_2_days",), ("metric_time__day",), (_IS_GIFT,), ((_DAY_1, 10), (_DAY_2, 30), (_DAY_3, 20))),
         (("revenue_change",), ("metric_time__day",), (_IS_GIFT,), ((_DAY_1, 10), (_DAY_2, 10), (_DAY_3, None))),
         # Customer c1 has 30 of gift revenue.
         (("revenue",), (), ("{{ Metric('gift_revenue', ['customer']) }} > 5",), ((30,),)),
+        # Without metrics, and through two entities. Customers c1 and c3 have a review.
+        ((), ("order__status",), (_IS_GIFT,), (("open",),)),
+        (("tag_count",), (), ("EXISTS(order__customer__reviews)",), ((6,),)),
+        # All tags of the orders with a gift tag.
+        (("tag_count",), (), (_IS_GIFT,), ((5,),)),
         # The review of c1 follows order 2 and the review of c2 follows order 4, which has no tags.
         (("review_rate",), (), (), ((2 / 5,),)),
         (("review_rate",), (), (_IS_SALE,), ((1 / 2,),)),
@@ -494,95 +522,128 @@ def test_same_as_filter_on_the_entity(
 @pytest.mark.parametrize(
     "where, message",
     (
-        # With `OR`, order 4 matches as it's open. It has no tags, so an `EXISTS` for the whole filter would drop it.
-        (f"{_IS_GIFT} OR {{{{ Dimension('order__status') }}}} = 'open'", "Split this filter"),
-        (f"{_IS_GIFT} AND {{{{ Dimension('order__author') }}}} = 'a'", "Split this filter"),
-        (f"{_METRIC_WEIGHT} > 15 OR {_WEIGHT} > 2", "Split this filter"),
-        # The name is only valid as a child of orders.
+        # A column of the order. In SQL, this could silently be true for each open order that has any tag.
+        ("EXISTS(order__tags WHERE status = 'open')", "status can't be used here(.|\n)*tag_name, weight"),
+        ("EXISTS(order__tags WHERE order__tags.tag_name = 'gift')", "order__tags can't be used here"),
+        ("EXISTS(order__tags WHERE lower(nme) = 'gift')", "nme can't be used here"),
+        ("EXISTS(order__tags WHERE nme ~ 'gift')", "nme can't be used here"),
+        ("EXISTS(order__tags WHERE order__status = 'open')", "order__status can't be used here"),
+        ('EXISTS(order__tags WHERE tag_name = "gift")', "Use single quotes"),
+        ("EXISTS(order__tags WHERE COUNT(*) > 2)", "can't have an aggregation"),
+        ("EXISTS(order__tags WHERE weight IN (SELECT 1))", "can't have a SELECT"),
+        ("EXISTS(order__tags WHERE {{ Dimension('order__tag_name') }} = 'gift')", "without braces"),
+        ("{{ EXISTS(order__tags) }}", "isn't in braces"),
+        ("EXISTS(tags WHERE tag_name = 'gift')", "needs the entity"),
+        ("EXISTS (SELECT 1 FROM order__tags WHERE tag_name = 'gift')", "without SELECT"),
         (
-            "{{ Dimension('order__tag_name', entity_path=['customer']) }} = 'gift'",
-            "does not match any of the available",
+            "EXISTS(order__tag WHERE tag_name = 'gift')",
+            "There is no `order__tag`(.|\n)*`order__tags`, `order__order_notes`",
         ),
+        ("EXISTS(review__review_votes)", "Entity\\('review'\\)"),
+        # Used like a field of the order.
+        ("{{ Dimension('order__tag_name') }} = 'gift'", "EXISTS\\(order__tags WHERE tag_name = ...\\)"),
+        ("{{ TimeDimension('order__tagged_at', 'month') }} = '2020-01-01'", "EXISTS\\(order__tags WHERE tagged_at"),
     ),
 )
-def test_invalid_items(engine: EhatEngine, where: str, message: str) -> None:
+def test_invalid_filters(engine: EhatEngine, where: str, message: str) -> None:
     """These are found when the query is parsed, without a plan."""
     with pytest.raises(InvalidQueryException, match=message):
         engine._query_parser.parse_and_validate_query(metric_names=("orders",), where_constraint_strs=(where,))
 
 
-def test_invalid_items_in_metric_definition(it_helpers: IntegrationTestHelpers) -> None:
+def test_invalid_filter_in_metric_definition(it_helpers: IntegrationTestHelpers) -> None:
     """The filter of a metric is checked like one in a query."""
-    old_filter = """filter: "{{ Dimension('order__tag_name') }} = 'sale'"\n---"""
-    new_filter = old_filter.replace("'sale'", "'sale' OR {{ Dimension('order__status') }} = 'open'")
-    engine = _create_engine(it_helpers, _MANIFEST_YAML.replace(old_filter, new_filter))
-    with pytest.raises(InvalidQueryException, match="Split this filter"):
+    engine = _create_engine(
+        it_helpers,
+        _MANIFEST_YAML.replace(
+            "filter: \"EXISTS(order__tags WHERE tag_name = 'sale')", 'filter: "EXISTS(order__tags WHERE status = 1)'
+        ),
+    )
+    with pytest.raises(InvalidQueryException, match="status can't be used here"):
         engine._query_parser.parse_and_validate_query(metric_names=("sale_revenue",))
 
 
-@pytest.mark.parametrize(
-    "where, message",
-    (
-        (f"{_IS_GIFT} OR order__status = 'open'", "Split this filter(.|\n)*other columns: 'order__status'"),
-        # The columns aren't known if the SQL can't be parsed, or if the parser reads the first column as a time unit.
-        (f"{_TAG_NAME} ~ 'gift' OR order__status = 'open'", "Can't find the columns"),
-        (
-            "DATE_TRUNC(order__status, {{ TimeDimension('order__tagged_at', 'day') }}) = '2020-01-01'",
-            "Can't find the columns",
-        ),
-    ),
-)
-def test_invalid_columns(engine: EhatEngine, where: str, message: str) -> None:
-    """Columns without a template are only known in the rendered SQL, so these are found with the plan."""
-    with pytest.raises(InvalidQueryException, match=message):
-        engine.explain(EhatQueryRequest.create(metric_names=("orders",), where_constraints=(where,)))
+@pytest.mark.parametrize("condition, expected_count", (("weight = 1", 1), ("weight > RANDOM()", 2)))
+def test_shared_rows_of_random_condition(engine: EhatEngine, condition: str, expected_count: int) -> None:
+    """The metric compares two days. Their rows can only be read once if they would be the same each time."""
+    sql = engine.explain(
+        EhatQueryRequest.create(
+            metric_names=("revenue_change",),
+            group_by_names=("metric_time__day",),
+            where_constraints=(f"EXISTS(order__tags WHERE {condition})",),
+            dataflow_plan_optimizations=frozenset((DataflowPlanOptimization.COMMON_SUBGRAPH_DEDUPLICATION,)),
+        )
+    ).sql_statement.sql
+    if sql.count(condition) != expected_count:
+        pytest.fail(f"Expected the condition {expected_count} times in\n{sql}")
 
 
-def test_ambiguous_name(it_helpers: IntegrationTestHelpers) -> None:
-    """The name of a dimension in two child models can't be resolved."""
-    engine = _create_engine(it_helpers, _MANIFEST_YAML.replace("{name: author,", "{name: tag_name, expr: author,"))
-    with pytest.raises(InvalidQueryException, match="ambiguous(.|\n)*'order_notes' and semantic model 'order_tags'"):
-        engine.explain(EhatQueryRequest.create(metric_names=("orders", "revenue"), where_constraints=(_IS_GIFT,)))
+def test_sql_of_the_warehouse(engine: EhatEngine, it_helpers: IntegrationTestHelpers) -> None:
+    """An `EXISTS` that reads a table isn't changed."""
+    table = f"{it_helpers.source_schema}.fo_order_tags"
+    where = f"EXISTS (SELECT 1 FROM {table} AS t WHERE t.tag_id = {{{{ Entity('order') }}}} AND t.tag_name = 'sale')"
+    _check_rows(engine, it_helpers.sql_client, ("revenue",), (where,), ((160,),))
 
-    # Reviews don't have an order, so another name for one of the dimensions wouldn't help.
-    with pytest.raises(InvalidQueryException) as exception_info:
+
+def test_metric_without_the_entity(engine: EhatEngine) -> None:
+    """Reviews don't have an order. Skipping the filter for them would be a silently wrong result."""
+    with pytest.raises(InvalidQueryException, match="SimpleMetric\\('reviews'\\)"):
         engine.explain(EhatQueryRequest.create(metric_names=("orders", "reviews"), where_constraints=(_IS_GIFT,)))
-    if "ambiguous" in str(exception_info.value):
-        pytest.fail(f"Unexpected error: {exception_info.value}")
+
+
+def test_field_in_two_models(it_helpers: IntegrationTestHelpers) -> None:
+    """A field one link further isn't clear if two models have it."""
+    manifest_yaml = (
+        _MANIFEST_YAML
+        + """---
+semantic_model:
+  name: more_labels
+  node_relation: {schema_name: $schema, alias: fo_labels}
+  primary_entity: other_label
+  entities: [{name: label, type: unique, expr: label_name}]
+  dimensions: [{name: label_group, type: categorical}]
+"""
+    )
+    engine = _create_engine(it_helpers, manifest_yaml)
+    with pytest.raises(
+        InvalidQueryException, match="`label__label_group` isn't clear(.|\n)*`labels` and `more_labels`"
+    ):
+        engine.explain(
+            EhatQueryRequest.create(
+                metric_names=("orders",), where_constraints=("EXISTS(order__tags WHERE label__label_group = 'promo')",)
+            )
+        )
 
 
 @pytest.mark.parametrize(
-    "old, new",
+    "old, new, message",
     (
-        # A tag that is only valid for some dates.
         (
             "- {name: weight, type: categorical}",
             """- {name: valid_from, type: time, type_params: {time_granularity: day, validity_params: {is_start: true}}}
     - {name: valid_to, type: time, type_params: {time_granularity: day, validity_params: {is_end: true}}}""",
+            "only valid for a period",
         ),
-        # Tags and orders that belong to the same partition.
         (
-            "- {name: status, type: categorical}",
-            "- {name: tagged_at, type: time, is_partition: true, type_params: {time_granularity: day}}",
+            "{name: tagged_at, type: time, type_params",
+            "{name: tagged_at, type: time, is_partition: true, type_params",
+            "partitions",
         ),
     ),
 )
-def test_models_that_need_more_than_the_entity(it_helpers: IntegrationTestHelpers, old: str, new: str) -> None:
-    """If the entity isn't enough to match rows, the filter would have wrong results, so it's not available."""
-    manifest_yaml = _MANIFEST_YAML.replace(old, new)
-    if "is_partition" in new:
-        manifest_yaml = manifest_yaml.replace(
-            "{name: tagged_at, type: time, type_params", "{name: tagged_at, type: time, is_partition: true, type_params"
-        )
-    engine = _create_engine(it_helpers, manifest_yaml)
-    with pytest.raises(InvalidQueryException, match="does not match any of the available"):
+def test_models_that_need_more_than_the_entity(
+    it_helpers: IntegrationTestHelpers, old: str, new: str, message: str
+) -> None:
+    """If the entity isn't enough to find the rows, the filter could have a wrong result."""
+    engine = _create_engine(it_helpers, _MANIFEST_YAML.replace(old, new))
+    with pytest.raises(InvalidQueryException, match=message):
         engine.explain(EhatQueryRequest.create(metric_names=("orders",), where_constraints=(_IS_GIFT,)))
 
 
-@pytest.mark.parametrize("group_by_name", ("order__tag_name", "order__tagged_at", "order__tagged_at__month"))
+@pytest.mark.parametrize("group_by_name", ("order__tag_name", "order__tags__tag_name", "order__tagged_at__month"))
 def test_group_by_is_rejected(engine: EhatEngine, group_by_name: str) -> None:  # noqa: D103
     for metric_name in ("orders", "gift_share"):
-        with pytest.raises(InvalidQueryException, match="can only be used in a filter"):
+        with pytest.raises(InvalidQueryException, match="There can be many of those for each `order`"):
             engine.explain(EhatQueryRequest.create(metric_names=(metric_name,), group_by_names=(group_by_name,)))
 
 
@@ -601,28 +662,33 @@ def test_group_by_is_rejected(engine: EhatEngine, group_by_name: str) -> None:  
 )
 @pytest.mark.parametrize("level", (SqlOptimizationLevel.O0, SqlOptimizationLevel.O5))
 def test_rendered_match(engine: EhatEngine, renderer: DefaultSqlPlanRenderer, level: SqlOptimizationLevel) -> None:
-    """All engines compare the quoted entity of an order with the one of a tag. Only DuckDB can run in this test."""
+    """All engines quote the names that are SQL words, in the join and in the condition. Only DuckDB can run here."""
     sql_plan = engine.explain(
-        EhatQueryRequest.create(metric_names=("revenue",), where_constraints=(_IS_GIFT,), sql_optimization_level=level)
+        EhatQueryRequest.create(
+            metric_names=("revenue",),
+            where_constraints=("EXISTS(order__order_notes WHERE type = 'public')",),
+            sql_optimization_level=level,
+        )
     ).convert_to_sql_plan_result.sql_plan
     sql = renderer.render_sql_plan(sql_plan).sql
-    is_semi_join = renderer.EXPR_RENDERER.sql_engine in (SqlEngine.DUCKDB, SqlEngine.DATABRICKS)
-    # e.g. `subq_3."order" = subq_4."order"`
-    match = re.search(r"(subq_\d+)\.([`\"])order\2 = (subq_\d+)\.\2order\2", sql, re.IGNORECASE)
-    if match is None or match[1] == match[3] or ("SEMI JOIN" if is_semi_join else "WHERE EXISTS (") not in sql:
-        pytest.fail(f"Expected a match of orders and tags in\n{sql}")
+    # e.g. `subq_3.order_id = subq_4."order"` and `"type" = 'public'`
+    if re.search(r"= subq_\d+\.([`\"])order\1", sql, re.IGNORECASE) is None:
+        pytest.fail(f"Expected a match of orders and notes in\n{sql}")
+    if re.search(r"([`\"])type\1 = 'public'", sql, re.IGNORECASE) is None:
+        pytest.fail(f"Expected a quoted name in the condition in\n{sql}")
 
 
 def test_queried_models(engine: EhatEngine) -> None:
-    """The query and its dataflow plan include the model of the metric and the child model."""
+    """The query and its dataflow plan include the models that are only read for the filter."""
+    where = "EXISTS(order__tags WHERE label__label_group = 'promo')"
     query_models = engine._query_parser.parse_and_validate_query(
-        metric_names=("orders",), where_constraint_strs=(_IS_GIFT,)
+        metric_names=("orders",), where_constraint_strs=(where,)
     ).queried_semantic_models
     plan_models = engine.explain(
-        EhatQueryRequest.create(metric_names=("orders",), where_constraints=(_IS_GIFT,))
+        EhatQueryRequest.create(metric_names=("orders",), where_constraints=(where,))
     ).dataflow_plan.source_semantic_models
     for models in (query_models, plan_models):
-        if {model.semantic_model_name for model in models} != {"orders", "order_tags"}:
+        if {model.semantic_model_name for model in models} != {"orders", "order_tags", "labels"}:
             pytest.fail(f"Unexpected models: {models}")
 
     # A plan for filled dates tests the filter in a join as well.
@@ -642,37 +708,30 @@ def test_queried_models(engine: EhatEngine) -> None:
         pytest.fail(f"Unexpected models: {join_models}")
 
 
-def test_listed_dimensions(engine: EhatEngine) -> None:
-    """Filter-only dimensions are only listed on request, and never with the items for the group-by."""
-    names_and_flags = {
-        (dimension.dunder_name, dimension.filter_only)
-        for dimension in engine.list_dimensions(metric_names=["orders"], include_filter_only=True)
+def test_listed_collections(engine: EhatEngine) -> None:
+    """Collections are listed with their fields and not with the items for the group-by."""
+    path_to_fields = {
+        collection.dunder_name: set(collection.field_names) for collection in engine.list_collections(["orders"])
     }
-    group_by_names = {"metric_time__day", "order__ordered_at", "order__status", "order__visibility", "customer__region"}
-    filter_only_names = {
-        "order__tag_name",
-        "order__weight",
-        "order__is_heavy",
-        "order__tagged_at",
-        "order__author",
-    }
-    if names_and_flags != {(name, False) for name in group_by_names} | {(name, True) for name in filter_only_names}:
-        pytest.fail(f"Unexpected dimensions: {names_and_flags}")
-
-    orders_metric = next(metric for metric in engine.list_metrics() if metric.name == "orders")
-    for dimensions in (
-        engine.list_dimensions(metric_names=["orders"]),
-        engine.simple_dimensions_for_metrics(["orders"]),
-        orders_metric.dimensions,
-    ):
-        if {dimension.dunder_name for dimension in dimensions} != group_by_names:
-            pytest.fail(f"Unexpected dimensions: {dimensions}")
+    if path_to_fields != {
+        "order__tags": {
+            *("tag_name", "weight", "is_heavy", "tagged_at", "tag", "label"),
+            *("label__label_group", "label__status"),
+        },
+        "order__order_notes": {"author", "type", "note"},
+        "customer__orders": {"ordered_at", "status", "order"},
+        "customer__reviews": {"reviewed_at", "review"},
+    }:
+        pytest.fail(f"Unexpected collections: {path_to_fields}")
     if any("tag" in str(item) for item in engine.list_group_bys(metric_names=["orders"])):
-        pytest.fail("Filter-only dimensions must not be listed as a group-by")
+        pytest.fail("Collections must not be listed as a group-by")
 
-    # Reviews can't be filtered by tags, so this isn't valid for both metrics.
-    if any(
-        dimension.filter_only
-        for dimension in engine.list_dimensions(metric_names=["orders", "reviews"], include_filter_only=True)
-    ):
-        pytest.fail("Only dimensions that are valid for all metrics should be listed")
+    # Reviews don't have an order.
+    common_paths = {collection.dunder_name for collection in engine.list_collections(["orders", "reviews"])}
+    if common_paths != {"customer__orders", "customer__reviews"}:
+        pytest.fail(f"Unexpected collections: {common_paths}")
+
+    for collection in engine.list_collections(["orders"]):
+        engine._query_parser.parse_and_validate_query(
+            metric_names=("orders",), where_constraint_strs=(collection.filter_example,)
+        )

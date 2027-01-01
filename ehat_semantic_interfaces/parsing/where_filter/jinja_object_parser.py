@@ -18,6 +18,7 @@ from ehat_semantic_interfaces.parsing.text_input.valid_method import (
     ConfiguredValidMethodMapping,
     ValidMethodMapping,
 )
+from ehat_semantic_interfaces.parsing.where_filter.exists_template import ExistsTemplate
 from ehat_semantic_interfaces.parsing.where_filter.parameter_set_factory import (
     ParameterSetFactory,
     QueryItemLocation,
@@ -57,8 +58,9 @@ class JinjaObjectParser:
             if query_item_location == QueryItemLocation.ORDER_BY
             else ConfiguredValidMethodMapping.DEFAULT_MAPPING
         )
+        exists_template = ExistsTemplate.parse(where_sql_template)
         descriptions = JinjaObjectParser.parse_item_descriptions(
-            where_sql_template, valid_method_mapping=valid_method_mapping
+            exists_template.render(("TRUE",) * len(exists_template.calls)), valid_method_mapping=valid_method_mapping
         )
 
         """
@@ -129,4 +131,5 @@ class JinjaObjectParser:
             time_dimension_call_parameter_sets=tuple(time_dimension_call_parameter_sets),
             entity_call_parameter_sets=tuple(entity_call_parameter_sets),
             metric_call_parameter_sets=tuple(metric_call_parameter_sets),
+            exists_call_parameter_sets=exists_template.calls,
         )

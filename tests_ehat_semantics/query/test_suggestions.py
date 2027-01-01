@@ -92,10 +92,6 @@ def test_suggestions_for_defined_where_filter(  # noqa: D103
             ),
         ),
     )
-    # With this entity, `listing__paid_at` would be valid in a filter as bookings are a child of listings.
-    for semantic_model in modified_manifest.semantic_models:
-        if semantic_model.name == "bookings_source":
-            semantic_model.entities = [entity for entity in semantic_model.entities if entity.name != "listing"]
 
     semantic_manifest_lookup = SemanticManifestLookup(modified_manifest)
 

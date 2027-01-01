@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Dict, FrozenSet, List, Optional, Sequence, Set, Tuple
 
+import sqlglot
 from ehat_semantics.dag.ehat_dag import DagId
 from ehat_semantics.dag.id_prefix import StaticIdPrefix
 from ehat_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
@@ -14,9 +15,10 @@ from ehat_semantics.specs.instance_spec import InstanceSpec
 from ehat_semantics.specs.spec_set import InstanceSpecSet
 from ehat_semantics.specs.time_dimension_spec import TimeDimensionSpec
 from ehat_semantics.specs.where_filter.where_filter_spec import WhereFilterSpec
-from ehat_semantics.sql.sql_column_names import extract_unqualified_column_names
 from ehat_semantics.sql.sql_join_type import SqlJoinType
 from ehat_semantics.toolkit.ehat_logging.lazy_formattable import LazyFormat
+from sqlglot.errors import SqlglotError
+from sqlglot.tokens import TokenType
 from typing_extensions import override
 
 from ehat.dataflow.builder.aggregation_helper import NullFillValueMapping
@@ -128,6 +130,66 @@ _SAFE_PURE_FILTER_AST_KEYS: FrozenSet[str] = frozenset(
         "timestamp",
     )
 )
+
+
+def _extract_unqualified_column_names(where_sql: str) -> Optional[FrozenSet[str]]:
+    """Parse a SQL boolean expression via `sqlglot` and return lowercased unqualified column names.
+
+    Intent: prove complete, deterministic column dependencies before moving a filter or inserting
+    pre-aggregation. Only pure expression AST node keys in `_SAFE_PURE_FILTER_AST_KEYS` are allowed,
+    every `Var` must appear inside `INTERVAL`/`EXTRACT`/`DataType`, and every bare identifier token
+    in `sqlglot.tokenize(where_sql)` must match an extracted AST column or allowed `Var` (catching
+    parser normalizations such as `DATE_TRUNC(col_grain, metric_time__day)` turning `col_grain`
+    into a string literal). Any violation returns `None` so the optimizer conservatively bails out.
+
+    Example:
+        "user__home_state_latest = 'CA' AND LOWER(country) = 'us'" -> frozenset({"user__home_state_latest", "country"})
+        "DATE_TRUNC(user__reporting_grain, metric_time__day) >= '2020-03-01'" -> None
+        "user__home_state_latest = 'CA' AND uniform(0, 100, 42) < 50" -> None
+    """
+    try:
+        parsed = sqlglot.parse_one(where_sql)
+        tokens = sqlglot.Tokenizer().tokenize(where_sql)
+    except SqlglotError:
+        return None
+
+    column_names: Set[str] = set()
+    allowed_var_names: Set[str] = set()
+    # Use `find_all(sqlglot.exp.Expression)` (not `.walk()`, which yielded 3-tuples in sqlglot 20.x-22.x)
+    # and `Tokenizer().tokenize(...)` (not `sqlglot.tokenize`, added later) for full `sqlglot>=20.0.0` support.
+    for ast_node in parsed.find_all(sqlglot.exp.Expression):
+        if ast_node.key not in _SAFE_PURE_FILTER_AST_KEYS:
+            return None
+        if ast_node.key == "var":
+            parent = ast_node.parent
+            allowed_var = parent is not None and (
+                (parent.key == "interval" and ast_node is parent.args.get("unit"))
+                or (parent.key == "extract" and ast_node is parent.this)
+                or parent.key == "datatype"
+            )
+            if not allowed_var:
+                return None
+            allowed_var_names.add(ast_node.name.lower())
+        elif ast_node.key == "column":
+            if ast_node.args.get("table"):
+                return None
+            column_names.add(ast_node.name.lower())
+
+    # Cross-check raw identifier tokens so parser normalizations (e.g. `DATE_TRUNC(col_name, ts)`)
+    # cannot silently drop a column dependency by rewriting an identifier token into a literal.
+    for idx, token in enumerate(tokens):
+        if token.token_type in (TokenType.VAR, TokenType.IDENTIFIER):
+            next_token = tokens[idx + 1] if idx + 1 < len(tokens) else None
+            if next_token is not None and next_token.token_type is TokenType.L_PAREN:
+                continue
+            prev_token = tokens[idx - 1] if idx > 0 else None
+            if prev_token is not None and prev_token.token_type is TokenType.COLON:
+                continue
+            normalized_token = token.text.strip('"`[]').lower()
+            if normalized_token not in column_names and normalized_token not in allowed_var_names:
+                return None
+
+    return frozenset(column_names)
 
 
 def _select_scd_metric_time_spec(dataset: DataSet) -> Optional[TimeDimensionSpec]:
@@ -687,9 +749,7 @@ class CumulativePreAggregationOptimizer(
             pushed_specs: List[WhereFilterSpec] = []
             post_specs: List[WhereFilterSpec] = []
             for filter_spec in where_node.filter_specs:
-                sql_cols = extract_unqualified_column_names(
-                    filter_spec.where_sql, allowed_ast_keys=_SAFE_PURE_FILTER_AST_KEYS
-                )
+                sql_cols = _extract_unqualified_column_names(filter_spec.where_sql)
                 if sql_cols is None:
                     return None
 

@@ -38,30 +38,51 @@ pip install "ehat @ git+https://github.com/nhandel/ehat.git@<commit>"
 To see how a query is compiled, start with [`EhatEngine.explain`](ehat/engine/ehat_engine.py). It needs a
 [`SqlClient`](ehat/protocols/sql_client.py) to choose the SQL dialect. Only `EhatEngine.query` runs SQL.
 
-## Filter by a child model
+## Filter by rows in another table
 
-An order can have many tags. If `orders` has the primary (or unique) entity `order`, and `order_tags` has the foreign
-entity `order`, a metric of `orders` can be filtered by the dimensions of `order_tags`:
+An order can have many tags. Joining them would count an order once per tag, so `order__tag_name` can't be used like a
+normal field. Use `EXISTS` in a filter instead:
 
 ```
-{{ Dimension('order__tag_name') }} = 'gift'
+EXISTS(order__tags WHERE tag_name = 'gift')
 ```
 
-This keeps the orders that have a matching tag, using `EXISTS` (or `SEMI JOIN` in DuckDB and Databricks). An order with
-three such tags still counts once. Grouping by `order__tag_name` is an error, as it would count that order three times.
+This is true if the order has at least one tag that meets the whole condition. An order with three gift tags counts once.
+Everything else is normal SQL, so `NOT`, `AND`, `OR` and `CASE` work, also with other fields:
 
-- **One filter is about one tag.** `tag_name = 'gift' AND weight > 2` needs a single tag with both. As two separate
-  filters, two different tags can match.
-- **`!=` and `NOT` are about a tag too.** `tag_name != 'gift'` keeps orders that have some tag other than `gift`, even if
-  they also have a `gift` tag. It doesn't mean "orders without a `gift` tag", and there is no filter for that yet.
-- **Orders without tags never match**, not even with `tag_name IS NULL`.
-- **Don't mix models in one filter.** A filter with `order__tag_name` can't also have `order__status` or a dimension of
-  another child model. That's an error, also if `order__status` is written without a template. Use separate filters,
-  which are combined with `AND`. SQL that ehat can't parse to check this is an error too.
-- A dimension that can be reached with a normal join takes precedence over one with the same name in a child model. A name
-  that's in two child models is an error.
-- Only direct children of the metric's model work. Not available: entities and custom time grains of the child, children
-  with a validity window, and children that have a partition column in common with the metric's model.
+| Orders that | Filter |
+| --- | --- |
+| have a gift tag | `EXISTS(order__tags WHERE tag_name = 'gift')` |
+| don't have a gift tag, or have no tags | `NOT EXISTS(order__tags WHERE tag_name = 'gift')` |
+| have a tag other than gift | `EXISTS(order__tags WHERE tag_name <> 'gift')` |
+| have only gift tags | `EXISTS(order__tags) AND NOT EXISTS(order__tags WHERE tag_name <> 'gift' OR tag_name IS NULL)` |
+| have no tags | `NOT EXISTS(order__tags)` |
+| have a tag that is both gift and heavy | `EXISTS(order__tags WHERE tag_name = 'gift' AND weight > 2)` |
+| have a gift tag and a sale tag | `EXISTS(order__tags WHERE tag_name = 'gift') AND EXISTS(order__tags WHERE tag_name = 'sale')` |
+| have a gift tag or are open | `EXISTS(order__tags WHERE tag_name = 'gift') OR {{ Dimension('order__status') }} = 'open'` |
+
+`order__tags` is the entity `order`, and the name of the rows that belong to it. A model with the foreign entity `order`
+has such rows. They're called by the name of the model, or by `related_name`:
+
+```yaml
+semantic_model:
+  name: order_tags
+  entities:
+    - {name: order, type: foreign, expr: order_id, related_name: tags}
+    - {name: product, type: foreign, expr: product_id}
+```
+
+If a model links to the same entity twice, such as the buyer and the seller of a sale, each link needs its own
+`related_name`.
+
+In the condition, write the fields of a tag by their name, without braces. Fields of a model that the tag links to work
+too, such as `product__category`. Other names are an error that lists the fields, so a condition can't compare a tag with a
+field of its order. The time range of a query is about the metric, and not about the tags.
+
+`EhatEngine.list_collections(metric_names)` returns the names and fields that can be used. Not available: models with
+validity windows or partitions, and an `EXISTS` in another one. `EXISTS (SELECT ...)` goes to the warehouse unchanged.
+
+To filter by a number of rows, use a metric: `{{ Metric('tag_count', ['order']) }} >= 3`.
 
 ## Work on it
 

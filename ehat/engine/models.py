@@ -102,8 +102,6 @@ class Dimension(SearchableElement):
     is_partition: bool = False
     expr: Optional[str] = None
     label: Optional[str] = None
-    # Whether this can be used in the filter of a query but not in the group-by.
-    filter_only: bool = False
 
     @classmethod
     def from_pydantic(
@@ -111,7 +109,6 @@ class Dimension(SearchableElement):
         pydantic_dimension: SemanticManifestDimension,
         entity_links: Tuple[EntityReference, ...],
         semantic_model_reference: SemanticModelReference,
-        filter_only: bool = False,
     ) -> Dimension:
         """Build from pydantic Dimension and entity_key."""
         qualified_name = DimensionSpec(element_name=pydantic_dimension.name, entity_links=entity_links).dunder_name
@@ -134,7 +131,6 @@ class Dimension(SearchableElement):
             label=pydantic_dimension.label,
             entity_links=entity_links,
             semantic_model_reference=semantic_model_reference,
-            filter_only=filter_only,
         )
 
     @property
@@ -187,6 +183,27 @@ class Entity(SearchableElement):
     @property
     def default_search_and_sort_attribute(self) -> str:  # noqa: D102
         return self.name if self.role is None else self.role
+
+
+@dataclass(frozen=True)
+class Collection(SearchableElement):
+    """Rows that an entity can have many of, such as the tags of an order. They can only be used in a filter."""
+
+    # The name in a filter, e.g. `order__tags`.
+    dunder_name: str
+    # The names of the fields in the condition, e.g. `tag_name`, or `label__color` for a field that's one link further.
+    field_names: Tuple[str, ...]
+    semantic_model_reference: SemanticModelReference
+
+    @property
+    def filter_example(self) -> str:
+        """A filter to start from, e.g. `EXISTS(order__tags WHERE tag_name IS NOT NULL)`."""
+        condition = f" WHERE {self.field_names[0]} IS NOT NULL" if len(self.field_names) > 0 else ""
+        return f"EXISTS({self.dunder_name}{condition})"
+
+    @property
+    def default_search_and_sort_attribute(self) -> str:  # noqa: D102
+        return self.dunder_name
 
 
 @dataclass(frozen=True)

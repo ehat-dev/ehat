@@ -35,10 +35,9 @@ Names in the generated SQL are the same as in MetricFlow, including `mf_internal
 - Join multiple foreign entities of a semantic model to the same entity, such as the buyer and seller of an order to
   `user`. Give each of them a `role`, and use `buyer__country` and `seller__country` in queries. Previously, `role` was
   ignored
-- Filter a metric by a dimension of a model with many rows for each row of the metric, such as orders by the name of
-  their tags, without counting an order more than once. These dimensions can't be used to group.
-  `EhatEngine.list_dimensions(metric_names, include_filter_only=True)` lists them with `filter_only=True`. See
-  [Filter by a child model](README.md#filter-by-a-child-model)
+- Filters with `EXISTS(order__tags WHERE tag_name = 'gift')`, for models that have many rows for each row of the metric's
+  model. Each order still counts once. `EhatEngine.list_collections()` lists what can be used, and `related_name` of a
+  foreign entity sets the name. See the README
 
 ### Changed
 

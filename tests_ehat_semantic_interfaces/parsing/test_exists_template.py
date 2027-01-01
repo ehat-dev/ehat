@@ -1,0 +1,88 @@
+"""Tests finding `EXISTS(order__tags WHERE ...)` in the SQL template of a filter."""
+
+from __future__ import annotations
+
+import logging
+from typing import Optional, Sequence, Tuple
+
+import pytest
+
+from ehat_semantic_interfaces.call_parameter_sets import InvalidExistsException
+from ehat_semantic_interfaces.implementations.filters.where_filter import PydanticWhereFilter
+from ehat_semantic_interfaces.parsing.where_filter.exists_template import ExistsTemplate
+
+logger = logging.getLogger(__name__)
+
+
+@pytest.mark.parametrize(
+    "template, expected_calls, expected_rendered",
+    (
+        ("EXISTS(order__tags)", (("order__tags", None),), "x0"),
+        ("exists ( Order__Tags\n where a = 1 )", (("order__tags", "a = 1"),), "x0"),
+        (
+            "NOT EXISTS(order__tags WHERE (a = 1) OR b IN (2, 3)) AND (EXISTS(a__b__c) OR x)",
+            (("order__tags", "(a = 1) OR b IN (2, 3)"), ("a__b__c", None)),
+            "NOT x0 AND (x1 OR x)",
+        ),
+        # Parentheses and words in texts and quoted names don't count.
+        (
+            "EXISTS(a__b WHERE c = ') WHERE it''s (' AND \")\" = 1)",
+            (("a__b", "c = ') WHERE it''s (' AND \")\" = 1"),),
+            "x0",
+        ),
+        ("x = 'EXISTS(a__b)' AND EXISTS(a__b)", (("a__b", None),), "x = 'EXISTS(a__b)' AND x0"),
+        (
+            "{{ Dimension('order__status') }} = 'open' OR EXISTS(order__tags WHERE c = '{{')",
+            (("order__tags", "c = '{{'"),),
+            "{{ Dimension('order__status') }} = 'open' OR x0",
+        ),
+        # SQL for the warehouse
+        ("EXISTS (SELECT 1 FROM a__b WHERE c = 1)", (), None),
+        ("EXISTS(WITH t AS (SELECT 1) SELECT * FROM t) OR EXISTS((SELECT 1))", (), None),
+        ("exists(tags, tag -> tag = 'gift')", (), None),
+        ("EXISTS(SELECT 1 FROM t WHERE EXISTS(SELECT 2)) AND EXISTS(a__b)", (("a__b", None),), None),
+        ("not_exists(a__b) = 'it", (), None),
+    ),
+)
+def test_valid_templates(
+    template: str, expected_calls: Sequence[Tuple[str, Optional[str]]], expected_rendered: Optional[str]
+) -> None:
+    """Without an expected result, the SQL for the warehouse shouldn't change."""
+    exists_template = ExistsTemplate.parse(template)
+    assert [(call.path, call.condition) for call in exists_template.calls] == list(expected_calls)
+    rendered = exists_template.render([f"x{index}" for index in range(len(exists_template.calls))])
+    assert rendered == (expected_rendered or template.replace("EXISTS(a__b)", "x0"))
+
+
+@pytest.mark.parametrize(
+    "template, message",
+    (
+        ("EXISTS(tags)", "needs the entity"),
+        ("EXISTS(a__b t WHERE t.c = 1)", "Can't read EXISTS("),
+        ("EXISTS(a__b c = 1)", "Can't read EXISTS("),
+        ("EXISTS(a__b WHERE )", "needs a condition after WHERE"),
+        ("EXISTS(a__b WHERE (c = 1)", "no closing parenthesis"),
+        ("EXISTS(a__b WHERE c = 'x)", "Can't find the end of a text"),
+        ("EXISTS(a__b WHERE c = 'it\\'s')", "Can't find the end of a text"),
+        ("EXISTS(a__b WHERE c = 1 -- )\n)", "can't have a comment"),
+        ("EXISTS(a__b WHERE EXISTS(c__d))", "can't have another EXISTS"),
+        ("EXISTS(a__b WHERE {{ Dimension('a__c') }} = 1)", "without braces"),
+        ("{{ EXISTS(a__b) }}", "isn't in braces"),
+    ),
+)
+def test_invalid_templates(template: str, message: str) -> None:  # noqa: D103
+    with pytest.raises(InvalidExistsException) as exception_info:
+        ExistsTemplate.parse(template)
+    assert message in str(exception_info.value)
+
+
+def test_call_parameter_sets() -> None:
+    """The entity can be reached through others, and the fields of the row are found as before."""
+    call_parameter_sets = PydanticWhereFilter(
+        where_sql_template="EXISTS(order__customer__tags WHERE a = 1) OR {{ Dimension('order__status') }} = 'open'"
+    ).call_parameter_sets(custom_granularity_names=())
+    (exists_call,) = call_parameter_sets.exists_call_parameter_sets
+    assert exists_call.entity.entity_reference.element_name == "customer"
+    assert [entity.element_name for entity in exists_call.entity.entity_path] == ["order"]
+    assert exists_call.collection_name == "tags"
+    assert len(call_parameter_sets.dimension_call_parameter_sets) == 1

@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Optional, Tuple
 
+from ehat_semantic_interfaces.naming.keywords import DUNDER
 from ehat_semantic_interfaces.references import (
     DimensionReference,
     EntityReference,
@@ -53,6 +54,27 @@ class MetricCallParameterSet:
 
 
 @dataclass(frozen=True)
+class ExistsCallParameterSet:
+    """When `EXISTS(order__tags WHERE weight > 2)` is used in a where filter, the parts of it.
+
+    This is not a Jinja object, and it's true if the order has at least one tag that meets the condition.
+    """
+
+    # The entity that has the rows, e.g. `order`.
+    entity: EntityCallParameterSet
+    # The name of the rows as seen from the entity, e.g. `tags`.
+    collection_name: str
+    # The SQL after `WHERE`, e.g. `weight > 2`.
+    condition: Optional[str] = None
+
+    @property
+    def path(self) -> str:
+        """The name of the rows in a query, e.g. `order__tags`."""
+        entity_names = (*self.entity.entity_path, self.entity.entity_reference)
+        return DUNDER.join((*(entity.element_name for entity in entity_names), self.collection_name))
+
+
+@dataclass(frozen=True)
 class JinjaCallParameterSets:
     """The calls for metric items made in the Jinja template of the where filter."""
 
@@ -60,7 +82,12 @@ class JinjaCallParameterSets:
     time_dimension_call_parameter_sets: Tuple[TimeDimensionCallParameterSet, ...] = ()
     entity_call_parameter_sets: Tuple[EntityCallParameterSet, ...] = ()
     metric_call_parameter_sets: Tuple[MetricCallParameterSet, ...] = ()
+    exists_call_parameter_sets: Tuple[ExistsCallParameterSet, ...] = ()
 
 
 class ParseJinjaObjectException(Exception):  # noqa: D101
     pass
+
+
+class InvalidExistsException(ParseJinjaObjectException):
+    """An `EXISTS` in a filter can't be used as written. The message says what to change."""

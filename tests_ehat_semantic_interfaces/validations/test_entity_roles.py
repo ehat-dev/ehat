@@ -246,3 +246,30 @@ def test_common_entities() -> None:
     entity_names = sorted(issue.message.split("`")[1] for issue in issues)
     if entity_names != ["company", "order", "visit"]:
         pytest.fail(f"Got {[issue.message for issue in issues]}")
+
+
+def test_related_name() -> None:
+    """The name is kept in the JSON, and it isn't a name in its own semantic model."""
+    manifest = _load(orders_entities=(_BUYER.replace("}", ", related_name: purchases}"), _SELLER))
+    errors = _find_errors(manifest)
+    if errors:
+        pytest.fail(f"Got {errors}")
+    related_names = [entity.related_name for entity in manifest.semantic_models[0].entities]
+    if related_names != [None, "purchases", None]:
+        pytest.fail(f"Got {related_names}")
+
+
+def test_related_name_of_entity_that_is_not_foreign() -> None:  # noqa: D103
+    _check_has_error(
+        _load(users_entities=(_USER.replace("}", ", related_name: people}"),)),
+        "Entity `user` in semantic model `users`",
+        "shop.yaml",
+        "has the type `primary`, but only a foreign entity can have a related name",
+    )
+
+
+def test_invalid_related_name() -> None:
+    """A name with two underscores couldn't be told from a path in a query."""
+    manifest = _load(orders_entities=(_BUYER.replace("}", ", related_name: purchases}"),))
+    manifest.semantic_models[0].entities[1].related_name = "my__purchases"
+    _check_has_error(manifest, "semantic model `orders`", "related name `my__purchases`, which isn't a valid name")

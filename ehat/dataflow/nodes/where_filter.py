@@ -56,9 +56,10 @@ class WhereFilterNode(DataflowPlanNode):
     @property
     def _input_semantic_models(self) -> Sequence[SemanticModelReference]:
         return tuple(
-            filter_spec.child_match.model_reference
+            model_reference
             for filter_spec in self.filter_specs
-            if filter_spec.child_match is not None
+            for exists_match in filter_spec.exists_matches
+            for model_reference in exists_match.model_references
         )
 
     @property

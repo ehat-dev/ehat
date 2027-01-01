@@ -6,6 +6,7 @@ from typing import Generic, List, Optional, Sequence
 from ehat_semantic_interfaces.protocols import Entity, SemanticManifestT, SemanticModel
 from ehat_semantic_interfaces.references import SemanticModelElementReference, SemanticModelReference
 from ehat_semantic_interfaces.type_enums import EntityType
+from ehat_semantic_interfaces.validations.unique_valid_name import UniqueAndValidNameRule
 from ehat_semantic_interfaces.validations.validator_helpers import (
     FileContext,
     SemanticManifestValidationRule,
@@ -74,7 +75,7 @@ class NaturalEntityConfigurationRule(SemanticManifestValidationRule[SemanticMani
 
 
 class EntityRoleRule(SemanticManifestValidationRule[SemanticManifestT], Generic[SemanticManifestT]):
-    """Checks the roles of entities.
+    """Checks the roles and the related names of entities.
 
     `UniqueAndValidNameRule` checks that the role is a valid name, and that nothing else in the semantic model has it.
     """
@@ -83,6 +84,11 @@ class EntityRoleRule(SemanticManifestValidationRule[SemanticManifestT], Generic[
     def _find_problem(
         entity: Entity, semantic_model: SemanticModel, semantic_models: Sequence[SemanticModel]
     ) -> Optional[str]:
+        if entity.related_name is not None:
+            if entity.type is not EntityType.FOREIGN:
+                return f"has the type `{entity.type.value}`, but only a foreign entity can have a related name."
+            if UniqueAndValidNameRule.check_valid_name(entity.related_name):
+                return f"has the related name `{entity.related_name}`, which isn't a valid name."
         if entity.role is None:
             return None
         if entity.type is not EntityType.FOREIGN:

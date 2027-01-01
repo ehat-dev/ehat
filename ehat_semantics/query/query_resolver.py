@@ -171,7 +171,6 @@ class EhatQueryResolver:
     def _resolve_group_by_item_input(
         group_by_item_input: ResolverInputForGroupByItem,
         group_by_item_resolver: GroupByItemResolver,
-        metric_references: Sequence[MetricReference],
     ) -> GroupByItemResolution:
         suggestion_generator = QueryItemSuggestionGenerator(
             input_naming_scheme=group_by_item_input.input_obj_naming_scheme,
@@ -181,7 +180,6 @@ class EhatQueryResolver:
         resolution = group_by_item_resolver.resolve_matching_item_for_querying(
             spec_pattern=group_by_item_input.spec_pattern,
             suggestion_generator=suggestion_generator,
-            metric_references=metric_references,
         )
         if group_by_item_input.alias:
             resolution = resolution.with_alias(group_by_item_input.alias)
@@ -288,7 +286,6 @@ class EhatQueryResolver:
             resolution = EhatQueryResolver._resolve_group_by_item_input(
                 group_by_item_resolver=group_by_item_resolver,
                 group_by_item_input=group_by_item_input,
-                metric_references=metric_references,
             )
             if resolution.issue_set.has_issues:
                 input_to_issue_set_mapping_items.append(
@@ -653,6 +650,11 @@ class EhatQueryResolver:
             itertools.chain.from_iterable(
                 filter_spec_resolution.resolved_group_by_item_set.derived_from_semantic_models
                 for filter_spec_resolution in filter_spec_lookup.spec_resolutions
+            )
+        )
+        semantic_models_in_filters.update(
+            itertools.chain.from_iterable(
+                exists_resolution.match.model_references for exists_resolution in filter_spec_lookup.exists_resolutions
             )
         )
         simple_metric_semantic_models = self._get_models_for_simple_metrics(resolution_dag)
