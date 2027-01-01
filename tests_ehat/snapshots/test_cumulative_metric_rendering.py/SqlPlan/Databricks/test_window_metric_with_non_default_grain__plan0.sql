@@ -17,7 +17,9 @@ FROM (
     -- Window Function for Metric Re-aggregation
     SELECT
       subq_9.metric_time__year
-      , AVG(subq_9.trailing_2_months_revenue) OVER (PARTITION BY subq_9.metric_time__year) AS trailing_2_months_revenue
+      , AVG(subq_9.trailing_2_months_revenue) OVER (
+        PARTITION BY subq_9.metric_time__year
+      ) AS trailing_2_months_revenue
     FROM (
       -- Compute Metrics via Expressions
       SELECT

@@ -12,7 +12,9 @@ FROM (
   FROM (
     SELECT
       subq_10.metric_time__alien_day
-      , AVG(subq_10.trailing_2_months_revenue) OVER (PARTITION BY subq_10.metric_time__alien_day) AS trailing_2_months_revenue
+      , AVG(subq_10.trailing_2_months_revenue) OVER (
+        PARTITION BY subq_10.metric_time__alien_day
+      ) AS trailing_2_months_revenue
     FROM (
       SELECT
         subq_9.metric_time__alien_day
