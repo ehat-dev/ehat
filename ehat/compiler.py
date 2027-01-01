@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence, Set
 from dataclasses import dataclass, replace
 from datetime import datetime
 from functools import cached_property
@@ -153,6 +153,39 @@ class _Planner:
         return AffectedBucketMapper(
             self._plan_builder().build_plan(query_spec, optimizations=frozenset()), self.manifest
         )
+
+    def collection_models(self, query_spec: EhatQuerySpec) -> Set[str]:
+        """Return the names of the models that are read to find the rows of an `EXISTS` or `EACH`.
+
+        Dimensions are looked up by name in all models, so this can have a model too many if two models have a dimension with
+        the same name.
+        """
+        filter_lookup = query_spec.filter_spec_resolution_lookup
+        matches = (
+            *(resolution.match for resolution in filter_lookup.exists_resolutions),
+            *(each.rows for each in query_spec.each_group_bys),
+        )
+        dimension_names = {
+            *(spec.element_name for spec in query_spec.dimension_specs),
+            *(
+                resolution.resolved_spec.element_name
+                for resolution in filter_lookup.spec_resolutions
+                if resolution.resolved_spec is not None
+            ),
+            *(field.element_name for match in matches for field in match.fields),
+        }
+        return {
+            reference.semantic_model_name
+            for references in (
+                *(match.model_references for match in matches),
+                *(
+                    self.lookup.exists_dimension_lookup.get_read_models(model.reference, name)
+                    for model in self.manifest.semantic_models
+                    for name in dimension_names
+                ),
+            )
+            for reference in references
+        }
 
 
 _LIVE_ONLY_REASON = "live_only_grouping"
@@ -522,6 +555,7 @@ class EhatCompiler:
             changes=changed_entries,
             output_grain=grains.pop(),
             aggregation_time_dimensions=model_to_time_dimensions,
+            collection_models=self._planner.collection_models(query_spec),
         )
 
     def _saved_query(self, name: str) -> SavedQuery:
