@@ -5,7 +5,7 @@ docstring:
 sql_engine: Snowflake
 ---
 SELECT
-  dim_lux_listing_id_mapping.listing_id AS listing
+  COALESCE(dim_lux_listing_id_mapping.listing_id, bookings_by_listing.listing) AS listing
 FROM ***************************.dim_lux_listing_id_mapping
 FULL OUTER JOIN (
   -- Read Elements From Semantic Model 'bookings_source'
@@ -21,4 +21,4 @@ ON
   dim_lux_listing_id_mapping.listing_id = bookings_by_listing.listing
 WHERE bookings_by_listing.listing__bookings > 2
 GROUP BY
-  dim_lux_listing_id_mapping.listing_id
+  COALESCE(dim_lux_listing_id_mapping.listing_id, bookings_by_listing.listing)

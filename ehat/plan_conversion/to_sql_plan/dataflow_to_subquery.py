@@ -3,6 +3,7 @@ from __future__ import annotations
 import datetime as dt
 import logging
 from collections import OrderedDict, defaultdict
+from dataclasses import replace
 from typing import Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
 from ehat_semantics.aggregation_properties import AggregationState
@@ -43,6 +44,7 @@ from ehat_semantics.sql.sql_exprs import (
     SqlCaseExpression,
     SqlColumnReference,
     SqlColumnReferenceExpression,
+    SqlColumnReplacements,
     SqlComparison,
     SqlComparisonExpression,
     SqlDateTruncExpression,
@@ -585,6 +587,9 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         output_instance_set = from_data_set_output_instance_set
         select_columns: Tuple[SqlSelectColumn, ...] = ()
         sql_join_descs: List[SqlJoinDescription] = []
+        # After a FULL OUTER JOIN, a row can be missing on the left side, and then the joined table has its ID. Maps the
+        # column of an ID to all columns that can have it, e.g. `notes.order` to `notes.order` and `orders.order`.
+        left_column_to_equal_columns: Dict[SqlColumnReference, List[SqlExpressionNode]] = {}
         # A table with a validity window has no values for rows without a valid match, so other tables come first. That way,
         # they provide the names that both have, like a partition column.
         for join_description in sorted(node.join_targets, key=lambda target: target.validity_window is not None):
@@ -594,12 +599,49 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             right_data_set_alias = self._next_unique_table_alias()
 
             # Build join description.
+            annotated_left_data_set = AnnotatedSqlDataSet(data_set=from_data_set, alias=from_data_set_alias)
+            annotated_right_data_set = AnnotatedSqlDataSet(data_set=right_data_set, alias=right_data_set_alias)
             sql_join_desc = SqlPlanJoinBuilder.make_base_output_join_description(
-                left_data_set=AnnotatedSqlDataSet(data_set=from_data_set, alias=from_data_set_alias),
-                right_data_set=AnnotatedSqlDataSet(data_set=right_data_set, alias=right_data_set_alias),
+                left_data_set=annotated_left_data_set,
+                right_data_set=annotated_right_data_set,
                 join_description=join_description,
             )
+            # Without this, a row that's in two joined tables but not in the left one would be repeated.
+            if left_column_to_equal_columns and sql_join_desc.on_condition is not None:
+                sql_join_desc = replace(
+                    sql_join_desc,
+                    on_condition=sql_join_desc.on_condition.rewrite(
+                        self._coalesce_equal_columns(left_column_to_equal_columns)
+                    ),
+                )
             sql_join_descs.append(sql_join_desc)
+            if join_description.join_type is SqlJoinType.FULL_OUTER:
+                for equal_columns in SqlPlanJoinBuilder.find_equal_columns(
+                    left_data_set=annotated_left_data_set,
+                    right_data_set=annotated_right_data_set,
+                    join_description=join_description,
+                ):
+                    # The left table can have the ID under two names, e.g. `order` and `note__order`.
+                    left_entity_instances = from_data_set.instance_set.entity_instances
+                    joined_entities = {
+                        instance.defined_from
+                        for instance in left_entity_instances
+                        if instance.associated_column.column_name == equal_columns.left_column_alias
+                    }
+                    left_column_names = (equal_columns.left_column_alias,) + tuple(
+                        instance.associated_column.column_name
+                        for instance in left_entity_instances
+                        if instance.defined_from in joined_entities
+                    )
+                    for left_column_name in dict.fromkeys(left_column_names):
+                        left_column = SqlColumnReference(from_data_set_alias, left_column_name)
+                        left_column_to_equal_columns.setdefault(
+                            left_column, [SqlColumnReferenceExpression.create(left_column)]
+                        ).append(
+                            SqlColumnReferenceExpression.from_column_reference(
+                                table_alias=right_data_set_alias, column_name=equal_columns.right_column_alias
+                            )
+                        )
 
             if join_on_entity:
                 # Remove any instances that already have the join_on_entity as the leading link. This will prevent a duplicate
@@ -638,10 +680,17 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             }
             output_instance_set = group_instances_by_type(tuple(spec_to_instance.values()))
 
-        select_columns += create_simple_select_columns_for_instance_sets(
+        left_select_columns = create_simple_select_columns_for_instance_sets(
             column_resolver=self._column_association_resolver,
             table_alias_to_instance_set=instances_to_build_simple_select_columns_for,
         )
+        if left_column_to_equal_columns:
+            id_replacements = self._coalesce_equal_columns(left_column_to_equal_columns)
+            left_select_columns = tuple(
+                SqlSelectColumn(expr=column.expr.rewrite(id_replacements), column_alias=column.column_alias)
+                for column in left_select_columns
+            )
+        select_columns += left_select_columns
         # Multiple tables can provide the same name. Use the first one, as columns from joined tables come before those from
         # the left table. e.g. when joining `accounts` to `riders`, `account__country` is the country in `accounts`, even if
         # `riders` has the `account` entity and a `country` dimension as well.
@@ -658,6 +707,20 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 from_source_alias=from_data_set_alias,
                 join_descs=tuple(sql_join_descs),
             ),
+        )
+
+    @staticmethod
+    def _coalesce_equal_columns(
+        column_to_equal_columns: Mapping[SqlColumnReference, Sequence[SqlExpressionNode]],
+    ) -> SqlColumnReplacements:
+        """Replace each column with the first of its equal columns that has a value."""
+        return SqlColumnReplacements(
+            {
+                column: SqlAggregateFunctionExpression.create(
+                    sql_function=SqlFunction.COALESCE, sql_function_args=equal_columns
+                )
+                for column, equal_columns in column_to_equal_columns.items()
+            }
         )
 
     def visit_aggregate_simple_metric_inputs_node(self, node: AggregateSimpleMetricInputsNode) -> SqlDataSet:

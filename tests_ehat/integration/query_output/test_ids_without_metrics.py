@@ -1,0 +1,445 @@
+"""Tests the IDs in queries without metrics, where a FULL OUTER JOIN keeps the rows that are in only one of the tables.
+
+The tables in `_TABLES_SQL`. Each row below is an order, and a table has the order if there's a value.
+
+    order  customer  status  price  tags        notes
+    1      c1        open    10     gift        1
+    2      c1        open    20     gift, sale
+    3      c2        closed  20     sale
+    4      c2        open                       2, 3
+    5                closed
+    7                        70     gift
+    8                                           5
+    9                        90                 6
+
+Note 4 has no order. Customer c4 has no orders.
+"""
+
+from __future__ import annotations
+
+import logging
+import textwrap
+from collections.abc import Sequence
+from string import Template
+from typing import Tuple
+
+import pytest
+from ehat_semantics.errors.error_classes import InvalidQueryException
+from ehat_semantics.specs.dimension_spec import DimensionSpec
+from ehat_semantics.specs.entity_spec import EntitySpec
+from ehat_semantics.specs.query_spec import EhatQuerySpec
+from ehat_semantics.test_helpers.config_helpers import EhatTestConfiguration
+
+from ehat.dataflow.optimizer.dataflow_optimizer_factory import DataflowPlanOptimization
+from ehat.engine.ehat_engine import EhatEngine, EhatQueryRequest
+from ehat.protocols.sql_client import SqlClient
+from ehat.sql.optimizer.optimization_levels import SqlOptimizationLevel
+from ehat.sql.render.postgres import PostgresSQLSqlPlanRenderer
+from ehat.sql.sql_plan import SqlPlan
+from ehat_semantic_interfaces.implementations.semantic_manifest import PydanticSemanticManifest
+from ehat_semantic_interfaces.parsing.dir_to_model import parse_yaml_files_to_validation_ready_semantic_manifest
+from ehat_semantic_interfaces.parsing.objects import YamlConfigFile
+from ehat_semantic_interfaces.references import EntityReference
+from ehat_semantic_interfaces.validations.semantic_manifest_validator import SemanticManifestValidator
+from tests_ehat.fixtures.manifest_fixtures import EhatEngineTestFixture
+from tests_ehat.integration.conftest import IntegrationTestHelpers
+
+logger = logging.getLogger(__name__)
+
+pytestmark = pytest.mark.duckdb_only
+
+_Row = Tuple[object, ...]
+
+_TABLES_SQL = """
+CREATE OR REPLACE TABLE $schema.ids_orders AS SELECT * FROM (VALUES
+    (1, 'c1', 'open'), (2, 'c1', 'open'), (3, 'c2', 'closed'), (4, 'c2', 'open'), (5, NULL, 'closed')
+) AS t (order_id, customer_id, status);
+CREATE OR REPLACE TABLE $schema.ids_prices AS SELECT * FROM (VALUES
+    (1, 10), (2, 20), (3, 20), (7, 70), (9, 90)
+) AS t (order_id, price);
+CREATE OR REPLACE TABLE $schema.ids_notes AS SELECT * FROM (VALUES
+    (1, 1), (2, 4), (3, 4), (4, NULL), (5, 8), (6, 9)
+) AS t (note_id, order_id);
+CREATE OR REPLACE TABLE $schema.ids_tags AS SELECT * FROM (VALUES
+    (1, 1, 'gift'), (2, 2, 'gift'), (3, 2, 'sale'), (4, 3, 'sale'), (5, 7, 'gift')
+) AS t (tag_id, order_id, tag_name);
+CREATE OR REPLACE TABLE $schema.ids_customers AS SELECT * FROM (VALUES
+    ('c1', 'east'), ('c2', 'west'), ('c4', 'east')
+) AS t (customer_id, region);
+CREATE OR REPLACE TABLE $schema.ids_visits AS SELECT * FROM (VALUES
+    (1, 'a', TIMESTAMP '2020-01-01')
+) AS t (visit_id, page_id, ds);
+CREATE OR REPLACE TABLE $schema.ids_titles AS SELECT * FROM (VALUES
+    ('a', 'old', TIMESTAMP '2020-01-01'), ('a', 'new', TIMESTAMP '2020-01-02'), ('b', 'b', TIMESTAMP '2020-01-01')
+) AS t (page_id, title, ds);
+CREATE OR REPLACE TABLE $schema.ids_sizes AS SELECT * FROM (VALUES
+    ('a', 1, TIMESTAMP '2020-01-01'), ('a', 2, TIMESTAMP '2020-01-02'), ('b', 3, TIMESTAMP '2020-01-01')
+) AS t (page_id, size, ds);
+"""
+
+_MANIFEST_YAML = """
+project_configuration:
+  time_spines:
+    - node_relation: {alias: mf_time_spine, schema_name: $schema}
+      primary_column: {name: ds, time_granularity: day}
+---
+semantic_model:
+  name: orders
+  node_relation: {schema_name: $schema, alias: ids_orders}
+  entities:
+    - {name: order, type: primary, expr: order_id}
+    - {name: customer, type: foreign, expr: customer_id}
+  dimensions: [{name: status, type: categorical}]
+---
+semantic_model:
+  name: prices
+  node_relation: {schema_name: $schema, alias: ids_prices}
+  entities: [{name: order, type: primary, expr: order_id}]
+  dimensions: [{name: price, type: categorical}]
+---
+semantic_model:
+  name: notes
+  node_relation: {schema_name: $schema, alias: ids_notes}
+  entities:
+    - {name: note, type: primary, expr: note_id}
+    - {name: order, type: foreign, expr: order_id}
+---
+semantic_model:
+  name: tags
+  node_relation: {schema_name: $schema, alias: ids_tags}
+  defaults: {agg_time_dimension: tagged_at}
+  entities:
+    - {name: tag, type: primary, expr: tag_id}
+    - {name: order, type: foreign, expr: order_id, related_name: tags}
+  measures: [{name: tag_count, expr: "1", agg: sum, create_metric: true}]
+  dimensions:
+    - {name: tag_name, type: categorical}
+    - {name: tagged_at, type: time, expr: "TIMESTAMP '2020-01-01'", type_params: {time_granularity: day}}
+---
+semantic_model:
+  name: customers
+  node_relation: {schema_name: $schema, alias: ids_customers}
+  entities: [{name: customer, type: primary, expr: customer_id}]
+  dimensions: [{name: region, type: categorical}]
+---
+# The same table as `orders`, with a role for the customer.
+semantic_model:
+  name: sales
+  node_relation: {schema_name: $schema, alias: ids_orders}
+  entities:
+    - {name: sale, type: primary, expr: order_id}
+    - {name: customer, role: buyer, type: foreign, expr: customer_id}
+---
+semantic_model:
+  name: visits
+  node_relation: {schema_name: $schema, alias: ids_visits}
+  entities: [{name: visit, type: primary, expr: visit_id}, {name: page, type: foreign, expr: page_id}]
+  dimensions: [{name: ds, type: time, is_partition: true, type_params: {time_granularity: day}}]
+---
+semantic_model:
+  name: titles
+  node_relation: {schema_name: $schema, alias: ids_titles}
+  entities: [{name: page, type: primary, expr: page_id}]
+  dimensions:
+    - {name: title, type: categorical}
+    - {name: ds, type: time, is_partition: true, type_params: {time_granularity: day}}
+---
+semantic_model:
+  name: sizes
+  node_relation: {schema_name: $schema, alias: ids_sizes}
+  primary_entity: page_size
+  entities: [{name: page, type: unique, expr: page_id}]
+  dimensions:
+    - {name: size, type: categorical}
+    - {name: ds, type: time, is_partition: true, type_params: {time_granularity: day}}
+"""
+
+# Plain SQL for the rows of several tables, written without a FULL OUTER JOIN.
+_NOTES_AND_ORDERS = """
+SELECT n.note_id AS note, n.order_id AS "order", n.order_id AS note__order, o.status AS order__status
+FROM $schema.ids_notes n LEFT JOIN $schema.ids_orders o ON o.order_id = n.order_id
+UNION ALL
+SELECT NULL, order_id, order_id, status
+FROM $schema.ids_orders WHERE order_id NOT IN (SELECT order_id FROM $schema.ids_notes WHERE order_id IS NOT NULL)
+"""
+_NOTES_ORDERS_AND_PRICES = """
+SELECT n.note_id AS note, x.order_id AS "order", x.order_id AS note__order, o.status AS order__status,
+    p.price AS order__price
+FROM (
+    SELECT order_id FROM $schema.ids_notes
+    UNION SELECT order_id FROM $schema.ids_orders
+    UNION SELECT order_id FROM $schema.ids_prices
+) x
+LEFT JOIN $schema.ids_notes n ON n.order_id IS NOT DISTINCT FROM x.order_id
+LEFT JOIN $schema.ids_orders o ON o.order_id = x.order_id
+LEFT JOIN $schema.ids_prices p ON p.order_id = x.order_id
+"""
+_ORDERS_PRICES_AND_CUSTOMERS = """
+SELECT o.order_id AS "order", o.customer_id AS customer, o.customer_id AS order__customer, o.status AS order__status,
+    p.price AS order__price, c.region AS customer__region
+FROM $schema.ids_orders o
+LEFT JOIN $schema.ids_prices p ON p.order_id = o.order_id
+LEFT JOIN $schema.ids_customers c ON c.customer_id = o.customer_id
+UNION ALL
+SELECT order_id, NULL, NULL, NULL, price, NULL
+FROM $schema.ids_prices WHERE order_id NOT IN (SELECT order_id FROM $schema.ids_orders)
+UNION ALL
+SELECT NULL, customer_id, customer_id, NULL, NULL, region
+FROM $schema.ids_customers
+WHERE customer_id NOT IN (SELECT customer_id FROM $schema.ids_orders WHERE customer_id IS NOT NULL)
+"""
+
+_IS_GIFT = "EXISTS(order__tags WHERE tag_name = 'gift')"
+_IS_GIFT_SQL = """EXISTS (SELECT 1 FROM $schema.ids_tags t WHERE t.order_id = r."order" AND t.tag_name = 'gift')"""
+
+
+@pytest.fixture(scope="module")
+def engine(
+    sql_client: SqlClient, create_source_tables: bool, ehat_test_configuration: EhatTestConfiguration
+) -> EhatEngine:
+    """An engine for the tables in the description of this file."""
+    schema = ehat_test_configuration.ehat_source_schema
+    for statement in Template(_TABLES_SQL).substitute(schema=schema).strip().split(";")[:-1]:
+        sql_client.execute(statement)
+    manifest = parse_yaml_files_to_validation_ready_semantic_manifest(
+        [
+            YamlConfigFile(
+                filepath="orders.yaml", contents=Template(textwrap.dedent(_MANIFEST_YAML)).substitute(schema=schema)
+            )
+        ]
+    ).semantic_manifest
+    SemanticManifestValidator[PydanticSemanticManifest]().checked_validations(manifest)
+    return EhatEngineTestFixture.from_parameters(sql_client, manifest).ehat_engine
+
+
+def _check_plan(
+    sql_plan: SqlPlan, it_helpers: IntegrationTestHelpers, expected_rows: Sequence[_Row], description: str
+) -> None:
+    """Run the SQL for DuckDB and the SQL for PostgreSQL, both in DuckDB."""
+    for renderer in (it_helpers.sql_client.sql_plan_renderer, PostgresSQLSqlPlanRenderer()):
+        sql = renderer.render_sql_plan(sql_plan).sql
+        rows = it_helpers.sql_client.query(sql).rows
+        if sorted(rows, key=str) != sorted(expected_rows, key=str):
+            pytest.fail(f"{description}: expected {expected_rows}, got {rows} from\n{sql}")
+
+
+def _check_rows(
+    engine: EhatEngine,
+    it_helpers: IntegrationTestHelpers,
+    caplog: pytest.LogCaptureFixture,
+    group_by_names: Sequence[str],
+    where: Sequence[str],
+    expected_rows: Sequence[_Row],
+) -> None:
+    """Check the result with and without optimizers. The engine only logs an error of an optimizer, so look for those."""
+    for level, optimizations in (
+        (SqlOptimizationLevel.O0, frozenset[DataflowPlanOptimization]()),
+        (SqlOptimizationLevel.O5, frozenset[DataflowPlanOptimization]()),
+        (SqlOptimizationLevel.O5, DataflowPlanOptimization.all_optimizations()),
+    ):
+        result = engine.explain(
+            EhatQueryRequest.create(
+                group_by_names=group_by_names,
+                where_constraints=where,
+                sql_optimization_level=level,
+                dataflow_plan_optimizations=optimizations,
+            )
+        )
+        _check_plan(result.convert_to_sql_plan_result.sql_plan, it_helpers, expected_rows, f"{level}, {optimizations}")
+    errors = [record.getMessage() for record in caplog.records if record.levelno >= logging.ERROR]
+    if errors:
+        pytest.fail(f"Unexpected errors: {errors}")
+
+
+@pytest.mark.parametrize(
+    "group_by_names, where, expected_rows",
+    (
+        # Orders 2, 3 and 5 have no notes.
+        (
+            ("note", "order", "order__status"),
+            (),
+            (
+                (1, 1, "open"),
+                (2, 4, "open"),
+                (3, 4, "open"),
+                (4, None, None),
+                (5, 8, None),
+                (6, 9, None),
+                (None, 2, "open"),
+                (None, 3, "closed"),
+                (None, 5, "closed"),
+            ),
+        ),
+        (
+            ("note", "order__status"),
+            ("NOT {{ Entity('order') }} IN (2)", "{{ Dimension('order__status') }} IS NOT NULL"),
+            ((1, "open"), (2, "open"), (3, "open"), (None, "closed")),
+        ),
+        # Order 2 is open and has a gift tag, and order 3 has no gift tag.
+        (
+            ("note", "order__status"),
+            (f"NOT {_IS_GIFT}", "{{ Dimension('order__status') }} IS NOT NULL"),
+            ((2, "open"), (3, "open"), (None, "closed")),
+        ),
+        # Orders 2 and 3 are in the last two tables. They're one row, also without the ID in the result.
+        (
+            ("note", "order__status", "order__price"),
+            (f"NOT {_IS_GIFT}",),
+            (
+                (2, "open", None),
+                (3, "open", None),
+                (4, None, None),
+                (5, None, None),
+                (6, None, 90),
+                (None, "closed", 20),
+                (None, "closed", None),
+            ),
+        ),
+        # Here, one of the tables is the number of tags for each order. Order 7 is only there.
+        (
+            ("note", "order", "order__status"),
+            ("{{ Metric('tag_count', ['order']) }} >= 1",),
+            ((1, 1, "open"), (None, 2, "open"), (None, 3, "closed"), (None, 7, None)),
+        ),
+        # Tables with a partition are joined on it as well. Page `b` and the new title of page `a` have no visits.
+        (
+            ("visit", "page", "page__title", "page__size"),
+            (),
+            ((1, "a", "old", 1), (None, "a", "new", 2), (None, "b", "b", 3)),
+        ),
+    ),
+    ids=("id", "filter_on_id", "exists", "three_tables", "metric_filter", "partitions"),
+)
+def test_row_in_joined_table_only(  # noqa: D103
+    engine: EhatEngine,
+    it_helpers: IntegrationTestHelpers,
+    caplog: pytest.LogCaptureFixture,
+    group_by_names: Sequence[str],
+    where: Sequence[str],
+    expected_rows: Sequence[_Row],
+) -> None:
+    _check_rows(engine, it_helpers, caplog, group_by_names, where, expected_rows)
+
+
+@pytest.mark.parametrize(
+    "where, where_sql",
+    (
+        (None, "TRUE"),
+        ("{{ Entity('order') }} IN (2, 7)", '"order" IN (2, 7)'),
+        ("NOT {{ Entity('order') }} IN (2)", 'NOT "order" IN (2)'),
+        ("{{ Entity('order') }} IS NULL", '"order" IS NULL'),
+        (_IS_GIFT, _IS_GIFT_SQL),
+        (f"NOT {_IS_GIFT}", f"NOT {_IS_GIFT_SQL}"),
+        (
+            f"{_IS_GIFT} OR {{{{ Dimension('order__status') }}}} = 'closed'",
+            f"{_IS_GIFT_SQL} OR order__status = 'closed'",
+        ),
+    ),
+    ids=("all", "order_in", "order_not_in", "no_order", "gift", "not_gift", "gift_or_closed"),
+)
+@pytest.mark.parametrize(
+    "tables_sql, group_by_names",
+    (
+        (_NOTES_AND_ORDERS, ("note", "order", "order__status")),
+        (_NOTES_AND_ORDERS, ("note__order", "order__status")),
+        (_NOTES_AND_ORDERS, ("order", "note__order", "order__status")),
+        (_NOTES_ORDERS_AND_PRICES, ("note", "order", "order__status", "order__price")),
+        (_NOTES_ORDERS_AND_PRICES, ("note__order", "order__status", "order__price")),
+        (_NOTES_ORDERS_AND_PRICES, ("note", "order__status", "order__price")),
+        (_ORDERS_PRICES_AND_CUSTOMERS, ("order", "customer", "order__status", "order__price", "customer__region")),
+        (_ORDERS_PRICES_AND_CUSTOMERS, ("order__customer", "order__status", "order__price", "customer__region")),
+    ),
+    ids=lambda value: "-".join(value) if type(value) is tuple else "",
+)
+def test_same_as_plain_sql(
+    engine: EhatEngine,
+    it_helpers: IntegrationTestHelpers,
+    caplog: pytest.LogCaptureFixture,
+    tables_sql: str,
+    group_by_names: Sequence[str],
+    where: str | None,
+    where_sql: str,
+) -> None:
+    """Compare with SQL that doesn't use a FULL OUTER JOIN."""
+    columns = ", ".join(f'"{name}"' for name in group_by_names)
+    expected_rows = it_helpers.sql_client.query(
+        Template(f"SELECT DISTINCT {columns} FROM ({tables_sql}) r WHERE {where_sql}").substitute(
+            schema=it_helpers.source_schema
+        )
+    ).rows
+    if len(expected_rows) == 0:
+        pytest.fail("There are no rows to compare")
+    _check_rows(engine, it_helpers, caplog, group_by_names, (where,) if where else (), expected_rows)
+
+
+@pytest.mark.parametrize(
+    "query_spec, name_in_query, expected_rows",
+    (
+        # The customer of the order of a note. Customer c4 has no orders, and the other ones have some without notes.
+        (
+            EhatQuerySpec(
+                entity_specs=(
+                    EntitySpec(element_name="note", entity_links=()),
+                    EntitySpec(element_name="customer", entity_links=(EntityReference("order"),)),
+                ),
+                dimension_specs=(
+                    DimensionSpec(
+                        element_name="region", entity_links=(EntityReference("order"), EntityReference("customer"))
+                    ),
+                ),
+            ),
+            "order__customer__region",
+            (
+                (1, "c1", "east"),
+                (2, "c2", "west"),
+                (3, "c2", "west"),
+                (4, None, None),
+                (5, None, None),
+                (6, None, None),
+                (None, "c1", "east"),
+                (None, "c2", "west"),
+                (None, "c4", "east"),
+                (None, None, None),
+            ),
+        ),
+        # The entity is `buyer` in one table and `customer` in the other.
+        (
+            EhatQuerySpec(
+                entity_specs=(
+                    EntitySpec(element_name="sale", entity_links=()),
+                    EntitySpec(element_name="buyer", entity_links=()),
+                ),
+                dimension_specs=(DimensionSpec(element_name="region", entity_links=(EntityReference("buyer"),)),),
+            ),
+            "buyer__region",
+            (
+                (1, "c1", "east"),
+                (2, "c1", "east"),
+                (3, "c2", "west"),
+                (4, "c2", "west"),
+                (5, None, None),
+                (None, "c4", "east"),
+            ),
+        ),
+    ),
+    ids=("two_links", "role"),
+)
+def test_links_that_need_a_metric(
+    engine: EhatEngine,
+    it_helpers: IntegrationTestHelpers,
+    query_spec: EhatQuerySpec,
+    name_in_query: str,
+    expected_rows: Sequence[_Row],
+) -> None:
+    """A query without metrics can't have these fields yet, but the plan for them is correct."""
+    with pytest.raises(InvalidQueryException):
+        engine.explain(EhatQueryRequest.create(group_by_names=(name_in_query,)))
+
+    dataflow_plan = engine._dataflow_plan_builder.build_plan_for_distinct_values(query_spec)
+    for level in (SqlOptimizationLevel.O0, SqlOptimizationLevel.O5):
+        sql_plan = engine._to_sql_plan_converter.convert_to_sql_plan(
+            sql_engine_type=it_helpers.sql_client.sql_engine_type,
+            dataflow_plan_node=dataflow_plan.sink_node,
+            optimization_level=level,
+        ).sql_plan
+        _check_plan(sql_plan, it_helpers, expected_rows, str(level))

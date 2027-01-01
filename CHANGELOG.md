@@ -96,6 +96,9 @@ Column names in the generated SQL are the same as in MetricFlow, including `mf_i
 - Apply a query's column filters to the latest value instead of letting them change which value is the latest
 - Match each conversion with its latest event before applying the query's column filters
 - Quote column names that are reserved words, such as `order`, and `user` where the engine reads it as the logged-in user
+- Keep the ID of a row that's in only one of the joined tables in a query without metrics, such as `order` for an order
+  without notes when grouping by `note`, `order` and `order__status`. The ID was empty, filters on it and with `EXISTS`
+  were wrong, and with three tables such a row could be repeated
 
 ### From MetricFlow after 0.214.0
 
