@@ -185,11 +185,11 @@ class MetricLookup:
         for queries.
         """
         metric = self.get_metric(metric_reference)
-        metric_type = metric.type
+        if metric.type_params.fill_nulls_with is not None:
+            return metric.type_params.fill_nulls_with
 
+        metric_type = metric.type
         if metric_type is MetricType.SIMPLE:
-            if metric.type_params.fill_nulls_with is not None:
-                return metric.type_params.fill_nulls_with
             metric_aggregation_params = metric.type_params.metric_aggregation_params
             if metric_aggregation_params is None:
                 raise EhatInternalError(LazyFormat("Expected `metric_aggregation_params` to be set", metric=metric))

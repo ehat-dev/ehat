@@ -159,6 +159,11 @@ metric:
   type_params: {measure: tag_count}
 ---
 metric:
+  name: tags_to_date_or_5
+  type: cumulative
+  type_params: {measure: {name: tag_count, fill_nulls_with: 5}}
+---
+metric:
   name: average_weight_to_date
   type: cumulative
   type_params: {measure: average_weight}
@@ -218,7 +223,7 @@ def _check_rows(
     where: Sequence[str],
     expected_rows: Sequence[_Row],
     group_by_names: Sequence[str] = (),
-    last_day: Optional[datetime.datetime] = None,
+    day: Optional[datetime.datetime] = None,
 ) -> None:
     """Check the result with and without optimizers, for DuckDB and for PostgreSQL. DuckDB can run both."""
     for level, optimizations in (
@@ -230,8 +235,8 @@ def _check_rows(
                 metric_names=metric_names,
                 group_by_names=group_by_names,
                 where_constraints=where,
-                time_constraint_start=datetime.datetime(2020, 1, 1) if last_day else None,
-                time_constraint_end=last_day,
+                time_constraint_start=day,
+                time_constraint_end=day,
                 sql_optimization_level=level,
                 dataflow_plan_optimizations=optimizations,
             )
@@ -278,6 +283,7 @@ def _check_rows(
         # The total to date of a count is a count.
         ("tags_to_date", "= 0", 80),
         ("tags_to_date", "< 3", 300),
+        ("tags_to_date_or_5", "= 5", 80),
         ("average_weight_to_date", "IS NULL", 120),
     ),
 )
@@ -312,12 +318,12 @@ def test_order_without_customer(  # noqa: D103
 
 
 def test_other_queries(engine: EhatEngine, it_helpers: IntegrationTestHelpers) -> None:
-    """Tests a filter in a metric's definition, with groups, with a date range, with a join in the filter, and without metrics."""
+    """Tests a filter in a metric's definition, with groups, on one day, with a join in the filter, and without metrics."""
     sql_client = it_helpers.sql_client
     few_tags = "{{ Metric('tag_count', ['order']) }} < 3"
     _check_rows(engine, sql_client, ("revenue_of_rarely_tagged_orders", "revenue"), (), ((300, 310),))
     _check_rows(engine, sql_client, ("revenue",), (few_tags,), (("c1", 20), ("c2", 120), (None, 160)), ("customer",))
-    _check_rows(engine, sql_client, ("revenue",), (few_tags,), ((60,),), (), datetime.datetime(2020, 1, 2))
+    _check_rows(engine, sql_client, ("revenue",), (few_tags,), ((240,),), (), datetime.datetime(2020, 1, 3))
     # Only `c3`. The tags are counted for the customer of each tag's order.
     _check_rows(engine, sql_client, ("customers",), ("{{ Metric('tag_count', ['order__customer']) }} = 0",), ((1,),))
     # Without metrics, the order of a tag is listed as well, and one tag has no order.
