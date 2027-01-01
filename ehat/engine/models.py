@@ -8,11 +8,9 @@ from ehat_semantics.naming.linkable_spec_name import StructuredLinkableSpecName
 from ehat_semantics.specs.dimension_spec import DimensionSpec
 
 from ehat_semantic_interfaces.implementations.elements.dimension import PydanticDimensionTypeParams
+from ehat_semantic_interfaces.protocols.dimension import Dimension as SemanticManifestDimension
 from ehat_semantic_interfaces.protocols.dimension import (
     DimensionLookup,
-    Dimension as SemanticManifestDimension,
-)
-from ehat_semantic_interfaces.protocols.dimension import (
     DimensionType,
     DimensionTypeParams,
 )

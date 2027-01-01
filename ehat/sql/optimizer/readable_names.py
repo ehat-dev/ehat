@@ -21,7 +21,7 @@ from typing_extensions import override
 from ehat.sql.optimizer.sql_query_plan_optimizer import SqlPlanOptimizer
 from ehat.sql.sql_cte_node import SqlCteNode
 from ehat.sql.sql_plan import SqlPlanNode, SqlPlanNodeVisitor
-from ehat.sql.sql_select_node import SqlJoinDescription, SqlSelectStatementNode
+from ehat.sql.sql_select_node import SqlSelectStatementNode
 from ehat.sql.sql_select_text_node import SqlSelectTextNode
 from ehat.sql.sql_table_node import SqlTableNode
 

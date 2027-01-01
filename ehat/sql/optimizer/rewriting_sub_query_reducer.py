@@ -31,7 +31,7 @@ from ehat.sql.sql_plan import (
     SqlPlanNodeVisitor,
     SqlSelectColumn,
 )
-from ehat.sql.sql_select_node import SqlJoinDescription, SqlOrderByDescription, SqlSelectStatementNode
+from ehat.sql.sql_select_node import SqlOrderByDescription, SqlSelectStatementNode
 from ehat.sql.sql_select_text_node import SqlSelectTextNode
 from ehat.sql.sql_table_node import SqlTableNode
 from ehat_semantic_interfaces.transformations.convert_count import ConvertCountMetricToSumRule

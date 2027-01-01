@@ -38,11 +38,11 @@ from ehat.sql.render.postgres import PostgresSQLSqlPlanRenderer
 from ehat.sql.render.redshift import RedshiftSqlPlanRenderer
 from ehat.sql.render.snowflake import SnowflakeSqlPlanRenderer
 from ehat.sql.render.sql_plan_renderer import DefaultSqlPlanRenderer
-from tests_ehat.integration.query_output.test_exists_lookups import fail_if_an_optimizer_fails  # noqa: F401
 from tests_ehat.integration.query_output.test_exists_filters import _check_rows, _Row
 from tests_ehat.integration.query_output.test_exists_filters_with_roles import _YAML as ROLES_YAML
 from tests_ehat.integration.query_output.test_exists_filters_with_roles import _create_engine
 from tests_ehat.integration.query_output.test_exists_filters_with_roles import engine as engine_with_roles  # noqa: F401
+from tests_ehat.integration.query_output.test_exists_lookups import fail_if_an_optimizer_fails  # noqa: F401
 
 logger = logging.getLogger(__name__)
 
