@@ -88,8 +88,16 @@ class AffectedBucketMapper:
     The plan must be built without optimizers, since those can merge the joins and filters that this looks for.
     """
 
-    def __init__(self, plan: DataflowPlan, manifest: SemanticManifest) -> None:  # noqa: D107
+    def __init__(self, plan: DataflowPlan, manifest: SemanticManifest, collection_models: Set[str]) -> None:
+        """Initializer.
+
+        Args:
+            plan: The plan of the query.
+            manifest: The manifest that the plan was built with.
+            collection_models: The names of the models that are read to find the rows of an `EXISTS` or `EACH`.
+        """
         self._sink_node = plan.sink_node
+        self._collection_models = collection_models
         self._model_by_name = {model.name: model for model in manifest.semantic_models}
 
     @cached_property
@@ -176,11 +184,13 @@ class AffectedBucketMapper:
     def _relation_to_time_columns(self, aggregation_time_dimensions: Mapping[str, Set[str]]) -> Mapping[str, Set[str]]:
         """Map the names of each fact table to the columns whose dates the metrics are aggregated by.
 
-        A table that's also joined as a dimension is left out. Its rows can affect any date of the output.
+        A table that's also joined as a dimension, or read for an `EXISTS` or `EACH`, is left out. Its rows can affect any
+        date of the output. e.g. a tag that's added today to an order from January changes the revenue of gift orders in
+        January.
         """
         joined_names = {
             name for node in _iter_nodes(self._sink_node) for name in node.accept(_JoinedModelNameVisitor())
-        }
+        } | self._collection_models
         joined_relations = {
             relation for name in joined_names for relation in _relation_names(self._model_by_name[name])
         }

@@ -10,6 +10,8 @@ import duckdb
 import pytest
 
 from ehat import AffectedBucketsResult, ChangedDates, DateRange, EhatCompiler
+from ehat_semantic_interfaces.parsing.dir_to_model import parse_yaml_files_to_validation_ready_semantic_manifest
+from ehat_semantic_interfaces.parsing.objects import YamlConfigFile
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +21,109 @@ _ORDERS = ChangedDates("shop.orders", "ordered_at", ("2024-01-30", "2024-03-05")
 _CHANGE_ORDERS = """
     UPDATE shop.orders SET amount = amount * 2, cost = cost + 1
     WHERE ordered_at IN (TIMESTAMP '2024-01-30', TIMESTAMP '2024-03-05')
+"""
+
+
+_TAG_TABLES = """
+    CREATE SCHEMA shop;
+    CREATE TABLE shop.days AS
+        SELECT ds FROM range(TIMESTAMP '2024-01-01', TIMESTAMP '2024-03-01', INTERVAL 1 DAY) AS days(ds);
+    CREATE TABLE shop.orders (order_id INT, buyer_id INT, channel TEXT, ordered_at TIMESTAMP, amount INT);
+    INSERT INTO shop.orders VALUES
+        (1, 1, 'web', TIMESTAMP '2024-01-05', 10), (2, 2, 'web', TIMESTAMP '2024-01-06', 20);
+    CREATE TABLE shop.reviews AS SELECT 1 AS review_id, 1 AS buyer_id;
+    CREATE TABLE shop.tags (tag_id INT, order_id INT, tag_name TEXT, tagged_at TIMESTAMP);
+    INSERT INTO shop.tags VALUES (1, 1, 'sale', TIMESTAMP '2024-01-05'), (2, 2, 'gift', TIMESTAMP '2024-01-06');
+"""
+_IS_GIFT = "EXISTS(order__tags WHERE tag_name = 'gift')"
+# All saved queries are by day.
+_TAG_YAML = f"""
+project_configuration:
+  time_spines:
+    - node_relation: {{schema_name: shop, alias: days}}
+      primary_column: {{name: ds, time_granularity: day}}
+---
+semantic_model:
+  name: orders
+  node_relation: {{schema_name: shop, alias: orders}}
+  defaults: {{agg_time_dimension: ordered_at}}
+  entities:
+    - {{name: order, type: primary, expr: order_id}}
+    - {{name: buyer, type: foreign, expr: buyer_id}}
+  dimensions:
+    - {{name: ordered_at, type: time, type_params: {{time_granularity: day}}}}
+    - {{name: channel, type: categorical}}
+    - {{name: is_gift, type: categorical, expr: "{_IS_GIFT}"}}
+---
+semantic_model:
+  name: tags
+  node_relation: {{schema_name: shop, alias: tags}}
+  defaults: {{agg_time_dimension: tagged_at}}
+  entities:
+    - {{name: tag, type: primary, expr: tag_id}}
+    - {{name: order, type: foreign, expr: order_id}}
+  dimensions:
+    - {{name: tag_name, type: categorical}}
+    - {{name: tagged_at, type: time, type_params: {{time_granularity: day}}}}
+---
+semantic_model:
+  name: reviews
+  node_relation: {{schema_name: shop, alias: reviews}}
+  entities:
+    - {{name: review, type: primary, expr: review_id}}
+    - {{name: buyer, type: foreign, expr: buyer_id}}
+  dimensions:
+    - {{name: has_store_order, type: categorical, expr: "EXISTS(buyer__orders WHERE channel = 'store')"}}
+---
+metric:
+  name: tag_count
+  type: simple
+  type_params: {{expr: tag_id, metric_aggregation_params: {{semantic_model: tags, agg: count}}}}
+---
+metric:
+  name: revenue
+  type: simple
+  type_params: {{expr: amount, metric_aggregation_params: {{semantic_model: orders, agg: sum}}}}
+---
+metric:
+  name: gift_revenue
+  type: simple
+  type_params: {{expr: amount, metric_aggregation_params: {{semantic_model: orders, agg: sum}}}}
+  filter: "{_IS_GIFT}"
+---
+saved_query:
+  name: no_gift
+  query_params: {{metrics: [revenue, tag_count], group_by: ["TimeDimension('metric_time', 'day')"]}}
+---
+saved_query:
+  name: gift_dimension
+  query_params:
+    metrics: [revenue, tag_count]
+    group_by: ["TimeDimension('metric_time', 'day')", "Dimension('order__is_gift')"]
+---
+saved_query:
+  name: gift_filter
+  query_params:
+    metrics: [revenue, tag_count]
+    group_by: ["TimeDimension('metric_time', 'day')"]
+    where: ["{_IS_GIFT}"]
+---
+saved_query:
+  name: gift_dimension_in_filter
+  query_params:
+    metrics: [revenue, tag_count]
+    group_by: ["TimeDimension('metric_time', 'day')"]
+    where: ["{{{{ Dimension('order__is_gift') }}}}"]
+---
+saved_query:
+  name: gift_metric
+  query_params: {{metrics: [gift_revenue, tag_count], group_by: ["TimeDimension('metric_time', 'day')"]}}
+---
+saved_query:
+  name: each_review
+  query_params:
+    metrics: [revenue]
+    group_by: ["TimeDimension('metric_time', 'day')", "EACH(buyer__reviews.has_store_order)"]
 """
 
 
@@ -106,6 +211,51 @@ def test_full_rebuild(shop_compiler: EhatCompiler) -> None:
         assert result.full_rebuild_required, change
         assert result.ranges == ()
         assert result.reason
+
+
+_ADDED_TAG = (
+    ChangedDates("shop.tags", "tagged_at", ("2024-02-20",)),
+    "INSERT INTO shop.tags VALUES (3, 1, 'gift', TIMESTAMP '2024-02-20')",
+)
+_ADDED_ORDER = (
+    ChangedDates("shop.orders", "ordered_at", ("2024-02-20",)),
+    "INSERT INTO shop.orders VALUES (3, 1, 'store', TIMESTAMP '2024-02-20', 40)",
+)
+
+
+@pytest.mark.parametrize(
+    "saved_query, change, change_sql, is_mapped",
+    (
+        ("gift_dimension", *_ADDED_TAG, False),
+        ("gift_filter", *_ADDED_TAG, False),
+        ("gift_dimension_in_filter", *_ADDED_TAG, False),
+        ("gift_metric", *_ADDED_TAG, False),
+        ("each_review", *_ADDED_ORDER, False),
+        # Without an `EXISTS` or `EACH`, only the day of the new row changes.
+        ("no_gift", *_ADDED_TAG, True),
+        ("no_gift", *_ADDED_ORDER, True),
+    ),
+)
+def test_rows_of_other_dates(saved_query: str, change: ChangedDates, change_sql: str, is_mapped: bool) -> None:
+    """A tag or order that's added in February can change January if an `EXISTS` or `EACH` reads the table.
+
+    The table also has a metric of the query, so its dates could be mapped to days otherwise.
+    """
+    manifest = parse_yaml_files_to_validation_ready_semantic_manifest(
+        [YamlConfigFile(filepath="tags.yaml", contents=_TAG_YAML)], apply_transformations=False
+    ).semantic_manifest
+    compiler = EhatCompiler(manifest, "duckdb")
+    with duckdb.connect() as database:
+        database.execute(_TAG_TABLES)
+        changed_days = _changed_days(database, compiler.compile(saved_query=saved_query).sql, change_sql)
+    assert ("2024-01-05" in changed_days) == (not is_mapped)
+
+    result = compiler.map_affected_buckets(saved_query, (change,))
+    if is_mapped:
+        assert changed_days == ("2024-02-20",)
+        assert result.ranges == (DateRange("2024-02-20", "2024-02-21"),)
+    else:
+        assert result.full_rebuild_required
 
 
 def test_relation_with_dialect(shop_compiler: EhatCompiler) -> None:
