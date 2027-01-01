@@ -78,15 +78,24 @@ class SemanticModelJoinEvaluator:
         right_semantic_model_reference: SemanticModelReference,
         on_entity_reference: EntityReference,
     ) -> Optional[SemanticModelEntityJoinType]:
-        """Get valid join type used to join semantic models on given entity, if exists."""
-        left_entity = self._semantic_model_lookup.get_entity_in_semantic_model(
-            SemanticModelElementReference.create_from_references(left_semantic_model_reference, on_entity_reference)
+        """Get valid join type used to join semantic models on given entity, if exists.
+
+        `on_entity_reference` is the entity in the left model. In the right model, the entity can have another name.
+        """
+        left_entity_reference = SemanticModelElementReference.create_from_references(
+            left_semantic_model_reference, on_entity_reference
         )
+        left_entity = self._semantic_model_lookup.get_entity_in_semantic_model(left_entity_reference)
+        if left_entity is None:
+            return None
 
         right_entity = self._semantic_model_lookup.get_entity_in_semantic_model(
-            SemanticModelElementReference.create_from_references(right_semantic_model_reference, on_entity_reference)
+            SemanticModelElementReference.create_from_references(
+                right_semantic_model_reference,
+                self._semantic_model_lookup.get_joined_entity_reference(left_entity_reference),
+            )
         )
-        if left_entity is None or right_entity is None:
+        if right_entity is None:
             return None
 
         left_semantic_model = self._semantic_model_lookup.get_by_reference(left_semantic_model_reference)

@@ -43,6 +43,8 @@ class JoinDescription:
     join_on_partition_time_dimensions: Tuple[PartitionTimeDimensionJoinDescription, ...]
 
     validity_window: Optional[ValidityWindowJoinDescription] = None
+    # The name of `join_on_entity` in `join_node`, if it's a different one. e.g. `user` when joining on `buyer`.
+    join_node_entity: Optional[EntityReference] = None
     # An existence join filters the left rows without projecting right-hand columns.
     existence_filters: Tuple[WhereFilterSpec, ...] = field(default=(), repr=False)
 
@@ -114,6 +116,7 @@ class JoinOnEntitiesNode(DataflowPlanNode):
                 self.join_targets[i].join_type != other_node.join_targets[i].join_type
                 or self.join_targets[i].existence_filters != other_node.join_targets[i].existence_filters
                 or self.join_targets[i].join_on_entity != other_node.join_targets[i].join_on_entity
+                or self.join_targets[i].join_node_entity != other_node.join_targets[i].join_node_entity
                 or self.join_targets[i].join_on_partition_dimensions
                 != other_node.join_targets[i].join_on_partition_dimensions
                 or self.join_targets[i].join_on_partition_time_dimensions

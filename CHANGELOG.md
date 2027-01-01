@@ -32,6 +32,9 @@ Names in the generated SQL are the same as in MetricFlow, including `mf_internal
 
 - Optimizers that add up each day once in rolling metrics, reuse identical parts of a query, and compute
   share-of-total metrics in one pass
+- Join multiple foreign entities of a semantic model to the same entity, such as the buyer and seller of an order to
+  `user`. Give each of them a `role`, and use `buyer__country` and `seller__country` in queries. Previously, `role` was
+  ignored
 - Filter a metric by a dimension of a model with many rows for each row of the metric, such as orders by the name of
   their tags, without counting an order more than once. These dimensions can't be used to group.
   `EhatEngine.list_dimensions(metric_names, include_filter_only=True)` lists them with `filter_only=True`. See

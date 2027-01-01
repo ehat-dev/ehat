@@ -186,7 +186,7 @@ class Entity(SearchableElement):
 
     @property
     def default_search_and_sort_attribute(self) -> str:  # noqa: D102
-        return self.name
+        return self.name if self.role is None else self.role
 
 
 @dataclass(frozen=True)

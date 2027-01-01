@@ -13,7 +13,8 @@ class Entity(Protocol):
 
     @property
     @abstractmethod
-    def name(self) -> str:  # noqa: D102
+    def name(self) -> str:
+        """The name that entities in different semantic models need to have in common to be joined."""
         pass
 
     @property
@@ -28,7 +29,11 @@ class Entity(Protocol):
 
     @property
     @abstractmethod
-    def role(self) -> Optional[str]:  # noqa: D102
+    def role(self) -> Optional[str]:
+        """The name to use in queries instead of `name`, so that a semantic model can have the same entity multiple times.
+
+        e.g. an order with the roles `buyer` and `seller`, which both join to the entity `user` in another semantic model.
+        """
         pass
 
     @property
@@ -39,7 +44,7 @@ class Entity(Protocol):
     @property
     @abstractmethod
     def reference(self) -> EntityReference:
-        """Returns a reference to the entity."""
+        """Returns a reference to the entity. This uses the role if there is one, so it's unique in a semantic model."""
         ...
 
     @property

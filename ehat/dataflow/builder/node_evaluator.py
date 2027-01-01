@@ -18,9 +18,9 @@ from __future__ import annotations
 import itertools
 import logging
 from dataclasses import dataclass
-from typing import List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
-from ehat_semantics.instances import InstanceSet
+from ehat_semantics.instances import EntityInstance, InstanceSet
 from ehat_semantics.model.semantics.semantic_model_join_evaluator import SemanticModelJoinEvaluator
 from ehat_semantics.model.semantics.semantic_model_lookup import SemanticModelLookup
 from ehat_semantics.specs.entity_spec import EntitySpec
@@ -73,6 +73,8 @@ class JoinLinkableInstancesRecipe:
     join_on_partition_time_dimensions: Tuple[PartitionTimeDimensionJoinDescription, ...]
 
     validity_window: Optional[ValidityWindowJoinDescription] = None
+    # The name of `join_on_entity` in `node_to_join`, if it's a different one. e.g. `user` when joining on `buyer`.
+    join_node_entity: Optional[EntityReference] = None
 
     def __post_init__(self) -> None:  # noqa: D105
         if self.join_on_entity is None and self.join_type != SqlJoinType.CROSS_JOIN:
@@ -103,7 +105,9 @@ class JoinLinkableInstancesRecipe:
         else:
             for spec in self.satisfiable_linkable_specs:
                 if len(spec.entity_links) > 0:
-                    include_specs.append(EntitySpec.create_from_reference(spec.entity_links[0]))
+                    include_specs.append(
+                        EntitySpec.create_from_reference(self.join_node_entity or spec.entity_links[0])
+                    )
 
         include_specs.extend([join.node_to_join_dimension_spec for join in self.join_on_partition_dimensions])
         include_specs.extend([join.node_to_join_time_dimension_spec for join in self.join_on_partition_time_dimensions])
@@ -132,6 +136,7 @@ class JoinLinkableInstancesRecipe:
             join_on_partition_time_dimensions=self.join_on_partition_time_dimensions,
             validity_window=self.validity_window,
             join_type=self.join_type,
+            join_node_entity=self.join_node_entity,
         )
 
 
@@ -191,6 +196,42 @@ class NodeEvaluatorForLinkableInstances:
         self._join_evaluator = SemanticModelJoinEvaluator(self._semantic_model_lookup)
         self._time_spine_metric_time_nodes = time_spine_metric_time_nodes
 
+    def _get_joined_entity(self, entity_instance: EntityInstance) -> EntityReference:
+        """Return the entity to look for in another node when joining on the given one."""
+        assert len(entity_instance.defined_from) == 1, f"Did not get exactly 1 defined_from in {entity_instance}"
+        return self._semantic_model_lookup.get_joined_entity_reference(entity_instance.defined_from[0])
+
+    def _find_entity_pairs(
+        self, left_node_instance_set: InstanceSet, right_node_instance_set: InstanceSet, right_node: DataflowPlanNode
+    ) -> Sequence[Tuple[EntityInstance, EntityInstance, bool]]:
+        """Return the (left, right) entity instances that describe the same thing, so that the nodes could be joined.
+
+        Multiple entities on the left can match the same one on the right. e.g. `buyer` and `seller` can both match `user`.
+        The last item in the tuple is true if the right node has one row for each value of the entity on the right.
+        """
+        left_entity_to_instance: Dict[EntityReference, EntityInstance] = {}
+        for left_instance in left_node_instance_set.entity_instances:
+            left_entity_to_instance.setdefault(left_instance.spec.reference, left_instance)
+        left_instances_and_joined_entities = tuple(
+            (left_instance, self._get_joined_entity(left_instance))
+            for left_instance in left_entity_to_instance.values()
+        )
+
+        aggregated_to_entities = {spec.reference for spec in right_node.aggregated_to_elements}
+        entity_pairs: List[Tuple[EntityInstance, EntityInstance, bool]] = []
+        for right_instance in right_node_instance_set.entity_instances:
+            right_entity = right_instance.spec.reference
+            is_aggregated_to_entity = aggregated_to_entities == {right_entity}
+            # A foreign entity can be on the right side only if that node is aggregated. e.g. the number of orders for each
+            # `buyer`. Then, the values are those of a `user`. Otherwise, the `user` has to be an entity in the table.
+            right_reference = self._get_joined_entity(right_instance) if is_aggregated_to_entity else right_entity
+            entity_pairs.extend(
+                (left_instance, right_instance, is_aggregated_to_entity)
+                for left_instance, joined_entity in left_instances_and_joined_entities
+                if joined_entity == right_reference
+            )
+        return entity_pairs
+
     def _find_joinable_candidate_nodes_that_can_satisfy_linkable_specs(
         self,
         left_node_instance_set: InstanceSet,
@@ -205,7 +246,14 @@ class NodeEvaluatorForLinkableInstances:
         left_node_spec_set = left_node_instance_set.spec_set
         for right_node in self._nodes_available_for_joins:
             data_set_in_right_node: SqlDataSet = self._node_data_set_resolver.get_output_data_set(right_node)
-            linkable_specs_in_right_node = data_set_in_right_node.instance_set.spec_set.linkable_specs
+            spec_set_in_right_node = data_set_in_right_node.instance_set.spec_set
+            # An aggregated node only has the entity values that occur in the input of the metric, so it can't replace the
+            # table for other elements. e.g. don't get `buyer__user` from the number of refunds for each `user`.
+            linkable_specs_in_right_node: Sequence[LinkableInstanceSpec] = (
+                spec_set_in_right_node.group_by_metric_specs
+                if len(right_node.aggregated_to_elements) > 0
+                else spec_set_in_right_node.linkable_specs
+            )
 
             # If right node is time spine source node, use cross join.
             if right_node in self._time_spine_metric_time_nodes:
@@ -224,7 +272,6 @@ class NodeEvaluatorForLinkableInstances:
                 )
                 continue
 
-            entity_specs_in_right_node = data_set_in_right_node.instance_set.spec_set.entity_specs
             validity_window_join_description = CreateValidityWindowJoinDescription(
                 self._semantic_model_lookup
             ).transform(instance_set=data_set_in_right_node.instance_set)
@@ -242,44 +289,16 @@ class NodeEvaluatorForLinkableInstances:
             # and the linkable spec without the entity. This allows joining based on the entity, which will
             # then produce the linkable spec. See comments further below for more details.
 
-            for entity_spec_in_right_node in entity_specs_in_right_node:
-                entity_instance_in_right_node = None
-                for instance in data_set_in_right_node.instance_set.entity_instances:
-                    if instance.spec == entity_spec_in_right_node:
-                        entity_instance_in_right_node = instance
-                        break
-
-                if entity_instance_in_right_node is None:
-                    raise RuntimeError(f"Could not find entity instance with name ({entity_spec_in_right_node})")
-
-                assert (
-                    len(entity_instance_in_right_node.defined_from) == 1
-                ), f"Did not get exactly 1 defined_from in {entity_instance_in_right_node}"
-
-                entity_in_right_node = self._semantic_model_lookup.get_entity_in_semantic_model(
-                    entity_instance_in_right_node.defined_from[0]
-                )
-                if entity_in_right_node is None:
-                    raise RuntimeError(
-                        f"Invalid SemanticModelElementReference {entity_instance_in_right_node.defined_from[0]}"
-                    )
-
-                entity_instance_in_left_node = None
-                for instance in left_node_instance_set.entity_instances:
-                    if instance.spec.reference == entity_spec_in_right_node.reference:
-                        entity_instance_in_left_node = instance
-                        break
-
-                if entity_instance_in_left_node is None:
-                    # The right node can have a superset of entities.
-                    continue
-
-                assert len(entity_instance_in_left_node.defined_from) == 1
-                assert len(entity_instance_in_right_node.defined_from) == 1
-
-                entity_spec_matches_aggregated_specs = {
-                    spec.reference for spec in right_node.aggregated_to_elements
-                } == {entity_spec_in_right_node.reference}
+            for (
+                entity_instance_in_left_node,
+                entity_instance_in_right_node,
+                entity_spec_matches_aggregated_specs,
+            ) in self._find_entity_pairs(
+                left_node_instance_set=left_node_instance_set,
+                right_node_instance_set=data_set_in_right_node.instance_set,
+                right_node=right_node,
+            ):
+                entity_spec_in_right_node = entity_instance_in_right_node.spec
                 left_model_reference = (
                     entity_instance_in_left_node.origin_semantic_model_reference.semantic_model_reference
                 )
@@ -294,12 +313,13 @@ class NodeEvaluatorForLinkableInstances:
                     or not self._join_evaluator.is_valid_semantic_model_join(
                         left_semantic_model_reference=left_model_reference,
                         right_semantic_model_reference=right_model_reference,
-                        on_entity_reference=entity_spec_in_right_node.reference,
+                        on_entity_reference=entity_instance_in_left_node.spec.reference,
                     )
                 ):
                     continue
 
-                entity_reference_in_node = entity_spec_in_right_node.reference
+                entity_reference_in_left_node = entity_instance_in_left_node.spec.reference
+                entity_reference_in_right_node = entity_spec_in_right_node.reference
                 instance_set_in_right_node = data_set_in_right_node.instance_set
                 specs_from_other_models = {
                     instance.spec
@@ -331,7 +351,8 @@ class NodeEvaluatorForLinkableInstances:
 
                     # If the entity in the data set matches the link, then it can be used for joins. For example,
                     # if the node has the entity "user_id", and dimension "country" then it can be used for
-                    # satisfying "user_id__country".
+                    # satisfying "user_id__country". If "user_id" has the role "buyer" in the left node, that would be
+                    # "buyer__country".
                     #
                     # Multi-hop example:
                     # required_linkable_spec = "user_id__device_id__platform"
@@ -345,7 +366,7 @@ class NodeEvaluatorForLinkableInstances:
                     # but since we're doing all left joins now, it's been left out.
 
                     required_entity_matches_data_set_entity = (
-                        needed_linkable_spec.entity_links[0] == entity_reference_in_node
+                        needed_linkable_spec.entity_links[0] == entity_reference_in_left_node
                     )
                     needed_linkable_spec_in_node = (
                         needed_linkable_spec.without_first_entity_link in linkable_specs_in_right_node
@@ -375,12 +396,17 @@ class NodeEvaluatorForLinkableInstances:
                     candidates_for_join.append(
                         JoinLinkableInstancesRecipe(
                             node_to_join=right_node,
-                            join_on_entity=entity_reference_in_node,
+                            join_on_entity=entity_reference_in_left_node,
                             satisfiable_linkable_specs=satisfiable_linkable_specs,
                             join_on_partition_dimensions=join_on_partition_dimensions,
                             join_on_partition_time_dimensions=join_on_partition_time_dimensions,
                             validity_window=validity_window_join_description,
                             join_type=default_join_type,
+                            join_node_entity=(
+                                entity_reference_in_right_node
+                                if entity_reference_in_right_node != entity_reference_in_left_node
+                                else None
+                            ),
                         )
                     )
 
@@ -419,6 +445,7 @@ class NodeEvaluatorForLinkableInstances:
                         join_on_partition_time_dimensions=candidate_for_join.join_on_partition_time_dimensions,
                         validity_window=candidate_for_join.validity_window,
                         join_type=candidate_for_join.join_type,
+                        join_node_entity=candidate_for_join.join_node_entity,
                     )
                 )
         return sorted(
