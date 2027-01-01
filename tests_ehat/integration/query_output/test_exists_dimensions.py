@@ -391,6 +391,7 @@ def _create_engine_with_order_dimension(it_helpers: IntegrationTestHelpers, expr
         ("$is_gift AND NOT EXISTS(order__order_notes)", ((True, 19), (False, 76))),
         ("CASE WHEN ($is_gift) = TRUE THEN 1.5 ELSE 0 END", ((1.5, 31), (0, 64))),
         ("CASE WHEN $is_gift THEN .5 ELSE -1 END", ((0.5, 31), (-1, 64))),
+        ("2 - CASE WHEN $is_gift THEN 0.5 ELSE 0 END", ((1.5, 31), (2, 64))),
         (
             "CASE WHEN $is_gift THEN 'gift' ELSE CASE WHEN 1 < 2 THEN 'it''s' ELSE '' END END",
             (("gift", 31), ("it's", 64)),

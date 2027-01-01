@@ -108,7 +108,7 @@ filter: `NOT order__is_gift` keeps that item, like `NOT EXISTS(...)`.
 `CASE WHEN EXISTS(order__tags WHERE tag_name = 'gift') THEN 'gift' ELSE 'other' END`. Outside of the parentheses, the `expr`
 has the columns of the table, as always. If it depends on nothing but `EXISTS(...)`, it has a value without an order too,
 `other` in this case. If it uses anything else, such as `ELSE status`, it's empty without an order, like other fields of the
-order. "Nothing but `EXISTS(...)`" allows true, false, text in single quotes, numbers, comparisons, `AND`, `OR`, `NOT`, and
+order. "Nothing but `EXISTS(...)`" allows true, false, text in single quotes, numbers, minus, comparisons, `AND`, `OR`, `NOT`, and
 `CASE` with an `ELSE`. A function or a name isn't allowed.
 
 `EXISTS` has to start with an entity of the model. It can't be in the `expr` of entities, time dimensions, measures or
