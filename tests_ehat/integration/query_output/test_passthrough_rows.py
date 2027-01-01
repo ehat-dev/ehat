@@ -55,11 +55,54 @@ _DERIVED_METRICS: Mapping[str, tuple[str, Sequence[Mapping[str, str]]]] = {
         "COALESCE(renamed, 0)",
         [{"name": "twice_filled_bookings", "alias": "renamed"}],
     ),
+    "bookings_change": (
+        "COALESCE(bookings, 0) - COALESCE(last_week, 0)",
+        [{"name": "bookings"}, {"name": "bookings", "offset_window": "7 day", "alias": "last_week"}],
+    ),
+    "bookings_growth": (
+        "change / NULLIF(last_week, 0)",
+        [
+            {"name": "bookings_change", "alias": "change"},
+            {"name": "bookings", "offset_window": "7 day", "alias": "last_week"},
+        ],
+    ),
+    "bookings_change_per_view": (
+        "change / NULLIF(last_week, 0)",
+        [
+            {"name": "bookings_change", "alias": "change"},
+            {"name": "views", "offset_window": "7 day", "alias": "last_week"},
+        ],
+    ),
+    "fee": ("2 * bookings", [{"name": "bookings"}]),
+    "cost": ("fee + bookings", [{"name": "fee"}, {"name": "bookings"}]),
+    "instant_fee": ("2 * bookings", [{"name": "instant_bookings", "alias": "bookings"}]),
+    "instant_cost": (
+        "instant_fee + bookings",
+        [{"name": "instant_fee"}, {"name": "instant_bookings", "alias": "bookings"}],
+    ),
+    "instant_share": ("instant_bookings / bookings", [{"name": "instant_bookings"}, {"name": "bookings"}]),
+    "referred_share": ("referred_bookings / bookings", [{"name": "referred_bookings"}, {"name": "bookings"}]),
+    "sum_of_shares": (
+        "instant + referred",
+        [{"name": "instant_share", "alias": "instant"}, {"name": "referred_share", "alias": "referred"}],
+    ),
 }
 
 
+def _add_derived_metrics(manifest: PydanticSemanticManifest) -> PydanticSemanticManifest:
+    """Return a copy of the manifest that also has `_DERIVED_METRICS`."""
+    new_manifest = manifest.copy(deep=True)
+    for name, (expr, input_metrics) in _DERIVED_METRICS.items():
+        new_manifest.metrics.append(
+            PydanticMetric.parse_obj(
+                {"name": name, "type": "derived", "type_params": {"expr": expr, "metrics": list(input_metrics)}}
+            )
+        )
+    return new_manifest
+
+
 class _PassthroughMetricVisitor(DataflowPlanNodeVisitorWithDefaultHandler[Sequence[str]]):
-    """Returns the names of the metrics that a node passes through."""
+    """Returns the column names of the metrics that a node passes through."""
 
     @override
     def _default_handler(self, node: DataflowPlanNode) -> Sequence[str]:
@@ -67,7 +110,7 @@ class _PassthroughMetricVisitor(DataflowPlanNodeVisitorWithDefaultHandler[Sequen
 
     @override
     def visit_compute_metrics_node(self, node: ComputeMetricsNode) -> Sequence[str]:
-        return tuple(metric_spec.element_name for metric_spec in node.passthrough_metric_specs)
+        return tuple(metric_spec.alias or metric_spec.element_name for metric_spec in node.passthrough_metric_specs)
 
 
 @pytest.mark.duckdb_only
@@ -96,13 +139,7 @@ def test_shared_query_keeps_missing_values(
     group_by_name: str,
 ) -> None:
     """Sharing queries must not change the result, e.g. a date that only one metric has must not turn NULL into 0."""
-    manifest = simple_semantic_manifest.copy(deep=True)
-    for name, (expr, input_metrics) in _DERIVED_METRICS.items():
-        manifest.metrics.append(
-            PydanticMetric.parse_obj(
-                {"name": name, "type": "derived", "type_params": {"expr": expr, "metrics": list(input_metrics)}}
-            )
-        )
+    manifest = _add_derived_metrics(simple_semantic_manifest)
     engine = EhatEngine(semantic_manifest_lookup=SemanticManifestLookup(manifest), sql_client=it_helpers.sql_client)
     separate, shared = (
         engine.query(
@@ -135,8 +172,12 @@ def test_shared_query_keeps_missing_values(
         ("booking_value", "booking_fees_last_week_per_booker_this_week"),
         # The filtered input has the alias `AVERAGE_BOOKING_VALUE`.
         ("average_booking_value", "upper_case_alias_ratio"),
+        # Both have the input `last_week`. It is from bookings for one, and from views for the other.
+        ("bookings_growth", "bookings_change_per_view"),
+        # Both have the input `bookings`. It is an alias of `instant_bookings` for one of them.
+        ("instant_cost", "cost"),
     ],
-    ids=["filter", "filter_on_derived", "offset", "upper_case_alias"],
+    ids=["filter", "filter_on_derived", "offset", "upper_case_alias", "same_alias", "alias_of_another_metric"],
 )
 def test_shared_query_keeps_metric_variants_apart(
     it_helpers: IntegrationTestHelpers,
@@ -144,7 +185,7 @@ def test_shared_query_keeps_metric_variants_apart(
     metric_names: tuple[str, ...],
 ) -> None:
     """A metric must not take the values of the same metric with a filter or a time offset."""
-    manifest = simple_semantic_manifest.copy(deep=True)
+    manifest = _add_derived_metrics(simple_semantic_manifest)
     manifest.metrics.append(
         PydanticMetric.parse_obj(
             {
@@ -178,35 +219,38 @@ def test_shared_query_keeps_metric_variants_apart(
     assert_data_tables_equal(actual=shared, expected=separate)
 
 
+@pytest.mark.parametrize(
+    "metric_names, expected_passthrough_columns",
+    [
+        (("bookings_minus_views", "views_minus_bookings", "bookings", "listings"), ["bookings"]),
+        # The bookings of last week are an input of `bookings_change` and of `bookings_growth`.
+        (("bookings_growth",), ["last_week"]),
+        # Both shares could return the bookings. One of them does, and then the step for their sum.
+        (("sum_of_shares", "bookings"), ["bookings", "bookings"]),
+    ],
+    ids=["same_inputs", "shifted_input", "shared_denominator"],
+)
 def test_shared_metric_is_passed_through_once(
-    it_helpers: IntegrationTestHelpers, simple_semantic_manifest: PydanticSemanticManifest
+    it_helpers: IntegrationTestHelpers,
+    simple_semantic_manifest: PydanticSemanticManifest,
+    metric_names: Sequence[str],
+    expected_passthrough_columns: Sequence[str],
 ) -> None:
     """Two metrics computed from the same inputs must not both return a shared input, e.g. `bookings`.
 
     Some engines, e.g. PostgreSQL, reject a reference to a column name that a subquery returns twice. DuckDB doesn't, so
     this checks the plan as well.
     """
-    manifest = simple_semantic_manifest.copy(deep=True)
-    derived_metric_names = ("bookings_minus_views", "views_minus_bookings")
-    for name in derived_metric_names:
-        expr, input_metrics = _DERIVED_METRICS[name]
-        manifest.metrics.append(
-            PydanticMetric.parse_obj(
-                {"name": name, "type": "derived", "type_params": {"expr": expr, "metrics": list(input_metrics)}}
-            )
-        )
+    manifest = _add_derived_metrics(simple_semantic_manifest)
     engine = EhatEngine(semantic_manifest_lookup=SemanticManifestLookup(manifest), sql_client=it_helpers.sql_client)
-    result = engine.query(
-        EhatQueryRequest.create(
-            metric_names=(*derived_metric_names, "bookings", "listings"), group_by_names=("metric_time__day",)
-        )
-    )
+    result = engine.query(EhatQueryRequest.create(metric_names=metric_names, group_by_names=("metric_time__day",)))
 
     passthrough_visitor = _PassthroughMetricVisitor()
-    passthrough_metric_names: list[str] = []
+    passthrough_columns: list[str] = []
     nodes_to_check: list[DataflowPlanNode] = [result.dataflow_plan.sink_node]
     while nodes_to_check:
         node = nodes_to_check.pop()
-        passthrough_metric_names.extend(node.accept(passthrough_visitor))
+        passthrough_columns.extend(node.accept(passthrough_visitor))
         nodes_to_check.extend(node.parent_nodes)
-    assert passthrough_metric_names == ["bookings"]
+    if passthrough_columns != expected_passthrough_columns:
+        pytest.fail(f"Expected {expected_passthrough_columns}, got {passthrough_columns}")
