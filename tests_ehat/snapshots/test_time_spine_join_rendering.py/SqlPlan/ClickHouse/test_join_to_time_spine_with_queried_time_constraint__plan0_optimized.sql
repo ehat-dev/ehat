@@ -29,5 +29,4 @@ LEFT OUTER JOIN
   bookings_fill_nulls_with_0_by_day
 ON
   filtered_mf_time_spine.metric_time__day = bookings_fill_nulls_with_0_by_day.metric_time__day
-WHERE filtered_mf_time_spine.metric_time__day BETWEEN '2020-01-03' AND '2020-01-05'
 SETTINGS join_use_nulls = 1

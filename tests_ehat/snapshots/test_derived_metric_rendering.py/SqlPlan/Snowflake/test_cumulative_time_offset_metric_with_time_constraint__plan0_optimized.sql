@@ -66,4 +66,3 @@ INNER JOIN
   bookers_by_day
 ON
   DATEADD(day, -2, filtered_mf_time_spine.metric_time__day) = bookers_by_day.metric_time__day
-WHERE filtered_mf_time_spine.metric_time__day BETWEEN '2019-12-19' AND '2020-01-02'

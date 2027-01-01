@@ -66,4 +66,3 @@ INNER JOIN
   bookers_by_day
 ON
   filtered_mf_time_spine.metric_time__day - INTERVAL 2 day = bookers_by_day.metric_time__day
-WHERE filtered_mf_time_spine.metric_time__day BETWEEN '2019-12-19' AND '2020-01-02'

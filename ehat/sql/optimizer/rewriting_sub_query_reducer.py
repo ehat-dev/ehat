@@ -583,6 +583,35 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         )
 
     @staticmethod
+    def _without_repeated_range(node: SqlSelectStatementNode) -> SqlSelectStatementNode:
+        """Remove the WHERE if the subquery in FROM already has the same one, e.g. both have `day BETWEEN ...`.
+
+        Only for filters without SQL text, as text could have a random function.
+        """
+        source = node.from_source.as_select_node
+        if (
+            node.where is None
+            or source is None
+            or source.where is None
+            or node.where.lineage.string_exprs
+            or source.where.lineage.string_exprs
+            # A total has a row even if its WHERE is always false.
+            or not node.where.lineage.column_reference_exprs
+            # A table in a join can have the same alias as the table in the subquery.
+            or any(
+                reference.col_ref.table_alias != node.from_source_alias
+                for reference in node.where.lineage.column_reference_exprs
+            )
+            # Adds rows where the columns of the subquery are NULL.
+            or any(join.join_type is SqlJoinType.FULL_OUTER for join in node.join_descs)
+        ):
+            return node
+        column_replacements = SqlRewritingSubQueryReducerVisitor._get_column_replacements(
+            parent_node=source, parent_node_alias=node.from_source_alias
+        )
+        return node.with_where_clause(None) if node.where.rewrite(column_replacements).matches(source.where) else node
+
+    @staticmethod
     def _find_matching_select_column(
         col_ref: SqlColumnReference, select_columns: Sequence[SqlSelectColumn]
     ) -> Optional[SqlSelectColumn]:
@@ -911,7 +940,7 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
             limit=new_limit,
             distinct=node.distinct or from_source_select_node.distinct,
         )
-        return self._use_count(reduced_node)
+        return self._use_count(self._without_repeated_range(reduced_node))
 
     def _get_matching_column_for_order_by(
         self, order_by_expr: SqlExpressionNode, select_columns: Sequence[SqlSelectColumn]

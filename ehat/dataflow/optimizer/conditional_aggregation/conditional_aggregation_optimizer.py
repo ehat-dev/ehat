@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Dict, FrozenSet, List, Optional, Sequence, Set, Tuple
 
 from ehat_semantics.dag.ehat_dag import DagId
@@ -518,30 +518,20 @@ class ConditionalAggregationOptimizer(
             include_specs=union_required_specs,
         )
 
-        all_cond_specs: List[ConditionalSimpleMetricSpec] = []
-        for branch in branches:
-            all_cond_specs.extend(branch.conditional_metric_specs)
-
-        # If any branch is unfiltered, omit outer `WHERE` (`union_filter_groups = None`).
-        # Otherwise, collect unique branch filter groups deterministically (preserving order).
-        union_filter_groups: Optional[Tuple[Tuple[WhereFilterSpec, ...], ...]]
-        if any(len(branch.filter_specs) == 0 for branch in branches):
-            union_filter_groups = None
-        else:
-            seen_keys: Set[Tuple[Tuple[str, Tuple[Tuple[str, Tuple[object, ...]], ...]], ...]] = set()
-            unique_groups: List[Tuple[WhereFilterSpec, ...]] = []
-            for branch in branches:
-                group_key = tuple(_filter_spec_dedup_key(fs) for fs in branch.filter_specs)
-                if group_key not in seen_keys:
-                    seen_keys.add(group_key)
-                    unique_groups.append(branch.filter_specs)
-            union_filter_groups = tuple(unique_groups)
+        # Filters that all branches have are applied once to all rows, so each metric only needs its other filters.
+        branch_filters = [{_filter_spec_dedup_key(fs): fs for fs in branch.filter_specs} for branch in branches]
+        shared_keys = frozenset.intersection(*(frozenset(filters) for filters in branch_filters))
+        conditional_metric_specs = tuple(
+            replace(spec, filter_specs=tuple(fs for key, fs in filters.items() if key not in shared_keys))
+            for branch, filters in zip(branches, branch_filters)
+            for spec in branch.conditional_metric_specs
+        )
 
         return ComputeConditionalSimpleMetricsNode.create(
             parent_node=union_selector,
-            conditional_metric_specs=tuple(all_cond_specs),
+            conditional_metric_specs=conditional_metric_specs,
             group_by_specs=branches[0].group_by_specs,
-            union_filter_groups=union_filter_groups,
+            shared_filter_specs=tuple(fs for key, fs in branch_filters[0].items() if key in shared_keys),
             aggregated_to_elements=set(branches[0].aggregated_to_elements),
         )
 
