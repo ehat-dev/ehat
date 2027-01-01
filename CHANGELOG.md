@@ -44,8 +44,16 @@ Column names in the generated SQL are the same as in MetricFlow, including `mf_i
   compared with the rest. The tags are only read for queries that use the dimension. A row without an order isn't a gift, as
   in a filter. If the `expr` also uses something else, such as `ELSE status`, it's empty without an order
 
+- `ehat.EhatCompiler`, which compiles queries to SQL without a connection to a warehouse. It also validates a manifest,
+  resolves saved queries, lists which dimensions a metric can be grouped by, and returns the tables that a query reads
+  and the dates of a saved query that a change to a table affects. Errors have a code and names from the manifest, and
+  never contain values from a filter
+
 ### Changed
 
+- Log the metrics, group-by items and number of filters of a query at the INFO level, and no longer the text of the
+  filters, as those can contain personal data
+- Only start other processes in `SemanticManifestValidator` if `multi_process` is set
 - Turn on all dataflow plan optimizers by default, including for callers that build a dataflow plan directly
 - Return columns in the requested order within each type by default (dates, entities, dimensions, then metrics), instead
   of an order that depends on how the SQL was generated

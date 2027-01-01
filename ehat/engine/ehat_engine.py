@@ -497,7 +497,22 @@ class EhatEngine(AbstractEhatEngine):
         )
 
     def query(self, ehat_request: EhatQueryRequest) -> EhatQueryResult:  # noqa: D102
-        logger.info(LazyFormat("Starting query request", ehat_request=ehat_request))
+        # Filters and time constraints can contain sensitive values, so only log how many filters there are.
+        logger.info(
+            LazyFormat(
+                "Starting query request",
+                request_id=ehat_request.request_id,
+                metric_names=(
+                    *(ehat_request.metric_names or ()),
+                    *(metric.name for metric in ehat_request.metrics or ()),
+                ),
+                group_by_names=(
+                    *(ehat_request.group_by_names or ()),
+                    *(item.name for item in ehat_request.group_by or ()),
+                ),
+                filter_count=len(ehat_request.where_constraints or ()),
+            )
+        )
         explain_result = self._explain(ehat_request)
         sql_statement = explain_result.sql_statement
         result_df = self._sql_client.query(sql_statement.sql, sql_bind_parameter_set=sql_statement.bind_parameter_set)

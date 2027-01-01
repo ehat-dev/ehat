@@ -25,6 +25,7 @@ definitions to their consumers.
 | Which relational operations produce the answer? | The [dataflow builder](ehat/dataflow/builder/) constructs a graph of [nodes](ehat/dataflow/nodes/). A [dataflow optimizer](ehat/dataflow/optimizer/) rewrites that graph. |
 | How does a node become SQL? | [Plan conversion](ehat/plan_conversion/to_sql_plan/) maps instances to columns, builds joins and chooses subqueries or common table expressions (CTEs). Shared expression types live in [semantics](ehat_semantics/sql/). |
 | Can the SQL plan be simplified? How is it spelled on this engine? | [SQL optimizers](ehat/sql/optimizer/) rewrite SQL nodes. [Renderers](ehat/sql/render/) handle dialect syntax, quoting and parameters. |
+| What do callers use? | [`EhatCompiler`](ehat/compiler.py) is the public API. It compiles queries without a client and returns [typed results](ehat/compiler_models.py). Its errors and logs must not contain values from a filter. |
 | How is a request compiled or run end to end? | The [engine](ehat/engine/ehat_engine.py) coordinates parsing, planning and rendering, then passes the SQL to a caller-supplied [client](ehat/protocols/sql_client.py). Keep command lines, warehouse adapters and serving out of this repository. |
 
 Some stages share information. For example, the builder
