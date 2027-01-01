@@ -77,6 +77,21 @@ def test_table_name_that_is_also_a_column(sql_client: SqlClient, orders_table: S
         pytest.fail(f"Expected an alias that says it's a table in:\n{sql}")
 
 
+def test_comments(sql_client: SqlClient, orders_table: SqlTableNode) -> None:
+    """Only the comment that says where the columns are defined is left."""
+    node = SqlSelectStatementNode.create(
+        description="Read Elements From Semantic Model 'orders'\nMetric Time Dimension 'ordered_at'\n"
+        "Join to Time Spine Dataset\nCombine Aggregated Outputs",
+        select_columns=(SqlSelectColumn(_column("s", "amount"), column_alias="total"),),
+        from_source=orders_table,
+        from_source_alias="s",
+    )
+    sql = _check_rows(sql_client, node, allow_cte=True, expected=[(5,), (6,)])
+    comments = [line for line in sql.splitlines() if line.startswith("--")]
+    if comments != ["-- Read Elements From Semantic Model 'orders'"]:
+        pytest.fail(f"Unexpected comments in:\n{sql}")
+
+
 def test_random_values_stay_in_a_subquery(sql_client: SqlClient, orders_table: SqlTableNode) -> None:
     """A subquery with random values isn't moved to a CTE, as PostgreSQL would store all of its rows."""
     customer = SqlSelectColumn(_column("s", "customer"), column_alias="customer")

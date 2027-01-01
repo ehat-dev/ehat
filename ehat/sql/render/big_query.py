@@ -212,6 +212,9 @@ class BigQuerySqlPlanRenderer(DefaultSqlPlanRenderer):
 
     EXPR_RENDERER = BigQuerySqlExpressionRenderer()
 
+    # GROUP BY uses the names of the output columns, and the joined tables can have columns with the same names.
+    REQUIRES_COLUMN_ALIAS_WITH_JOINS = True
+
     @property
     @override
     def expr_renderer(self) -> SqlExpressionRenderer:

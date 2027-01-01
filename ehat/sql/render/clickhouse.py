@@ -385,6 +385,9 @@ class ClickHouseSqlPlanRenderer(DefaultSqlPlanRenderer):
 
     EXPR_RENDERER = ClickHouseSqlExpressionRenderer()
 
+    # GROUP BY uses the names of the output columns, and the joined tables can have columns with the same names.
+    REQUIRES_COLUMN_ALIAS_WITH_JOINS = True
+
     @override
     def render_sql_plan(self, sql_query_plan: SqlPlan) -> SqlPlanRenderResult:
         result = super().render_sql_plan(sql_query_plan)

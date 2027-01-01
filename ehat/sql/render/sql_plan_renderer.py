@@ -82,6 +82,9 @@ class DefaultSqlPlanRenderer(SqlPlanRenderer):
     # The renderer that is used to render the SQL expressions.
     EXPR_RENDERER = DefaultSqlExpressionRenderer()
 
+    # Whether a SELECT with joins needs `src.foo AS foo` instead of `src.foo`.
+    REQUIRES_COLUMN_ALIAS_WITH_JOINS = False
+
     def _render_description_section(self, description: str) -> Optional[SqlPlanRenderResult]:
         """Render the description section as a comment.
 
@@ -161,18 +164,13 @@ class DefaultSqlPlanRenderer(SqlPlanRenderer):
             )
 
             # For cases where the alias is the same as column like "src.foo AS foo", just render it as "src.foo"
-            # SQLite throws an ambiguous column error with something like
-            #
-            # SELECT a.ds
-            # FROM fct_bookings a
-            # JOIN dim_users b
-            # on a.ds = b.ds
-            #
-            # so don't do this if it has joins.
-            if num_parents <= 1 and select_column.expr.as_column_reference_expression:
-                column_reference = select_column.expr.as_column_reference_expression.col_ref
-                if column_reference.column_name == select_column.column_alias:
-                    column_select_str = expr_rendered.sql
+            column_reference_expression = select_column.expr.as_column_reference_expression
+            if (
+                column_reference_expression is not None
+                and column_reference_expression.col_ref.column_name == select_column.column_alias
+                and (num_parents <= 1 or not self.REQUIRES_COLUMN_ALIAS_WITH_JOINS)
+            ):
+                column_select_str = expr_rendered.sql
 
             if first_column:
                 first_column = False
