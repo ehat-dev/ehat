@@ -2446,14 +2446,30 @@ class DataflowPlanBuilder:
         # Historical dimensions are valid on the fact date. Resolve them before
         # replacing it with a cumulative window date or an offset date.
         join_targets: Sequence[JoinDescription] = source_node_recipe.join_targets
+        # The dates that become balance dates when transactions are expanded to the dates that they count towards.
+        balance_date_specs = base_required_agg_time_dimension_specs
+        has_validity_window = any(join_target.validity_window is not None for join_target in join_targets)
+        if cumulative and balance_date_specs and has_validity_window:
+            # A dimension with a validity window is matched on `metric_time`, which isn't in the query if the metric is
+            # grouped by the name of its date, e.g. `order__ordered_at`. It would still be the transaction date.
+            balance_date_specs = tuple(
+                FrozenOrderedSet(
+                    (
+                        *balance_date_specs,
+                        self._get_minimum_metric_time_spec_for_metric(simple_metric_input.metric_reference),
+                    )
+                )
+            )
         if cumulative_input_filters:
-            balance_specs = required_linkable_specs.replace_custom_granularity_with_base_granularity().dedupe()
+            balance_specs = (
+                required_linkable_specs.replace_custom_granularity_with_base_granularity()
+                .add_specs(time_dimension_specs=balance_date_specs)
+                .dedupe()
+            )
 
             # A dimension with a validity window is matched on the balance date, the same as without an input filter.
             # To do that, keep the join keys here and repeat the joins after transactions are expanded to balance dates.
-            join_after_expansion = bool(base_required_agg_time_dimension_specs) and any(
-                join_target.validity_window is not None for join_target in join_targets
-            )
+            join_after_expansion = bool(balance_date_specs) and has_validity_window
             if join_after_expansion:
                 balance_specs = self._replace_joined_specs_with_join_keys(
                     source_node=unaggregated_simple_metric_input_node,
@@ -2496,7 +2512,7 @@ class DataflowPlanBuilder:
         if cumulative and (queried_agg_time_dimension_specs or closing_time_spec is not None):
             unaggregated_simple_metric_input_node = JoinOverTimeRangeNode.create(
                 parent_node=unaggregated_simple_metric_input_node,
-                queried_agg_time_dimension_specs=base_required_agg_time_dimension_specs,
+                queried_agg_time_dimension_specs=balance_date_specs,
                 window=cumulative_window,
                 grain_to_date=cumulative_grain_to_date,
                 # Note: we use the original constraint here because the JoinOverTimeRangeNode will eventually get
