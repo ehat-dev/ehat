@@ -237,7 +237,7 @@ def test_month_to_date_condition(
     dataflow_to_sql_converter: DataflowToSqlPlanConverter,
     sql_engine: SqlEngine,
 ) -> None:
-    """In ClickHouse and Snowflake, equal months can have different starts, as the time zones can differ."""
+    """In ClickHouse, Redshift and Snowflake, equal months can have different starts, as the time zones can differ."""
     query_spec = EhatQuerySpec(
         metric_specs=(MetricSpec.create(element_name="revenue_mtd"),), time_dimension_specs=(MTD_SPEC_DAY,)
     )
@@ -246,7 +246,7 @@ def test_month_to_date_condition(
         dataflow_plan_node=dataflow_plan_builder.build_plan(query_spec).sink_node,
     ).sql_plan
     sql = DefaultSqlPlanRenderer().render_sql_plan(sql_plan).sql
-    has_time_zones = sql_engine in (SqlEngine.CLICKHOUSE, SqlEngine.SNOWFLAKE)
+    has_time_zones = sql_engine in (SqlEngine.CLICKHOUSE, SqlEngine.REDSHIFT, SqlEngine.SNOWFLAKE)
     compares_months = len(re.findall(r"DATE_TRUNC\('month', \S+\) = DATE_TRUNC\('month', ", sql)) == 1
     compares_range = len(re.findall(r">= DATE_TRUNC\('month', ", sql)) == 1
     if (compares_months, compares_range) != (not has_time_zones, has_time_zones):
