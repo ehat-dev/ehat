@@ -439,8 +439,8 @@ class ConditionalAggregationOptimizer(
         * `COUNT(DISTINCT CASE ...)` is 0 instead of NULL if a group has no matching rows.
         * A percentile would be calculated for more groups, and Redshift has a limit for approximate ones.
 
-        Only one of those branches is merged, because Redshift can't calculate percentiles of different values, or a
-        percentile and a distinct count, in one SELECT.
+        Only one of those branches is merged, because Redshift can't calculate percentiles of different values in one
+        SELECT.
         """
         filter_key_sets = tuple(
             frozenset(_filter_spec_dedup_key(filter_spec) for filter_spec in branch.filter_specs) for branch in branches
