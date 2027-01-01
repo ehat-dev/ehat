@@ -43,7 +43,6 @@ Column names in the generated SQL are the same as in MetricFlow, including `mf_i
 - Categorical dimensions with `EXISTS(order__tags WHERE tag_name = 'gift')` in the `expr`, to group by it, such as gift orders
   compared with the rest. The tags are only read for queries that use the dimension. A row without an order isn't a gift, as
   in a filter. If the `expr` also uses something else, such as `ELSE status`, it's empty without an order
-
 - `ehat.EhatCompiler`, which compiles queries to SQL without a connection to a warehouse. It also validates a manifest,
   resolves saved queries, lists which dimensions a metric can be grouped by, and returns the tables that a query reads
   and the dates of a saved query that a change to a table affects. Errors have a code and names from the manifest, and
@@ -67,6 +66,9 @@ Column names in the generated SQL are the same as in MetricFlow, including `mf_i
 
 ### Fixed
 
+- Use the grain in the name of a `Dimension()`, so that `Dimension('metric_time__month')` is by month in filters, group-by
+  items and saved queries, and the same for custom grains. Previously, the grain was ignored, so a filter on a month only
+  matched its first day. A different grain in `.grain()` is an error
 - Keep a metric apart from the same metric with a filter or a time offset when metrics share a query. One could take the other's values, or PostgreSQL could reject the query
 - Keep all snapshot dates when grouping a semi-additive metric by multiple time dimensions in any order, and keep rows whose window grouping is NULL. The source is now read once
 - Include the full final day in calendar ranges on subdaily data, down to the last fractional second supported by the source (with [@akuttig-block](https://github.com/akuttig-block))
