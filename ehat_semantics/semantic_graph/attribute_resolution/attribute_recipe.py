@@ -32,6 +32,8 @@ class AttributeRecipe:
 
     indexed_dunder_name: IndexedDunderName = ()
     joined_model_ids: AnyLengthTuple[SemanticModelId] = ()
+    # The subset of the above that is joined through an entity with a role.
+    model_ids_joined_by_role: AnyLengthTuple[SemanticModelId] = ()
     element_properties: FrozenOrderedSet[GroupByItemProperty] = FrozenOrderedSet()
     entity_link_names: AnyLengthTuple[str] = ()
 
@@ -70,6 +72,7 @@ class AttributeRecipe:
         return AttributeRecipe(
             indexed_dunder_name=dunder_name_elements,
             joined_model_ids=models_in_join,
+            model_ids_joined_by_role=models_in_join if initial_step.set_joined_by_role else (),
             element_properties=FrozenOrderedSet(initial_step.add_properties or ()),
             element_type=initial_step.set_element_type,
             entity_link_names=entity_link_names,
@@ -85,6 +88,11 @@ class AttributeRecipe:
             return None
 
         return tuple(self.joined_model_ids)[-1]
+
+    def _get_model_ids_joined_by_role(self, added_step: AttributeRecipeStep) -> AnyLengthTuple[SemanticModelId]:
+        if added_step.set_joined_by_role and added_step.add_model_join is not None:
+            return self.model_ids_joined_by_role + (added_step.add_model_join,)
+        return self.model_ids_joined_by_role
 
     def append_step(self, recipe_step: AttributeRecipeStep) -> AttributeRecipe:
         """Add a step to the end of the recipe."""
@@ -104,6 +112,7 @@ class AttributeRecipe:
         return AttributeRecipe(
             indexed_dunder_name=dundered_name_elements,
             joined_model_ids=models_in_join,
+            model_ids_joined_by_role=self._get_model_ids_joined_by_role(recipe_step),
             element_properties=self.element_properties.union(recipe_step.add_properties)
             if recipe_step.add_properties is not None
             else self.element_properties,
@@ -133,6 +142,7 @@ class AttributeRecipe:
         return AttributeRecipe(
             indexed_dunder_name=dundered_name_elements,
             joined_model_ids=models_in_join,
+            model_ids_joined_by_role=self._get_model_ids_joined_by_role(recipe_step),
             element_properties=FrozenOrderedSet(recipe_step.add_properties).union(self.element_properties)
             if recipe_step.add_properties is not None
             else self.element_properties,

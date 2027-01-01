@@ -534,8 +534,12 @@ class PreJoinNodeProcessor:
                 ):
                     continue
 
-                # Avoid loops between the same semantic models.
-                if second_node_that_could_be_joined.node_id == first_node_that_could_be_joined.node_id:
+                # Avoid loops between the same semantic models. With a role, it's another row of the same table. e.g. the
+                # `manager` of an `employee`.
+                if (
+                    second_node_that_could_be_joined.node_id == first_node_that_could_be_joined.node_id
+                    and entity_reference_in_second_node == desired_linkable_spec.entity_links[1]
+                ):
                     continue
 
                 data_set_of_second_node_that_can_be_joined = self._node_data_set_resolver.get_output_data_set(
