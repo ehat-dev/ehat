@@ -321,7 +321,7 @@ def _check_rows(
     """
     for level, optimizations in (
         (SqlOptimizationLevel.O0, frozenset[DataflowPlanOptimization]()),
-        (SqlOptimizationLevel.O5, DataflowPlanOptimization.enabled_optimizations()),
+        (SqlOptimizationLevel.O5, frozenset((DataflowPlanOptimization.SOURCE_SCAN,))),
         (SqlOptimizationLevel.O5, DataflowPlanOptimization.all_optimizations()),
     ):
         result = engine.explain(
