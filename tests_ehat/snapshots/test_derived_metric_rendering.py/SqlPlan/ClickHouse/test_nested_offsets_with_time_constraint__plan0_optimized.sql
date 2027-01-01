@@ -8,13 +8,6 @@ WITH mf_time_spine_rows AS (
   FROM ***************************.mf_time_spine
 )
 
-, filtered_mf_time_spine AS (
-  SELECT
-    metric_time__day
-  FROM mf_time_spine_rows
-  WHERE metric_time__day BETWEEN '2020-01-12' AND '2020-01-13'
-)
-
 , bookings_by_day AS (
   SELECT
     toStartOfDay(ds) AS metric_time__day
@@ -42,19 +35,20 @@ WITH mf_time_spine_rows AS (
   FROM bookings_by_day_2
 )
 
-, bookings_offset_once_by_day_2 AS (
+, filtered_bookings_offset_once_by_day AS (
   SELECT
-    filtered_mf_time_spine.metric_time__day AS metric_time__day
+    mf_time_spine_rows.metric_time__day AS metric_time__day
     , bookings_offset_once_by_day.bookings_offset_once AS bookings_offset_once
-  FROM filtered_mf_time_spine
+  FROM mf_time_spine_rows
   INNER JOIN
     bookings_offset_once_by_day
   ON
-    addDays(filtered_mf_time_spine.metric_time__day, -2) = bookings_offset_once_by_day.metric_time__day
+    addDays(mf_time_spine_rows.metric_time__day, -2) = bookings_offset_once_by_day.metric_time__day
+  WHERE mf_time_spine_rows.metric_time__day BETWEEN '2020-01-12' AND '2020-01-13'
 )
 
 SELECT
   metric_time__day
   , 2 * bookings_offset_once AS bookings_offset_twice
-FROM bookings_offset_once_by_day_2
+FROM filtered_bookings_offset_once_by_day
 SETTINGS join_use_nulls = 1

@@ -4,14 +4,7 @@ docstring:
   Test case where metric that fills nulls is queried with metric time and a time constraint. Should apply constraint twice.
 sql_engine: ClickHouse
 ---
-WITH filtered_mf_time_spine AS (
-  SELECT
-    ds AS metric_time__day
-  FROM ***************************.mf_time_spine
-  WHERE ds BETWEEN '2020-01-03' AND '2020-01-05'
-)
-
-, bookings_fill_nulls_with_0_by_day AS (
+WITH bookings_fill_nulls_with_0_by_day AS (
   SELECT
     toStartOfDay(ds) AS metric_time__day
     , SUM(1) AS __bookings_fill_nulls_with_0
@@ -23,14 +16,18 @@ WITH filtered_mf_time_spine AS (
 
 , filtered_bookings_fill_nulls_with_0_by_day AS (
   SELECT
-    filtered_mf_time_spine.metric_time__day AS metric_time__day
+    mf_time_spine.ds AS metric_time__day
     , bookings_fill_nulls_with_0_by_day.__bookings_fill_nulls_with_0 AS __bookings_fill_nulls_with_0
-  FROM filtered_mf_time_spine
+  FROM ***************************.mf_time_spine
   LEFT OUTER JOIN
     bookings_fill_nulls_with_0_by_day
   ON
-    filtered_mf_time_spine.metric_time__day = bookings_fill_nulls_with_0_by_day.metric_time__day
-  WHERE filtered_mf_time_spine.metric_time__day BETWEEN '2020-01-03' AND '2020-01-05'
+    mf_time_spine.ds = bookings_fill_nulls_with_0_by_day.metric_time__day
+  WHERE (
+    mf_time_spine.ds BETWEEN '2020-01-03' AND '2020-01-05'
+  ) AND (
+    mf_time_spine.ds BETWEEN '2020-01-03' AND '2020-01-05'
+  )
 )
 
 SELECT
