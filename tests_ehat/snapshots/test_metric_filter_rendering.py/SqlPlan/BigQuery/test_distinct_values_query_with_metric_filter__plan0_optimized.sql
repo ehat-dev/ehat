@@ -5,7 +5,7 @@ docstring:
 sql_engine: BigQuery
 ---
 SELECT
-  dim_lux_listing_id_mapping.listing_id AS listing
+  COALESCE(dim_lux_listing_id_mapping.listing_id, bookings_by_listing.listing) AS listing
 FROM ***************************.dim_lux_listing_id_mapping
 FULL OUTER JOIN (
   -- Read Elements From Semantic Model 'bookings_source'
