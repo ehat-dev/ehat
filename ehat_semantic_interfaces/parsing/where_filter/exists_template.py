@@ -26,12 +26,13 @@ _CALL_START = re.compile(rf"\bEXISTS\s*\({_EXISTS_BODY_START}|{_MAX_BY_START}", 
 
 # The parts of a template that matter to find the end of a call. Parentheses in text, quoted names and comments don't
 # count, e.g. in `EXISTS(order__tags WHERE tag_name = ':)')`. A function in a schema, e.g. `utils.exists(tags)`, is SQL for the
-# warehouse.
+# warehouse. `# a` and `// a` are only comments if they're a whole line, as DuckDB divides with `a // b`, and PostgreSQL has
+# operators such as `a # b`. Text can also be `$$it's$$` or `$tag$it's$tag$`.
 _TOKEN = re.compile(
     rf"""
-    (?P<text>'(?:[^']|'')*'|\$\$.*?\$\$)
+    (?P<text>'(?:[^']|'')*'|\$(?P<tag>\w*)\$.*?\$(?P=tag)\$)
     | (?P<name>"[^"]*"|`[^`]*`)
-    | (?P<comment>--[^\n]*|/\*.*?\*/|\{{\#.*?\#\}})
+    | (?P<comment>--[^\n]*|(?m:^)[ \t]*(?:\#|//)[^\n]*|/\*.*?\*/|\{{\#.*?\#\}})
     | (?P<braces_open>\{{[{{%])
     | (?P<braces_close>[}}%]\}})
     | (?P<exists>(?<!\.)\bEXISTS\s*\()

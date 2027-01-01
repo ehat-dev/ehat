@@ -139,8 +139,8 @@ class ExistsDimensionLookup:
             has_exists = True
         if has_exists:
             raise SemanticManifestConfigurationError(
-                f"{description} can't have an EXISTS or MAX_BY over other rows in its `expr`. Define a categorical dimension with it, and use the "
-                f"dimension in a filter. The `expr` is: {expr}"
+                f"{description} can't have an EXISTS or MAX_BY over other rows in its `expr`. Define a categorical "
+                f"dimension with it, and use the dimension in a filter. The `expr` is: {expr}"
             )
 
     def _get_used_dimensions(

@@ -135,7 +135,8 @@ those one link further, such as `MAX_BY(order__shipments.carrier__name, shipped_
 - The shipment is chosen first, and then the field is read. If the latest shipment has no status, the value is empty, and not
   the status of an older one. The `MAX_BY` of some warehouses does that differently.
 - If two shipments have the same `shipped_at`, the one with the higher key is used, and for `MIN_BY` the lower one. The key is
-  the primary entity, or the unique ones. A shipment without a `shipped_at` is only used if there is no other.
+  the primary entity, or the unique ones. A unique entity that is used as the key needs a value in every row, or ties can have
+  any result. A shipment without a `shipped_at` is only used if there is no other.
 - The value is empty for an order without a matching shipment.
 - The shipment is chosen from the whole table, so the dates and filters of a query don't change it.
 

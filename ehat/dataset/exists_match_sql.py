@@ -42,9 +42,10 @@ if typing.TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 # Columns that only exist in the subqueries for `MAX_BY`. The first one is also in the source of the model with the field.
-ORDER_COLUMN_NAME = "ehat_order"
-_KEY_COLUMN_PREFIX = "ehat_key"
-_ROW_NUMBER_COLUMN_NAME = "ehat_row_number"
+# Names in a manifest can't have two underscores in a row, so a field of a model can't have one of these names.
+ORDER_COLUMN_NAME = "ehat__order"
+_KEY_COLUMN_PREFIX = "ehat__key"
+_ROW_NUMBER_COLUMN_NAME = "ehat__row_number"
 
 
 def create_joined_column(
@@ -205,15 +206,18 @@ class ExistsMatchSqlBuilder:
                 , subq_2.status AS max_by_1
                 , ROW_NUMBER() OVER (
                     PARTITION BY subq_2.order
-                    ORDER BY CASE WHEN subq_2.ehat_order IS NULL THEN 1 ELSE 0 END, subq_2.ehat_order DESC, subq_2.ehat_key_0 DESC
-                  ) AS ehat_row_number
+                    ORDER BY
+                      CASE WHEN subq_2.ehat__order IS NULL THEN 1 ELSE 0 END ASC
+                      , subq_2.ehat__order DESC
+                      , subq_2.ehat__key_0 DESC
+                  ) AS ehat__row_number
               FROM (
-                SELECT subq_1.order, subq_1.weight, subq_1.ehat_order, subq_1.status, subq_1.shipment AS ehat_key_0
+                SELECT subq_1.order, subq_1.weight, subq_1.ehat__order, subq_1.status, subq_1.shipment AS ehat__key_0
                 FROM (<shipments>) subq_1
               ) subq_2
               WHERE order IS NOT NULL AND (weight > 2)
             ) subq_3
-            WHERE subq_3.ehat_row_number = 1
+            WHERE subq_3.ehat__row_number = 1
 
         The `MAX_BY` of a warehouse isn't used, as some skip rows where the field is NULL, and ties can have any result.
         """
@@ -243,7 +247,9 @@ class ExistsMatchSqlBuilder:
                     SqlCaseExpression.create(
                         {SqlIsNullExpression.create(order_expr): SqlIntegerExpression.create(1)},
                         else_expr=SqlIntegerExpression.create(0),
-                    )
+                    ),
+                    # The default direction is a setting in DuckDB.
+                    descending=False,
                 ),
                 SqlWindowOrderByArgument(order_expr, descending=match.descending),
                 *(
@@ -354,17 +360,25 @@ class ExistsMatchSqlBuilder:
                         right_column_name=self._find_column_name(data_set, linked_entity.element_name),
                     )
                 )
-            exists_dimension = self._exists_dimension_lookup.get(field.model_reference, field.element_name)
+            exists_dimension = (
+                self._exists_dimension_lookup.get(field.model_reference, field.element_name)
+                if field.link is not None
+                else None
+            )
             select_columns.append(
                 create_joined_column(
                     alias,
                     self._find_column_name(data_set, field.element_name),
                     column_alias=field.name,
-                    exists_dimension=exists_dimension if field.link is not None else None,
+                    exists_dimension=exists_dimension,
                 )
             )
             if max_by_match is not None and field == max_by_match.order_field:
-                select_columns.append(self._create_column(alias, ORDER_COLUMN_NAME, ORDER_COLUMN_NAME))
+                select_columns.append(
+                    create_joined_column(
+                        alias, ORDER_COLUMN_NAME, column_alias=ORDER_COLUMN_NAME, exists_dimension=exists_dimension
+                    )
+                )
         for index, key_reference in enumerate(max_by_match.key_references if max_by_match is not None else ()):
             key_column_name = self._find_column_name(row_data_set, key_reference.element_name)
             select_columns.append(self._create_column(row_alias, key_column_name, f"{_KEY_COLUMN_PREFIX}_{index}"))

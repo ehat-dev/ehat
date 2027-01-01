@@ -307,6 +307,30 @@ def test_values(
     _check_rows(engine, sql_client, (), (), tuple(row[:2] for row in expected_rows), group_by_names)
 
 
+def test_order_by_exists_of_linked_model(sql_client: SqlClient, schema: str) -> None:
+    """Shipment 15 of the fast carrier is pending. Shipment 19 has no carrier, so that's false for it, and not NULL."""
+    country = "    - {name: country, type: categorical}\n"
+    has_pending = """    - {name: has_pending, type: categorical, expr: "EXISTS(carrier__shipments WHERE status = 'pending')"}\n"""
+    dimension = (
+        '    - {name: picked, type: categorical, expr: "MIN_BY(order__shipments.shipment, carrier__has_pending)"}\n'
+    )
+    yaml = _MANIFEST_YAML.replace("$dimensions", f"{_DIMENSIONS}{dimension}").replace(
+        country, f"{country}{has_pending}"
+    )
+    expected_rows = ((1, 11, 10), (2, 13, 20), (3, 16, 40), (4, None, 80), (5, 19, 160))
+    engine = _create_engine(yaml, sql_client, schema)
+    _check_rows(engine, sql_client, ("revenue",), (), expected_rows, ("order", "order__picked"))
+
+
+def test_field_with_similar_name(sql_client: SqlClient, schema: str) -> None:
+    """The subqueries have a column `ehat__order`, which isn't this field."""
+    is_heavy = "    - {name: is_heavy, type: categorical, expr: weight > 5}\n"
+    yaml = _YAML.replace(is_heavy, f"{is_heavy}    - {{name: ehat_order, type: categorical, expr: order_id}}\n")
+    expected_rows = (("delivered", 50), ("lost", 20), (None, 240))
+    engine = _create_engine(yaml, sql_client, schema)
+    _check_rows(engine, sql_client, ("revenue",), (), expected_rows, ("order__latest_status",))
+
+
 @pytest.mark.duckdb_only
 def test_max_by_of_the_warehouse(sql_client: SqlClient, schema: str) -> None:
     """The weight of the last shipment is 9. PostgreSQL has no `MAX_BY`."""
@@ -395,16 +419,21 @@ def test_time_range(engine: EhatEngine, sql_client: SqlClient) -> None:
 
 
 @pytest.mark.parametrize(
-    "where",
+    "group_by_names, where",
     (
-        (),
-        ("$status = 'delivered'",),
-        ("$status IS NULL",),
-        ("$status = 'lost' OR {{ TimeDimension('metric_time', 'day') }} = '2020-01-03'",),
+        # Each has the status in the group-by or the filter, as the two queries would be the same otherwise.
+        (("metric_time__day", "order__$status"), ()),
+        *(
+            (group_by_names, where)
+            for group_by_names in (("metric_time__day",), ("metric_time__day", "order__$status"))
+            for where in (
+                ("$status = 'delivered'",),
+                ("$status IS NULL",),
+                ("$status = 'lost' OR {{ TimeDimension('metric_time', 'day') }} = '2020-01-03'",),
+            )
+        ),
     ),
-    ids=("no_filter", "delivered", "no_status", "lost_or_day_3"),
 )
-@pytest.mark.parametrize("group_by_names", (("metric_time__day",), ("metric_time__day", "order__$status")))
 @pytest.mark.parametrize(
     "metric_names",
     (
@@ -656,17 +685,27 @@ def test_queried_models(engine: EhatEngine) -> None:
 @pytest.mark.parametrize("level", (SqlOptimizationLevel.O0, SqlOptimizationLevel.O5))
 def test_rendered_sql(engine: EhatEngine, renderer: DefaultSqlPlanRenderer, level: SqlOptimizationLevel) -> None:
     """All engines get the order of NULLs without `NULLS LAST`, and quotes for SQL words. Only DuckDB can run here."""
+    sql_engine_type = renderer.EXPR_RENDERER.sql_engine
+    if sql_engine_type is None:
+        pytest.fail(f"{renderer} has no engine")
     for dimension_name, pattern in (
         ("latest_status", r"([`\"])order\1 IS NOT NULL"),
         ("main_contact", r"([`\"])type\1 = 'main'"),
     ):
-        sql_plan = engine.explain(
-            EhatQueryRequest.create(
-                metric_names=("revenue",), group_by_names=(f"order__{dimension_name}",), sql_optimization_level=level
-            )
-        ).convert_to_sql_plan_result.sql_plan
+        dataflow_plan = engine.explain(
+            EhatQueryRequest.create(metric_names=("revenue",), group_by_names=(f"order__{dimension_name}",))
+        ).dataflow_plan
+        # The optimizers aren't the same for all engines.
+        sql_plan = engine._to_sql_plan_converter.convert_to_sql_plan(
+            sql_engine_type=sql_engine_type,
+            optimization_level=level,
+            dataflow_plan_node=dataflow_plan.sink_node,
+        ).sql_plan
         sql = renderer.render_sql_plan(sql_plan).sql
-        order_pattern = r"ORDER BY\s+CASE\s+WHEN \S*ehat_order IS NULL\s+THEN 1\s+ELSE 0\s+END\s*, \S*ehat_order DESC\s*, \S*ehat_key_0 DESC\s+\)"
+        order_pattern = (
+            r"ORDER BY\s+CASE\s+WHEN \S*ehat__order IS NULL\s+THEN 1\s+ELSE 0\s+END ASC"
+            r"\s*, \S*ehat__order DESC\s*, \S*ehat__key_0 DESC\s+\)"
+        )
         for expected_pattern in (r"ROW_NUMBER\(\) OVER \(", order_pattern, pattern):
             if re.search(expected_pattern, sql, re.IGNORECASE) is None:
                 pytest.fail(f"Expected {expected_pattern} in\n{sql}")

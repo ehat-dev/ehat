@@ -32,6 +32,7 @@ logger = logging.getLogger(__name__)
         ),
         ("x = 'EXISTS(a__b)' AND EXISTS(a__b)", (("a__b", None),), "x = 'EXISTS(a__b)' AND x0"),
         ("x = $$it's EXISTS(a__b)$$ AND EXISTS(a__b)", (("a__b", None),), "x = $$it's EXISTS(a__b)$$ AND x0"),
+        ("x = $a$it's $$ MAX_BY(a__b.c, d)$a$ AND EXISTS(a__b)", (("a__b", None),), None),
         (
             "{{ Dimension('order__status') }} = 'open' OR EXISTS(order__tags WHERE c = '{{')",
             (("order__tags", "c = '{{'"),),
@@ -43,6 +44,11 @@ logger = logging.getLogger(__name__)
             (("c__d", None),),
             "-- don't use EXISTS(a__b) (\nx0 /* ( ' */ {# EXISTS(a__b) #}",
         ),
+        ("# don't use MAX_BY(a__b.c, d)\nx AND EXISTS(a__b)", (("a__b", None),), None),
+        ("x AND\n  // don't use MAX_BY(a__b.c, d) (\n EXISTS(a__b)", (("a__b", None),), None),
+        # These are operators.
+        ("a // b = 1 AND EXISTS(a__b) AND c // d = 1", (("a__b", None),), None),
+        ("a # b = 1 AND EXISTS(a__b WHERE c // d = 1)", (("a__b", "c // d = 1"),), "a # b = 1 AND x0"),
         (
             "EXISTS(a__b)OR EXISTS(a__b WHERE c = '\\\\')AND y",
             (("a__b", None), ("a__b", "c = '\\\\'")),
@@ -100,6 +106,7 @@ def test_max_by() -> None:
         ("EXISTS(a__b WHERE c = 'x)", "Can't find the end of a text"),
         ("EXISTS(a__b WHERE c = 'it\\'s')", "Can't find the end of a text"),
         ("EXISTS(a__b WHERE c = 1 -- )\n)", "can't have a comment"),
+        ("EXISTS(a__b WHERE c = 1\n# )\n)", "can't have a comment"),
         ("EXISTS(a__b WHERE EXISTS(c__d))", "can't have another EXISTS"),
         ("EXISTS(a__b WHERE {{ Dimension('a__c') }} = 1)", "without braces"),
         ("{{ EXISTS(a__b) }}", "isn't in braces"),
