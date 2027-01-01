@@ -27,6 +27,8 @@ logger = logging.getLogger(__name__)
 _CONSTANT_TOKEN_TYPES = frozenset(
     (
         *(TokenType.TRUE, TokenType.FALSE, TokenType.STRING, TokenType.NUMBER),
+        # For numbers such as `-1` and `.5`.
+        *(TokenType.DASH, TokenType.DOT),
         *(TokenType.AND, TokenType.OR, TokenType.NOT, TokenType.L_PAREN, TokenType.R_PAREN),
         *(TokenType.CASE, TokenType.WHEN, TokenType.THEN, TokenType.ELSE, TokenType.END),
         *(TokenType.EQ, TokenType.NEQ, TokenType.LT, TokenType.LTE, TokenType.GT, TokenType.GTE),
@@ -70,7 +72,9 @@ class ExistsDimension:
             return None
         if not _CONSTANT_TOKEN_TYPES.issuperset(token_types):
             return None
-        return sql if token_types.count(TokenType.ELSE) == token_types.count(TokenType.CASE) else None
+        # With another `END`, it's a column. e.g. `FALSE OR end < 3`
+        case_count, else_count, end_count = map(token_types.count, (TokenType.CASE, TokenType.ELSE, TokenType.END))
+        return sql if case_count == else_count == end_count else None
 
 
 class ExistsDimensionLookup:
