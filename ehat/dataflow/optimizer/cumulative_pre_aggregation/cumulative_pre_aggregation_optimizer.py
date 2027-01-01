@@ -25,7 +25,6 @@ from ehat.dataflow.builder.aggregation_helper import NullFillValueMapping
 from ehat.dataflow.dataflow_plan import DataflowPlan, DataflowPlanNode
 from ehat.dataflow.dataflow_plan_visitor import DataflowPlanNodeVisitorWithDefaultHandler
 from ehat.dataflow.nodes.aggregate_simple_metric_inputs import AggregateSimpleMetricInputsNode
-from ehat.dataflow.nodes.compute_metrics import ComputeMetricsNode
 from ehat.dataflow.nodes.constrain_time import ConstrainTimeRangeNode
 from ehat.dataflow.nodes.filter_elements import SelectorNode
 from ehat.dataflow.nodes.join_over_time import JoinOverTimeRangeNode
@@ -315,47 +314,6 @@ class _SourceSubgraphValidator(DataflowPlanNodeVisitorWithDefaultHandler[_Source
         return node.parent_node.accept(self)
 
 
-class _JoinTargetSafetyChecker(DataflowPlanNodeVisitorWithDefaultHandler[bool]):
-    """Returns True iff a `JoinDescription.join_node` subgraph is safe to push below `JoinOverTimeRangeNode`.
-
-    Rejects subgraphs containing:
-      - `ComputeMetricsNode` (group-by `Metric()` filter subqueries)
-      - `JoinOnEntitiesNode` carrying any `validity_window` (multi-hop SCD Type II joins)
-      - `JoinOverTimeRangeNode` (nested cumulative subgraphs)
-    """
-
-    def __init__(self) -> None:
-        """Initializer."""
-        self._cache: Dict[DataflowPlanNode, bool] = {}
-
-    def is_safe(self, node: DataflowPlanNode) -> bool:
-        """Return whether `node` and all its ancestors are safe to push pre-range."""
-        cached = self._cache.get(node)
-        if cached is not None:
-            return cached
-        result = node.accept(self)
-        self._cache[node] = result
-        return result
-
-    @override
-    def _default_handler(self, node: DataflowPlanNode) -> bool:
-        return all(self.is_safe(parent) for parent in node.parent_nodes)
-
-    @override
-    def visit_compute_metrics_node(self, node: ComputeMetricsNode) -> bool:
-        return False
-
-    @override
-    def visit_join_over_time_range_node(self, node: JoinOverTimeRangeNode) -> bool:
-        return False
-
-    @override
-    def visit_join_on_entities_node(self, node: JoinOnEntitiesNode) -> bool:
-        if any(target.validity_window is not None for target in node.join_targets):
-            return False
-        return all(self.is_safe(parent) for parent in node.parent_nodes)
-
-
 @dataclass(frozen=True)
 class _ExtractedCumulativeChain:
     """Linear chain between `AggregateSimpleMetricInputsNode` and `JoinOverTimeRangeNode`."""
@@ -412,7 +370,7 @@ class CumulativePreAggregationOptimizer(
           <- [WhereFilterNode (time / SCD / custom-grain filters)]
           <- [SelectorNode]
           <- [JoinToCustomGranularityNode]
-          <- [JoinOnEntitiesNode (SCD / metric-subquery joins)]
+          <- [JoinOnEntitiesNode (joins that depend on the time)]
           <- JoinOverTimeRangeNode
           <- [AggregateSimpleMetricInputsNode (empty null_fill_value_mapping)]
           <- [SelectorNode (pre-agg grain specs)]
@@ -439,7 +397,6 @@ class CumulativePreAggregationOptimizer(
         self._column_association_resolver = column_association_resolver
         self._classifier = _ChainStepClassifier()
         self._source_validator = _SourceSubgraphValidator()
-        self._join_safety_checker = _JoinTargetSafetyChecker()
         self._node_to_optimized: Dict[DataflowPlanNode, DataflowPlanNode] = {}
         self._working_resolver: DataflowNodeToSqlSubqueryVisitor = node_data_set_resolver
 
@@ -635,14 +592,11 @@ class CumulativePreAggregationOptimizer(
         )
 
     def _is_join_target_pushable(self, join_target: JoinDescription) -> bool:
-        """Returns True iff `join_target` can safely execute before `JoinOverTimeRangeNode`."""
-        if join_target.join_type not in _SAFE_PUSHABLE_JOIN_TYPES or join_target.join_on_entity is None:
-            return False
-        if join_target.validity_window is not None:
-            return False
-        if len(join_target.join_on_partition_time_dimensions) > 0:
-            return False
-        return self._join_safety_checker.is_safe(join_target.join_node)
+        """Returns True iff `join_target` can safely execute before `JoinOverTimeRangeNode`.
+
+        Only the condition of the join matters. What is joined, e.g. a metric in a filter, is the same for every time.
+        """
+        return join_target.validity_window is None and len(join_target.join_on_partition_time_dimensions) == 0
 
     def _local_unique_entity_references(
         self,
@@ -692,8 +646,6 @@ class CumulativePreAggregationOptimizer(
         pre_range_available_spec_set: FrozenSet[InstanceSpec],
     ) -> bool:
         """Returns True iff a fully tracked `filter_spec` can safely execute before `JoinOverTimeRangeNode`."""
-        if len(filter_spec.linkable_spec_set.group_by_metric_specs) > 0:
-            return False
         for time_spec in filter_spec.linkable_spec_set.time_dimension_specs:
             if time_spec.has_custom_grain:
                 return False
@@ -1034,7 +986,6 @@ class CumulativePreAggregationOptimizer(
     @override
     def optimize(self, dataflow_plan: DataflowPlan) -> DataflowPlan:
         self._node_to_optimized = {}
-        self._join_safety_checker = _JoinTargetSafetyChecker()
         # Use a copied resolver so speculative dataset inspections never pollute the shared LRU cache.
         self._working_resolver = self._node_data_set_resolver.copy()
         optimized_sink = dataflow_plan.sink_node.accept(self)
