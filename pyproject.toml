@@ -52,6 +52,10 @@ databricks-env-requirements = [
   "requirements-files/dev-env-requirements.txt",
   "requirements-files/requirements-databricks.txt",
 ]
+spark-env-requirements = [
+  "requirements-files/dev-env-requirements.txt",
+  "requirements-files/requirements-spark.txt",
+]
 redshift-env-requirements = [
   "requirements-files/dev-env-requirements.txt",
   "requirements-files/requirements-redshift.txt",
@@ -123,6 +127,17 @@ features = ["bigquery-env-requirements"]
 description = "Dev environment for working with Databricks"
 template = "dev-env"
 features = ["databricks-env-requirements"]
+
+# Runs the SQL for Databricks on open-source Spark in the test process.
+[tool.hatch.envs.spark-env.env-vars]
+EHAT_SQL_ENGINE_URL="spark://"
+# PySpark returns timestamps in this time zone.
+TZ="UTC"
+
+[tool.hatch.envs.spark-env]
+description = "Dev environment for testing the SQL for Databricks on open-source Spark (see local-data-warehouses/README.md)"
+template = "dev-env"
+features = ["spark-env-requirements"]
 
 
 [tool.hatch.envs.redshift-env]

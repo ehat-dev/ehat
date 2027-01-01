@@ -67,6 +67,11 @@ test-databricks:
 populate-persistent-source-schema-databricks:
 	hatch -v run databricks-env:pytest -vv $(ADDITIONAL_PYTEST_OPTIONS) $(USE_PERSISTENT_SOURCE_SCHEMA) $(POPULATE_PERSISTENT_SOURCE_SCHEMA)
 
+# Runs the SQL for Databricks on open-source Spark.
+.PHONY: test-spark
+test-spark:
+	hatch -v run spark-env:pytest -vv -n $(PARALLELISM) $(ADDITIONAL_PYTEST_OPTIONS) $(TESTS_EHAT)/
+
 .PHONY: test-redshift
 test-redshift:
 	hatch -v run redshift-env:pytest -vv -n $(PARALLELISM) $(ADDITIONAL_PYTEST_OPTIONS) $(TESTS_EHAT)/

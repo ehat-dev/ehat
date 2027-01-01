@@ -34,9 +34,6 @@ so unmatched outer-join cells are SQL NULL rather than ClickHouse's type default
 `FINAL` for ReplacingMergeTree tables is not emitted, and the engine is not wired into the
 hosted Semantic Layer. Every pull request runs the tests on ClickHouse.
 
-A total over no rows is `0` if its column isn't `Nullable`, while other engines return NULL. An average is `nan`, and the
-latest date is `1970-01-01`. The test tables have `Nullable` columns, so the tests don't show this.
-
 We assume that you have Docker installed in your environment.
 
 In a separate terminal window, run ClickHouse in the background. Note - you MUST have Docker running on localhost in order for the ClickHouse container to spin up.
@@ -67,3 +64,15 @@ Default credentials:
 - Database: `ehat`
 - User: `ehat`
 - Password: `ehat`
+
+## Spark, for Databricks
+
+Databricks has no local version, but its SQL is built on open-source Spark SQL. Every pull request runs the SQL for
+Databricks on Spark, which finds most SQL that Databricks would reject. It doesn't cover what only Databricks has, such as
+Unity Catalog and Photon.
+
+Spark runs in the test process, so there is no server to start. It needs Java 17 or later.
+
+```sh
+make test-spark
+```

@@ -89,6 +89,29 @@ jobs:
               ]
             }
 
+  ehat-unit-tests-spark:
+    # Databricks SQL is built on Spark SQL. Spark runs in the test process, so this needs no Databricks account.
+    name: ehat Tests (Databricks SQL on Spark)
+    runs-on: ubuntu-latest
+    steps:
+
+      - name: Check-out the repo
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # actions/checkout@v4
+
+      - name: Use Java 21, which is installed on the runner
+        run: echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+
+      - uses: ./.github/actions/run-ehat-tests
+        with:
+          ehat_sql_engine_url: "spark://"
+          make-target: "test-spark"
+          hatch-environment-cache-config-json: >-
+            {
+              "configs": [
+                {"hatch_project_directory": ".", "hatch_environment_name": "spark-env"}
+              ]
+            }
+
   ehat-package-tests:
     name: ehat Packages Tests
     runs-on: ubuntu-latest
@@ -140,8 +163,8 @@ jobs:
     name: ehat Unit Tests
     runs-on: ubuntu-latest
     if: ${{ always() }}
-    needs: [ehat-unit-tests-duckdb, ehat-unit-tests-postgres, ehat-unit-tests-clickhouse]
+    needs: [ehat-unit-tests-duckdb, ehat-unit-tests-postgres, ehat-unit-tests-clickhouse, ehat-unit-tests-spark]
     steps:
 
       - name: Check success
-        run: test ${{ needs.ehat-unit-tests-duckdb.result }} = 'success' -a ${{ needs.ehat-unit-tests-postgres.result }} = 'success' -a ${{ needs.ehat-unit-tests-clickhouse.result }} = 'success'
+        run: test ${{ needs.ehat-unit-tests-duckdb.result }} = 'success' -a ${{ needs.ehat-unit-tests-postgres.result }} = 'success' -a ${{ needs.ehat-unit-tests-clickhouse.result }} = 'success' -a ${{ needs.ehat-unit-tests-spark.result }} = 'success'
