@@ -20,6 +20,7 @@ class JoinDataflowOutputValidator:
     """Checks that the instances in the output of a join dataflow node is valid."""
 
     def __init__(self, semantic_model_lookup: SemanticModelLookup) -> None:  # noqa: D107
+        self._semantic_model_lookup = semantic_model_lookup
         self._join_evaluator = SemanticModelJoinEvaluator(semantic_model_lookup)
 
     @staticmethod
@@ -47,12 +48,12 @@ class JoinDataflowOutputValidator:
         on_entity_reference: EntityReference,
         right_node_is_aggregated_to_entity: bool = False,
     ) -> bool:
-        """Return true if the instance sets can be joined using the given entity."""
+        """Return true if the instance sets can be joined using the given entity in the left instance set."""
         left_semantic_model_reference = self._semantic_model_of_entity_in_instance_set(
             instance_set=left_instance_set, entity_reference=on_entity_reference
         )
         if right_node_is_aggregated_to_entity:
-            left_entity = self._join_evaluator._semantic_model_lookup.get_entity_in_semantic_model(
+            left_entity = self._semantic_model_lookup.get_entity_in_semantic_model(
                 SemanticModelElementReference.create_from_references(left_semantic_model_reference, on_entity_reference)
             )
             if not left_entity:
@@ -69,12 +70,14 @@ class JoinDataflowOutputValidator:
             return True
         else:
             return self._join_evaluator.is_valid_semantic_model_join(
-                left_semantic_model_reference=JoinDataflowOutputValidator._semantic_model_of_entity_in_instance_set(
-                    instance_set=left_instance_set, entity_reference=on_entity_reference
-                ),
+                left_semantic_model_reference=left_semantic_model_reference,
                 right_semantic_model_reference=JoinDataflowOutputValidator._semantic_model_of_entity_in_instance_set(
                     instance_set=right_instance_set,
-                    entity_reference=on_entity_reference,
+                    entity_reference=self._semantic_model_lookup.get_joined_entity_reference(
+                        SemanticModelElementReference.create_from_references(
+                            left_semantic_model_reference, on_entity_reference
+                        )
+                    ),
                 ),
                 on_entity_reference=on_entity_reference,
             )

@@ -81,6 +81,13 @@ class SemanticModelLookup:
 
         return None
 
+    def get_joined_entity_reference(self, ref: SemanticModelElementReference) -> EntityReference:
+        """Return the entity to look for in another semantic model when joining on the given one."""
+        entity = self.get_entity_in_semantic_model(ref)
+        if entity is None:
+            raise ValueError(LazyFormat("The entity is not in the semantic manifest", ref=ref))
+        return EntityReference(element_name=entity.name)
+
     def get_by_reference(self, semantic_model_reference: SemanticModelReference) -> Optional[SemanticModel]:
         """Retrieve the semantic model object matching the input semantic model reference, if any."""
         return self._semantic_model_reference_to_semantic_model.get(semantic_model_reference)
@@ -129,13 +136,24 @@ class SemanticModelLookup:
             semantic_models_for_entity = self.entity_index.get(entity.reference, []) + [semantic_model]
             self.entity_index[entity.reference] = semantic_models_for_entity
 
-            self._entity_ref_to_spec[entity.reference] = EntitySpec(element_name=entity.name, entity_links=())
+            self._entity_ref_to_spec[entity.reference] = EntitySpec(
+                element_name=entity.reference.element_name, entity_links=()
+            )
 
         self._semantic_model_reference_to_semantic_model[semantic_model.reference] = semantic_model
 
     def get_semantic_models_for_entity(self, entity_reference: EntityReference) -> Set[SemanticModel]:
         """Return all semantic models associated with an entity reference."""
         return set(self.entity_index.get(entity_reference, []))
+
+    def get_joined_entity_references(self, entity_reference: EntityReference) -> Set[EntityReference]:
+        """Return the entities that can be on the right side of a join on the given one, in any semantic model."""
+        return {
+            EntityReference(element_name=entity.name)
+            for semantic_model in self.entity_index.get(entity_reference, [])
+            for entity in semantic_model.entities
+            if entity.reference == entity_reference
+        }
 
     def get_semantic_models_for_dimension(self, dimension_reference: DimensionReference) -> Set[SemanticModel]:
         """Return all semantic models associated with a dimension reference."""

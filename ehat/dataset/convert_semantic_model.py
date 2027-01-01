@@ -420,7 +420,7 @@ class SemanticModelToDataSetConverter:
                 SqlSelectColumn(
                     expr=SemanticModelToDataSetConverter._make_element_sql_expr(
                         table_alias=table_alias,
-                        element_name=entity.reference.element_name,
+                        element_name=entity.name,
                         element_expr=entity.expr,
                     ),
                     column_alias=entity_instance.associated_column.column_name,

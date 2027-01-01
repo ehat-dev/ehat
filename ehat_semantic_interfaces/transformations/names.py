@@ -40,6 +40,8 @@ class LowerCaseNamesRule(ProtocolHint[SemanticManifestTransformRule[PydanticSema
         if semantic_model.entities:
             for entity in semantic_model.entities:
                 entity.name = entity.name.lower()
+                if entity.role is not None:
+                    entity.role = entity.role.lower()
         if semantic_model.dimensions:
             for dimension in semantic_model.dimensions:
                 dimension.name = dimension.name.lower()

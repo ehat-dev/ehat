@@ -72,5 +72,7 @@ class ElementConsistencyRule(SemanticManifestValidationRule[SemanticManifestT], 
                     element_types[dimension.name][SemanticModelElementType.DIMENSION].append(semantic_model_context)
             if semantic_model.entities:
                 for entity in semantic_model.entities:
-                    element_types[entity.name][SemanticModelElementType.ENTITY].append(semantic_model_context)
+                    element_types[entity.reference.element_name][SemanticModelElementType.ENTITY].append(
+                        semantic_model_context
+                    )
         return element_types

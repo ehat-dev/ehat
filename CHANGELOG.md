@@ -32,6 +32,9 @@ Names in the generated SQL are the same as in MetricFlow, including `mf_internal
 
 - Optimizers that add up each day once in rolling metrics, reuse identical parts of a query, and compute
   share-of-total metrics in one pass
+- Join multiple foreign entities of a semantic model to the same entity, such as the buyer and seller of an order to
+  `user`. Give each of them a `role`, and use `buyer__country` and `seller__country` in queries. Previously, `role` was
+  ignored
 
 ### Changed
 

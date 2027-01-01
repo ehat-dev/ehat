@@ -139,7 +139,7 @@ class SharedMeasureAndMetricHelpers:
             )
 
         # Validates that all window_groupings are entities
-        entities_in_semantic_model = {entity.name for entity in semantic_model.entities}
+        entities_in_semantic_model = {entity.reference.element_name for entity in semantic_model.entities}
         window_groupings = set(non_additive_dimension.window_groupings)
         intersected_entities = window_groupings.intersection(entities_in_semantic_model)
         if len(intersected_entities) != len(window_groupings):
