@@ -24,7 +24,7 @@ WITH filtered_mf_time_spine AS (
   WHERE (
     TIMESTAMP_TRUNC(ds, isoweek) > '2020-01-01'
   ) AND (
-    TIMESTAMP_TRUNC(ds, day) BETWEEN '2020-01-03' AND '2020-01-05'
+    ds >= '2020-01-03' AND ds < '2020-01-06'
   )
   GROUP BY
     metric_time__day

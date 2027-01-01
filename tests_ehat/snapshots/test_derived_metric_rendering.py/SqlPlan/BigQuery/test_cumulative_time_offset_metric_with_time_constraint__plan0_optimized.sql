@@ -9,7 +9,7 @@ WITH filtered_fct_bookings AS (
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , guest_id AS __bookers
   FROM ***************************.fct_bookings
-  WHERE TIMESTAMP_TRUNC(ds, day) BETWEEN '2019-12-15' AND '2020-01-02'
+  WHERE ds >= '2019-12-15' AND ds < '2020-01-03'
 )
 
 , filtered_mf_time_spine AS (
