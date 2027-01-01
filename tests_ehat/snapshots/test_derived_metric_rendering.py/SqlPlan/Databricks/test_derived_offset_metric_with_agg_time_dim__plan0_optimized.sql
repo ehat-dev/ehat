@@ -2,64 +2,62 @@ test_name: test_derived_offset_metric_with_agg_time_dim
 test_filename: test_derived_metric_rendering.py
 sql_engine: Databricks
 ---
--- Compute Metrics via Expressions
--- Write to DataTable
-WITH sma_28009_cte AS (
+WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS booking__ds__day
     , booking_value AS __booking_value
     , guest_id AS __bookers
-  FROM ***************************.fct_bookings bookings_source_src_28000
+  FROM ***************************.fct_bookings
+)
+
+, booking_value_by_day AS (
+  SELECT
+    booking__ds__day
+    , SUM(__booking_value) AS __booking_value
+  FROM fct_bookings_rows
+  GROUP BY
+    booking__ds__day
+)
+
+, booking_value_by_day_2 AS (
+  -- Join to Time Spine Dataset
+  SELECT
+    mf_time_spine.ds AS booking__ds__day
+    , booking_value_by_day.__booking_value AS booking_value
+  FROM ***************************.mf_time_spine
+  INNER JOIN
+    booking_value_by_day
+  ON
+    DATEADD(week, -1, mf_time_spine.ds) = booking_value_by_day.booking__ds__day
+)
+
+, bookers_by_day AS (
+  SELECT
+    booking__ds__day
+    , COUNT(DISTINCT __bookers) AS bookers
+  FROM fct_bookings_rows
+  GROUP BY
+    booking__ds__day
+)
+
+, booking_value_and_bookers_by_day AS (
+  -- Combine Aggregated Outputs
+  SELECT
+    COALESCE(booking_value_by_day_2.booking__ds__day, bookers_by_day.booking__ds__day) AS booking__ds__day
+    , MAX(booking_value_by_day_2.booking_value) AS booking_value
+    , MAX(bookers_by_day.bookers) AS bookers
+  FROM booking_value_by_day_2
+  FULL OUTER JOIN
+    bookers_by_day
+  ON
+    booking_value_by_day_2.booking__ds__day = bookers_by_day.booking__ds__day
+  GROUP BY
+    COALESCE(booking_value_by_day_2.booking__ds__day, bookers_by_day.booking__ds__day)
 )
 
 SELECT
-  booking__ds__day AS booking__ds__day
+  booking__ds__day
   , booking_value * 0.05 / bookers AS booking_fees_last_week_per_booker_this_week
-FROM (
-  -- Combine Aggregated Outputs
-  SELECT
-    COALESCE(subq_28.booking__ds__day, subq_33.booking__ds__day) AS booking__ds__day
-    , MAX(subq_28.booking_value) AS booking_value
-    , MAX(subq_33.bookers) AS bookers
-  FROM (
-    -- Join to Time Spine Dataset
-    -- Compute Metrics via Expressions
-    SELECT
-      time_spine_src_28006.ds AS booking__ds__day
-      , subq_22.__booking_value AS booking_value
-    FROM ***************************.mf_time_spine time_spine_src_28006
-    INNER JOIN (
-      -- Read From CTE For node_id=sma_28009
-      -- Select: ['__booking_value', 'booking__ds__day']
-      -- Select: ['__booking_value', 'booking__ds__day']
-      -- Aggregate Inputs for Simple Metrics
-      SELECT
-        booking__ds__day
-        , SUM(__booking_value) AS __booking_value
-      FROM sma_28009_cte
-      GROUP BY
-        booking__ds__day
-    ) subq_22
-    ON
-      DATEADD(week, -1, time_spine_src_28006.ds) = subq_22.booking__ds__day
-  ) subq_28
-  FULL OUTER JOIN (
-    -- Read From CTE For node_id=sma_28009
-    -- Select: ['__bookers', 'booking__ds__day']
-    -- Select: ['__bookers', 'booking__ds__day']
-    -- Aggregate Inputs for Simple Metrics
-    -- Compute Metrics via Expressions
-    SELECT
-      booking__ds__day
-      , COUNT(DISTINCT __bookers) AS bookers
-    FROM sma_28009_cte
-    GROUP BY
-      booking__ds__day
-  ) subq_33
-  ON
-    subq_28.booking__ds__day = subq_33.booking__ds__day
-  GROUP BY
-    COALESCE(subq_28.booking__ds__day, subq_33.booking__ds__day)
-) subq_34
+FROM booking_value_and_bookers_by_day

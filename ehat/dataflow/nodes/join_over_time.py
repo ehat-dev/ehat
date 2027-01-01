@@ -8,6 +8,7 @@ from ehat_semantics.dag.id_prefix import IdPrefix, StaticIdPrefix
 from ehat_semantics.filters.time_constraint import TimeRangeConstraint
 from ehat_semantics.specs.time_dimension_spec import TimeDimensionSpec
 from ehat_semantics.specs.time_window import TimeWindow
+from ehat_semantics.specs.where_filter.where_filter_spec import WhereFilterSpec
 from ehat_semantics.toolkit.visitor import VisitorOutputT
 
 from ehat.dataflow.dataflow_plan import DataflowPlanNode
@@ -24,16 +25,25 @@ class JoinOverTimeRangeNode(DataflowPlanNode):
         window: Time window to join over.
         grain_to_date: Indicates time range should start from the beginning of this time granularity (e.g., month to day).
         time_range_constraint: Time range to aggregate over.
+        last_time_only: If set, join only the last time in the time spine that is in the time range and passes
+            `time_spine_filter_specs`.
+        time_spine_filter_specs: Filters on `queried_agg_time_dimension_specs` that are applied to the time spine.
+
+    An optional second parent has the distinct times of the first one. With it, the time range is matched to those few
+    times, and rows are then joined with `=`. That returns the same rows, but engines are slow at joining many rows by
+    range.
     """
 
     queried_agg_time_dimension_specs: Tuple[TimeDimensionSpec, ...]
     window: Optional[TimeWindow]
     grain_to_date: Optional[TimeGranularity]
     time_range_constraint: Optional[TimeRangeConstraint]
+    last_time_only: bool
+    time_spine_filter_specs: Tuple[WhereFilterSpec, ...]
 
     def __post_init__(self) -> None:  # noqa: D105
         super().__post_init__()
-        assert len(self.parent_nodes) == 1
+        assert len(self.parent_nodes) in (1, 2)
 
     @staticmethod
     def create(  # noqa: D102
@@ -42,6 +52,9 @@ class JoinOverTimeRangeNode(DataflowPlanNode):
         window: Optional[TimeWindow] = None,
         grain_to_date: Optional[TimeGranularity] = None,
         time_range_constraint: Optional[TimeRangeConstraint] = None,
+        last_time_only: bool = False,
+        time_spine_filter_specs: Tuple[WhereFilterSpec, ...] = (),
+        source_times_node: Optional[DataflowPlanNode] = None,
     ) -> JoinOverTimeRangeNode:
         if window and grain_to_date:
             raise RuntimeError(
@@ -49,11 +62,13 @@ class JoinOverTimeRangeNode(DataflowPlanNode):
                 f"have been prevented by model validation. window: {window}. grain_to_date: {grain_to_date}."
             )
         return JoinOverTimeRangeNode(
-            parent_nodes=(parent_node,),
+            parent_nodes=(parent_node, source_times_node) if source_times_node is not None else (parent_node,),
             queried_agg_time_dimension_specs=queried_agg_time_dimension_specs,
             window=window,
             grain_to_date=grain_to_date,
             time_range_constraint=time_range_constraint,
+            last_time_only=last_time_only,
+            time_spine_filter_specs=time_spine_filter_specs,
         )
 
     @classmethod
@@ -72,6 +87,11 @@ class JoinOverTimeRangeNode(DataflowPlanNode):
         return self.parent_nodes[0]
 
     @property
+    def source_times_node(self) -> Optional[DataflowPlanNode]:
+        """The optional second parent. See the class docstring."""
+        return self.parent_nodes[1] if len(self.parent_nodes) > 1 else None
+
+    @property
     def displayed_properties(self) -> Sequence[DisplayedProperty]:  # noqa: D102
         displayed_properties = tuple(super().displayed_properties)
         displayed_properties += (
@@ -83,6 +103,10 @@ class JoinOverTimeRangeNode(DataflowPlanNode):
             displayed_properties += (DisplayedProperty("grain_to_date", self.grain_to_date),)
         if self.time_range_constraint:
             displayed_properties += (DisplayedProperty("time_range_constraint", self.time_range_constraint),)
+        if self.last_time_only:
+            displayed_properties += (DisplayedProperty("last_time_only", self.last_time_only),)
+        if self.time_spine_filter_specs:
+            displayed_properties += (DisplayedProperty("time_spine_filter_specs", self.time_spine_filter_specs),)
         return displayed_properties
 
     def functionally_identical(self, other_node: DataflowPlanNode) -> bool:  # noqa: D102
@@ -92,14 +116,19 @@ class JoinOverTimeRangeNode(DataflowPlanNode):
             and other_node.window == self.window
             and other_node.time_range_constraint == self.time_range_constraint
             and other_node.queried_agg_time_dimension_specs == self.queried_agg_time_dimension_specs
+            and other_node.last_time_only == self.last_time_only
+            and other_node.time_spine_filter_specs == self.time_spine_filter_specs
         )
 
     def with_new_parents(self, new_parent_nodes: Sequence[DataflowPlanNode]) -> JoinOverTimeRangeNode:  # noqa: D102
-        assert len(new_parent_nodes) == 1
+        assert len(new_parent_nodes) in (1, 2)
         return JoinOverTimeRangeNode.create(
             parent_node=new_parent_nodes[0],
             window=self.window,
             grain_to_date=self.grain_to_date,
             time_range_constraint=self.time_range_constraint,
             queried_agg_time_dimension_specs=self.queried_agg_time_dimension_specs,
+            last_time_only=self.last_time_only,
+            time_spine_filter_specs=self.time_spine_filter_specs,
+            source_times_node=new_parent_nodes[1] if len(new_parent_nodes) > 1 else None,
         )

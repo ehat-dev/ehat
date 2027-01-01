@@ -5,17 +5,14 @@ docstring:
 sql_engine: Snowflake
 ---
 -- Calculate min and max
--- Write to DataTable
 SELECT
   MIN(booking__paid_at__day) AS booking__paid_at__day__min
   , MAX(booking__paid_at__day) AS booking__paid_at__day__max
 FROM (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Select: ['booking__paid_at__day']
-  -- Select: ['booking__paid_at__day']
   SELECT
     DATE_TRUNC('day', paid_at) AS booking__paid_at__day
-  FROM ***************************.fct_bookings bookings_source_src_28000
+  FROM ***************************.fct_bookings
   GROUP BY
     DATE_TRUNC('day', paid_at)
-) subq_6
+) distinct_day

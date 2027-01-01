@@ -4,53 +4,40 @@ docstring:
   Test a query where an offset to grain metric is queried with one granularity and filtered by a different one.
 sql_engine: Databricks
 ---
--- Compute Metrics via Expressions
--- Write to DataTable
+WITH distinct_month AS (
+  -- Read From Time Spine 'mf_time_spine'
+  SELECT
+    DATE_TRUNC('month', ds) AS metric_time__month
+  FROM ***************************.mf_time_spine
+  WHERE ds = '2020-01-01'
+  GROUP BY
+    DATE_TRUNC('month', ds)
+)
+
+, bookings_by_month AS (
+  -- Read Elements From Semantic Model 'bookings_source'
+  -- Metric Time Dimension 'ds'
+  SELECT
+    DATE_TRUNC('month', ds) AS metric_time__month
+    , SUM(1) AS __bookings
+  FROM ***************************.fct_bookings
+  GROUP BY
+    DATE_TRUNC('month', ds)
+)
+
+, bookings_start_of_month_by_month AS (
+  -- Join to Time Spine Dataset
+  SELECT
+    distinct_month.metric_time__month AS metric_time__month
+    , bookings_by_month.__bookings AS bookings_start_of_month
+  FROM distinct_month
+  INNER JOIN
+    bookings_by_month
+  ON
+    DATE_TRUNC('month', distinct_month.metric_time__month) = bookings_by_month.metric_time__month
+)
+
 SELECT
   metric_time__month
   , bookings_start_of_month AS bookings_at_start_of_month
-FROM (
-  -- Join to Time Spine Dataset
-  -- Compute Metrics via Expressions
-  SELECT
-    subq_22.metric_time__month AS metric_time__month
-    , subq_17.__bookings AS bookings_start_of_month
-  FROM (
-    -- Constrain Output with WHERE
-    -- Select: ['metric_time__month']
-    SELECT
-      metric_time__month
-    FROM (
-      -- Read From Time Spine 'mf_time_spine'
-      -- Change Column Aliases
-      -- Select: ['metric_time__month', 'metric_time__day']
-      SELECT
-        ds AS metric_time__day
-        , DATE_TRUNC('month', ds) AS metric_time__month
-      FROM ***************************.mf_time_spine time_spine_src_28006
-    ) subq_20
-    WHERE metric_time__day = '2020-01-01'
-    GROUP BY
-      metric_time__month
-  ) subq_22
-  INNER JOIN (
-    -- Aggregate Inputs for Simple Metrics
-    SELECT
-      metric_time__month
-      , SUM(__bookings) AS __bookings
-    FROM (
-      -- Read Elements From Semantic Model 'bookings_source'
-      -- Metric Time Dimension 'ds'
-      -- Select: ['__bookings', 'metric_time__month']
-      -- Select: ['__bookings', 'metric_time__month']
-      SELECT
-        DATE_TRUNC('month', ds) AS metric_time__month
-        , 1 AS __bookings
-      FROM ***************************.fct_bookings bookings_source_src_28000
-    ) subq_16
-    GROUP BY
-      metric_time__month
-  ) subq_17
-  ON
-    DATE_TRUNC('month', subq_22.metric_time__month) = subq_17.metric_time__month
-) subq_24
+FROM bookings_start_of_month_by_month

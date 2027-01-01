@@ -4,19 +4,17 @@ docstring:
   Tests converting a dataflow plan to a SQL query plan where there is a join between 1 simple-metric input and 1 dimension.
 sql_engine: DuckDB
 ---
--- Join Standard Outputs
 SELECT
-  subq_5.listing AS listing
-  , subq_5.__bookings AS __bookings
+  fct_bookings_rows.listing AS listing
+  , fct_bookings_rows.__bookings AS __bookings
 FROM (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Select: ['__bookings', 'listing']
   SELECT
     listing_id AS listing
     , 1 AS __bookings
-  FROM ***************************.fct_bookings bookings_source_src_28000
-) subq_5
+  FROM ***************************.fct_bookings
+) fct_bookings_rows
 LEFT OUTER JOIN
-  ***************************.dim_listings_latest listings_latest_src_28000
+  ***************************.dim_listings_latest
 ON
-  subq_5.listing = listings_latest_src_28000.listing_id
+  fct_bookings_rows.listing = dim_listings_latest.listing_id

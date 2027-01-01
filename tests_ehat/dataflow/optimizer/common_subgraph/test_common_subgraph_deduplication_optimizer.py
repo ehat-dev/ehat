@@ -149,7 +149,7 @@ def test_unconstrained_pop_deduplicates_aggregation_into_single_shared_cte(
     shared_agg = _collect(opt_plan.sink_node).aggregate_nodes[0]
     assert shared_agg in common_branches
 
-    # Render both at O5 and verify SQL drops from 3 GROUP BYs to 2 (1 shared `am_*_cte` GROUP BY + 1 outer combine).
+    # Render both at O5 and verify SQL drops from 3 GROUP BYs to 2 (1 shared CTE with a GROUP BY + 1 outer combine).
     renderer = DuckDbSqlPlanRenderer()
     sql_before = renderer.render_sql_plan(
         fixture.dataflow_to_sql_converter.convert_to_sql_plan(
@@ -168,7 +168,8 @@ def test_unconstrained_pop_deduplicates_aggregation_into_single_shared_cte(
 
     assert sql_before.upper().count("GROUP BY") == 3
     assert sql_after.upper().count("GROUP BY") == 2
-    assert f"{shared_agg.node_id.id_str}_cte" in sql_after
+    # Both sides of the combine read the shared CTE.
+    assert sql_after.count(" bookings_by_day\n") == 2
 
 
 def test_multi_offset_pop_shares_single_aggregation_across_both_offset_branches(

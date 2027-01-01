@@ -4,50 +4,36 @@ docstring:
   Test case where metric fills nulls and filter is in group by. Should apply constraint twice.
 sql_engine: Databricks
 ---
--- Compute Metrics via Expressions
--- Write to DataTable
+WITH bookings_fill_nulls_with_0_by_day_and_more AS (
+  -- Read Elements From Semantic Model 'bookings_source'
+  -- Metric Time Dimension 'ds'
+  SELECT
+    DATE_TRUNC('day', ds) AS metric_time__day
+    , is_instant AS booking__is_instant
+    , SUM(1) AS __bookings_fill_nulls_with_0
+  FROM ***************************.fct_bookings
+  WHERE is_instant
+  GROUP BY
+    DATE_TRUNC('day', ds)
+    , is_instant
+)
+
+, bookings_fill_nulls_with_0_by_is_instant_and_more AS (
+  -- Join to Time Spine Dataset
+  SELECT
+    bookings_fill_nulls_with_0_by_day_and_more.__bookings_fill_nulls_with_0 AS __bookings_fill_nulls_with_0
+    , bookings_fill_nulls_with_0_by_day_and_more.booking__is_instant AS booking__is_instant
+    , mf_time_spine.ds AS metric_time__day
+  FROM ***************************.mf_time_spine
+  LEFT OUTER JOIN
+    bookings_fill_nulls_with_0_by_day_and_more
+  ON
+    mf_time_spine.ds = bookings_fill_nulls_with_0_by_day_and_more.metric_time__day
+  WHERE bookings_fill_nulls_with_0_by_day_and_more.booking__is_instant
+)
+
 SELECT
   metric_time__day
   , booking__is_instant
   , COALESCE(__bookings_fill_nulls_with_0, 0) AS bookings_fill_nulls_with_0
-FROM (
-  -- Constrain Output with WHERE
-  SELECT
-    bookings_fill_nulls_with_0 AS __bookings_fill_nulls_with_0
-    , booking__is_instant
-    , metric_time__day
-  FROM (
-    -- Join to Time Spine Dataset
-    SELECT
-      time_spine_src_28006.ds AS metric_time__day
-      , subq_18.booking__is_instant AS booking__is_instant
-      , subq_18.__bookings_fill_nulls_with_0 AS bookings_fill_nulls_with_0
-    FROM ***************************.mf_time_spine time_spine_src_28006
-    LEFT OUTER JOIN (
-      -- Constrain Output with WHERE
-      -- Select: ['__bookings_fill_nulls_with_0', 'booking__is_instant', 'metric_time__day']
-      -- Aggregate Inputs for Simple Metrics
-      SELECT
-        metric_time__day
-        , booking__is_instant
-        , SUM(bookings_fill_nulls_with_0) AS __bookings_fill_nulls_with_0
-      FROM (
-        -- Read Elements From Semantic Model 'bookings_source'
-        -- Metric Time Dimension 'ds'
-        -- Select: ['__bookings_fill_nulls_with_0', 'booking__is_instant', 'metric_time__day']
-        SELECT
-          DATE_TRUNC('day', ds) AS metric_time__day
-          , is_instant AS booking__is_instant
-          , 1 AS bookings_fill_nulls_with_0
-        FROM ***************************.fct_bookings bookings_source_src_28000
-      ) subq_15
-      WHERE booking__is_instant
-      GROUP BY
-        metric_time__day
-        , booking__is_instant
-    ) subq_18
-    ON
-      time_spine_src_28006.ds = subq_18.metric_time__day
-  ) subq_23
-  WHERE booking__is_instant
-) subq_24
+FROM bookings_fill_nulls_with_0_by_is_instant_and_more

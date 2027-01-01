@@ -33,6 +33,7 @@ from ehat_semantics.specs.spec_set import InstanceSpecSet
 from ehat_semantics.specs.time_dimension_spec import TimeDimensionSpec
 from ehat_semantics.specs.where_filter.exists_match import ExistsMatch
 from ehat_semantics.specs.where_filter.where_filter_spec import WhereFilterSpec
+from ehat_semantics.sql.reserved_words import mark_name_in_filter
 from ehat_semantics.sql.sql_exprs import (
     NonPercentileAggregationType,
     SqlAddTimeExpression,
@@ -382,7 +383,9 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
 
         # Build outer query to apply where constraints.
         inner_query_alias = self._next_unique_table_alias()
-        complete_outer_where_filter = self._render_where_constraint_expr(time_spine_where_constraints)
+        complete_outer_where_filter = self._render_where_constraint_expr(
+            time_spine_where_constraints, inner_query_alias
+        )
         outer_query_output_instance_set = InstanceSet(time_dimension_instances=agg_time_dimension_instances)
         outer_query_select_columns = create_simple_select_columns_for_instance_sets(
             column_resolver=self._column_association_resolver,
@@ -412,6 +415,35 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             instance_set=node.data_set.instance_set,
         )
 
+    def _select_last_time(self, time_spine_data_set: SqlDataSet, time_spec: TimeDimensionSpec) -> SqlDataSet:
+        """Keep the row with the latest `time_spec`, or no rows if there are none.
+
+        This does not use MAX() because ClickHouse returns 1970-01-01 instead of NULL for the MAX() of no rows.
+        """
+        alias = self._next_unique_table_alias()
+        return SqlDataSet(
+            instance_set=time_spine_data_set.instance_set,
+            sql_select_node=SqlSelectStatementNode.create(
+                description="Keep the Last Time",
+                select_columns=create_simple_select_columns_for_instance_sets(
+                    column_resolver=self._column_association_resolver,
+                    table_alias_to_instance_set=OrderedDict({alias: time_spine_data_set.instance_set}),
+                ),
+                from_source=time_spine_data_set.checked_sql_select_node,
+                from_source_alias=alias,
+                order_bys=(
+                    SqlOrderByDescription(
+                        expr=SqlColumnReferenceExpression.from_column_reference(
+                            table_alias=alias,
+                            column_name=self._column_association_resolver.resolve_spec(time_spec).column_name,
+                        ),
+                        desc=True,
+                    ),
+                ),
+                limit=1,
+            ),
+        )
+
     def visit_join_over_time_range_node(self, node: JoinOverTimeRangeNode) -> SqlDataSet:
         """Generate time range join SQL."""
         table_alias_to_instance_set: OrderedDict[str, InstanceSet] = OrderedDict()
@@ -424,15 +456,44 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         )
         time_spine_data_set_alias = self._next_unique_table_alias()
         time_spine_data_set = self._make_time_spine_data_set(
-            agg_time_dimension_instances=agg_time_dimension_instances, time_range_constraint=node.time_range_constraint
+            agg_time_dimension_instances=agg_time_dimension_instances,
+            time_range_constraint=node.time_range_constraint,
+            time_spine_where_constraints=node.time_spine_filter_specs,
         )
 
         # Build the join description.
-        join_spec = self._choose_instance_for_time_spine_join(agg_time_dimension_instances).spec
+        source_times_data_set = self.get_output_data_set(node.source_times_node) if node.source_times_node else None
+        join_spec = self._choose_instance_for_time_spine_join(
+            source_times_data_set.instance_set.time_dimension_instances
+            if source_times_data_set is not None
+            else agg_time_dimension_instances
+        ).spec
+        if node.last_time_only:
+            time_spine_data_set = self._select_last_time(time_spine_data_set, join_spec)
         annotated_parent = parent_data_set.annotate(alias=parent_data_set_alias, metric_time_spec=join_spec)
         annotated_time_spine = time_spine_data_set.annotate(alias=time_spine_data_set_alias, metric_time_spec=join_spec)
+        range_joined_data_set = annotated_parent
+        join_to_source_times: Tuple[SqlJoinDescription, ...] = ()
+        if source_times_data_set is not None:
+            range_joined_data_set = source_times_data_set.annotate(
+                alias=self._next_unique_table_alias(), metric_time_spec=join_spec
+            )
+            join_to_source_times = (
+                SqlPlanJoinBuilder.make_column_equality_sql_join_description(
+                    right_source_node=parent_data_set.checked_sql_select_node,
+                    left_source_alias=range_joined_data_set.alias,
+                    right_source_alias=parent_data_set_alias,
+                    column_equality_descriptions=(
+                        ColumnEqualityDescription(
+                            left_column_alias=range_joined_data_set.metric_time_column_name,
+                            right_column_alias=annotated_parent.metric_time_column_name,
+                        ),
+                    ),
+                    join_type=SqlJoinType.INNER,
+                ),
+            )
         join_desc = SqlPlanJoinBuilder.make_cumulative_metric_time_range_join_description(
-            node=node, metric_data_set=annotated_parent, time_spine_data_set=annotated_time_spine
+            node=node, metric_data_set=range_joined_data_set, time_spine_data_set=annotated_time_spine
         )
 
         # Build select columns, replacing agg_time_dimensions from the parent node with columns from the time spine.
@@ -453,7 +514,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 select_columns=select_columns,
                 from_source=time_spine_data_set.checked_sql_select_node,
                 from_source_alias=time_spine_data_set_alias,
-                join_descs=(join_desc,),
+                join_descs=(join_desc, *join_to_source_times),
             ),
         )
 
@@ -974,7 +1035,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 inner_query_alias=inner_alias,
             )
             branch_where = (
-                self._render_where_constraint_expr(specs_in_group[0].filter_specs)
+                self._render_where_constraint_expr(specs_in_group[0].filter_specs, inner_alias)
                 if len(specs_in_group[0].filter_specs) > 0
                 else None
             )
@@ -1168,7 +1229,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 if group_key in seen_group_keys:
                     continue
                 seen_group_keys.add(group_key)
-                rendered_group = self._render_where_constraint_expr(filter_group)
+                rendered_group = self._render_where_constraint_expr(filter_group, inner_query_alias)
                 if rendered_group is not None:
                     rendered_group_exprs.append(rendered_group)
             if len(rendered_group_exprs) == 1:
@@ -1197,7 +1258,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 )
             )
             if len(cond_spec.filter_specs) > 0 and not single_shared_filter_group:
-                cond_expr = self._render_where_constraint_expr(cond_spec.filter_specs)
+                cond_expr = self._render_where_constraint_expr(cond_spec.filter_specs, inner_query_alias)
                 assert cond_expr is not None, LazyFormat(
                     "Expected non-empty rendered filter expression for conditional metric",
                     cond_spec=cond_spec,
@@ -1381,14 +1442,17 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         # Expose the filter names in a subquery so WHERE can use them before the outer SELECT restores
         # the output names (e.g. SELECT subq.bookings AS __bookings FROM (...) subq WHERE bookings > 0).
         column_alias_renamer = ColumnAliasRenamer()
+        inner_query_alias = self._next_unique_table_alias()
         outer_select_node = column_alias_renamer.rename_via_subquery(
             select_statement_node=input_dataset.checked_sql_select_node,
             previous_column_name_to_next_column_name=input_to_filter_alias,
             description="Constrain Output with WHERE",
-            inner_query_alias=self._next_unique_table_alias(),
+            inner_query_alias=inner_query_alias,
         )
         row_filters, exists_filters = self._split_filters(node.filter_specs)
-        outer_select_node = outer_select_node.with_where_clause(self._render_where_constraint_expr(row_filters))
+        outer_select_node = outer_select_node.with_where_clause(
+            self._render_where_constraint_expr(row_filters, inner_query_alias)
+        )
         outer_select_node = self._apply_exists_filters(outer_select_node, exists_filters)
         return SqlDataSet(
             instance_set=output_instance_set,
@@ -1447,10 +1511,14 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         )
 
     def _render_where_constraint_expr(
-        self, filter_specs: Sequence[WhereFilterSpec], exists_column_names: Sequence[str] = ()
+        self,
+        filter_specs: Sequence[WhereFilterSpec],
+        source_alias: Optional[str] = None,
+        exists_column_names: Sequence[str] = (),
     ) -> Optional[SqlExpressionNode]:
         """Build SqlStringExpression from WhereFilterSpec.
 
+        `source_alias` is the source with all of the columns in the filters, or `None` if there are several sources.
         If a filter has an `EXISTS`, the source of the query needs the column for it. See `ExistsMatchSqlBuilder`.
         """
         filter_key_to_string_expression: dict[tuple[str, tuple[tuple[str, object], ...]], SqlStringExpression] = {}
@@ -1471,12 +1539,25 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             column_associations_in_where_sql = CreateColumnAssociations(
                 column_association_resolver=self._column_association_resolver
             ).transform(instance_spec_set)
+            used_columns = tuple(
+                column_association.column_name for column_association in column_associations_in_where_sql
+            )
+            sql_name_to_column = {mark_name_in_filter(column_name): column_name for column_name in used_columns}
+            split_sql = filter_spec.where_sql_split_at_columns
+            columns_are_known = source_alias is not None and set(split_sql[1::2]) == set(sql_name_to_column)
             filter_key_to_string_expression[filter_key] = SqlStringExpression.create(
                 sql_expr=filter_spec.where_sql,
-                used_columns=tuple(
-                    column_association.column_name for column_association in column_associations_in_where_sql
+                used_columns=used_columns + filter_exists_column_names,
+                text_around_columns=split_sql[::2] if columns_are_known else (),
+                columns=tuple(
+                    SqlColumnReferenceExpression.create(
+                        SqlColumnReference(table_alias=source_alias, column_name=sql_name_to_column[sql_name]),
+                        should_render_table_alias=False,
+                    )
+                    for sql_name in split_sql[1::2]
                 )
-                + filter_exists_column_names,
+                if source_alias is not None and columns_are_known
+                else (),
                 bind_parameter_set=filter_spec.bind_parameters,
                 # Where-filter SQL is raw text, so require parenthesis to avoid operator precedence issues when combined
                 # with other expressions.

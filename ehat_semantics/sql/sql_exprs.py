@@ -82,6 +82,11 @@ class SqlExpressionNode(DagNode["SqlExpressionNode"], Visitable, ABC):
         return None
 
     @property
+    def as_aggregate_function_expression(self) -> Optional[SqlAggregateFunctionExpression]:
+        """If this is an aggregate function expression, return self."""
+        return None
+
+    @property
     def is_verbose(self) -> bool:
         """Denotes if the statement is typically verbose, and therefore can be hard to read when optimized.
 
@@ -140,8 +145,9 @@ class SqlExpressionTreeLineage(Mergeable):
     other_exprs: Tuple[SqlExpressionNode, ...] = ()
 
     @property
-    def contains_string_exprs(self) -> bool:  # noqa: D102
-        return len(self.string_exprs) > 0
+    def contains_string_exprs(self) -> bool:
+        """Whether there is SQL text with columns that can't be rewritten."""
+        return any(not x.has_known_columns for x in self.string_exprs)
 
     @property
     def contains_column_alias_exprs(self) -> bool:  # noqa: D102
@@ -174,8 +180,20 @@ class SqlExpressionTreeLineage(Mergeable):
 class SqlColumnReplacements:
     """When re-writing column references in expressions, this stores the mapping."""
 
-    def __init__(self, column_replacements: Dict[SqlColumnReference, SqlExpressionNode]) -> None:  # noqa: D107
+    def __init__(
+        self,
+        column_replacements: Dict[SqlColumnReference, SqlExpressionNode],
+        only_table_aliases: bool = False,
+    ) -> None:
+        """Initializer.
+
+        Args:
+            column_replacements: Maps references to columns to the expressions that replace them.
+            only_table_aliases: Whether the replacements are the same columns with another table alias. Those don't
+            affect raw SQL or references to aliases of columns, as they don't include table aliases.
+        """
         self._column_replacements = column_replacements
+        self.only_table_aliases = only_table_aliases
 
     def get_replacement(self, column_reference: SqlColumnReference) -> Optional[SqlExpressionNode]:  # noqa: D102
         return self._column_replacements.get(column_reference)
@@ -296,6 +314,8 @@ class SqlStringExpression(SqlExpressionNode):
         complete. e.g. sql_expr="a + b + c", used_columns=["a", "b"] will cause problems.
         is_row_level: The producer guarantees this expression is evaluated per input row. An unknown
             expression may contain an aggregate even if it uses no columns, e.g. COUNT(*).
+        text_around_columns: If set, the pieces of text before, between and after `parent_nodes`, which are the columns
+            in the string. e.g. ("", " > 1") and (src.a,) for "a > 1". Rewriting a column doesn't update `sql_expr`.
     """
 
     sql_expr: str
@@ -303,6 +323,7 @@ class SqlStringExpression(SqlExpressionNode):
     requires_parenthesis: bool = True
     used_columns: Optional[Tuple[str, ...]] = None
     is_row_level: bool = False
+    text_around_columns: Tuple[str, ...] = ()
 
     @staticmethod
     def create(  # noqa: D102
@@ -311,14 +332,18 @@ class SqlStringExpression(SqlExpressionNode):
         requires_parenthesis: bool = True,
         used_columns: Optional[Tuple[str, ...]] = None,
         is_row_level: bool = False,
+        text_around_columns: Tuple[str, ...] = (),
+        columns: Tuple[SqlExpressionNode, ...] = (),
     ) -> SqlStringExpression:
+        assert len(text_around_columns) == (len(columns) + 1 if columns else 0)
         return SqlStringExpression(
-            parent_nodes=(),
+            parent_nodes=columns,
             sql_expr=sql_expr,
             bind_parameter_set=bind_parameter_set,
             requires_parenthesis=requires_parenthesis,
             used_columns=used_columns,
             is_row_level=is_row_level,
+            text_around_columns=text_around_columns,
         )
 
     @classmethod
@@ -345,13 +370,30 @@ class SqlStringExpression(SqlExpressionNode):
         column_replacements: Optional[SqlColumnReplacements] = None,
         should_render_table_alias: Optional[bool] = None,
     ) -> SqlExpressionNode:
-        if column_replacements:
-            raise NotImplementedError()
-        return self
+        if not self.has_known_columns:
+            if column_replacements and not column_replacements.only_table_aliases:
+                raise NotImplementedError()
+            return self
+        return SqlStringExpression.create(
+            sql_expr=self.sql_expr,
+            bind_parameter_set=self.bind_parameter_set,
+            requires_parenthesis=self.requires_parenthesis,
+            used_columns=self.used_columns,
+            is_row_level=self.is_row_level,
+            text_around_columns=self.text_around_columns,
+            columns=tuple(x.rewrite(column_replacements, should_render_table_alias) for x in self.parent_nodes),
+        )
+
+    @property
+    def has_known_columns(self) -> bool:
+        """Whether the columns in the string are column references that can be rewritten."""
+        return len(self.parent_nodes) > 0
 
     @property
     def lineage(self) -> SqlExpressionTreeLineage:  # noqa: D102
-        return SqlExpressionTreeLineage(string_exprs=(self,))
+        return SqlExpressionTreeLineage.merge_iterable(
+            tuple(x.lineage for x in self.parent_nodes) + (SqlExpressionTreeLineage(string_exprs=(self,)),)
+        )
 
     def matches(self, other: SqlExpressionNode) -> bool:  # noqa: D102
         if not isinstance(other, SqlStringExpression):
@@ -361,6 +403,9 @@ class SqlStringExpression(SqlExpressionNode):
             and self.used_columns == other.used_columns
             and self.is_row_level == other.is_row_level
             and self.bind_parameter_set == other.bind_parameter_set
+            and self.text_around_columns == other.text_around_columns
+            and len(self.parent_nodes) == len(other.parent_nodes)
+            and all(x.matches(y) for x, y in zip(self.parent_nodes, other.parent_nodes))
         )
 
     @property
@@ -640,7 +685,7 @@ class SqlColumnAliasReferenceExpression(SqlExpressionNode):
         column_replacements: Optional[SqlColumnReplacements] = None,
         should_render_table_alias: Optional[bool] = None,
     ) -> SqlExpressionNode:
-        if column_replacements:
+        if column_replacements and not column_replacements.only_table_aliases:
             raise NotImplementedError()
         return self
 
@@ -740,8 +785,9 @@ class SqlFunction(Enum):
 
     # Aggregation functions
     AVERAGE = "AVG"
+    COUNT = "COUNT"
     # Most engines implement count_distinct as a leading DISTINCT keyword like `COUNT(DISTINCT col1, col2...)`
-    COUNT_DISTINCT = "COUNT"
+    COUNT_DISTINCT = "COUNT DISTINCT"
     MAX = "MAX"
     MIN = "MIN"
     SUM = "SUM"
@@ -776,6 +822,7 @@ class SqlFunction(Enum):
         """Returns true if the given function is an aggregation function."""
         return function_type in (
             SqlFunction.AVERAGE,
+            SqlFunction.COUNT,
             SqlFunction.COUNT_DISTINCT,
             SqlFunction.MAX,
             SqlFunction.MIN,
@@ -928,6 +975,10 @@ class SqlAggregateFunctionExpression(SqlFunctionExpression):
                 x.rewrite(column_replacements, should_render_table_alias) for x in self.sql_function_args
             ],
         )
+
+    @property
+    def as_aggregate_function_expression(self) -> Optional[SqlAggregateFunctionExpression]:  # noqa: D102
+        return self
 
     @property
     def is_aggregate_function(self) -> bool:  # noqa: D102
@@ -1506,7 +1557,7 @@ class SqlAddTimeExpression(SqlExpressionNode):
 
     @property
     def requires_parenthesis(self) -> bool:  # noqa: D102
-        return False
+        return True
 
     def accept(self, visitor: SqlExpressionNodeVisitor[VisitorOutputT]) -> VisitorOutputT:  # noqa: D102
         return visitor.visit_add_time_expr(self)
@@ -1729,7 +1780,7 @@ class SqlRatioComputationExpression(SqlExpressionNode):
 
     @property
     def requires_parenthesis(self) -> bool:  # noqa: D102
-        return False
+        return True
 
     def accept(self, visitor: SqlExpressionNodeVisitor[VisitorOutputT]) -> VisitorOutputT:  # noqa: D102
         return visitor.visit_ratio_computation_expr(self)

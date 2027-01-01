@@ -2,34 +2,27 @@ test_name: test_multiple_metrics_no_dimensions
 test_filename: test_query_rendering.py
 sql_engine: BigQuery
 ---
--- Combine Aggregated Outputs
--- Write to DataTable
-SELECT
-  MAX(subq_25.bookings) AS bookings
-  , MAX(subq_32.listings) AS listings
-FROM (
+WITH overall_bookings AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
-  -- Constrain Time Range to [2020-01-01T00:00:00, 2020-01-01T00:00:00]
-  -- Select: ['__bookings']
-  -- Select: ['__bookings']
-  -- Aggregate Inputs for Simple Metrics
-  -- Compute Metrics via Expressions
   SELECT
     SUM(1) AS bookings
-  FROM ***************************.fct_bookings bookings_source_src_28000
+  FROM ***************************.fct_bookings
   WHERE TIMESTAMP_TRUNC(ds, day) BETWEEN '2020-01-01' AND '2020-01-01'
-) subq_25
-CROSS JOIN (
+)
+
+, overall_listings AS (
   -- Read Elements From Semantic Model 'listings_latest'
   -- Metric Time Dimension 'ds'
-  -- Constrain Time Range to [2020-01-01T00:00:00, 2020-01-01T00:00:00]
-  -- Select: ['__listings']
-  -- Select: ['__listings']
-  -- Aggregate Inputs for Simple Metrics
-  -- Compute Metrics via Expressions
   SELECT
     SUM(1) AS listings
-  FROM ***************************.dim_listings_latest listings_latest_src_28000
+  FROM ***************************.dim_listings_latest
   WHERE TIMESTAMP_TRUNC(created_at, day) BETWEEN '2020-01-01' AND '2020-01-01'
-) subq_32
+)
+
+SELECT
+  MAX(overall_bookings.bookings) AS bookings
+  , MAX(overall_listings.listings) AS listings
+FROM overall_bookings
+CROSS JOIN
+  overall_listings

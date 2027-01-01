@@ -4,11 +4,8 @@ sql_engine: Redshift
 ---
 -- Read From Time Spine 'mf_time_spine'
 -- Metric Time Dimension 'ds'
--- Select: ['metric_time__extract_year']
--- Select: ['metric_time__extract_year']
--- Write to DataTable
 SELECT
   EXTRACT(year FROM ds) AS metric_time__extract_year
-FROM ***************************.mf_time_spine time_spine_src_28006
+FROM ***************************.mf_time_spine
 GROUP BY
   EXTRACT(year FROM ds)

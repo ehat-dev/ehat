@@ -5,31 +5,20 @@ docstring:
 sql_engine: ClickHouse
 ---
 SELECT
-  booking__is_instant
-  , SUM(__bookings) AS bookings
+  fct_bookings_rows.booking__is_instant AS booking__is_instant
+  , SUM(fct_bookings_rows.__bookings) AS bookings
 FROM (
   SELECT
-    bookings AS __bookings
-    , booking__is_instant
-  FROM (
-    SELECT
-      subq_12.booking__is_instant AS booking__is_instant
-      , listings_latest_src_28000.country AS listing__country_latest
-      , subq_12.__bookings AS bookings
-    FROM (
-      SELECT
-        listing_id AS listing
-        , is_instant AS booking__is_instant
-        , 1 AS __bookings
-      FROM ***************************.fct_bookings bookings_source_src_28000
-    ) subq_12
-    LEFT OUTER JOIN
-      ***************************.dim_listings_latest listings_latest_src_28000
-    ON
-      subq_12.listing = listings_latest_src_28000.listing_id
-  ) subq_17
-  WHERE listing__country_latest = 'us'
-) subq_18
+    listing_id AS listing
+    , is_instant AS booking__is_instant
+    , 1 AS __bookings
+  FROM ***************************.fct_bookings
+) fct_bookings_rows
+LEFT OUTER JOIN
+  ***************************.dim_listings_latest
+ON
+  fct_bookings_rows.listing = dim_listings_latest.listing_id
+WHERE dim_listings_latest.country = 'us'
 GROUP BY
-  booking__is_instant
+  fct_bookings_rows.booking__is_instant
 SETTINGS join_use_nulls = 1

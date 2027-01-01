@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cached_property
 from typing import Tuple
 
@@ -51,6 +51,10 @@ class WhereFilterSpec(SerializableDataclass):
     element_set: GroupByItemSet
     # `where_sql` has a column for each of these. The entities to match are in `element_set`.
     exists_matches: Tuple[ExistsMatch, ...] = ()
+    # `where_sql` split at the names of the columns, e.g. ("", "listing__country", " == 'US'"). The names are the items at
+    # odd positions. Empty if there are no columns, if it's not certain that each name is used as a column, or if there's
+    # an `EXISTS`.
+    where_sql_split_at_columns: Tuple[str, ...] = field(default=(), compare=False, repr=False)
 
     @cached_property
     def linkable_spec_set(self) -> LinkableSpecSet:

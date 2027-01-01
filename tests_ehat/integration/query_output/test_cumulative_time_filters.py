@@ -82,6 +82,7 @@ def _cumulative_metric(name: str, input_metric: dict[str, object]) -> dict[str, 
         pytest.param((f"{_DAY} = '2020-02-01' OR {_DAY} = '2020-03-01'",), None, 8000, id="either_day"),
         pytest.param((f"{_DAY} >= '2020-04-01'",), None, 16000, id="open_ended"),
         pytest.param((f"{_DAY} < '2020-01-01'",), None, None, id="before_first_revenue"),
+        pytest.param((f"{_DAY} = '1901-01-01'",), None, None, id="not_in_calendar"),
         # The group filter is part of the same expression, so the filter for the last day depends on both.
         pytest.param((f"{_DAY} <= '2020-04-02' AND {_USER} = 'u0004114'",), None, 9000, id="date_and_user"),
         # User u0004114 qualifies on every day, so the last day in the calendar is selected for that user alone.
@@ -115,6 +116,67 @@ def test_running_total_by_group_without_time_group(
     """Each group has its own running total on the last day, even if the group has no facts in the range."""
     rows = _query_rows(it_helpers.ehat_engine, ("revenue_all_time",), ("user",), where_constraints, bounds)
     assert rows == (("u0004114", 9000), ("u0005432", 3000))
+
+
+@pytest.mark.duckdb_only
+@pytest.mark.parametrize(
+    "where_constraints, bounds, last_day_only",
+    [
+        ((), ("2020-03-31", "2020-04-02"), True),
+        ((f"{_MONTH} = '2020-04-01'",), None, True),
+        # The last day depends on the user, and on names that aren't tracked, so all days are needed.
+        ((f"{_DAY} <= '2020-04-02' AND {_USER} = 'u0004114'",), None, False),
+        ((f"{_DAY} <= '2020-04-02' AND \"user\" = 'u0004114'",), None, False),
+    ],
+)
+def test_running_total_reads_last_day_from_calendar(
+    it_helpers: IntegrationTestHelpers,
+    where_constraints: tuple[str, ...],
+    bounds: Optional[tuple[str, str]],
+    last_day_only: bool,
+) -> None:
+    """Facts are joined to one day, except if that day can't be found in the calendar alone."""
+    sql = it_helpers.ehat_engine.explain(
+        EhatQueryRequest.create(
+            metric_names=("revenue_all_time",),
+            where_constraints=where_constraints,
+            time_constraint_start=datetime.datetime.fromisoformat(bounds[0]) if bounds else None,
+            time_constraint_end=datetime.datetime.fromisoformat(bounds[1]) if bounds else None,
+        )
+    ).sql_statement.sql
+    if ("LIMIT 1" in sql) is not last_day_only or ("OVER ()" in sql) is last_day_only:
+        pytest.fail(f"Expected {last_day_only=} in:\n{sql}")
+
+
+@pytest.mark.duckdb_only
+def test_running_average_and_median_match_facts(
+    it_helpers: IntegrationTestHelpers, simple_semantic_manifest: PydanticSemanticManifest
+) -> None:
+    """Each day has the average and median of all facts of the last 7 days, calculated here from the fact table."""
+    weekly_metrics: list[dict[str, object]] = [
+        {
+            "name": f"weekly_{name}",
+            "type": "cumulative",
+            "type_params": {
+                "cumulative_type_params": {"metric": {"name": name}, "window": {"count": 7, "granularity": "day"}}
+            },
+        }
+        for name in ("average_booking_value", "median_booking_value")
+    ]
+    engine = _engine_with_metrics(it_helpers, simple_semantic_manifest, *weekly_metrics)
+    schema = it_helpers.source_schema
+    for metric_name, sql_function in (("average_booking_value", "AVG"), ("median_booking_value", "MEDIAN")):
+        expected = it_helpers.sql_client.query(
+            f"""
+            SELECT c.ds, {sql_function}(b.booking_value)
+            FROM {schema}.mf_time_spine c
+            JOIN {schema}.fct_bookings b ON b.ds <= c.ds AND b.ds > c.ds - INTERVAL 7 DAY
+            GROUP BY c.ds ORDER BY c.ds
+            """
+        )
+        rows = _query_rows(engine, (f"weekly_{metric_name}",), ("metric_time",))
+        if len(rows) < 7 or rows != tuple(tuple(row) for row in expected.rows):
+            pytest.fail(f"{metric_name}: {rows} != {expected.rows}")
 
 
 @pytest.mark.duckdb_only

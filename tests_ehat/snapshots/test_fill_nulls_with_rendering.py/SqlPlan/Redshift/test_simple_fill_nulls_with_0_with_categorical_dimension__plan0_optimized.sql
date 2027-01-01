@@ -2,26 +2,16 @@ test_name: test_simple_fill_nulls_with_0_with_categorical_dimension
 test_filename: test_fill_nulls_with_rendering.py
 sql_engine: Redshift
 ---
--- Compute Metrics via Expressions
--- Write to DataTable
 SELECT
   booking__is_instant
   , COALESCE(__bookings_fill_nulls_with_0, 0) AS bookings_fill_nulls_with_0
 FROM (
-  -- Aggregate Inputs for Simple Metrics
+  -- Read Elements From Semantic Model 'bookings_source'
+  -- Metric Time Dimension 'ds'
   SELECT
-    booking__is_instant
-    , SUM(__bookings_fill_nulls_with_0) AS __bookings_fill_nulls_with_0
-  FROM (
-    -- Read Elements From Semantic Model 'bookings_source'
-    -- Metric Time Dimension 'ds'
-    -- Select: ['__bookings_fill_nulls_with_0', 'booking__is_instant']
-    -- Select: ['__bookings_fill_nulls_with_0', 'booking__is_instant']
-    SELECT
-      is_instant AS booking__is_instant
-      , 1 AS __bookings_fill_nulls_with_0
-    FROM ***************************.fct_bookings bookings_source_src_28000
-  ) subq_9
+    is_instant AS booking__is_instant
+    , SUM(1) AS __bookings_fill_nulls_with_0
+  FROM ***************************.fct_bookings
   GROUP BY
-    booking__is_instant
-) subq_10
+    is_instant
+) bookings_fill_nulls_with_0_by_is_instant

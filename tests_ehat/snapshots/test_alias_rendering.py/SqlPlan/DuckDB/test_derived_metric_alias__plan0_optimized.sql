@@ -4,64 +4,48 @@ docstring:
   Tests a plan with an aliased metric.
 sql_engine: DuckDB
 ---
--- Compute Metrics via Expressions
--- Order By ['booking_fees']
--- Change Column Aliases
--- Write to DataTable
-WITH sma_28009_cte AS (
+WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , listing_id AS listing
     , booking_value AS __booking_value
-  FROM ***************************.fct_bookings bookings_source_src_28000
+  FROM ***************************.fct_bookings
+)
+
+, booking_value_by_listing AS (
+  SELECT
+    listing
+    , SUM(__booking_value) AS booking_value
+  FROM fct_bookings_rows
+  GROUP BY
+    listing
+)
+
+, booking_fees_by_listing AS (
+  SELECT
+    listing
+    , booking_value * 0.05 AS listing__booking_fees
+  FROM booking_value_by_listing
+)
+
+, booking_value_by_day AS (
+  SELECT
+    fct_bookings_rows.metric_time__day AS metric_time__day
+    , SUM(fct_bookings_rows.__booking_value) AS booking_value
+  FROM fct_bookings_rows
+  LEFT OUTER JOIN
+    booking_fees_by_listing
+  ON
+    fct_bookings_rows.listing = booking_fees_by_listing.listing
+  WHERE booking_fees_by_listing.listing__booking_fees > 2
+  GROUP BY
+    fct_bookings_rows.metric_time__day
 )
 
 SELECT
-  metric_time__day AS metric_time__day
+  metric_time__day
   , booking_value * 0.05 AS bookings_alias
-FROM (
-  -- Constrain Output with WHERE
-  -- Select: ['__booking_value', 'metric_time__day']
-  -- Aggregate Inputs for Simple Metrics
-  -- Compute Metrics via Expressions
-  SELECT
-    metric_time__day
-    , SUM(booking_value) AS booking_value
-  FROM (
-    -- Join Standard Outputs
-    -- Select: ['__booking_value', 'metric_time__day', 'listing__booking_fees']
-    SELECT
-      sma_28009_cte.metric_time__day AS metric_time__day
-      , subq_36.listing__booking_fees AS listing__booking_fees
-      , sma_28009_cte.__booking_value AS booking_value
-    FROM sma_28009_cte
-    LEFT OUTER JOIN (
-      -- Compute Metrics via Expressions
-      -- Select: ['listing', 'listing__booking_fees']
-      SELECT
-        listing
-        , booking_value * 0.05 AS listing__booking_fees
-      FROM (
-        -- Read From CTE For node_id=sma_28009
-        -- Select: ['__booking_value', 'listing']
-        -- Select: ['__booking_value', 'listing']
-        -- Aggregate Inputs for Simple Metrics
-        -- Compute Metrics via Expressions
-        SELECT
-          listing
-          , SUM(__booking_value) AS booking_value
-        FROM sma_28009_cte
-        GROUP BY
-          listing
-      ) subq_34
-    ) subq_36
-    ON
-      sma_28009_cte.listing = subq_36.listing
-  ) subq_38
-  WHERE listing__booking_fees > 2
-  GROUP BY
-    metric_time__day
-) subq_42
+FROM booking_value_by_day
 ORDER BY bookings_alias

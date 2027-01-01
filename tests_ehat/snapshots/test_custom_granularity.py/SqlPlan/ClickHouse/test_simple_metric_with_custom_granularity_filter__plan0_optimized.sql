@@ -5,25 +5,16 @@ docstring:
 sql_engine: ClickHouse
 ---
 SELECT
-  SUM(__bookings) AS bookings
+  SUM(fct_bookings_rows.__bookings) AS bookings
 FROM (
   SELECT
-    bookings AS __bookings
-  FROM (
-    SELECT
-      subq_9.alien_day AS metric_time__alien_day
-      , subq_8.__bookings AS bookings
-    FROM (
-      SELECT
-        1 AS __bookings
-        , toStartOfDay(ds) AS ds__day
-      FROM ***************************.fct_bookings bookings_source_src_28000
-    ) subq_8
-    LEFT OUTER JOIN
-      ***************************.mf_time_spine subq_9
-    ON
-      subq_8.ds__day = subq_9.ds
-  ) subq_11
-  WHERE metric_time__alien_day = '2020-01-01'
-) subq_12
+    1 AS __bookings
+    , toStartOfDay(ds) AS ds__day
+  FROM ***************************.fct_bookings
+) fct_bookings_rows
+LEFT OUTER JOIN
+  ***************************.mf_time_spine
+ON
+  fct_bookings_rows.ds__day = mf_time_spine.ds
+WHERE mf_time_spine.alien_day = '2020-01-01'
 SETTINGS join_use_nulls = 1

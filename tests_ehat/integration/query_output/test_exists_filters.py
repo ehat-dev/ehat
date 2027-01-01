@@ -692,8 +692,8 @@ def test_rendered_match(engine: EhatEngine, renderer: DefaultSqlPlanRenderer, le
         )
     ).convert_to_sql_plan_result.sql_plan
     sql = renderer.render_sql_plan(sql_plan).sql
-    # e.g. `subq_3.order_id = subq_4."order"` and `"type" = 'public'`
-    if re.search(r"= subq_\d+\.([`\"])order\1", sql, re.IGNORECASE) is None:
+    # e.g. `orders.order_id = distinct_order."order"` and `"type" = 'public'`
+    if re.search(r"= \w+\.([`\"])order\1", sql, re.IGNORECASE) is None:
         pytest.fail(f"Expected a match of orders and notes in\n{sql}")
     if re.search(r"([`\"])type\1 = 'public'", sql, re.IGNORECASE) is None:
         pytest.fail(f"Expected a quoted name in the condition in\n{sql}")

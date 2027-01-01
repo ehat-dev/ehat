@@ -6,50 +6,38 @@ docstring:
   Ensure that the measure filter 'booking__is_instant' doesn't get applied again post-aggregation.
 sql_engine: ClickHouse
 ---
-SELECT
-  subq_22.metric_time__day AS metric_time__day
-  , subq_18.booking__is_instant AS booking__is_instant
-  , subq_18.__instant_bookings_with_measure_filter AS instant_bookings_with_measure_filter
-FROM (
+WITH filtered_mf_time_spine AS (
   SELECT
-    metric_time__day
-  FROM (
-    SELECT
-      ds AS metric_time__day
-    FROM ***************************.mf_time_spine time_spine_src_28006
-  ) subq_21
-  WHERE metric_time__day > '2020-01-01'
-) subq_22
-LEFT OUTER JOIN (
+    ds AS metric_time__day
+  FROM ***************************.mf_time_spine
+  WHERE ds > '2020-01-01'
+)
+
+, instant_bookings_with_measure_filter_by_day_and_more AS (
   SELECT
-    metric_time__day
-    , booking__is_instant
-    , SUM(__instant_bookings_with_measure_filter) AS __instant_bookings_with_measure_filter
-  FROM (
-    SELECT
-      instant_bookings_with_measure_filter AS __instant_bookings_with_measure_filter
-      , booking__is_instant
-      , metric_time__day
-    FROM (
-      SELECT
-        toStartOfDay(ds) AS metric_time__day
-        , listing_id AS listing
-        , is_instant AS booking__is_instant
-        , 1 AS instant_bookings_with_measure_filter
-      FROM ***************************.fct_bookings bookings_source_src_28000
-    ) subq_15
-    WHERE (
-      booking__is_instant
-    ) AND (
-      listing IS NOT NULL
-    ) AND (
-      metric_time__day > '2020-01-01'
-    )
-  ) subq_16
+    toStartOfDay(ds) AS metric_time__day
+    , is_instant AS booking__is_instant
+    , SUM(1) AS __instant_bookings_with_measure_filter
+  FROM ***************************.fct_bookings
+  WHERE (
+    is_instant
+  ) AND (
+    listing_id IS NOT NULL
+  ) AND (
+    toStartOfDay(ds) > '2020-01-01'
+  )
   GROUP BY
-    metric_time__day
-    , booking__is_instant
-) subq_18
+    toStartOfDay(ds)
+    , is_instant
+)
+
+SELECT
+  filtered_mf_time_spine.metric_time__day AS metric_time__day
+  , instant_bookings_with_measure_filter_by_day_and_more.booking__is_instant AS booking__is_instant
+  , instant_bookings_with_measure_filter_by_day_and_more.__instant_bookings_with_measure_filter AS instant_bookings_with_measure_filter
+FROM filtered_mf_time_spine
+LEFT OUTER JOIN
+  instant_bookings_with_measure_filter_by_day_and_more
 ON
-  subq_22.metric_time__day = subq_18.metric_time__day
+  filtered_mf_time_spine.metric_time__day = instant_bookings_with_measure_filter_by_day_and_more.metric_time__day
 SETTINGS join_use_nulls = 1

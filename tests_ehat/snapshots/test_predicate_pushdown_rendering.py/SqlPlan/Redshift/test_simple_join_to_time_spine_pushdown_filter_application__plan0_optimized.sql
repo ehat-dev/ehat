@@ -6,44 +6,25 @@ docstring:
   This should produce a SQL query that applies the filter outside of the time spine join.
 sql_engine: Redshift
 ---
--- Constrain Output with WHERE
--- Compute Metrics via Expressions
--- Write to DataTable
+-- Join to Time Spine Dataset
 SELECT
-  metric_time__day
-  , booking__is_instant
-  , bookings_join_to_time_spine
-FROM (
-  -- Join to Time Spine Dataset
+  mf_time_spine.ds AS metric_time__day
+  , bookings_join_to_time_spine_by_day_and_more.booking__is_instant AS booking__is_instant
+  , bookings_join_to_time_spine_by_day_and_more.__bookings_join_to_time_spine AS bookings_join_to_time_spine
+FROM ***************************.mf_time_spine
+LEFT OUTER JOIN (
+  -- Read Elements From Semantic Model 'bookings_source'
+  -- Metric Time Dimension 'ds'
   SELECT
-    time_spine_src_28006.ds AS metric_time__day
-    , subq_18.booking__is_instant AS booking__is_instant
-    , subq_18.__bookings_join_to_time_spine AS bookings_join_to_time_spine
-  FROM ***************************.mf_time_spine time_spine_src_28006
-  LEFT OUTER JOIN (
-    -- Constrain Output with WHERE
-    -- Select: ['__bookings_join_to_time_spine', 'booking__is_instant', 'metric_time__day']
-    -- Aggregate Inputs for Simple Metrics
-    SELECT
-      metric_time__day
-      , booking__is_instant
-      , SUM(bookings_join_to_time_spine) AS __bookings_join_to_time_spine
-    FROM (
-      -- Read Elements From Semantic Model 'bookings_source'
-      -- Metric Time Dimension 'ds'
-      -- Select: ['__bookings_join_to_time_spine', 'booking__is_instant', 'metric_time__day']
-      SELECT
-        DATE_TRUNC('day', ds) AS metric_time__day
-        , is_instant AS booking__is_instant
-        , 1 AS bookings_join_to_time_spine
-      FROM ***************************.fct_bookings bookings_source_src_28000
-    ) subq_15
-    WHERE booking__is_instant
-    GROUP BY
-      metric_time__day
-      , booking__is_instant
-  ) subq_18
-  ON
-    time_spine_src_28006.ds = subq_18.metric_time__day
-) subq_23
-WHERE booking__is_instant
+    DATE_TRUNC('day', ds) AS metric_time__day
+    , is_instant AS booking__is_instant
+    , SUM(1) AS __bookings_join_to_time_spine
+  FROM ***************************.fct_bookings
+  WHERE is_instant
+  GROUP BY
+    DATE_TRUNC('day', ds)
+    , is_instant
+) bookings_join_to_time_spine_by_day_and_more
+ON
+  mf_time_spine.ds = bookings_join_to_time_spine_by_day_and_more.metric_time__day
+WHERE bookings_join_to_time_spine_by_day_and_more.booking__is_instant

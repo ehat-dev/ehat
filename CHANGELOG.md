@@ -26,7 +26,7 @@ MetricFlow 0.214.0. The first section lists what changed in the fork. The sectio
 | Classes such as `MetricFlowEngine` | `EhatEngine` |
 | `MF_` environment variables for tests | `EHAT_` |
 
-Names in the generated SQL are the same as in MetricFlow, including `mf_internal_uuid`.
+Column names in the generated SQL are the same as in MetricFlow, including `mf_internal_uuid`.
 
 ### Added
 
@@ -50,6 +50,13 @@ Names in the generated SQL are the same as in MetricFlow, including `mf_internal
 - Turn on all dataflow plan optimizers by default, including for callers that build a dataflow plan directly
 - Return columns in the requested order within each type by default (dates, entities, dimensions, then metrics), instead
   of an order that depends on how the SQL was generated
+- Make running totals, averages, medians and distinct counts faster by matching the date range to distinct days instead
+  of to every row, and by reading only the last day when an all-time total has a date range but no date column
+- Write simple queries without subqueries, e.g. a filter on a joined column is part of the join, and a grouped count is
+  `COUNT(x)` instead of the sum of a `CASE`. On DuckDB, such a count is now a `BIGINT` instead of a `HUGEINT`
+- Name tables and subqueries in the SQL by what they hold, e.g. `trips_by_day` instead of `subq_5`, and leave out comments
+  about internal steps. The SQL for a query no longer depends on earlier queries, so warehouses can reuse its results
+- Write queries with several subqueries as a `WITH` list, with one step after the other
 
 ### Fixed
 

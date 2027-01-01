@@ -2,45 +2,52 @@ test_name: test_derived_metric_with_offset_window_and_granularity
 test_filename: test_derived_metric_rendering.py
 sql_engine: ClickHouse
 ---
-WITH sma_28009_cte AS (
+WITH fct_bookings_rows AS (
   SELECT
     toStartOfDay(ds) AS metric_time__day
     , toStartOfQuarter(ds) AS metric_time__quarter
     , 1 AS __bookings
-  FROM ***************************.fct_bookings bookings_source_src_28000
+  FROM ***************************.fct_bookings
+)
+
+, bookings_by_quarter AS (
+  SELECT
+    metric_time__quarter
+    , SUM(__bookings) AS bookings
+  FROM fct_bookings_rows
+  GROUP BY
+    metric_time__quarter
+)
+
+, bookings_2_weeks_ago_by_quarter AS (
+  SELECT
+    toStartOfQuarter(mf_time_spine.ds) AS metric_time__quarter
+    , SUM(fct_bookings_rows.__bookings) AS bookings_2_weeks_ago
+  FROM ***************************.mf_time_spine
+  INNER JOIN
+    fct_bookings_rows
+  ON
+    addDays(mf_time_spine.ds, -14) = fct_bookings_rows.metric_time__day
+  GROUP BY
+    toStartOfQuarter(mf_time_spine.ds)
+)
+
+, bookings_and_more_by_quarter AS (
+  SELECT
+    COALESCE(bookings_by_quarter.metric_time__quarter, bookings_2_weeks_ago_by_quarter.metric_time__quarter) AS metric_time__quarter
+    , MAX(bookings_by_quarter.bookings) AS bookings
+    , MAX(bookings_2_weeks_ago_by_quarter.bookings_2_weeks_ago) AS bookings_2_weeks_ago
+  FROM bookings_by_quarter
+  FULL OUTER JOIN
+    bookings_2_weeks_ago_by_quarter
+  ON
+    bookings_by_quarter.metric_time__quarter = bookings_2_weeks_ago_by_quarter.metric_time__quarter
+  GROUP BY
+    COALESCE(bookings_by_quarter.metric_time__quarter, bookings_2_weeks_ago_by_quarter.metric_time__quarter)
 )
 
 SELECT
-  metric_time__quarter AS metric_time__quarter
+  metric_time__quarter
   , bookings - bookings_2_weeks_ago AS bookings_growth_2_weeks
-FROM (
-  SELECT
-    COALESCE(subq_28.metric_time__quarter, subq_38.metric_time__quarter) AS metric_time__quarter
-    , MAX(subq_28.bookings) AS bookings
-    , MAX(subq_38.bookings_2_weeks_ago) AS bookings_2_weeks_ago
-  FROM (
-    SELECT
-      metric_time__quarter
-      , SUM(__bookings) AS bookings
-    FROM sma_28009_cte
-    GROUP BY
-      metric_time__quarter
-  ) subq_28
-  FULL OUTER JOIN (
-    SELECT
-      toStartOfQuarter(time_spine_src_28006.ds) AS metric_time__quarter
-      , SUM(sma_28009_cte.__bookings) AS bookings_2_weeks_ago
-    FROM ***************************.mf_time_spine time_spine_src_28006
-    INNER JOIN
-      sma_28009_cte
-    ON
-      addDays(time_spine_src_28006.ds, -14) = sma_28009_cte.metric_time__day
-    GROUP BY
-      toStartOfQuarter(time_spine_src_28006.ds)
-  ) subq_38
-  ON
-    subq_28.metric_time__quarter = subq_38.metric_time__quarter
-  GROUP BY
-    COALESCE(subq_28.metric_time__quarter, subq_38.metric_time__quarter)
-) subq_39
+FROM bookings_and_more_by_quarter
 SETTINGS join_use_nulls = 1
