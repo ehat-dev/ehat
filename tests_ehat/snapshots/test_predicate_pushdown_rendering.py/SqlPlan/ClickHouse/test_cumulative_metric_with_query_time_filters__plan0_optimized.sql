@@ -6,32 +6,42 @@ docstring:
   TODO: support metric time filters
 sql_engine: ClickHouse
 ---
-SELECT
-  subq_19.metric_time__day AS metric_time__day
-  , listings_latest_src_28000.country AS listing__country_latest
-  , COUNT(DISTINCT subq_19.__bookers) AS every_two_days_bookers
-FROM (
+WITH wcc_3_cte AS (
   SELECT
-    subq_18.ds AS metric_time__day
-    , bookings_source_src_28000.listing_id AS listing
-    , bookings_source_src_28000.is_instant AS booking__is_instant
-    , bookings_source_src_28000.guest_id AS __bookers
-  FROM ***************************.mf_time_spine subq_18
-  INNER JOIN
-    ***************************.fct_bookings bookings_source_src_28000
+    bookings_source_src_28000.guest_id AS __bookers
+    , listings_latest_src_28000.country AS listing__country_latest
+    , toStartOfDay(bookings_source_src_28000.ds) AS metric_time__day
+  FROM ***************************.fct_bookings bookings_source_src_28000
+  LEFT OUTER JOIN
+    ***************************.dim_listings_latest listings_latest_src_28000
   ON
-    (
-      toStartOfDay(bookings_source_src_28000.ds) <= subq_18.ds
-    ) AND (
-      toStartOfDay(bookings_source_src_28000.ds) > addDays(subq_18.ds, -2)
-    )
-) subq_19
-LEFT OUTER JOIN
-  ***************************.dim_listings_latest listings_latest_src_28000
+    bookings_source_src_28000.listing_id = listings_latest_src_28000.listing_id
+  WHERE bookings_source_src_28000.is_instant
+)
+
+SELECT
+  subq_27.ds AS metric_time__day
+  , wcc_3_cte.listing__country_latest AS listing__country_latest
+  , COUNT(DISTINCT wcc_3_cte.__bookers) AS every_two_days_bookers
+FROM ***************************.mf_time_spine subq_27
+INNER JOIN (
+  SELECT
+    metric_time__day
+  FROM wcc_3_cte
+  GROUP BY
+    metric_time__day
+) subq_29
 ON
-  subq_19.listing = listings_latest_src_28000.listing_id
-WHERE subq_19.booking__is_instant
+  (
+    subq_29.metric_time__day <= subq_27.ds
+  ) AND (
+    subq_29.metric_time__day > addDays(subq_27.ds, -2)
+  )
+INNER JOIN
+  wcc_3_cte
+ON
+  subq_29.metric_time__day = wcc_3_cte.metric_time__day
 GROUP BY
-  subq_19.metric_time__day
-  , listings_latest_src_28000.country
+  subq_27.ds
+  , wcc_3_cte.listing__country_latest
 SETTINGS join_use_nulls = 1

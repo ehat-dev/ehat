@@ -50,13 +50,17 @@ def _mark_column(value: object) -> object:
 
 def _split_at_columns(marked_sql: str) -> Tuple[str, ...]:
     """See `WhereFilterSpec.where_sql_split_at_columns`."""
-    # Engines disagree on what a backslash does in quotes, so the end of the quoted text isn't certain.
-    if _COLUMN_MARK not in marked_sql or "\\" in marked_sql:
+    # Engines disagree on what a backslash or three quotes do, so the end of the quoted text isn't certain.
+    if _COLUMN_MARK not in marked_sql or any(text in marked_sql for text in ("\\", "'''", '"""')):
         return ()
     unquoted_sql = _QUOTED_TEXT_RE.sub("", marked_sql)
     if unquoted_sql.count(_COLUMN_MARK) != marked_sql.count(_COLUMN_MARK) or _UNCLEAR_SQL_RE.search(unquoted_sql):
         return ()
-    return tuple(marked_sql.split(_COLUMN_MARK))
+    split_sql = tuple(marked_sql.split(_COLUMN_MARK))
+    # A reserved word that was changed, e.g. `{{ Entity('order') | upper }}`. See `mark_name_in_filter()`.
+    if any('(("' in text for text in split_sql[::2]):
+        return ()
+    return split_sql
 
 
 class WhereFilterSpecFactory:

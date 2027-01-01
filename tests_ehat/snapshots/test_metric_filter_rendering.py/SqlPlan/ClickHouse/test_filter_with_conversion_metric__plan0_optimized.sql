@@ -89,5 +89,5 @@ LEFT OUTER JOIN (
 ) subq_75
 ON
   subq_58.user = subq_75.user
-WHERE CAST(subq_75.__buys AS Nullable(Float64)) / CAST(NULLIF(subq_75.__visits, 0) AS Nullable(Float64)) > 2
+WHERE (CAST(subq_75.__buys AS Nullable(Float64)) / CAST(NULLIF(subq_75.__visits, 0) AS Nullable(Float64))) > 2
 SETTINGS join_use_nulls = 1

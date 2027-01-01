@@ -22,14 +22,8 @@ WITH sma_28009_cte AS (
 )
 
 SELECT
-  COUNT(DISTINCT subq_23.__bookers) AS bookers
-FROM (
-  -- Read From CTE For node_id=sma_28009
-  SELECT
-    guest
-    , __bookers
-  FROM sma_28009_cte
-) subq_23
+  COUNT(DISTINCT sma_28009_cte.__bookers) AS bookers
+FROM sma_28009_cte
 LEFT OUTER JOIN (
   -- Read From CTE For node_id=sma_28009
   -- Select: ['__booking_value', 'guest']
@@ -45,5 +39,5 @@ LEFT OUTER JOIN (
     guest
 ) subq_29
 ON
-  subq_23.guest = subq_29.guest
+  sma_28009_cte.guest = subq_29.guest
 WHERE subq_29.guest__booking_value > 1.00

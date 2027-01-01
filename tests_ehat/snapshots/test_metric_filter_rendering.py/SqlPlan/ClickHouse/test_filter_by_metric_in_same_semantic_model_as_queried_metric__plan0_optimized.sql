@@ -13,13 +13,8 @@ WITH sma_28009_cte AS (
 )
 
 SELECT
-  COUNT(DISTINCT subq_23.__bookers) AS bookers
-FROM (
-  SELECT
-    guest
-    , __bookers
-  FROM sma_28009_cte
-) subq_23
+  COUNT(DISTINCT sma_28009_cte.__bookers) AS bookers
+FROM sma_28009_cte
 LEFT OUTER JOIN (
   SELECT
     guest
@@ -29,6 +24,6 @@ LEFT OUTER JOIN (
     guest
 ) subq_29
 ON
-  subq_23.guest = subq_29.guest
+  sma_28009_cte.guest = subq_29.guest
 WHERE subq_29.guest__booking_value > 1.00
 SETTINGS join_use_nulls = 1

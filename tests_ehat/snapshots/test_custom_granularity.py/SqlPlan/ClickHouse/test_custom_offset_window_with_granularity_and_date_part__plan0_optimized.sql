@@ -38,7 +38,7 @@ FROM (
     SELECT
       cte_6.ds__day AS ds__day
       , CASE
-        WHEN addDays(subq_28.ds__alien_day__first_value__lead, (cte_6.ds__day__row_number - 1)) <= subq_28.ds__alien_day__last_value__lead
+        WHEN (addDays(subq_28.ds__alien_day__first_value__lead, (cte_6.ds__day__row_number - 1))) <= subq_28.ds__alien_day__last_value__lead
           THEN addDays(subq_28.ds__alien_day__first_value__lead, (cte_6.ds__day__row_number - 1))
         ELSE NULL
       END AS ds__day__lead

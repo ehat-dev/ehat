@@ -6,40 +6,52 @@ docstring:
   TODO: support metric time filters
 sql_engine: DuckDB
 ---
--- Join Standard Outputs
--- Select: ['__bookers', 'listing__country_latest', 'booking__is_instant', 'metric_time__day']
--- Constrain Output with WHERE
+-- Join Self Over Time Range
 -- Select: ['__bookers', 'listing__country_latest', 'metric_time__day']
 -- Aggregate Inputs for Simple Metrics
 -- Compute Metrics via Expressions
 -- Compute Metrics via Expressions
 -- Write to DataTable
-SELECT
-  subq_19.metric_time__day AS metric_time__day
-  , listings_latest_src_28000.country AS listing__country_latest
-  , COUNT(DISTINCT subq_19.__bookers) AS every_two_days_bookers
-FROM (
-  -- Join Self Over Time Range
+WITH wcc_3_cte AS (
+  -- Join Standard Outputs
+  -- Select: ['__bookers', 'listing__country_latest', 'booking__is_instant', 'metric_time__day']
+  -- Constrain Output with WHERE
   SELECT
-    subq_18.ds AS metric_time__day
-    , bookings_source_src_28000.listing_id AS listing
-    , bookings_source_src_28000.is_instant AS booking__is_instant
-    , bookings_source_src_28000.guest_id AS __bookers
-  FROM ***************************.mf_time_spine subq_18
-  INNER JOIN
-    ***************************.fct_bookings bookings_source_src_28000
+    bookings_source_src_28000.guest_id AS __bookers
+    , listings_latest_src_28000.country AS listing__country_latest
+    , DATE_TRUNC('day', bookings_source_src_28000.ds) AS metric_time__day
+  FROM ***************************.fct_bookings bookings_source_src_28000
+  LEFT OUTER JOIN
+    ***************************.dim_listings_latest listings_latest_src_28000
   ON
-    (
-      DATE_TRUNC('day', bookings_source_src_28000.ds) <= subq_18.ds
-    ) AND (
-      DATE_TRUNC('day', bookings_source_src_28000.ds) > subq_18.ds - INTERVAL 2 day
-    )
-) subq_19
-LEFT OUTER JOIN
-  ***************************.dim_listings_latest listings_latest_src_28000
+    bookings_source_src_28000.listing_id = listings_latest_src_28000.listing_id
+  WHERE bookings_source_src_28000.is_instant
+)
+
+SELECT
+  subq_27.ds AS metric_time__day
+  , wcc_3_cte.listing__country_latest AS listing__country_latest
+  , COUNT(DISTINCT wcc_3_cte.__bookers) AS every_two_days_bookers
+FROM ***************************.mf_time_spine subq_27
+INNER JOIN (
+  -- Read From CTE For node_id=wcc_3
+  -- Select: ['metric_time__day']
+  SELECT
+    metric_time__day
+  FROM wcc_3_cte
+  GROUP BY
+    metric_time__day
+) subq_29
 ON
-  subq_19.listing = listings_latest_src_28000.listing_id
-WHERE subq_19.booking__is_instant
+  (
+    subq_29.metric_time__day <= subq_27.ds
+  ) AND (
+    subq_29.metric_time__day > subq_27.ds - INTERVAL 2 day
+  )
+INNER JOIN
+  wcc_3_cte
+ON
+  subq_29.metric_time__day = wcc_3_cte.metric_time__day
 GROUP BY
-  subq_19.metric_time__day
-  , listings_latest_src_28000.country
+  subq_27.ds
+  , wcc_3_cte.listing__country_latest

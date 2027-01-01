@@ -23,5 +23,5 @@ LEFT OUTER JOIN (
 ) subq_51
 ON
   subq_45.listing = subq_51.listing
-WHERE CAST(subq_51.bookings AS Nullable(Float64)) / CAST(NULLIF(subq_51.bookers, 0) AS Nullable(Float64)) > 1
+WHERE (CAST(subq_51.bookings AS Nullable(Float64)) / CAST(NULLIF(subq_51.bookers, 0) AS Nullable(Float64))) > 1
 SETTINGS join_use_nulls = 1

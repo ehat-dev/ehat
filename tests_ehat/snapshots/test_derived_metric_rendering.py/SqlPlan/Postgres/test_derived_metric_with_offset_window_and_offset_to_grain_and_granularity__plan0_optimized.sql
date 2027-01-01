@@ -64,7 +64,7 @@ FROM (
     INNER JOIN
       sma_28009_cte
     ON
-      pfe_9_cte.metric_time__day = sma_28009_cte.metric_time__day + MAKE_INTERVAL(months => CAST (1 AS INTEGER))
+      pfe_9_cte.metric_time__day = (sma_28009_cte.metric_time__day + MAKE_INTERVAL(months => CAST (1 AS INTEGER)))
     GROUP BY
       pfe_9_cte.metric_time__year
   ) subq_47

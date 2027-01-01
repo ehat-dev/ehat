@@ -113,4 +113,4 @@ LEFT OUTER JOIN (
 ) subq_75
 ON
   subq_58.user = subq_75.user
-WHERE CAST(subq_75.__buys AS DOUBLE) / CAST(NULLIF(subq_75.__visits, 0) AS DOUBLE) > 2
+WHERE (CAST(subq_75.__buys AS DOUBLE) / CAST(NULLIF(subq_75.__visits, 0) AS DOUBLE)) > 2

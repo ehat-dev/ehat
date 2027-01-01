@@ -165,7 +165,8 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         """Whether `node` can use the SQL text in the source columns, e.g. `SUM(src.x)` -> `SUM(price * quantity)`.
 
         The text can't be in the GROUP BY as it can have a special meaning there, e.g. `GROUP BY 1`. As it might be long
-        or not deterministic, it can be used only once.
+        or not deterministic, it can be used only once. If it might have an aggregate, e.g. `COUNT(*)`, it can only be
+        selected.
         """
         string_aliases = {column.column_alias for column in string_columns}
         lineage = SqlExpressionTreeLineage.merge_iterable(
@@ -174,8 +175,9 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         used_aliases = [
             x.col_ref.column_name for x in lineage.column_reference_exprs if x.col_ref.column_name in string_aliases
         ]
+        only_selects = not (node.where or node.group_bys or lineage.contains_aggregate_exprs)
         return (
-            all(x.is_row_level for column in string_columns for x in column.expr.lineage.string_exprs)
+            (only_selects or all(x.is_row_level for column in string_columns for x in column.expr.lineage.string_exprs))
             and len(used_aliases) == len(set(used_aliases))
             and string_aliases.isdisjoint(
                 x.col_ref.column_name for column in node.group_bys for x in column.expr.lineage.column_reference_exprs
@@ -496,7 +498,7 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         # However, the GROUP BY would be wrong as the "1" string expression would be interpreted as selecting the 1st
         # item in the SELECT to group by.
 
-        if (node.group_bys or node.where) and not self._strings_can_replace_aliases(
+        if not self._strings_can_replace_aliases(
             node=node,
             string_columns=[
                 x for x in from_source_node_as_select_node.select_columns if x.expr.lineage.contains_string_exprs

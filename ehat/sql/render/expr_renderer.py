@@ -142,10 +142,12 @@ class DefaultSqlExpressionRenderer(SqlExpressionRenderer):
         """Renders an arbitrary string expression like 1+1=2."""
         if node.has_known_columns:
             sql = node.text_around_columns[0]
+            bind_parameter_set = node.bind_parameter_set
             for column, text in zip(node.parent_nodes, node.text_around_columns[1:]):
-                column_sql = self.render_sql_expr(column).sql
-                sql += (f"({column_sql})" if column.requires_parenthesis else column_sql) + text
-            return SqlExpressionRenderResult(sql=sql, bind_parameter_set=node.bind_parameter_set)
+                rendered = self.render_sql_expr(column)
+                sql += (f"({rendered.sql})" if column.requires_parenthesis else rendered.sql) + text
+                bind_parameter_set = bind_parameter_set.merge(rendered.bind_parameter_set)
+            return SqlExpressionRenderResult(sql=sql, bind_parameter_set=bind_parameter_set)
 
         sql = node.sql_expr
         for column_name in node.used_columns or ():

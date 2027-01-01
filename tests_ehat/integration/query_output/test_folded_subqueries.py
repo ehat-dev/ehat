@@ -6,6 +6,9 @@ import logging
 from typing import Optional, Tuple
 
 import pytest
+from ehat_semantics.specs.where_filter.where_filter_spec_factory import _split_at_columns
+from ehat_semantics.sql.reserved_words import mark_name_in_filter
+from ehat_semantics.sql.sql_bind_parameters import SqlBindParameterSet
 from ehat_semantics.sql.sql_exprs import (
     SqlAggregateFunctionExpression,
     SqlColumnReference,
@@ -75,6 +78,8 @@ def test_count_is_folded_only_with_group_by(it_helpers: IntegrationTestHelpers) 
         (f"{_COUNTRY} = 'us' AND LENGTH('It''s {_COUNTRY}') = 28", 2),
         # The same, but the quotes in the comments make it look like the name is outside quotes.
         (f"{_COUNTRY} = 'us' AND /* ` */ LENGTH('`{_COUNTRY}`') = 25 /* ` */", 2),
+        # Three quotes start another kind of text in some engines.
+        (f"{_COUNTRY} = 'us' AND LENGTH('''a') = 2", 2),
     ),
 )
 def test_filter_on_joined_column(it_helpers: IntegrationTestHelpers, where: str, select_count: int) -> None:
@@ -82,6 +87,14 @@ def test_filter_on_joined_column(it_helpers: IntegrationTestHelpers, where: str,
     sql, row_count = _query_and_check_rows(it_helpers, ("listing",), where)
     if sql.count("SELECT") != select_count or row_count == 0:
         pytest.fail(f"Expected {select_count} SELECTs and some rows, got {row_count} rows from:\n{sql}")
+
+
+def test_filter_on_ratio_keeps_order_of_operations(it_helpers: IntegrationTestHelpers) -> None:
+    """`1.0 / ratio` must not become `1.0 / bookings / bookers`."""
+    ratio = "{{ Metric('bookings_per_booker', group_by=['listing']) }}"
+    sql, row_count = _query_and_check_rows(it_helpers, ("listing",), f"1.0 / {ratio} > 0.3")
+    if "WHERE 1.0 / (CAST" not in sql or row_count == 0:
+        pytest.fail(f"Expected brackets around the ratio and some rows, got {row_count} rows from:\n{sql}")
 
 
 def test_filter_with_double_quoted_apostrophe(it_helpers: IntegrationTestHelpers) -> None:
@@ -94,6 +107,16 @@ def test_filter_with_double_quoted_apostrophe(it_helpers: IntegrationTestHelpers
     sql = it_helpers.ehat_engine.explain(request).sql_statement.sql
     if "LENGTH('listing__country_latest') = 23" not in sql:
         pytest.fail(f"The text in quotes changed:\n{sql}")
+
+
+@pytest.mark.parametrize("name", ("order", "user"))
+def test_changed_reserved_word_is_quoted(name: str) -> None:
+    """The name from `{{ Entity('order') | upper }}` has no known place, so the whole filter is left as text."""
+    marked_name = mark_name_in_filter(name)
+    for changed_name in (marked_name.upper(), f'"{marked_name.upper()}"'):
+        split_sql = _split_at_columns(f"\0{marked_name}\0 = 1 OR {changed_name} = 2")
+        if split_sql != ():
+            pytest.fail(f"Expected no known columns, got {split_sql}")
 
 
 def _column(table_alias: str, column_name: str) -> SqlColumnReferenceExpression:
@@ -177,11 +200,8 @@ def test_text_used_twice_is_evaluated_once(it_helpers: IntegrationTestHelpers) -
             SqlSelectColumn(_column("src", "r"), "a"),
             SqlSelectColumn(_column("src", "r"), "b"),
         ),
-        from_source=_source(it_helpers, "fct_bookings", listing=_column("t", "listing_id"), r=random),
+        from_source=_source(it_helpers, "fct_bookings", r=random),
         from_source_alias="src",
-        where=SqlComparisonExpression.create(
-            _column("src", "listing"), SqlComparison.EQUALS, _column("src", "listing")
-        ),
     )
     sql = it_helpers.sql_client.sql_plan_renderer.render_sql_plan(
         SqlPlan(SqlRewritingSubQueryReducer().optimize(node))
@@ -189,3 +209,32 @@ def test_text_used_twice_is_evaluated_once(it_helpers: IntegrationTestHelpers) -
     rows = it_helpers.sql_client.query(sql).rows
     if not rows or any(row[0] != row[1] for row in rows):
         pytest.fail(f"Got different values {rows} from:\n{sql}")
+
+
+def test_text_with_aggregate_stays_inside(it_helpers: IntegrationTestHelpers) -> None:
+    """`SUM(src.c)` can't become `SUM(COUNT(*))`."""
+    count = SqlStringExpression.create("COUNT(*)", used_columns=())
+    node = SqlSelectStatementNode.create(
+        description="Sum of a count",
+        select_columns=(
+            SqlSelectColumn(SqlAggregateFunctionExpression.create(SqlFunction.SUM, (_column("src", "c"),)), "total"),
+        ),
+        from_source=_source(it_helpers, "fct_bookings", c=count),
+        from_source_alias="src",
+    )
+    _check_reduced_rows(it_helpers, node)
+
+
+def test_bind_parameters_of_moved_text_are_kept(it_helpers: IntegrationTestHelpers) -> None:
+    """Text that is moved into another text brings its bind parameters."""
+    inner = SqlStringExpression.create(":p1", SqlBindParameterSet.create_from_dict({"p1": 1}))
+    outer = SqlStringExpression.create(
+        "x = :p2",
+        SqlBindParameterSet.create_from_dict({"p2": 2}),
+        text_around_columns=("", " = :p2"),
+        columns=(inner,),
+    )
+    rendered = it_helpers.sql_client.sql_plan_renderer.expr_renderer.render_sql_expr(outer)
+    names = [item.key for item in rendered.bind_parameter_set.param_items]
+    if sorted(names) != ["p1", "p2"]:
+        pytest.fail(f"Expected p1 and p2, got {names} for {rendered.sql}")

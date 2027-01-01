@@ -391,6 +391,7 @@ class SqlStringExpression(SqlExpressionNode):
             and self.used_columns == other.used_columns
             and self.is_row_level == other.is_row_level
             and self.bind_parameter_set == other.bind_parameter_set
+            and self.text_around_columns == other.text_around_columns
             and len(self.parent_nodes) == len(other.parent_nodes)
             and all(x.matches(y) for x, y in zip(self.parent_nodes, other.parent_nodes))
         )
@@ -1544,7 +1545,7 @@ class SqlAddTimeExpression(SqlExpressionNode):
 
     @property
     def requires_parenthesis(self) -> bool:  # noqa: D102
-        return False
+        return True
 
     def accept(self, visitor: SqlExpressionNodeVisitor[VisitorOutputT]) -> VisitorOutputT:  # noqa: D102
         return visitor.visit_add_time_expr(self)
@@ -1767,7 +1768,7 @@ class SqlRatioComputationExpression(SqlExpressionNode):
 
     @property
     def requires_parenthesis(self) -> bool:  # noqa: D102
-        return False
+        return True
 
     def accept(self, visitor: SqlExpressionNodeVisitor[VisitorOutputT]) -> VisitorOutputT:  # noqa: D102
         return visitor.visit_ratio_computation_expr(self)

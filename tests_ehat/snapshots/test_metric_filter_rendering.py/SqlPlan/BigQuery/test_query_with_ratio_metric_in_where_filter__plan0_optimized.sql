@@ -38,4 +38,4 @@ LEFT OUTER JOIN (
 ) subq_51
 ON
   subq_45.listing = subq_51.listing
-WHERE CAST(subq_51.bookings AS FLOAT64) / CAST(NULLIF(subq_51.bookers, 0) AS FLOAT64) > 1
+WHERE (CAST(subq_51.bookings AS FLOAT64) / CAST(NULLIF(subq_51.bookers, 0) AS FLOAT64)) > 1

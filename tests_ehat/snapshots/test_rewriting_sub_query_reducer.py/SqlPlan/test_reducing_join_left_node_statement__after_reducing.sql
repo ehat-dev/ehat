@@ -14,9 +14,13 @@ FROM (
   FROM demo.fct_listings src4
 ) src2
 CROSS JOIN (
-  -- src1
   -- src2
   SELECT
-    SUM(1) AS bookings
-  FROM demo.fct_bookings src0
+    SUM(src1.bookings) AS bookings
+  FROM (
+    -- src1
+    SELECT
+      1 AS bookings
+    FROM demo.fct_bookings src0
+  ) src1
 ) src3
