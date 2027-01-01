@@ -14,7 +14,7 @@ WITH fct_bookings_rows AS (
   FROM ***************************.fct_bookings
 )
 
-, dim_lux_listings_with_dim_lux_listing_id_mapping AS (
+, dim_lux_listing_id_mapping_with_dim_lux_listings AS (
   SELECT
     dim_lux_listings.valid_from AS lux_listing__window_start__day
     , dim_lux_listings.valid_to AS lux_listing__window_end__day
@@ -29,25 +29,25 @@ WITH fct_bookings_rows AS (
 
 SELECT
   fct_bookings_rows.metric_time__day AS metric_time__day
-  , dim_lux_listings_with_dim_lux_listing_id_mapping.lux_listing__is_confirmed_lux AS listing__lux_listing__is_confirmed_lux
+  , dim_lux_listing_id_mapping_with_dim_lux_listings.lux_listing__is_confirmed_lux AS listing__lux_listing__is_confirmed_lux
   , SUM(fct_bookings_rows.__bookings) AS bookings
 FROM fct_bookings_rows
 LEFT OUTER JOIN
-  dim_lux_listings_with_dim_lux_listing_id_mapping
+  dim_lux_listing_id_mapping_with_dim_lux_listings
 ON
   (
-    fct_bookings_rows.listing = dim_lux_listings_with_dim_lux_listing_id_mapping.listing
+    fct_bookings_rows.listing = dim_lux_listing_id_mapping_with_dim_lux_listings.listing
   ) AND (
     (
-      fct_bookings_rows.metric_time__day >= dim_lux_listings_with_dim_lux_listing_id_mapping.lux_listing__window_start__day
+      fct_bookings_rows.metric_time__day >= dim_lux_listing_id_mapping_with_dim_lux_listings.lux_listing__window_start__day
     ) AND (
       (
-        fct_bookings_rows.metric_time__day < dim_lux_listings_with_dim_lux_listing_id_mapping.lux_listing__window_end__day
+        fct_bookings_rows.metric_time__day < dim_lux_listing_id_mapping_with_dim_lux_listings.lux_listing__window_end__day
       ) OR (
-        dim_lux_listings_with_dim_lux_listing_id_mapping.lux_listing__window_end__day IS NULL
+        dim_lux_listing_id_mapping_with_dim_lux_listings.lux_listing__window_end__day IS NULL
       )
     )
   )
 GROUP BY
   fct_bookings_rows.metric_time__day
-  , dim_lux_listings_with_dim_lux_listing_id_mapping.lux_listing__is_confirmed_lux
+  , dim_lux_listing_id_mapping_with_dim_lux_listings.lux_listing__is_confirmed_lux

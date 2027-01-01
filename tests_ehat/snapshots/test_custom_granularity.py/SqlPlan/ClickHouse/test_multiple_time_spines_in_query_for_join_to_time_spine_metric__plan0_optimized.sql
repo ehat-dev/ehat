@@ -2,7 +2,7 @@ test_name: test_multiple_time_spines_in_query_for_join_to_time_spine_metric
 test_filename: test_custom_granularity.py
 sql_engine: ClickHouse
 ---
-WITH mf_time_spine_with_mf_time_spine_hour AS (
+WITH mf_time_spine_hour_with_mf_time_spine AS (
   SELECT
     mf_time_spine.alien_day AS metric_time__alien_day
     , mf_time_spine_hour.ts AS metric_time__hour
@@ -37,24 +37,24 @@ WITH mf_time_spine_with_mf_time_spine_hour AS (
 )
 
 SELECT
-  mf_time_spine_with_mf_time_spine_hour.metric_time__alien_day AS metric_time__alien_day
-  , mf_time_spine_with_mf_time_spine_hour.metric_time__hour AS metric_time__hour
+  mf_time_spine_hour_with_mf_time_spine.metric_time__alien_day AS metric_time__alien_day
+  , mf_time_spine_hour_with_mf_time_spine.metric_time__hour AS metric_time__hour
   , subdaily_join_to_time_spine_metric_by_alien_day_and_more.__subdaily_join_to_time_spine_metric AS subdaily_join_to_time_spine_metric
-FROM mf_time_spine_with_mf_time_spine_hour
+FROM mf_time_spine_hour_with_mf_time_spine
 LEFT OUTER JOIN
   subdaily_join_to_time_spine_metric_by_alien_day_and_more
 ON
   (
     (
-      mf_time_spine_with_mf_time_spine_hour.metric_time__alien_day = subdaily_join_to_time_spine_metric_by_alien_day_and_more.metric_time__alien_day
+      mf_time_spine_hour_with_mf_time_spine.metric_time__alien_day = subdaily_join_to_time_spine_metric_by_alien_day_and_more.metric_time__alien_day
     ) OR (
       (
-        mf_time_spine_with_mf_time_spine_hour.metric_time__alien_day IS NULL
+        mf_time_spine_hour_with_mf_time_spine.metric_time__alien_day IS NULL
       ) AND (
         subdaily_join_to_time_spine_metric_by_alien_day_and_more.metric_time__alien_day IS NULL
       )
     )
   ) AND (
-    mf_time_spine_with_mf_time_spine_hour.metric_time__hour = subdaily_join_to_time_spine_metric_by_alien_day_and_more.metric_time__hour
+    mf_time_spine_hour_with_mf_time_spine.metric_time__hour = subdaily_join_to_time_spine_metric_by_alien_day_and_more.metric_time__hour
   )
 SETTINGS join_use_nulls = 1

@@ -53,7 +53,7 @@ WITH fct_bookings_rows AS (
     metric_time__day
 )
 
-, combined AS (
+, fct_bookings_and_booking_value_by_day AS (
   SELECT
     COALESCE(fct_bookings_by_day.metric_time__day, booking_value_by_day.metric_time__day) AS metric_time__day
     , MAX(fct_bookings_by_day.average_booking_value) AS average_booking_value
@@ -71,5 +71,5 @@ WITH fct_bookings_rows AS (
 SELECT
   metric_time__day
   , average_booking_value * bookings / NULLIF(booking_value, 0) AS lux_booking_value_rate_expr
-FROM combined
+FROM fct_bookings_and_booking_value_by_day
 SETTINGS join_use_nulls = 1

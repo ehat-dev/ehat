@@ -82,7 +82,7 @@ WITH dim_listings_latest_rows AS (
     listing__capacity_latest
 )
 
-, combined AS (
+, bookings_and_views_by_capacity_latest AS (
   -- Combine Aggregated Outputs
   SELECT
     COALESCE(bookings_by_capacity_latest.listing__capacity_latest, views_by_capacity_latest.listing__capacity_latest) AS listing__capacity_latest
@@ -102,4 +102,4 @@ SELECT
   , bookings
   , views
   , CAST(bookings AS FLOAT64) / CAST(NULLIF(views, 0) AS FLOAT64) AS bookings_per_view
-FROM combined
+FROM bookings_and_views_by_capacity_latest

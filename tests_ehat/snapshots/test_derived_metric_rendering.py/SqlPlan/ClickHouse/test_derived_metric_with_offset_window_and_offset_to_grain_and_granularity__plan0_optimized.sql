@@ -43,7 +43,7 @@ WITH fct_bookings_rows AS (
     mf_time_spine_rows.metric_time__year
 )
 
-, combined AS (
+, month_start_bookings_and_more_by_year AS (
   SELECT
     COALESCE(month_start_bookings_by_year.metric_time__year, bookings_1_month_ago_by_year.metric_time__year) AS metric_time__year
     , MAX(month_start_bookings_by_year.month_start_bookings) AS month_start_bookings
@@ -60,5 +60,5 @@ WITH fct_bookings_rows AS (
 SELECT
   metric_time__year
   , month_start_bookings - bookings_1_month_ago AS bookings_month_start_compared_to_1_month_prior
-FROM combined
+FROM month_start_bookings_and_more_by_year
 SETTINGS join_use_nulls = 1

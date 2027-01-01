@@ -29,7 +29,7 @@ WITH fct_bookings_rows AS (
     toStartOfMonth(mf_time_spine.ds) = bookings_by_day.metric_time__day
 )
 
-, combined AS (
+, bookings_and_more_by_day AS (
   SELECT
     COALESCE(bookings_by_day.metric_time__day, bookings_at_start_of_month_by_day.metric_time__day) AS metric_time__day
     , MAX(bookings_by_day.__bookings) AS bookings
@@ -46,5 +46,5 @@ WITH fct_bookings_rows AS (
 SELECT
   metric_time__day
   , bookings - bookings_at_start_of_month AS bookings_growth_since_start_of_month
-FROM combined
+FROM bookings_and_more_by_day
 SETTINGS join_use_nulls = 1

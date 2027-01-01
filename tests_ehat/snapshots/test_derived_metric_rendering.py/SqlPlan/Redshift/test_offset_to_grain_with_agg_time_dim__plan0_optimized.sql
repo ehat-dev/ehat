@@ -32,7 +32,7 @@ WITH fct_bookings_rows AS (
     DATE_TRUNC('month', mf_time_spine.ds) = bookings_by_day.booking__ds__day
 )
 
-, combined AS (
+, bookings_and_more_by_day AS (
   -- Combine Aggregated Outputs
   SELECT
     COALESCE(bookings_by_day.booking__ds__day, bookings_at_start_of_month_by_day.booking__ds__day) AS booking__ds__day
@@ -50,4 +50,4 @@ WITH fct_bookings_rows AS (
 SELECT
   booking__ds__day
   , bookings - bookings_at_start_of_month AS bookings_growth_since_start_of_month
-FROM combined
+FROM bookings_and_more_by_day

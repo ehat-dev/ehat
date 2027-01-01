@@ -5,7 +5,7 @@ docstring:
 sql_engine: Databricks
 ---
 SELECT
-  customer_table_with_bridge_table.customer_id__customer_name AS account_id__customer_id__customer_name
+  bridge_table_with_customer_table.customer_id__customer_name AS account_id__customer_id__customer_name
   , SUM(account_month_txns.txn_count) AS txn_count
 FROM ***************************.account_month_txns
 LEFT OUTER JOIN (
@@ -22,12 +22,12 @@ LEFT OUTER JOIN (
     ) AND (
       DATE_TRUNC('day', bridge_table.ds_partitioned) = DATE_TRUNC('day', customer_table.ds_partitioned)
     )
-) customer_table_with_bridge_table
+) bridge_table_with_customer_table
 ON
   (
-    account_month_txns.account_id = customer_table_with_bridge_table.account_id
+    account_month_txns.account_id = bridge_table_with_customer_table.account_id
   ) AND (
-    DATE_TRUNC('day', account_month_txns.ds_partitioned) = customer_table_with_bridge_table.ds_partitioned__day
+    DATE_TRUNC('day', account_month_txns.ds_partitioned) = bridge_table_with_customer_table.ds_partitioned__day
   )
 GROUP BY
-  customer_table_with_bridge_table.customer_id__customer_name
+  bridge_table_with_customer_table.customer_id__customer_name

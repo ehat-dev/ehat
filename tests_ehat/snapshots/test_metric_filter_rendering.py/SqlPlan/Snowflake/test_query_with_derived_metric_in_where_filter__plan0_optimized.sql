@@ -42,7 +42,7 @@ WITH dim_listings_latest_rows AS (
     listing
 )
 
-, combined AS (
+, booking_value_and_views_by_listing AS (
   -- Combine Aggregated Outputs
   SELECT
     COALESCE(booking_value_by_listing.listing, views_by_listing.listing) AS listing
@@ -61,7 +61,7 @@ WITH dim_listings_latest_rows AS (
   SELECT
     listing
     , booking_value * views AS listing__views_times_booking_value
-  FROM combined
+  FROM booking_value_and_views_by_listing
 )
 
 , dim_listings_latest_with_views_times_booking_value_by_list AS (

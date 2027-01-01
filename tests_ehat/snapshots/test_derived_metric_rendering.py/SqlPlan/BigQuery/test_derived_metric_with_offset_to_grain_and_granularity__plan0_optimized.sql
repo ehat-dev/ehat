@@ -36,7 +36,7 @@ WITH fct_bookings_rows AS (
     metric_time__week
 )
 
-, combined AS (
+, bookings_and_more_by_week AS (
   -- Combine Aggregated Outputs
   SELECT
     COALESCE(bookings_by_week.metric_time__week, bookings_at_start_of_month_by_week.metric_time__week) AS metric_time__week
@@ -54,4 +54,4 @@ WITH fct_bookings_rows AS (
 SELECT
   metric_time__week
   , bookings - bookings_at_start_of_month AS bookings_growth_since_start_of_month
-FROM combined
+FROM bookings_and_more_by_week

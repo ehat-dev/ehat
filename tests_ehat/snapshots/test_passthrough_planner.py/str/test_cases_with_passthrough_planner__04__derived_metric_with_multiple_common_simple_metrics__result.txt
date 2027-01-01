@@ -95,7 +95,7 @@ Query for a derived metric and input metrics that are from different models
         metric_time__day
     )
 
-    , combined AS (
+    , bookings_and_listings_by_day AS (
       SELECT
         COALESCE(bookings_by_day.metric_time__day, listings_by_day.metric_time__day) AS metric_time__day
         , MAX(bookings_by_day.bookings) AS bookings
@@ -114,4 +114,4 @@ Query for a derived metric and input metrics that are from different models
       , bookings
       , listings
       , CAST(bookings AS DOUBLE) / CAST(NULLIF(listings, 0) AS DOUBLE) AS bookings_per_listing
-    FROM combined
+    FROM bookings_and_listings_by_day

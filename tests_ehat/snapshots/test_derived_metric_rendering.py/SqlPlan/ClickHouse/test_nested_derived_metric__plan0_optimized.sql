@@ -38,7 +38,7 @@ WITH fct_bookings_rows AS (
   FROM fct_bookings_by_day_2
 )
 
-, combined AS (
+, fct_bookings_and_non_referred_by_day AS (
   SELECT
     COALESCE(fct_bookings_by_day.metric_time__day, non_referred_by_day.metric_time__day) AS metric_time__day
     , MAX(fct_bookings_by_day.bookings) AS bookings
@@ -56,5 +56,5 @@ WITH fct_bookings_rows AS (
 SELECT
   metric_time__day
   , non_referred + (instant * 1.0 / bookings) AS instant_plus_non_referred_bookings_pct
-FROM combined
+FROM fct_bookings_and_non_referred_by_day
 SETTINGS join_use_nulls = 1

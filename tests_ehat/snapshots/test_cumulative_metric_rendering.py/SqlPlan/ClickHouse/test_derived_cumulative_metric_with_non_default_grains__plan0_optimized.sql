@@ -41,7 +41,7 @@ WITH revenue_by_day_and_week AS (
   FROM revenue_by_day_and_week_2
 )
 
-, t2mr_by_week_2 AS (
+, distinct_t2mr_by_week AS (
   SELECT
     metric_time__week
     , t2mr
@@ -54,5 +54,5 @@ WITH revenue_by_day_and_week AS (
 SELECT
   metric_time__week
   , t2mr - 10 AS trailing_2_months_revenue_sub_10
-FROM t2mr_by_week_2
+FROM distinct_t2mr_by_week
 SETTINGS join_use_nulls = 1

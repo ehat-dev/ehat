@@ -32,7 +32,7 @@ WITH fct_bookings_rows AS (
     toStartOfQuarter(mf_time_spine.ds)
 )
 
-, combined AS (
+, bookings_and_more_by_quarter AS (
   SELECT
     COALESCE(bookings_by_quarter.metric_time__quarter, bookings_2_weeks_ago_by_quarter.metric_time__quarter) AS metric_time__quarter
     , MAX(bookings_by_quarter.bookings) AS bookings
@@ -49,5 +49,5 @@ WITH fct_bookings_rows AS (
 SELECT
   metric_time__quarter
   , bookings - bookings_2_weeks_ago AS bookings_growth_2_weeks
-FROM combined
+FROM bookings_and_more_by_quarter
 SETTINGS join_use_nulls = 1

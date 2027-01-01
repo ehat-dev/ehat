@@ -19,15 +19,6 @@ WITH fct_visits_rows AS (
   FROM fct_visits_rows
 )
 
-, fct_buys_rows AS (
-  SELECT
-    toStartOfMonth(ds_month) AS metric_time__month
-    , user_id AS user
-    , 1 AS __buys_month
-    , generateUUIDv4() AS mf_internal_uuid
-  FROM ***************************.fct_buys
-)
-
 , fct_buys_with_fct_visits AS (
   SELECT DISTINCT
     FIRST_VALUE(fct_visits_rows.__visits) OVER (
@@ -65,8 +56,14 @@ WITH fct_visits_rows AS (
     , fct_buys_rows.mf_internal_uuid AS mf_internal_uuid
     , fct_buys_rows.__buys_month AS __buys_month
   FROM fct_visits_rows
-  INNER JOIN
-    fct_buys_rows
+  INNER JOIN (
+    SELECT
+      toStartOfMonth(ds_month) AS metric_time__month
+      , user_id AS user
+      , 1 AS __buys_month
+      , generateUUIDv4() AS mf_internal_uuid
+    FROM ***************************.fct_buys
+  ) fct_buys_rows
   ON
     (
       fct_visits_rows.user = fct_buys_rows.user
@@ -79,15 +76,15 @@ WITH fct_visits_rows AS (
     )
 )
 
-, overall_buys_month AS (
+, overall_fct_buys_with_fct_visits AS (
   SELECT
     SUM(__buys_month) AS __buys_month
   FROM fct_buys_with_fct_visits
 )
 
 SELECT
-  CAST(MAX(overall_buys_month.__buys_month) AS Nullable(Float64)) / CAST(NULLIF(MAX(overall_visits.__visits), 0) AS Nullable(Float64)) AS visit_buy_conversion_rate_with_monthly_conversion
+  CAST(MAX(overall_fct_buys_with_fct_visits.__buys_month) AS Nullable(Float64)) / CAST(NULLIF(MAX(overall_visits.__visits), 0) AS Nullable(Float64)) AS visit_buy_conversion_rate_with_monthly_conversion
 FROM overall_visits
 CROSS JOIN
-  overall_buys_month
+  overall_fct_buys_with_fct_visits
 SETTINGS join_use_nulls = 1

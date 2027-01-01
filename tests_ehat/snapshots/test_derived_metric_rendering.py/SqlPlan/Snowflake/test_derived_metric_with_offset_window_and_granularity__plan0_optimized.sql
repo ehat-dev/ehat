@@ -35,7 +35,7 @@ WITH fct_bookings_rows AS (
     DATE_TRUNC('quarter', mf_time_spine.ds)
 )
 
-, combined AS (
+, bookings_and_more_by_quarter AS (
   -- Combine Aggregated Outputs
   SELECT
     COALESCE(bookings_by_quarter.metric_time__quarter, bookings_2_weeks_ago_by_quarter.metric_time__quarter) AS metric_time__quarter
@@ -53,4 +53,4 @@ WITH fct_bookings_rows AS (
 SELECT
   metric_time__quarter
   , bookings - bookings_2_weeks_ago AS bookings_growth_2_weeks
-FROM combined
+FROM bookings_and_more_by_quarter

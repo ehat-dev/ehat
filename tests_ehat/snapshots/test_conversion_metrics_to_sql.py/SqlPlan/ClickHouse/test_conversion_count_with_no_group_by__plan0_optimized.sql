@@ -12,15 +12,6 @@ WITH fct_visits_rows AS (
   FROM ***************************.fct_visits
 )
 
-, fct_buys_rows AS (
-  SELECT
-    toStartOfDay(ds) AS metric_time__day
-    , user_id AS user
-    , 1 AS __buys_fill_nulls_with_0
-    , generateUUIDv4() AS mf_internal_uuid
-  FROM ***************************.fct_buys
-)
-
 , fct_buys_with_fct_visits AS (
   SELECT DISTINCT
     FIRST_VALUE(fct_visits_rows.__visits) OVER (
@@ -50,8 +41,14 @@ WITH fct_visits_rows AS (
     , fct_buys_rows.mf_internal_uuid AS mf_internal_uuid
     , fct_buys_rows.__buys_fill_nulls_with_0 AS __buys_fill_nulls_with_0
   FROM fct_visits_rows
-  INNER JOIN
-    fct_buys_rows
+  INNER JOIN (
+    SELECT
+      toStartOfDay(ds) AS metric_time__day
+      , user_id AS user
+      , 1 AS __buys_fill_nulls_with_0
+      , generateUUIDv4() AS mf_internal_uuid
+    FROM ***************************.fct_buys
+  ) fct_buys_rows
   ON
     (
       fct_visits_rows.user = fct_buys_rows.user
@@ -64,7 +61,7 @@ WITH fct_visits_rows AS (
     )
 )
 
-, overall_buys_fill_nulls_with_0 AS (
+, overall_fct_buys_with_fct_visits AS (
   SELECT
     SUM(__buys_fill_nulls_with_0) AS __buys_fill_nulls_with_0
   FROM fct_buys_with_fct_visits
@@ -72,5 +69,5 @@ WITH fct_visits_rows AS (
 
 SELECT
   COALESCE(__buys_fill_nulls_with_0, 0) AS visit_buy_conversions
-FROM overall_buys_fill_nulls_with_0
+FROM overall_fct_buys_with_fct_visits
 SETTINGS join_use_nulls = 1

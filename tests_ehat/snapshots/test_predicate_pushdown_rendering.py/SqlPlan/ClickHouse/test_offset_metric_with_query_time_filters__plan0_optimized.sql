@@ -60,7 +60,7 @@ WITH fct_bookings_rows AS (
     addDays(mf_time_spine.ds, -14) = bookings_by_day_and_country_latest.metric_time__day
 )
 
-, combined AS (
+, bookings_and_more_by_day_and_country_latest AS (
   SELECT
     COALESCE(bookings_by_day_and_country_latest.metric_time__day, bookings_2_weeks_ago_by_day_and_more.metric_time__day) AS metric_time__day
     , COALESCE(bookings_by_day_and_country_latest.listing__country_latest, bookings_2_weeks_ago_by_day_and_more.listing__country_latest) AS listing__country_latest
@@ -84,5 +84,5 @@ SELECT
   metric_time__day
   , listing__country_latest
   , bookings - bookings_2_weeks_ago AS bookings_growth_2_weeks
-FROM combined
+FROM bookings_and_more_by_day_and_country_latest
 SETTINGS join_use_nulls = 1

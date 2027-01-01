@@ -55,7 +55,7 @@ WITH fct_bookings_rows AS (
     mf_time_spine.ds - INTERVAL 14 day = bookings_by_day_and_country_latest.metric_time__day
 )
 
-, combined AS (
+, bookings_and_more_by_day_and_country_latest AS (
   -- Combine Aggregated Outputs
   SELECT
     COALESCE(bookings_by_day_and_country_latest.metric_time__day, bookings_2_weeks_ago_by_day_and_more.metric_time__day) AS metric_time__day
@@ -80,4 +80,4 @@ SELECT
   metric_time__day
   , listing__country_latest
   , bookings - bookings_2_weeks_ago AS bookings_growth_2_weeks
-FROM combined
+FROM bookings_and_more_by_day_and_country_latest

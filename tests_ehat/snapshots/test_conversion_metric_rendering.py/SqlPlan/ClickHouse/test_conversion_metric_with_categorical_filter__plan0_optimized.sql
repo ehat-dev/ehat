@@ -41,15 +41,6 @@ WITH fct_visits_rows AS (
     , visit__referrer_id
 )
 
-, fct_buys_rows AS (
-  SELECT
-    toStartOfDay(ds) AS metric_time__day
-    , user_id AS user
-    , 1 AS __buys
-    , generateUUIDv4() AS mf_internal_uuid
-  FROM ***************************.fct_buys
-)
-
 , fct_buys_with_fct_visits AS (
   SELECT DISTINCT
     FIRST_VALUE(fct_visits_rows.__visits) OVER (
@@ -95,8 +86,14 @@ WITH fct_visits_rows AS (
     , fct_buys_rows.mf_internal_uuid AS mf_internal_uuid
     , fct_buys_rows.__buys AS __buys
   FROM fct_visits_rows
-  INNER JOIN
-    fct_buys_rows
+  INNER JOIN (
+    SELECT
+      toStartOfDay(ds) AS metric_time__day
+      , user_id AS user
+      , 1 AS __buys
+      , generateUUIDv4() AS mf_internal_uuid
+    FROM ***************************.fct_buys
+  ) fct_buys_rows
   ON
     (
       fct_visits_rows.user = fct_buys_rows.user
@@ -135,7 +132,7 @@ WITH fct_visits_rows AS (
     , visit__referrer_id
 )
 
-, combined AS (
+, visits_and_buys_by_day_and_referrer_id AS (
   SELECT
     COALESCE(visits_by_day_and_referrer_id.metric_time__day, buys_by_day_and_referrer_id.metric_time__day) AS metric_time__day
     , COALESCE(visits_by_day_and_referrer_id.visit__referrer_id, buys_by_day_and_referrer_id.visit__referrer_id) AS visit__referrer_id
@@ -159,5 +156,5 @@ SELECT
   metric_time__day
   , visit__referrer_id
   , CAST(__buys AS Nullable(Float64)) / CAST(NULLIF(__visits, 0) AS Nullable(Float64)) AS visit_buy_conversion_rate
-FROM combined
+FROM visits_and_buys_by_day_and_referrer_id
 SETTINGS join_use_nulls = 1

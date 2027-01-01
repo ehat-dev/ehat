@@ -4,7 +4,7 @@ docstring:
   Group by items only queried with a filter on a custom grain, where that grain is also used in the group by.
 sql_engine: ClickHouse
 ---
-WITH mf_time_spine_with_dim_listings_latest AS (
+WITH dim_listings_latest_with_mf_time_spine AS (
   SELECT
     mf_time_spine.alien_day AS listing__ds__alien_day
   FROM ***************************.dim_listings_latest
@@ -14,16 +14,16 @@ WITH mf_time_spine_with_dim_listings_latest AS (
     toStartOfDay(dim_listings_latest.created_at) = mf_time_spine.ds
 )
 
-, filtered_mf_time_spine AS (
+, filtered_dim_listings_latest AS (
   SELECT
     listing__ds__alien_day
-  FROM mf_time_spine_with_dim_listings_latest
+  FROM dim_listings_latest_with_mf_time_spine
   WHERE listing__ds__alien_day = '2020-01-01'
 )
 
 SELECT
   listing__ds__alien_day
-FROM filtered_mf_time_spine
+FROM filtered_dim_listings_latest
 GROUP BY
   listing__ds__alien_day
 SETTINGS join_use_nulls = 1

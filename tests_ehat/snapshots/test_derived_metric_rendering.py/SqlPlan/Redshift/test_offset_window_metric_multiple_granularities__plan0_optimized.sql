@@ -56,7 +56,7 @@ WITH fct_bookings_rows AS (
     , metric_time__year
 )
 
-, combined AS (
+, booking_value_and_bookers_by_day_and_more AS (
   -- Combine Aggregated Outputs
   SELECT
     COALESCE(booking_value_by_day_month_and_year_2.metric_time__day, bookers_by_day_month_and_year.metric_time__day) AS metric_time__day
@@ -86,4 +86,4 @@ SELECT
   , metric_time__month
   , metric_time__year
   , booking_value * 0.05 / bookers AS booking_fees_last_week_per_booker_this_week
-FROM combined
+FROM booking_value_and_bookers_by_day_and_more

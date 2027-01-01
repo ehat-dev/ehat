@@ -27,19 +27,6 @@ WITH fct_visits_rows AS (
     , visit__referrer_id
 )
 
-, fct_buys_rows AS (
-  -- Read Elements From Semantic Model 'buys_source'
-  -- Metric Time Dimension 'ds'
-  -- Add column with generated UUID
-  SELECT
-    DATE_TRUNC('day', ds) AS metric_time__day
-    , user_id AS "user"
-    , session_id
-    , 1 AS __buys
-    , GEN_RANDOM_UUID() AS mf_internal_uuid
-  FROM ***************************.fct_buys
-)
-
 , fct_buys_with_fct_visits AS (
   -- Dedupe the fanout with mf_internal_uuid in the conversion data set
   SELECT DISTINCT
@@ -106,8 +93,18 @@ WITH fct_visits_rows AS (
     , fct_buys_rows.mf_internal_uuid AS mf_internal_uuid
     , fct_buys_rows.__buys AS __buys
   FROM fct_visits_rows
-  INNER JOIN
-    fct_buys_rows
+  INNER JOIN (
+    -- Read Elements From Semantic Model 'buys_source'
+    -- Metric Time Dimension 'ds'
+    -- Add column with generated UUID
+    SELECT
+      DATE_TRUNC('day', ds) AS metric_time__day
+      , user_id AS "user"
+      , session_id
+      , 1 AS __buys
+      , GEN_RANDOM_UUID() AS mf_internal_uuid
+    FROM ***************************.fct_buys
+  ) fct_buys_rows
   ON
     (
       fct_visits_rows."user" = fct_buys_rows."user"
@@ -122,7 +119,7 @@ WITH fct_visits_rows AS (
     )
 )
 
-, buys_by_day_and_referrer_id AS (
+, fct_buys_with_fct_visits_by_day_and_more AS (
   -- Find conversions for user within the range of 7 day
   SELECT
     metric_time__day
@@ -134,29 +131,29 @@ WITH fct_visits_rows AS (
     , visit__referrer_id
 )
 
-, combined AS (
+, visits_and_more_by_day_and_referrer_id AS (
   -- Combine Aggregated Outputs
   SELECT
-    COALESCE(visits_by_day_and_referrer_id.metric_time__day, buys_by_day_and_referrer_id.metric_time__day) AS metric_time__day
-    , COALESCE(visits_by_day_and_referrer_id.visit__referrer_id, buys_by_day_and_referrer_id.visit__referrer_id) AS visit__referrer_id
+    COALESCE(visits_by_day_and_referrer_id.metric_time__day, fct_buys_with_fct_visits_by_day_and_more.metric_time__day) AS metric_time__day
+    , COALESCE(visits_by_day_and_referrer_id.visit__referrer_id, fct_buys_with_fct_visits_by_day_and_more.visit__referrer_id) AS visit__referrer_id
     , MAX(visits_by_day_and_referrer_id.__visits) AS __visits
-    , MAX(buys_by_day_and_referrer_id.__buys) AS __buys
+    , MAX(fct_buys_with_fct_visits_by_day_and_more.__buys) AS __buys
   FROM visits_by_day_and_referrer_id
   FULL OUTER JOIN
-    buys_by_day_and_referrer_id
+    fct_buys_with_fct_visits_by_day_and_more
   ON
     (
-      visits_by_day_and_referrer_id.visit__referrer_id = buys_by_day_and_referrer_id.visit__referrer_id
+      visits_by_day_and_referrer_id.visit__referrer_id = fct_buys_with_fct_visits_by_day_and_more.visit__referrer_id
     ) AND (
-      visits_by_day_and_referrer_id.metric_time__day = buys_by_day_and_referrer_id.metric_time__day
+      visits_by_day_and_referrer_id.metric_time__day = fct_buys_with_fct_visits_by_day_and_more.metric_time__day
     )
   GROUP BY
-    COALESCE(visits_by_day_and_referrer_id.metric_time__day, buys_by_day_and_referrer_id.metric_time__day)
-    , COALESCE(visits_by_day_and_referrer_id.visit__referrer_id, buys_by_day_and_referrer_id.visit__referrer_id)
+    COALESCE(visits_by_day_and_referrer_id.metric_time__day, fct_buys_with_fct_visits_by_day_and_more.metric_time__day)
+    , COALESCE(visits_by_day_and_referrer_id.visit__referrer_id, fct_buys_with_fct_visits_by_day_and_more.visit__referrer_id)
 )
 
 SELECT
   metric_time__day
   , visit__referrer_id
   , CAST(__buys AS DOUBLE PRECISION) / CAST(NULLIF(__visits, 0) AS DOUBLE PRECISION) AS visit_buy_conversion_rate_by_session
-FROM combined
+FROM visits_and_more_by_day_and_referrer_id

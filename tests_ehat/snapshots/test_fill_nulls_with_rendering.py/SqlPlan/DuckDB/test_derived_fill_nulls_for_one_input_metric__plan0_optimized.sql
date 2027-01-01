@@ -68,7 +68,7 @@ WITH fct_bookings_rows AS (
     mf_time_spine_rows.metric_time__day - INTERVAL 14 day = bookings_by_day.metric_time__day
 )
 
-, combined AS (
+, bookings_fill_nulls_with_0_and_more_by_day AS (
   -- Combine Aggregated Outputs
   SELECT
     COALESCE(bookings_fill_nulls_with_0_by_day_3.metric_time__day, bookings_2_weeks_ago_by_day.metric_time__day) AS metric_time__day
@@ -86,4 +86,4 @@ WITH fct_bookings_rows AS (
 SELECT
   metric_time__day
   , bookings_fill_nulls_with_0 - bookings_2_weeks_ago AS bookings_growth_2_weeks_fill_nulls_with_0_for_non_offset
-FROM combined
+FROM bookings_fill_nulls_with_0_and_more_by_day

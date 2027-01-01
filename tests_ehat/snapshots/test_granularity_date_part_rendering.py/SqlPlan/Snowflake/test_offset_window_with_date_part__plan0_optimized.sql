@@ -35,7 +35,7 @@ WITH fct_bookings_rows AS (
     EXTRACT(dayofweekiso FROM mf_time_spine.ds)
 )
 
-, combined AS (
+, bookings_and_more_by_extract_dow AS (
   -- Combine Aggregated Outputs
   SELECT
     COALESCE(bookings_by_extract_dow.metric_time__extract_dow, bookings_2_weeks_ago_by_extract_dow.metric_time__extract_dow) AS metric_time__extract_dow
@@ -53,4 +53,4 @@ WITH fct_bookings_rows AS (
 SELECT
   metric_time__extract_dow
   , bookings - bookings_2_weeks_ago AS bookings_growth_2_weeks
-FROM combined
+FROM bookings_and_more_by_extract_dow

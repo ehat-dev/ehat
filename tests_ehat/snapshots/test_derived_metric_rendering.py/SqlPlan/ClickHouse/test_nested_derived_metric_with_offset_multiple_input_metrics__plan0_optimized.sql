@@ -50,7 +50,7 @@ WITH booking_value_by_day AS (
     toStartOfMonth(mf_time_spine.ds) = booking_fees_start_of_month_by_day.metric_time__day
 )
 
-, combined AS (
+, booking_fees_and_more_by_day AS (
   SELECT
     COALESCE(booking_fees_by_day.metric_time__day, booking_fees_start_of_month_by_day_2.metric_time__day) AS metric_time__day
     , MAX(booking_fees_by_day.booking_fees) AS booking_fees
@@ -67,5 +67,5 @@ WITH booking_value_by_day AS (
 SELECT
   metric_time__day
   , booking_fees - booking_fees_start_of_month AS booking_fees_since_start_of_month
-FROM combined
+FROM booking_fees_and_more_by_day
 SETTINGS join_use_nulls = 1

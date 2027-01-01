@@ -39,7 +39,7 @@ WITH fct_bookings_rows AS (
     booking__ds__day
 )
 
-, combined AS (
+, booking_value_and_bookers_by_day AS (
   SELECT
     COALESCE(booking_value_by_day_2.booking__ds__day, bookers_by_day.booking__ds__day) AS booking__ds__day
     , MAX(booking_value_by_day_2.booking_value) AS booking_value
@@ -56,5 +56,5 @@ WITH fct_bookings_rows AS (
 SELECT
   booking__ds__day
   , booking_value * 0.05 / bookers AS booking_fees_last_week_per_booker_this_week
-FROM combined
+FROM booking_value_and_bookers_by_day
 SETTINGS join_use_nulls = 1

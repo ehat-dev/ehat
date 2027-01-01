@@ -66,7 +66,7 @@ WITH fct_bookings_rows AS (
     metric_time__month
 )
 
-, combined AS (
+, booking_value_and_bookers_by_month AS (
   SELECT
     COALESCE(booking_value_by_month.metric_time__month, bookers_by_month.metric_time__month) AS metric_time__month
     , MAX(booking_value_by_month.booking_value) AS booking_value
@@ -83,5 +83,5 @@ WITH fct_bookings_rows AS (
 SELECT
   metric_time__month
   , booking_value * 0.05 / bookers AS booking_fees_last_week_per_booker_this_week
-FROM combined
+FROM booking_value_and_bookers_by_month
 SETTINGS join_use_nulls = 1

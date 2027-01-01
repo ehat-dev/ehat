@@ -90,7 +90,7 @@ WITH dim_listings_latest_rows AS (
     listing__capacity_latest
 )
 
-, combined AS (
+, bookings_and_views_by_capacity_latest AS (
   SELECT
     COALESCE(bookings_by_capacity_latest.listing__capacity_latest, views_by_capacity_latest.listing__capacity_latest) AS listing__capacity_latest
     , MAX(bookings_by_capacity_latest.bookings) AS bookings
@@ -109,5 +109,5 @@ SELECT
   , bookings
   , views
   , CAST(bookings AS Nullable(Float64)) / CAST(NULLIF(views, 0) AS Nullable(Float64)) AS bookings_per_view
-FROM combined
+FROM bookings_and_views_by_capacity_latest
 SETTINGS join_use_nulls = 1

@@ -32,15 +32,6 @@ WITH fct_visits_rows AS (
   FROM filtered_fct_visits
 )
 
-, fct_buys_rows AS (
-  SELECT
-    toStartOfDay(ds) AS metric_time__day
-    , user_id AS user
-    , 1 AS __buys
-    , generateUUIDv4() AS mf_internal_uuid
-  FROM ***************************.fct_buys
-)
-
 , fct_buys_with_fct_visits AS (
   SELECT DISTINCT
     FIRST_VALUE(fct_visits_rows.__visits) OVER (
@@ -70,8 +61,14 @@ WITH fct_visits_rows AS (
     , fct_buys_rows.mf_internal_uuid AS mf_internal_uuid
     , fct_buys_rows.__buys AS __buys
   FROM fct_visits_rows
-  INNER JOIN
-    fct_buys_rows
+  INNER JOIN (
+    SELECT
+      toStartOfDay(ds) AS metric_time__day
+      , user_id AS user
+      , 1 AS __buys
+      , generateUUIDv4() AS mf_internal_uuid
+    FROM ***************************.fct_buys
+  ) fct_buys_rows
   ON
     (
       fct_visits_rows.user = fct_buys_rows.user

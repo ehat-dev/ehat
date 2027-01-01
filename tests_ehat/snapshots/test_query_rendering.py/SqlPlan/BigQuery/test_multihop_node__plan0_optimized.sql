@@ -5,7 +5,7 @@ docstring:
 sql_engine: BigQuery
 ---
 SELECT
-  customer_table_with_bridge_table.customer_id__customer_name AS account_id__customer_id__customer_name
+  bridge_table_with_customer_table.customer_id__customer_name AS account_id__customer_id__customer_name
   , SUM(account_month_txns.txn_count) AS txn_count
 FROM ***************************.account_month_txns
 LEFT OUTER JOIN (
@@ -22,12 +22,12 @@ LEFT OUTER JOIN (
     ) AND (
       TIMESTAMP_TRUNC(bridge_table.ds_partitioned, day) = TIMESTAMP_TRUNC(customer_table.ds_partitioned, day)
     )
-) customer_table_with_bridge_table
+) bridge_table_with_customer_table
 ON
   (
-    account_month_txns.account_id = customer_table_with_bridge_table.account_id
+    account_month_txns.account_id = bridge_table_with_customer_table.account_id
   ) AND (
-    TIMESTAMP_TRUNC(account_month_txns.ds_partitioned, day) = customer_table_with_bridge_table.ds_partitioned__day
+    TIMESTAMP_TRUNC(account_month_txns.ds_partitioned, day) = bridge_table_with_customer_table.ds_partitioned__day
   )
 GROUP BY
   account_id__customer_id__customer_name

@@ -58,7 +58,7 @@ WITH mf_time_spine_rows AS (
     DATEADD(day, -2, mf_time_spine_rows.metric_time__day) = bookings_offset_once_by_day.metric_time__day
 )
 
-, bookings_offset_once_by_day_3 AS (
+, filtered_bookings_offset_once_by_day AS (
   SELECT
     metric_time__day
     , bookings_offset_once
@@ -69,4 +69,4 @@ WITH mf_time_spine_rows AS (
 SELECT
   metric_time__day
   , 2 * bookings_offset_once AS bookings_offset_twice
-FROM bookings_offset_once_by_day_3
+FROM filtered_bookings_offset_once_by_day

@@ -61,15 +61,6 @@ WITH fct_visits_rows AS (
   WHERE visit__referrer_id = 'ref_id_01'
 )
 
-, fct_buys_rows AS (
-  SELECT
-    toStartOfDay(ds) AS metric_time__day
-    , user_id AS user
-    , 1 AS __buys
-    , generateUUIDv4() AS mf_internal_uuid
-  FROM ***************************.fct_buys
-)
-
 , fct_buys_with_fct_visits AS (
   SELECT DISTINCT
     FIRST_VALUE(filtered_fct_visits_2.__visits) OVER (
@@ -115,8 +106,14 @@ WITH fct_visits_rows AS (
     , fct_buys_rows.mf_internal_uuid AS mf_internal_uuid
     , fct_buys_rows.__buys AS __buys
   FROM filtered_fct_visits_2
-  INNER JOIN
-    fct_buys_rows
+  INNER JOIN (
+    SELECT
+      toStartOfDay(ds) AS metric_time__day
+      , user_id AS user
+      , 1 AS __buys
+      , generateUUIDv4() AS mf_internal_uuid
+    FROM ***************************.fct_buys
+  ) fct_buys_rows
   ON
     (
       filtered_fct_visits_2.user = fct_buys_rows.user
@@ -129,7 +126,7 @@ WITH fct_visits_rows AS (
     )
 )
 
-, buys_by_day AS (
+, fct_buys_with_fct_visits_by_day AS (
   SELECT
     metric_time__day
     , SUM(__buys) AS __buys
@@ -138,22 +135,22 @@ WITH fct_visits_rows AS (
     metric_time__day
 )
 
-, combined AS (
+, visits_and_more_by_day AS (
   SELECT
-    COALESCE(visits_by_day.metric_time__day, buys_by_day.metric_time__day) AS metric_time__day
+    COALESCE(visits_by_day.metric_time__day, fct_buys_with_fct_visits_by_day.metric_time__day) AS metric_time__day
     , MAX(visits_by_day.__visits) AS __visits
-    , MAX(buys_by_day.__buys) AS __buys
+    , MAX(fct_buys_with_fct_visits_by_day.__buys) AS __buys
   FROM visits_by_day
   FULL OUTER JOIN
-    buys_by_day
+    fct_buys_with_fct_visits_by_day
   ON
-    visits_by_day.metric_time__day = buys_by_day.metric_time__day
+    visits_by_day.metric_time__day = fct_buys_with_fct_visits_by_day.metric_time__day
   GROUP BY
-    COALESCE(visits_by_day.metric_time__day, buys_by_day.metric_time__day)
+    COALESCE(visits_by_day.metric_time__day, fct_buys_with_fct_visits_by_day.metric_time__day)
 )
 
 SELECT
   metric_time__day
   , CAST(__buys AS Nullable(Float64)) / CAST(NULLIF(__visits, 0) AS Nullable(Float64)) AS visit_buy_conversion_rate_with_base_measure_filter
-FROM combined
+FROM visits_and_more_by_day
 SETTINGS join_use_nulls = 1

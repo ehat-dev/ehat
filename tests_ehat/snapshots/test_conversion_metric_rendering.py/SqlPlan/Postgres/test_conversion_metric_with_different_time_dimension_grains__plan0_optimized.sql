@@ -21,18 +21,6 @@ WITH fct_visits_rows AS (
   FROM fct_visits_rows
 )
 
-, fct_buys_rows AS (
-  -- Read Elements From Semantic Model 'buys_source'
-  -- Metric Time Dimension 'ds_month'
-  -- Add column with generated UUID
-  SELECT
-    DATE_TRUNC('month', ds_month) AS metric_time__month
-    , user_id AS "user"
-    , 1 AS __buys_month
-    , GEN_RANDOM_UUID() AS mf_internal_uuid
-  FROM ***************************.fct_buys
-)
-
 , fct_buys_with_fct_visits AS (
   -- Dedupe the fanout with mf_internal_uuid in the conversion data set
   SELECT DISTINCT
@@ -71,8 +59,17 @@ WITH fct_visits_rows AS (
     , fct_buys_rows.mf_internal_uuid AS mf_internal_uuid
     , fct_buys_rows.__buys_month AS __buys_month
   FROM fct_visits_rows
-  INNER JOIN
-    fct_buys_rows
+  INNER JOIN (
+    -- Read Elements From Semantic Model 'buys_source'
+    -- Metric Time Dimension 'ds_month'
+    -- Add column with generated UUID
+    SELECT
+      DATE_TRUNC('month', ds_month) AS metric_time__month
+      , user_id AS "user"
+      , 1 AS __buys_month
+      , GEN_RANDOM_UUID() AS mf_internal_uuid
+    FROM ***************************.fct_buys
+  ) fct_buys_rows
   ON
     (
       fct_visits_rows."user" = fct_buys_rows."user"
@@ -85,7 +82,7 @@ WITH fct_visits_rows AS (
     )
 )
 
-, overall_buys_month AS (
+, overall_fct_buys_with_fct_visits AS (
   -- Find conversions for user within the range of 1 month
   SELECT
     SUM(__buys_month) AS __buys_month
@@ -93,7 +90,7 @@ WITH fct_visits_rows AS (
 )
 
 SELECT
-  CAST(MAX(overall_buys_month.__buys_month) AS DOUBLE PRECISION) / CAST(NULLIF(MAX(overall_visits.__visits), 0) AS DOUBLE PRECISION) AS visit_buy_conversion_rate_with_monthly_conversion
+  CAST(MAX(overall_fct_buys_with_fct_visits.__buys_month) AS DOUBLE PRECISION) / CAST(NULLIF(MAX(overall_visits.__visits), 0) AS DOUBLE PRECISION) AS visit_buy_conversion_rate_with_monthly_conversion
 FROM overall_visits
 CROSS JOIN
-  overall_buys_month
+  overall_fct_buys_with_fct_visits

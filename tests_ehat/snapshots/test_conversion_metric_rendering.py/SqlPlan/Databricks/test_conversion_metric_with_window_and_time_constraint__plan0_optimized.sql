@@ -46,18 +46,6 @@ WITH fct_visits_rows AS (
   WHERE metric_time__day BETWEEN '2020-01-01' AND '2040-12-31'
 )
 
-, fct_buys_rows AS (
-  -- Read Elements From Semantic Model 'buys_source'
-  -- Metric Time Dimension 'ds'
-  -- Add column with generated UUID
-  SELECT
-    DATE_TRUNC('day', ds) AS metric_time__day
-    , user_id AS user
-    , 1 AS __buys
-    , UUID() AS mf_internal_uuid
-  FROM ***************************.fct_buys
-)
-
 , fct_buys_with_fct_visits AS (
   -- Dedupe the fanout with mf_internal_uuid in the conversion data set
   SELECT DISTINCT
@@ -104,8 +92,17 @@ WITH fct_visits_rows AS (
     , fct_buys_rows.mf_internal_uuid AS mf_internal_uuid
     , fct_buys_rows.__buys AS __buys
   FROM filtered_fct_visits_2
-  INNER JOIN
-    fct_buys_rows
+  INNER JOIN (
+    -- Read Elements From Semantic Model 'buys_source'
+    -- Metric Time Dimension 'ds'
+    -- Add column with generated UUID
+    SELECT
+      DATE_TRUNC('day', ds) AS metric_time__day
+      , user_id AS user
+      , 1 AS __buys
+      , UUID() AS mf_internal_uuid
+    FROM ***************************.fct_buys
+  ) fct_buys_rows
   ON
     (
       filtered_fct_visits_2.user = fct_buys_rows.user
@@ -143,7 +140,7 @@ WITH fct_visits_rows AS (
     , visit__referrer_id
 )
 
-, combined AS (
+, visits_and_buys_by_day_and_referrer_id AS (
   -- Combine Aggregated Outputs
   SELECT
     COALESCE(visits_by_day_and_referrer_id.metric_time__day, buys_by_day_and_referrer_id.metric_time__day) AS metric_time__day
@@ -168,4 +165,4 @@ SELECT
   metric_time__day
   , visit__referrer_id
   , CAST(__buys AS DOUBLE) / CAST(NULLIF(__visits, 0) AS DOUBLE) AS visit_buy_conversion_rate_7days
-FROM combined
+FROM visits_and_buys_by_day_and_referrer_id

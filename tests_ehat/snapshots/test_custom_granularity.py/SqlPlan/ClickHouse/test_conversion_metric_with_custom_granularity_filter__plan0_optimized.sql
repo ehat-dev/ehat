@@ -10,7 +10,7 @@ WITH fct_visits_rows AS (
   FROM ***************************.fct_visits
 )
 
-, mf_time_spine_with_fct_visits AS (
+, fct_visits_with_mf_time_spine AS (
   SELECT
     fct_visits_rows.ds__day AS metric_time__day
     , fct_visits_rows.user AS user
@@ -23,18 +23,18 @@ WITH fct_visits_rows AS (
     fct_visits_rows.ds__day = mf_time_spine.ds
 )
 
-, mf_time_spine_rows AS (
+, fct_visits_rows_2 AS (
   SELECT
     metric_time__alien_day
     , __visits AS visits
-  FROM mf_time_spine_with_fct_visits
+  FROM fct_visits_with_mf_time_spine
 )
 
-, filtered_mf_time_spine AS (
+, filtered_fct_visits AS (
   SELECT
     visits AS __visits
     , metric_time__alien_day
-  FROM mf_time_spine_rows
+  FROM fct_visits_rows_2
   WHERE metric_time__alien_day = '2020-01-01'
 )
 
@@ -42,67 +42,64 @@ WITH fct_visits_rows AS (
   SELECT
     metric_time__alien_day
     , SUM(__visits) AS __visits
-  FROM filtered_mf_time_spine
+  FROM filtered_fct_visits
   GROUP BY
     metric_time__alien_day
 )
 
-, fct_buys_rows AS (
-  SELECT
-    toStartOfDay(ds) AS metric_time__day
-    , user_id AS user
-    , 1 AS __buys
-    , generateUUIDv4() AS mf_internal_uuid
-  FROM ***************************.fct_buys
-)
-
-, fct_buys_with_mf_time_spine AS (
+, fct_buys_with_fct_visits AS (
   SELECT DISTINCT
-    FIRST_VALUE(mf_time_spine_with_fct_visits.__visits) OVER (
+    FIRST_VALUE(fct_visits_with_mf_time_spine.__visits) OVER (
       PARTITION BY
         fct_buys_rows.user
         , fct_buys_rows.metric_time__day
         , fct_buys_rows.mf_internal_uuid
-      ORDER BY mf_time_spine_with_fct_visits.metric_time__day DESC
+      ORDER BY fct_visits_with_mf_time_spine.metric_time__day DESC
       ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
     ) AS __visits
-    , FIRST_VALUE(mf_time_spine_with_fct_visits.metric_time__alien_day) OVER (
+    , FIRST_VALUE(fct_visits_with_mf_time_spine.metric_time__alien_day) OVER (
       PARTITION BY
         fct_buys_rows.user
         , fct_buys_rows.metric_time__day
         , fct_buys_rows.mf_internal_uuid
-      ORDER BY mf_time_spine_with_fct_visits.metric_time__day DESC
+      ORDER BY fct_visits_with_mf_time_spine.metric_time__day DESC
       ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
     ) AS metric_time__alien_day
-    , FIRST_VALUE(mf_time_spine_with_fct_visits.metric_time__day) OVER (
+    , FIRST_VALUE(fct_visits_with_mf_time_spine.metric_time__day) OVER (
       PARTITION BY
         fct_buys_rows.user
         , fct_buys_rows.metric_time__day
         , fct_buys_rows.mf_internal_uuid
-      ORDER BY mf_time_spine_with_fct_visits.metric_time__day DESC
+      ORDER BY fct_visits_with_mf_time_spine.metric_time__day DESC
       ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
     ) AS metric_time__day
-    , FIRST_VALUE(mf_time_spine_with_fct_visits.user) OVER (
+    , FIRST_VALUE(fct_visits_with_mf_time_spine.user) OVER (
       PARTITION BY
         fct_buys_rows.user
         , fct_buys_rows.metric_time__day
         , fct_buys_rows.mf_internal_uuid
-      ORDER BY mf_time_spine_with_fct_visits.metric_time__day DESC
+      ORDER BY fct_visits_with_mf_time_spine.metric_time__day DESC
       ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
     ) AS user
     , fct_buys_rows.mf_internal_uuid AS mf_internal_uuid
     , fct_buys_rows.__buys AS __buys
-  FROM mf_time_spine_with_fct_visits
-  INNER JOIN
-    fct_buys_rows
+  FROM fct_visits_with_mf_time_spine
+  INNER JOIN (
+    SELECT
+      toStartOfDay(ds) AS metric_time__day
+      , user_id AS user
+      , 1 AS __buys
+      , generateUUIDv4() AS mf_internal_uuid
+    FROM ***************************.fct_buys
+  ) fct_buys_rows
   ON
     (
-      mf_time_spine_with_fct_visits.user = fct_buys_rows.user
+      fct_visits_with_mf_time_spine.user = fct_buys_rows.user
     ) AND (
       (
-        mf_time_spine_with_fct_visits.metric_time__day <= fct_buys_rows.metric_time__day
+        fct_visits_with_mf_time_spine.metric_time__day <= fct_buys_rows.metric_time__day
       ) AND (
-        mf_time_spine_with_fct_visits.metric_time__day > addDays(fct_buys_rows.metric_time__day, -7)
+        fct_visits_with_mf_time_spine.metric_time__day > addDays(fct_buys_rows.metric_time__day, -7)
       )
     )
 )
@@ -111,7 +108,7 @@ WITH fct_visits_rows AS (
   SELECT
     metric_time__alien_day
     , __buys AS buys
-  FROM fct_buys_with_mf_time_spine
+  FROM fct_buys_with_fct_visits
 )
 
 , filtered_fct_buys AS (
@@ -131,7 +128,7 @@ WITH fct_visits_rows AS (
     metric_time__alien_day
 )
 
-, combined AS (
+, visits_and_buys_by_alien_day AS (
   SELECT
     COALESCE(visits_by_alien_day.metric_time__alien_day, buys_by_alien_day.metric_time__alien_day) AS metric_time__alien_day
     , MAX(visits_by_alien_day.__visits) AS __visits
@@ -148,5 +145,5 @@ WITH fct_visits_rows AS (
 SELECT
   metric_time__alien_day
   , CAST(__buys AS Nullable(Float64)) / CAST(NULLIF(__visits, 0) AS Nullable(Float64)) AS visit_buy_conversion_rate_7days
-FROM combined
+FROM visits_and_buys_by_alien_day
 SETTINGS join_use_nulls = 1

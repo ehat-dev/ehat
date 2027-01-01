@@ -26,15 +26,6 @@ WITH fct_visits_rows AS (
     fct_visits_rows.user
 )
 
-, fct_buys_rows AS (
-  SELECT
-    toStartOfDay(ds) AS metric_time__day
-    , user_id AS user
-    , 1 AS __buys
-    , generateUUIDv4() AS mf_internal_uuid
-  FROM ***************************.fct_buys
-)
-
 , fct_buys_with_fct_visits AS (
   SELECT DISTINCT
     FIRST_VALUE(fct_visits_rows.__visits) OVER (
@@ -64,8 +55,14 @@ WITH fct_visits_rows AS (
     , fct_buys_rows.mf_internal_uuid AS mf_internal_uuid
     , fct_buys_rows.__buys AS __buys
   FROM fct_visits_rows
-  INNER JOIN
-    fct_buys_rows
+  INNER JOIN (
+    SELECT
+      toStartOfDay(ds) AS metric_time__day
+      , user_id AS user
+      , 1 AS __buys
+      , generateUUIDv4() AS mf_internal_uuid
+    FROM ***************************.fct_buys
+  ) fct_buys_rows
   ON
     (
       fct_visits_rows.user = fct_buys_rows.user
@@ -76,7 +73,7 @@ WITH fct_visits_rows AS (
     )
 )
 
-, buys_by_user AS (
+, fct_buys_with_fct_visits_by_user AS (
   SELECT
     fct_buys_with_fct_visits.user
     , SUM(__buys) AS __buys
@@ -85,35 +82,35 @@ WITH fct_visits_rows AS (
     fct_buys_with_fct_visits.user
 )
 
-, combined AS (
+, visits_and_more_by_user AS (
   SELECT
-    COALESCE(visits_by_user.user, buys_by_user.user) AS user
+    COALESCE(visits_by_user.user, fct_buys_with_fct_visits_by_user.user) AS user
     , MAX(visits_by_user.__visits) AS __visits
-    , MAX(buys_by_user.__buys) AS __buys
+    , MAX(fct_buys_with_fct_visits_by_user.__buys) AS __buys
   FROM visits_by_user
   FULL OUTER JOIN
-    buys_by_user
+    fct_buys_with_fct_visits_by_user
   ON
-    visits_by_user.user = buys_by_user.user
+    visits_by_user.user = fct_buys_with_fct_visits_by_user.user
   GROUP BY
-    COALESCE(visits_by_user.user, buys_by_user.user)
+    COALESCE(visits_by_user.user, fct_buys_with_fct_visits_by_user.user)
 )
 
-, dim_listings_latest_with_combined AS (
+, dim_listings_latest_with_visits_and_more_by_user AS (
   SELECT
-    CAST(combined.__buys AS Nullable(Float64)) / CAST(NULLIF(combined.__visits, 0) AS Nullable(Float64)) AS user__visit_buy_conversion_rate
+    CAST(visits_and_more_by_user.__buys AS Nullable(Float64)) / CAST(NULLIF(visits_and_more_by_user.__visits, 0) AS Nullable(Float64)) AS user__visit_buy_conversion_rate
     , dim_listings_latest_rows.__listings AS listings
   FROM dim_listings_latest_rows
   LEFT OUTER JOIN
-    combined
+    visits_and_more_by_user
   ON
-    dim_listings_latest_rows.user = combined.user
+    dim_listings_latest_rows.user = visits_and_more_by_user.user
 )
 
 , filtered_dim_listings_latest AS (
   SELECT
     listings AS __listings
-  FROM dim_listings_latest_with_combined
+  FROM dim_listings_latest_with_visits_and_more_by_user
   WHERE user__visit_buy_conversion_rate > 2
 )
 

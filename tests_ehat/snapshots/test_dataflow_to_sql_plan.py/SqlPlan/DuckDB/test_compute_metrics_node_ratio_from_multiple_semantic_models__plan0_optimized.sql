@@ -63,7 +63,7 @@ WITH dim_listings_latest_rows AS (
     , dim_listings_latest_rows.country_latest
 )
 
-, combined AS (
+, bookings_and_views_by_day_and_country_latest AS (
   -- Combine Aggregated Outputs
   SELECT
     COALESCE(bookings_by_day_and_country_latest.ds__day, views_by_day_and_country_latest.ds__day) AS ds__day
@@ -88,4 +88,4 @@ SELECT
   ds__day
   , listing__country_latest
   , CAST(bookings AS DOUBLE) / CAST(NULLIF(views, 0) AS DOUBLE) AS bookings_per_view
-FROM combined
+FROM bookings_and_views_by_day_and_country_latest

@@ -31,7 +31,7 @@ WITH filtered_mf_time_spine AS (
     metric_time__day
 )
 
-, bookings_fill_nulls_with_0_by_day_2 AS (
+, filtered_bookings_fill_nulls_with_0_by_day AS (
   -- Join to Time Spine Dataset
   SELECT
     filtered_mf_time_spine.metric_time__day AS metric_time__day
@@ -47,4 +47,4 @@ WITH filtered_mf_time_spine AS (
 SELECT
   metric_time__day
   , COALESCE(__bookings_fill_nulls_with_0, 0) AS bookings_fill_nulls_with_0
-FROM bookings_fill_nulls_with_0_by_day_2
+FROM filtered_bookings_fill_nulls_with_0_by_day

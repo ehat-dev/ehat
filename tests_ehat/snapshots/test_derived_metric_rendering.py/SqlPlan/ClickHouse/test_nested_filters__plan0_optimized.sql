@@ -62,7 +62,7 @@ WITH fct_bookings_rows AS (
   FROM filtered_fct_bookings_2
 )
 
-, combined AS (
+, overall_fct_bookings_and_booking_value AS (
   SELECT
     MAX(overall_fct_bookings.average_booking_value) AS average_booking_value
     , MAX(overall_fct_bookings.bookings) AS bookings
@@ -75,7 +75,7 @@ WITH fct_bookings_rows AS (
 , overall_instant_lux_booking_value_rate AS (
   SELECT
     average_booking_value * bookings / NULLIF(booking_value, 0) AS instant_lux_booking_value_rate
-  FROM combined
+  FROM overall_fct_bookings_and_booking_value
 )
 
 SELECT

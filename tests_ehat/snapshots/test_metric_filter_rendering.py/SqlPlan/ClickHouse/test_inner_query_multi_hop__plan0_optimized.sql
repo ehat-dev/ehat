@@ -4,7 +4,7 @@ docstring:
   Tests rendering for a metric filter using a two-hop join in the inner query.
 sql_engine: ClickHouse
 ---
-WITH customer_other_data_with_bridge_table AS (
+WITH bridge_table_with_customer_other_data AS (
   SELECT
     toStartOfDay(bridge_table.ds_partitioned) AS ds_partitioned__day
     , bridge_table.account_id AS account_id
@@ -18,19 +18,19 @@ WITH customer_other_data_with_bridge_table AS (
 
 , txn_count_by_customer_third_hop_id AS (
   SELECT
-    customer_other_data_with_bridge_table.customer_id__customer_third_hop_id AS account_id__customer_id__customer_third_hop_id
+    bridge_table_with_customer_other_data.customer_id__customer_third_hop_id AS account_id__customer_id__customer_third_hop_id
     , SUM(account_month_txns.txn_count) AS account_id__customer_id__customer_third_hop_id__txn_count
   FROM ***************************.account_month_txns
   LEFT OUTER JOIN
-    customer_other_data_with_bridge_table
+    bridge_table_with_customer_other_data
   ON
     (
-      account_month_txns.account_id = customer_other_data_with_bridge_table.account_id
+      account_month_txns.account_id = bridge_table_with_customer_other_data.account_id
     ) AND (
-      toStartOfDay(account_month_txns.ds_partitioned) = customer_other_data_with_bridge_table.ds_partitioned__day
+      toStartOfDay(account_month_txns.ds_partitioned) = bridge_table_with_customer_other_data.ds_partitioned__day
     )
   GROUP BY
-    customer_other_data_with_bridge_table.customer_id__customer_third_hop_id
+    bridge_table_with_customer_other_data.customer_id__customer_third_hop_id
 )
 
 , txn_count_by_third_hop_count AS (

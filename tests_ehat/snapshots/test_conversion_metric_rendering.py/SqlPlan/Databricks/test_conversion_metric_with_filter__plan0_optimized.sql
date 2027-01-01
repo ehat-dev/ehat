@@ -28,18 +28,6 @@ WITH fct_visits_rows AS (
   WHERE metric_time__day = '2020-01-01'
 )
 
-, fct_buys_rows AS (
-  -- Read Elements From Semantic Model 'buys_source'
-  -- Metric Time Dimension 'ds'
-  -- Add column with generated UUID
-  SELECT
-    DATE_TRUNC('day', ds) AS metric_time__day
-    , user_id AS user
-    , 1 AS __buys
-    , UUID() AS mf_internal_uuid
-  FROM ***************************.fct_buys
-)
-
 , fct_buys_with_fct_visits AS (
   -- Dedupe the fanout with mf_internal_uuid in the conversion data set
   SELECT DISTINCT
@@ -70,8 +58,17 @@ WITH fct_visits_rows AS (
     , fct_buys_rows.mf_internal_uuid AS mf_internal_uuid
     , fct_buys_rows.__buys AS __buys
   FROM fct_visits_rows
-  INNER JOIN
-    fct_buys_rows
+  INNER JOIN (
+    -- Read Elements From Semantic Model 'buys_source'
+    -- Metric Time Dimension 'ds'
+    -- Add column with generated UUID
+    SELECT
+      DATE_TRUNC('day', ds) AS metric_time__day
+      , user_id AS user
+      , 1 AS __buys
+      , UUID() AS mf_internal_uuid
+    FROM ***************************.fct_buys
+  ) fct_buys_rows
   ON
     (
       fct_visits_rows.user = fct_buys_rows.user

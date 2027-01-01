@@ -94,7 +94,7 @@ WITH fct_bookings_rows AS (
   FROM bookings_fill_nulls_with_0_by_day_and_more_4
 )
 
-, combined AS (
+, bookings_fill_nulls_with_0_and_more_by_day_and_more AS (
   SELECT
     COALESCE(bookings_fill_nulls_with_0_by_day_and_more_3.metric_time__day, bookings_2_weeks_ago_by_day_and_more.metric_time__day) AS metric_time__day
     , COALESCE(bookings_fill_nulls_with_0_by_day_and_more_3.listing__country_latest, bookings_2_weeks_ago_by_day_and_more.listing__country_latest) AS listing__country_latest
@@ -118,5 +118,5 @@ SELECT
   metric_time__day
   , listing__country_latest
   , bookings_fill_nulls_with_0 - bookings_2_weeks_ago AS bookings_growth_2_weeks_fill_nulls_with_0
-FROM combined
+FROM bookings_fill_nulls_with_0_and_more_by_day_and_more
 SETTINGS join_use_nulls = 1

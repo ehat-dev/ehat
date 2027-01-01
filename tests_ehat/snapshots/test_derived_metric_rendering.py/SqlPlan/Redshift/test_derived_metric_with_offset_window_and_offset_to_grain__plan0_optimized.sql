@@ -51,7 +51,7 @@ WITH fct_bookings_rows AS (
     DATEADD(month, -1, mf_time_spine_rows.metric_time__day) = bookings_by_day.metric_time__day
 )
 
-, combined AS (
+, month_start_bookings_and_more_by_day AS (
   -- Combine Aggregated Outputs
   SELECT
     COALESCE(month_start_bookings_by_day.metric_time__day, bookings_1_month_ago_by_day.metric_time__day) AS metric_time__day
@@ -69,4 +69,4 @@ WITH fct_bookings_rows AS (
 SELECT
   metric_time__day
   , month_start_bookings - bookings_1_month_ago AS bookings_month_start_compared_to_1_month_prior
-FROM combined
+FROM month_start_bookings_and_more_by_day

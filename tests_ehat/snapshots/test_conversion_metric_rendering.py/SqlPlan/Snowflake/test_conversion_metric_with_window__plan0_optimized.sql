@@ -31,18 +31,6 @@ WITH fct_visits_rows AS (
     metric_time__day
 )
 
-, fct_buys_rows AS (
-  -- Read Elements From Semantic Model 'buys_source'
-  -- Metric Time Dimension 'ds'
-  -- Add column with generated UUID
-  SELECT
-    DATE_TRUNC('day', ds) AS metric_time__day
-    , user_id AS user
-    , 1 AS __buys
-    , UUID_STRING() AS mf_internal_uuid
-  FROM ***************************.fct_buys
-)
-
 , fct_buys_with_fct_visits AS (
   -- Dedupe the fanout with mf_internal_uuid in the conversion data set
   SELECT DISTINCT
@@ -73,8 +61,17 @@ WITH fct_visits_rows AS (
     , fct_buys_rows.mf_internal_uuid AS mf_internal_uuid
     , fct_buys_rows.__buys AS __buys
   FROM fct_visits_rows
-  INNER JOIN
-    fct_buys_rows
+  INNER JOIN (
+    -- Read Elements From Semantic Model 'buys_source'
+    -- Metric Time Dimension 'ds'
+    -- Add column with generated UUID
+    SELECT
+      DATE_TRUNC('day', ds) AS metric_time__day
+      , user_id AS user
+      , 1 AS __buys
+      , UUID_STRING() AS mf_internal_uuid
+    FROM ***************************.fct_buys
+  ) fct_buys_rows
   ON
     (
       fct_visits_rows.user = fct_buys_rows.user
@@ -105,7 +102,7 @@ WITH fct_visits_rows AS (
     metric_time__day
 )
 
-, combined AS (
+, visits_and_buys_by_day AS (
   -- Combine Aggregated Outputs
   SELECT
     COALESCE(visits_by_day.metric_time__day, buys_by_day.metric_time__day) AS metric_time__day
@@ -123,4 +120,4 @@ WITH fct_visits_rows AS (
 SELECT
   metric_time__day
   , CAST(__buys AS DOUBLE) / CAST(NULLIF(__visits, 0) AS DOUBLE) AS visit_buy_conversion_rate_7days
-FROM combined
+FROM visits_and_buys_by_day

@@ -38,15 +38,6 @@ WITH fct_visits_rows AS (
     mf_time_spine_rows.ds__day = visits_fill_nulls_with_0_join_to_timespine_by_day.metric_time__day
 )
 
-, fct_buys_rows AS (
-  SELECT
-    toStartOfDay(ds) AS metric_time__day
-    , user_id AS user
-    , 1 AS __buys_null_filled
-    , generateUUIDv4() AS mf_internal_uuid
-  FROM ***************************.fct_buys
-)
-
 , fct_buys_with_fct_visits AS (
   SELECT DISTINCT
     FIRST_VALUE(fct_visits_rows.__visits_fill_nulls_with_0_join_to_timespine) OVER (
@@ -76,8 +67,14 @@ WITH fct_visits_rows AS (
     , fct_buys_rows.mf_internal_uuid AS mf_internal_uuid
     , fct_buys_rows.__buys_null_filled AS __buys_null_filled
   FROM fct_visits_rows
-  INNER JOIN
-    fct_buys_rows
+  INNER JOIN (
+    SELECT
+      toStartOfDay(ds) AS metric_time__day
+      , user_id AS user
+      , 1 AS __buys_null_filled
+      , generateUUIDv4() AS mf_internal_uuid
+    FROM ***************************.fct_buys
+  ) fct_buys_rows
   ON
     (
       fct_visits_rows.user = fct_buys_rows.user
@@ -90,7 +87,7 @@ WITH fct_visits_rows AS (
     )
 )
 
-, buys_null_filled_by_day AS (
+, fct_buys_with_fct_visits_by_day AS (
   SELECT
     metric_time__day
     , SUM(__buys_null_filled) AS __buys_null_filled
@@ -99,33 +96,33 @@ WITH fct_visits_rows AS (
     metric_time__day
 )
 
-, buys_null_filled_by_day_2 AS (
+, buys_null_filled_by_day AS (
   SELECT
     mf_time_spine_rows.ds__day AS metric_time__day
-    , buys_null_filled_by_day.__buys_null_filled AS __buys_null_filled
+    , fct_buys_with_fct_visits_by_day.__buys_null_filled AS __buys_null_filled
   FROM mf_time_spine_rows
   LEFT OUTER JOIN
-    buys_null_filled_by_day
+    fct_buys_with_fct_visits_by_day
   ON
-    mf_time_spine_rows.ds__day = buys_null_filled_by_day.metric_time__day
+    mf_time_spine_rows.ds__day = fct_buys_with_fct_visits_by_day.metric_time__day
 )
 
-, combined AS (
+, visits_fill_nulls_with_0_join_to_timespine_and_more_by_day AS (
   SELECT
-    COALESCE(visits_fill_nulls_with_0_join_to_timespine_by_day_2.metric_time__day, buys_null_filled_by_day_2.metric_time__day) AS metric_time__day
+    COALESCE(visits_fill_nulls_with_0_join_to_timespine_by_day_2.metric_time__day, buys_null_filled_by_day.metric_time__day) AS metric_time__day
     , COALESCE(MAX(visits_fill_nulls_with_0_join_to_timespine_by_day_2.__visits_fill_nulls_with_0_join_to_timespine), 0) AS __visits_fill_nulls_with_0_join_to_timespine
-    , COALESCE(MAX(buys_null_filled_by_day_2.__buys_null_filled), 0) AS __buys_null_filled
+    , COALESCE(MAX(buys_null_filled_by_day.__buys_null_filled), 0) AS __buys_null_filled
   FROM visits_fill_nulls_with_0_join_to_timespine_by_day_2
   FULL OUTER JOIN
-    buys_null_filled_by_day_2
+    buys_null_filled_by_day
   ON
-    visits_fill_nulls_with_0_join_to_timespine_by_day_2.metric_time__day = buys_null_filled_by_day_2.metric_time__day
+    visits_fill_nulls_with_0_join_to_timespine_by_day_2.metric_time__day = buys_null_filled_by_day.metric_time__day
   GROUP BY
-    COALESCE(visits_fill_nulls_with_0_join_to_timespine_by_day_2.metric_time__day, buys_null_filled_by_day_2.metric_time__day)
+    COALESCE(visits_fill_nulls_with_0_join_to_timespine_by_day_2.metric_time__day, buys_null_filled_by_day.metric_time__day)
 )
 
 SELECT
   metric_time__day
   , CAST(__buys_null_filled AS Nullable(Float64)) / CAST(NULLIF(__visits_fill_nulls_with_0_join_to_timespine, 0) AS Nullable(Float64)) AS visit_buy_conversion_rate_7days_fill_nulls_with_0
-FROM combined
+FROM visits_fill_nulls_with_0_join_to_timespine_and_more_by_day
 SETTINGS join_use_nulls = 1

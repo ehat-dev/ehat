@@ -16,7 +16,7 @@ FROM (
     ***************************.mf_time_spine
   ON
     TIMESTAMP_TRUNC(dim_listings_latest.created_at, day) = mf_time_spine.ds
-) mf_time_spine_with_dim_listings_latest
+) dim_listings_latest_with_mf_time_spine
 WHERE listing__ds__alien_day = '2020-01-01'
 GROUP BY
   listing__ds__alien_day
