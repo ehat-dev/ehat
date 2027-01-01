@@ -7,6 +7,7 @@ from typing import List, Mapping, Tuple
 import pytest
 from ehat_semantics.dag.ehat_dag import DagId
 from ehat_semantics.dag.id_prefix import StaticIdPrefix
+from ehat_semantics.filters.time_constraint import TimeRangeConstraint
 from ehat_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 from ehat_semantics.query.query_parser import EhatQueryParser
 from ehat_semantics.specs.dunder_column_association_resolver import DunderColumnAssociationResolver
@@ -23,6 +24,8 @@ from ehat.dataflow.builder.source_node import SourceNodeBuilder
 from ehat.dataflow.dataflow_plan import DataflowPlan, DataflowPlanNode
 from ehat.dataflow.dataflow_plan_visitor import DataflowPlanNodeVisitorWithDefaultHandler
 from ehat.dataflow.nodes.aggregate_simple_metric_inputs import AggregateSimpleMetricInputsNode
+from ehat.dataflow.nodes.combine_aggregated_outputs import CombineAggregatedOutputsNode
+from ehat.dataflow.nodes.constrain_time import ConstrainTimeRangeNode
 from ehat.dataflow.nodes.filter_elements import SelectorNode
 from ehat.dataflow.nodes.join_over_time import JoinOverTimeRangeNode
 from ehat.dataflow.nodes.join_to_base import (
@@ -992,3 +995,40 @@ def test_shared_parent_and_unchanged_branch_preserve_node_identity(
     assert len(opt_combine_parents) == 2
     assert any(opt_p is base_p for base_p, opt_p in zip(base_combine_parents, opt_combine_parents))
     assert any(opt_p is not base_p for base_p, opt_p in zip(base_combine_parents, opt_combine_parents))
+
+
+def test_choosing_the_last_day_first_keeps_every_time_limit(
+    ehat_engine_test_fixture_mapping: Mapping[SemanticManifestSetup, EhatEngineTestFixture],
+) -> None:
+    """The last day is chosen in the calendar, so a limit on the days has to apply there too, or nothing may change."""
+    fixture = ehat_engine_test_fixture_mapping[SemanticManifestSetup.SIMPLE_MANIFEST]
+    query_spec = fixture.query_parser.parse_and_validate_query(
+        metric_names=("revenue_all_time",),
+        where_constraints=(
+            PydanticWhereFilter(where_sql_template="{{ TimeDimension('metric_time', 'day') }} <= '2020-01-02'"),
+        ),
+    ).query_spec
+    base_plan, _ = _run_optimizer_directly(fixture, query_spec)
+    aggregate_node = collect_subgraph(base_plan.sink_node).aggregate_nodes[0]
+    semi_additive_node = aggregate_node.parent_node.parent_nodes[0]
+
+    def range_joins_after_optimizing(*parents: DataflowPlanNode) -> List[JoinOverTimeRangeNode]:
+        plan = DataflowPlan(
+            plan_id=DagId.from_id_prefix(StaticIdPrefix.DATAFLOW_PLAN_PREFIX),
+            sink_nodes=[CombineAggregatedOutputsNode.create(parents)],
+        )
+        return collect_subgraph(_make_optimizer(fixture).optimize(plan).sink_node).join_over_time_nodes
+
+    # Two metrics that use the same step: the second visit must not lose the filter.
+    shared = range_joins_after_optimizing(aggregate_node, semi_additive_node)
+    if [(node.last_time_only, len(node.time_spine_filter_specs)) for node in shared] != [(True, 1)]:
+        pytest.fail(f"Expected one range join that keeps the time filter: {shared}")
+
+    # A time range above the range join isn't known to the calendar.
+    limited_node = ConstrainTimeRangeNode.create(
+        parent_node=semi_additive_node.parent_nodes[0],
+        time_range_constraint=TimeRangeConstraint(as_datetime("2020-01-01"), as_datetime("2020-01-10")),
+    )
+    limited = range_joins_after_optimizing(semi_additive_node.with_new_parents((limited_node,)), aggregate_node)
+    if sorted(node.last_time_only for node in limited) != [False, True]:
+        pytest.fail(f"Expected only the join without a time range to choose the last day first: {limited}")

@@ -499,6 +499,10 @@ class CumulativePreAggregationOptimizer(
 
     @override
     def visit_semi_additive_join_node(self, node: SemiAdditiveJoinNode) -> DataflowPlanNode:
+        memoized = self._node_to_optimized.get(node)
+        if memoized is not None:
+            return memoized
+
         optimized_node = self._default_handler(node)
         if (
             node.agg_by_function is not AggregationType.MAX
@@ -558,7 +562,7 @@ class CumulativePreAggregationOptimizer(
                 time_spec,
                 (*step.where_filter_node.filter_specs, *time_filter_specs),
             )
-        if step.kind is _ChainStepKind.UNSUPPORTED or (
+        if step.kind in (_ChainStepKind.UNSUPPORTED, _ChainStepKind.CONSTRAIN_TIME_RANGE) or (
             step.join_on_entities_node is not None
             and any(
                 target.join_type is not SqlJoinType.LEFT_OUTER for target in step.join_on_entities_node.join_targets
