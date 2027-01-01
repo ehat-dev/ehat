@@ -6,52 +6,44 @@ docstring:
   TODO: support metric time filters
 sql_engine: Redshift
 ---
--- Join Self Over Time Range
--- Select: ['__bookers', 'listing__country_latest', 'metric_time__day']
--- Aggregate Inputs for Simple Metrics
--- Compute Metrics via Expressions
--- Compute Metrics via Expressions
--- Write to DataTable
-WITH wcc_3_cte AS (
-  -- Join Standard Outputs
-  -- Select: ['__bookers', 'listing__country_latest', 'booking__is_instant', 'metric_time__day']
-  -- Constrain Output with WHERE
+WITH fct_bookings_with_dim_listings_latest AS (
   SELECT
-    bookings_source_src_28000.guest_id AS __bookers
-    , listings_latest_src_28000.country AS listing__country_latest
-    , DATE_TRUNC('day', bookings_source_src_28000.ds) AS metric_time__day
-  FROM ***************************.fct_bookings bookings_source_src_28000
+    fct_bookings.guest_id AS __bookers
+    , dim_listings_latest.country AS listing__country_latest
+    , DATE_TRUNC('day', fct_bookings.ds) AS metric_time__day
+  FROM ***************************.fct_bookings
   LEFT OUTER JOIN
-    ***************************.dim_listings_latest listings_latest_src_28000
+    ***************************.dim_listings_latest
   ON
-    bookings_source_src_28000.listing_id = listings_latest_src_28000.listing_id
-  WHERE bookings_source_src_28000.is_instant
+    fct_bookings.listing_id = dim_listings_latest.listing_id
+  WHERE fct_bookings.is_instant
+)
+
+, distinct_day AS (
+  SELECT
+    metric_time__day
+  FROM fct_bookings_with_dim_listings_latest
+  GROUP BY
+    metric_time__day
 )
 
 SELECT
-  subq_27.ds AS metric_time__day
-  , wcc_3_cte.listing__country_latest AS listing__country_latest
-  , COUNT(DISTINCT wcc_3_cte.__bookers) AS every_two_days_bookers
-FROM ***************************.mf_time_spine subq_27
-INNER JOIN (
-  -- Read From CTE For node_id=wcc_3
-  -- Select: ['metric_time__day']
-  SELECT
-    metric_time__day
-  FROM wcc_3_cte
-  GROUP BY
-    metric_time__day
-) subq_29
+  mf_time_spine.ds AS metric_time__day
+  , fct_bookings_with_dim_listings_latest.listing__country_latest AS listing__country_latest
+  , COUNT(DISTINCT fct_bookings_with_dim_listings_latest.__bookers) AS every_two_days_bookers
+FROM ***************************.mf_time_spine
+INNER JOIN
+  distinct_day
 ON
   (
-    subq_29.metric_time__day <= subq_27.ds
+    distinct_day.metric_time__day <= mf_time_spine.ds
   ) AND (
-    subq_29.metric_time__day > DATEADD(day, -2, subq_27.ds)
+    distinct_day.metric_time__day > DATEADD(day, -2, mf_time_spine.ds)
   )
 INNER JOIN
-  wcc_3_cte
+  fct_bookings_with_dim_listings_latest
 ON
-  subq_29.metric_time__day = wcc_3_cte.metric_time__day
+  distinct_day.metric_time__day = fct_bookings_with_dim_listings_latest.metric_time__day
 GROUP BY
-  subq_27.ds
-  , wcc_3_cte.listing__country_latest
+  mf_time_spine.ds
+  , fct_bookings_with_dim_listings_latest.listing__country_latest

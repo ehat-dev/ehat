@@ -2,79 +2,76 @@ test_name: test_cumulative_time_offset_metric_with_time_constraint
 test_filename: test_derived_metric_rendering.py
 sql_engine: Redshift
 ---
--- Compute Metrics via Expressions
--- Write to DataTable
-WITH ctr_3_cte AS (
+WITH filtered_fct_bookings AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
-  -- Constrain Time Range to [2019-12-15T00:00:00, 2020-01-02T00:00:00]
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , guest_id AS __bookers
-  FROM ***************************.fct_bookings bookings_source_src_28000
+  FROM ***************************.fct_bookings
   WHERE DATE_TRUNC('day', ds) BETWEEN '2019-12-15' AND '2020-01-02'
 )
 
-SELECT
-  metric_time__day AS metric_time__day
-  , every_2_days_bookers_2_days_ago AS every_2_days_bookers_2_days_ago
-FROM (
-  -- Join to Time Spine Dataset
-  -- Constrain Time Range to [2019-12-19T00:00:00, 2020-01-02T00:00:00]
-  -- Compute Metrics via Expressions
-  -- Compute Metrics via Expressions
+, filtered_mf_time_spine AS (
+  -- Read From Time Spine 'mf_time_spine'
   SELECT
-    subq_39.metric_time__day AS metric_time__day
-    , subq_34.__bookers AS every_2_days_bookers_2_days_ago
-  FROM (
-    -- Read From Time Spine 'mf_time_spine'
-    -- Change Column Aliases
-    -- Select: ['metric_time__day']
-    -- Constrain Time Range to [2019-12-19T00:00:00, 2020-01-02T00:00:00]
-    -- Select: ['metric_time__day']
-    SELECT
-      ds AS metric_time__day
-    FROM ***************************.mf_time_spine time_spine_src_28006
-    WHERE ds BETWEEN '2019-12-19' AND '2020-01-02'
-  ) subq_39
-  INNER JOIN (
-    -- Join Self Over Time Range
-    -- Select: ['__bookers', 'metric_time__day']
-    -- Select: ['__bookers', 'metric_time__day']
-    -- Aggregate Inputs for Simple Metrics
-    SELECT
-      subq_27.metric_time__day AS metric_time__day
-      , COUNT(DISTINCT ctr_3_cte.__bookers) AS __bookers
-    FROM (
-      -- Read From Time Spine 'mf_time_spine'
-      SELECT
-        ds AS metric_time__day
-      FROM ***************************.mf_time_spine subq_28
-      WHERE ds BETWEEN '2019-12-17' AND '2020-01-02'
-    ) subq_27
-    INNER JOIN (
-      -- Read From CTE For node_id=ctr_3
-      -- Select: ['metric_time__day']
-      SELECT
-        metric_time__day
-      FROM ctr_3_cte
-      GROUP BY
-        metric_time__day
-    ) subq_30
-    ON
-      (
-        subq_30.metric_time__day <= subq_27.metric_time__day
-      ) AND (
-        subq_30.metric_time__day > DATEADD(day, -2, subq_27.metric_time__day)
-      )
-    INNER JOIN
-      ctr_3_cte
-    ON
-      subq_30.metric_time__day = ctr_3_cte.metric_time__day
-    GROUP BY
-      subq_27.metric_time__day
-  ) subq_34
+    ds AS metric_time__day
+  FROM ***************************.mf_time_spine
+  WHERE ds BETWEEN '2019-12-19' AND '2020-01-02'
+)
+
+, filtered_mf_time_spine_2 AS (
+  -- Read From Time Spine 'mf_time_spine'
+  SELECT
+    ds AS metric_time__day
+  FROM ***************************.mf_time_spine
+  WHERE ds BETWEEN '2019-12-17' AND '2020-01-02'
+)
+
+, distinct_day AS (
+  SELECT
+    metric_time__day
+  FROM filtered_fct_bookings
+  GROUP BY
+    metric_time__day
+)
+
+, bookers_by_day AS (
+  -- Join Self Over Time Range
+  SELECT
+    filtered_mf_time_spine_2.metric_time__day AS metric_time__day
+    , COUNT(DISTINCT filtered_fct_bookings.__bookers) AS __bookers
+  FROM filtered_mf_time_spine_2
+  INNER JOIN
+    distinct_day
   ON
-    DATEADD(day, -2, subq_39.metric_time__day) = subq_34.metric_time__day
-  WHERE subq_39.metric_time__day BETWEEN '2019-12-19' AND '2020-01-02'
-) subq_43
+    (
+      distinct_day.metric_time__day <= filtered_mf_time_spine_2.metric_time__day
+    ) AND (
+      distinct_day.metric_time__day > DATEADD(day, -2, filtered_mf_time_spine_2.metric_time__day)
+    )
+  INNER JOIN
+    filtered_fct_bookings
+  ON
+    distinct_day.metric_time__day = filtered_fct_bookings.metric_time__day
+  GROUP BY
+    filtered_mf_time_spine_2.metric_time__day
+)
+
+, every_2_days_bookers_2_days_ago_by_day AS (
+  -- Join to Time Spine Dataset
+  SELECT
+    filtered_mf_time_spine.metric_time__day AS metric_time__day
+    , bookers_by_day.__bookers AS every_2_days_bookers_2_days_ago
+  FROM filtered_mf_time_spine
+  INNER JOIN
+    bookers_by_day
+  ON
+    DATEADD(day, -2, filtered_mf_time_spine.metric_time__day) = bookers_by_day.metric_time__day
+  WHERE filtered_mf_time_spine.metric_time__day BETWEEN '2019-12-19' AND '2020-01-02'
+)
+
+SELECT
+  metric_time__day
+  , every_2_days_bookers_2_days_ago AS every_2_days_bookers_2_days_ago
+FROM every_2_days_bookers_2_days_ago_by_day

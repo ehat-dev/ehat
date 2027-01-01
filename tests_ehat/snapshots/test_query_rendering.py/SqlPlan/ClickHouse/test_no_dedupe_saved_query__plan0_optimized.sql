@@ -3,14 +3,14 @@ test_filename: test_query_rendering.py
 sql_engine: ClickHouse
 ---
 SELECT
-  toStartOfMonth(time_spine_src_28006.ds) AS metric_time__month
-  , listings_latest_src_28000.capacity AS listing__capacity_latest
-FROM ***************************.dim_listings_latest listings_latest_src_28000
+  toStartOfMonth(mf_time_spine.ds) AS metric_time__month
+  , dim_listings_latest.capacity AS listing__capacity_latest
+FROM ***************************.dim_listings_latest
 CROSS JOIN
-  ***************************.mf_time_spine time_spine_src_28006
+  ***************************.mf_time_spine
 FULL OUTER JOIN
-  ***************************.dim_users_latest users_latest_src_28000
+  ***************************.dim_users_latest
 ON
-  listings_latest_src_28000.user_id = users_latest_src_28000.user_id
-WHERE users_latest_src_28000.home_state_latest = 'CA'
+  dim_listings_latest.user_id = dim_users_latest.user_id
+WHERE dim_users_latest.home_state_latest = 'CA'
 SETTINGS join_use_nulls = 1

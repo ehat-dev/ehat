@@ -4,14 +4,9 @@ sql_engine: Databricks
 ---
 -- Read Elements From Semantic Model 'bookings_source'
 -- Metric Time Dimension 'ds'
--- Select: ['__bookings', 'metric_time__extract_dow']
--- Select: ['__bookings', 'metric_time__extract_dow']
--- Aggregate Inputs for Simple Metrics
--- Compute Metrics via Expressions
--- Write to DataTable
 SELECT
   EXTRACT(DAYOFWEEK_ISO FROM ds) AS metric_time__extract_dow
   , SUM(1) AS bookings
-FROM ***************************.fct_bookings bookings_source_src_28000
+FROM ***************************.fct_bookings
 GROUP BY
   EXTRACT(DAYOFWEEK_ISO FROM ds)

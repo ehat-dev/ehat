@@ -2,46 +2,45 @@ test_name: test_offset_window_with_agg_time_dim
 test_filename: test_derived_metric_rendering.py
 sql_engine: Redshift
 ---
--- Compute Metrics via Expressions
--- Write to DataTable
-WITH am_2_cte AS (
+WITH bookings_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
-  -- Select: ['__bookings', 'booking__ds__day']
-  -- Select: ['__bookings', 'booking__ds__day']
-  -- Aggregate Inputs for Simple Metrics
   SELECT
     DATE_TRUNC('day', ds) AS booking__ds__day
     , SUM(1) AS __bookings
-  FROM ***************************.fct_bookings bookings_source_src_28000
+  FROM ***************************.fct_bookings
   GROUP BY
     DATE_TRUNC('day', ds)
 )
 
-SELECT
-  booking__ds__day AS booking__ds__day
-  , bookings - bookings_2_weeks_ago AS bookings_growth_2_weeks
-FROM (
+, bookings_2_weeks_ago_by_day AS (
+  -- Join to Time Spine Dataset
+  SELECT
+    mf_time_spine.ds AS booking__ds__day
+    , bookings_by_day.__bookings AS bookings_2_weeks_ago
+  FROM ***************************.mf_time_spine
+  INNER JOIN
+    bookings_by_day
+  ON
+    DATEADD(day, -14, mf_time_spine.ds) = bookings_by_day.booking__ds__day
+)
+
+, bookings_and_more_by_day AS (
   -- Combine Aggregated Outputs
   SELECT
-    COALESCE(am_2_cte.booking__ds__day, subq_30.booking__ds__day) AS booking__ds__day
-    , MAX(am_2_cte.__bookings) AS bookings
-    , MAX(subq_30.bookings_2_weeks_ago) AS bookings_2_weeks_ago
-  FROM am_2_cte
-  FULL OUTER JOIN (
-    -- Join to Time Spine Dataset
-    -- Compute Metrics via Expressions
-    SELECT
-      time_spine_src_28006.ds AS booking__ds__day
-      , am_2_cte.__bookings AS bookings_2_weeks_ago
-    FROM ***************************.mf_time_spine time_spine_src_28006
-    INNER JOIN
-      am_2_cte
-    ON
-      DATEADD(day, -14, time_spine_src_28006.ds) = am_2_cte.booking__ds__day
-  ) subq_30
+    COALESCE(bookings_by_day.booking__ds__day, bookings_2_weeks_ago_by_day.booking__ds__day) AS booking__ds__day
+    , MAX(bookings_by_day.__bookings) AS bookings
+    , MAX(bookings_2_weeks_ago_by_day.bookings_2_weeks_ago) AS bookings_2_weeks_ago
+  FROM bookings_by_day
+  FULL OUTER JOIN
+    bookings_2_weeks_ago_by_day
   ON
-    am_2_cte.booking__ds__day = subq_30.booking__ds__day
+    bookings_by_day.booking__ds__day = bookings_2_weeks_ago_by_day.booking__ds__day
   GROUP BY
-    COALESCE(am_2_cte.booking__ds__day, subq_30.booking__ds__day)
-) subq_31
+    COALESCE(bookings_by_day.booking__ds__day, bookings_2_weeks_ago_by_day.booking__ds__day)
+)
+
+SELECT
+  booking__ds__day
+  , bookings - bookings_2_weeks_ago AS bookings_growth_2_weeks
+FROM bookings_and_more_by_day

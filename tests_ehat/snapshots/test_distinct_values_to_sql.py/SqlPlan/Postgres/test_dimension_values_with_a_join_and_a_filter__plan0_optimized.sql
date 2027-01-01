@@ -4,20 +4,15 @@ docstring:
   Tests querying 2 dimensions that require a join and a filter.
 sql_engine: Postgres
 ---
--- Join Standard Outputs
--- Select: ['user__home_state_latest', 'listing__is_lux_latest']
--- Constrain Output with WHERE
--- Select: ['user__home_state_latest', 'listing__is_lux_latest']
--- Write to DataTable
 SELECT
-  listings_latest_src_28000.is_lux AS listing__is_lux_latest
-  , users_latest_src_28000.home_state_latest AS user__home_state_latest
-FROM ***************************.dim_listings_latest listings_latest_src_28000
+  dim_listings_latest.is_lux AS listing__is_lux_latest
+  , dim_users_latest.home_state_latest AS user__home_state_latest
+FROM ***************************.dim_listings_latest
 FULL OUTER JOIN
-  ***************************.dim_users_latest users_latest_src_28000
+  ***************************.dim_users_latest
 ON
-  listings_latest_src_28000.user_id = users_latest_src_28000.user_id
-WHERE users_latest_src_28000.home_state_latest = 'us'
+  dim_listings_latest.user_id = dim_users_latest.user_id
+WHERE dim_users_latest.home_state_latest = 'us'
 GROUP BY
-  listings_latest_src_28000.is_lux
-  , users_latest_src_28000.home_state_latest
+  dim_listings_latest.is_lux
+  , dim_users_latest.home_state_latest

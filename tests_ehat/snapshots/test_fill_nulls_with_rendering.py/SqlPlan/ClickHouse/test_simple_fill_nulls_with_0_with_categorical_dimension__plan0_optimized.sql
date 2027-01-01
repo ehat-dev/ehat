@@ -9,8 +9,8 @@ FROM (
   SELECT
     is_instant AS booking__is_instant
     , SUM(1) AS __bookings_fill_nulls_with_0
-  FROM ***************************.fct_bookings bookings_source_src_28000
+  FROM ***************************.fct_bookings
   GROUP BY
     is_instant
-) subq_10
+) bookings_fill_nulls_with_0_by_is_instant
 SETTINGS join_use_nulls = 1

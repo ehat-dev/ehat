@@ -5,18 +5,18 @@ docstring:
 sql_engine: ClickHouse
 ---
 SELECT
-  COUNT(DISTINCT third_hop_table_src_22000.customer_third_hop_id) AS third_hop_count
-FROM ***************************.third_hop_table third_hop_table_src_22000
+  COUNT(DISTINCT third_hop_table.customer_third_hop_id) AS third_hop_count
+FROM ***************************.third_hop_table
 LEFT OUTER JOIN (
   SELECT
     customer_third_hop_id AS customer_id__customer_third_hop_id
     , SUM(1) AS customer_id__customer_third_hop_id__paraguayan_customers
-  FROM ***************************.customer_other_data customer_other_data_src_22000
+  FROM ***************************.customer_other_data
   WHERE country = 'paraguay'
   GROUP BY
     customer_third_hop_id
-) subq_35
+) paraguayan_customers_by_customer_third_hop_id
 ON
-  third_hop_table_src_22000.customer_third_hop_id = subq_35.customer_id__customer_third_hop_id
-WHERE subq_35.customer_id__customer_third_hop_id__paraguayan_customers > 0
+  third_hop_table.customer_third_hop_id = paraguayan_customers_by_customer_third_hop_id.customer_id__customer_third_hop_id
+WHERE paraguayan_customers_by_customer_third_hop_id.customer_id__customer_third_hop_id__paraguayan_customers > 0
 SETTINGS join_use_nulls = 1

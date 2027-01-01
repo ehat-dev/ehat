@@ -185,7 +185,8 @@ class DefaultSqlPlanRenderer(SqlPlanRenderer):
         return SqlPlanRenderResult("\n".join(select_section_lines), params)
 
     def _render_aliased_table_expression(self, table_sql: str, alias: str) -> str:
-        if table_sql == alias:
+        # A table can be referred to by its name without an alias, e.g. `trips.fare` for `FROM demo.trips`.
+        if table_sql.split(".")[-1] == alias:
             return table_sql
         return f"{table_sql} {alias}"
 
@@ -375,7 +376,7 @@ class DefaultSqlPlanRenderer(SqlPlanRenderer):
         render_results = [
             self._render_description_section(node.description),
             self._render_cte_sections(node.cte_sources),
-            self._render_select_columns_section(node.select_columns, len(node.parent_nodes), node.distinct),
+            self._render_select_columns_section(node.select_columns, 1 + len(node.join_descs), node.distinct),
             self._render_from_section(node.from_source, node.from_source_alias),
             self._render_joins_section(joins),
             where,

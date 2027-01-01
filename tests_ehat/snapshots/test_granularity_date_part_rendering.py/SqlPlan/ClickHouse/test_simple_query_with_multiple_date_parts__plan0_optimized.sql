@@ -10,7 +10,7 @@ SELECT
   , toDayOfWeek(ds, 0) AS metric_time__extract_dow
   , toDayOfYear(ds) AS metric_time__extract_doy
   , SUM(1) AS bookings
-FROM ***************************.fct_bookings bookings_source_src_28000
+FROM ***************************.fct_bookings
 GROUP BY
   toYear(ds)
   , toQuarter(ds)

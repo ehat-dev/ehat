@@ -4,16 +4,9 @@ docstring:
   Tests converting a dataflow plan to a SQL query plan where there is a join between 1 simple-metric input and 2 dimensions.
 sql_engine: DuckDB
 ---
--- Join Standard Outputs
--- Select: ['__bookings', 'booking__is_instant', 'listing__country_latest']
--- Constrain Output with WHERE
--- Select: ['__bookings', 'booking__is_instant']
--- Aggregate Inputs for Simple Metrics
--- Compute Metrics via Expressions
--- Write to DataTable
 SELECT
-  subq_12.booking__is_instant AS booking__is_instant
-  , SUM(subq_12.__bookings) AS bookings
+  fct_bookings_rows.booking__is_instant AS booking__is_instant
+  , SUM(fct_bookings_rows.__bookings) AS bookings
 FROM (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
@@ -21,12 +14,12 @@ FROM (
     listing_id AS listing
     , is_instant AS booking__is_instant
     , 1 AS __bookings
-  FROM ***************************.fct_bookings bookings_source_src_28000
-) subq_12
+  FROM ***************************.fct_bookings
+) fct_bookings_rows
 LEFT OUTER JOIN
-  ***************************.dim_listings_latest listings_latest_src_28000
+  ***************************.dim_listings_latest
 ON
-  subq_12.listing = listings_latest_src_28000.listing_id
-WHERE listings_latest_src_28000.country = 'us'
+  fct_bookings_rows.listing = dim_listings_latest.listing_id
+WHERE dim_listings_latest.country = 'us'
 GROUP BY
-  subq_12.booking__is_instant
+  fct_bookings_rows.booking__is_instant

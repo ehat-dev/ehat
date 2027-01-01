@@ -5,23 +5,23 @@ docstring:
 sql_engine: ClickHouse
 ---
 SELECT
-  subq_15.ds AS revenue_instance__ds__day
-  , SUM(subq_13.__revenue) AS trailing_2_months_revenue
-FROM ***************************.mf_time_spine subq_15
+  mf_time_spine.ds AS revenue_instance__ds__day
+  , SUM(revenue_by_day.__revenue) AS trailing_2_months_revenue
+FROM ***************************.mf_time_spine
 INNER JOIN (
   SELECT
     toStartOfDay(created_at) AS revenue_instance__ds__day
     , SUM(revenue) AS __revenue
-  FROM ***************************.fct_revenue revenue_src_28000
+  FROM ***************************.fct_revenue
   GROUP BY
     toStartOfDay(created_at)
-) subq_13
+) revenue_by_day
 ON
   (
-    subq_13.revenue_instance__ds__day <= subq_15.ds
+    revenue_by_day.revenue_instance__ds__day <= mf_time_spine.ds
   ) AND (
-    subq_13.revenue_instance__ds__day > addMonths(subq_15.ds, -2)
+    revenue_by_day.revenue_instance__ds__day > addMonths(mf_time_spine.ds, -2)
   )
 GROUP BY
-  subq_15.ds
+  mf_time_spine.ds
 SETTINGS join_use_nulls = 1

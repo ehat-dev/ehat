@@ -3,22 +3,22 @@ test_filename: test_custom_granularity.py
 sql_engine: ClickHouse
 ---
 SELECT
-  subq_16.alien_day AS listing__ds__alien_day
-  , SUM(subq_12.__bookings) AS bookings
+  mf_time_spine.alien_day AS listing__ds__alien_day
+  , SUM(fct_bookings_rows.__bookings) AS bookings
 FROM (
   SELECT
     listing_id AS listing
     , 1 AS __bookings
-  FROM ***************************.fct_bookings bookings_source_src_28000
-) subq_12
+  FROM ***************************.fct_bookings
+) fct_bookings_rows
 LEFT OUTER JOIN
-  ***************************.dim_listings_latest listings_latest_src_28000
+  ***************************.dim_listings_latest
 ON
-  subq_12.listing = listings_latest_src_28000.listing_id
+  fct_bookings_rows.listing = dim_listings_latest.listing_id
 LEFT OUTER JOIN
-  ***************************.mf_time_spine subq_16
+  ***************************.mf_time_spine
 ON
-  toStartOfDay(listings_latest_src_28000.created_at) = subq_16.ds
+  toStartOfDay(dim_listings_latest.created_at) = mf_time_spine.ds
 GROUP BY
-  subq_16.alien_day
+  mf_time_spine.alien_day
 SETTINGS join_use_nulls = 1

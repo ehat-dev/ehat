@@ -7,7 +7,7 @@ sql_engine: ClickHouse
 SELECT
   toStartOfDay(ds) AS ds__day
   , SUM(1) AS bookings
-FROM ***************************.fct_bookings bookings_source_src_28000
+FROM ***************************.fct_bookings
 GROUP BY
   toStartOfDay(ds)
 LIMIT 1

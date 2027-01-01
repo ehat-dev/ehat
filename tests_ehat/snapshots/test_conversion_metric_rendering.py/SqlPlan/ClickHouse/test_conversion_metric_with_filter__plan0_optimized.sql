@@ -4,69 +4,78 @@ docstring:
   Test rendering a query against a conversion metric.
 sql_engine: ClickHouse
 ---
-WITH sma_28019_cte AS (
+WITH fct_visits_rows AS (
   SELECT
     toStartOfDay(ds) AS metric_time__day
     , user_id AS user
     , 1 AS __visits
-  FROM ***************************.fct_visits visits_source_src_28000
+  FROM ***************************.fct_visits
+)
+
+, overall_visits AS (
+  SELECT
+    SUM(__visits) AS __visits
+  FROM fct_visits_rows
+  WHERE metric_time__day = '2020-01-01'
+)
+
+, fct_buys_with_fct_visits AS (
+  SELECT DISTINCT
+    FIRST_VALUE(fct_visits_rows.__visits) OVER (
+      PARTITION BY
+        fct_buys_rows.user
+        , fct_buys_rows.metric_time__day
+        , fct_buys_rows.mf_internal_uuid
+      ORDER BY fct_visits_rows.metric_time__day DESC
+      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+    ) AS __visits
+    , FIRST_VALUE(fct_visits_rows.metric_time__day) OVER (
+      PARTITION BY
+        fct_buys_rows.user
+        , fct_buys_rows.metric_time__day
+        , fct_buys_rows.mf_internal_uuid
+      ORDER BY fct_visits_rows.metric_time__day DESC
+      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+    ) AS metric_time__day
+    , FIRST_VALUE(fct_visits_rows.user) OVER (
+      PARTITION BY
+        fct_buys_rows.user
+        , fct_buys_rows.metric_time__day
+        , fct_buys_rows.mf_internal_uuid
+      ORDER BY fct_visits_rows.metric_time__day DESC
+      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+    ) AS user
+    , fct_buys_rows.mf_internal_uuid AS mf_internal_uuid
+    , fct_buys_rows.__buys AS __buys
+  FROM fct_visits_rows
+  INNER JOIN (
+    SELECT
+      toStartOfDay(ds) AS metric_time__day
+      , user_id AS user
+      , 1 AS __buys
+      , generateUUIDv4() AS mf_internal_uuid
+    FROM ***************************.fct_buys
+  ) fct_buys_rows
+  ON
+    (
+      fct_visits_rows.user = fct_buys_rows.user
+    ) AND (
+      (
+        fct_visits_rows.metric_time__day <= fct_buys_rows.metric_time__day
+      )
+    )
+)
+
+, overall_fct_buys_with_fct_visits AS (
+  SELECT
+    SUM(__buys) AS __buys
+  FROM fct_buys_with_fct_visits
+  WHERE metric_time__day = '2020-01-01'
 )
 
 SELECT
-  CAST(MAX(subq_37.__buys) AS Nullable(Float64)) / CAST(NULLIF(MAX(subq_25.__visits), 0) AS Nullable(Float64)) AS visit_buy_conversion_rate
-FROM (
-  SELECT
-    SUM(__visits) AS __visits
-  FROM sma_28019_cte
-  WHERE metric_time__day = '2020-01-01'
-) subq_25
-CROSS JOIN (
-  SELECT
-    SUM(__buys) AS __buys
-  FROM (
-    SELECT DISTINCT
-      FIRST_VALUE(sma_28019_cte.__visits) OVER (
-        PARTITION BY
-          subq_31.user
-          , subq_31.metric_time__day
-          , subq_31.mf_internal_uuid
-        ORDER BY sma_28019_cte.metric_time__day DESC
-        ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-      ) AS __visits
-      , FIRST_VALUE(sma_28019_cte.metric_time__day) OVER (
-        PARTITION BY
-          subq_31.user
-          , subq_31.metric_time__day
-          , subq_31.mf_internal_uuid
-        ORDER BY sma_28019_cte.metric_time__day DESC
-        ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-      ) AS metric_time__day
-      , FIRST_VALUE(sma_28019_cte.user) OVER (
-        PARTITION BY
-          subq_31.user
-          , subq_31.metric_time__day
-          , subq_31.mf_internal_uuid
-        ORDER BY sma_28019_cte.metric_time__day DESC
-        ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-      ) AS user
-      , subq_31.mf_internal_uuid AS mf_internal_uuid
-      , subq_31.__buys AS __buys
-    FROM sma_28019_cte
-    INNER JOIN (
-      SELECT
-        toStartOfDay(ds) AS metric_time__day
-        , user_id AS user
-        , 1 AS __buys
-        , generateUUIDv4() AS mf_internal_uuid
-      FROM ***************************.fct_buys buys_source_src_28000
-    ) subq_31
-    ON
-      (
-        sma_28019_cte.user = subq_31.user
-      ) AND (
-        (sma_28019_cte.metric_time__day <= subq_31.metric_time__day)
-      )
-  ) subq_32
-  WHERE metric_time__day = '2020-01-01'
-) subq_37
+  CAST(MAX(overall_fct_buys_with_fct_visits.__buys) AS Nullable(Float64)) / CAST(NULLIF(MAX(overall_visits.__visits), 0) AS Nullable(Float64)) AS visit_buy_conversion_rate
+FROM overall_visits
+CROSS JOIN
+  overall_fct_buys_with_fct_visits
 SETTINGS join_use_nulls = 1

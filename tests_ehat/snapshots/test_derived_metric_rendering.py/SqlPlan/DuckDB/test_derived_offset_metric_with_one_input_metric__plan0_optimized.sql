@@ -2,31 +2,30 @@ test_name: test_derived_offset_metric_with_one_input_metric
 test_filename: test_derived_metric_rendering.py
 sql_engine: DuckDB
 ---
--- Compute Metrics via Expressions
--- Write to DataTable
+WITH bookings_by_day AS (
+  -- Read Elements From Semantic Model 'bookings_source'
+  -- Metric Time Dimension 'ds'
+  SELECT
+    DATE_TRUNC('day', ds) AS metric_time__day
+    , SUM(1) AS __bookings
+  FROM ***************************.fct_bookings
+  GROUP BY
+    DATE_TRUNC('day', ds)
+)
+
+, bookings_5_days_ago_by_day AS (
+  -- Join to Time Spine Dataset
+  SELECT
+    mf_time_spine.ds AS metric_time__day
+    , bookings_by_day.__bookings AS bookings_5_days_ago
+  FROM ***************************.mf_time_spine
+  INNER JOIN
+    bookings_by_day
+  ON
+    mf_time_spine.ds - INTERVAL 5 day = bookings_by_day.metric_time__day
+)
+
 SELECT
   metric_time__day
   , bookings_5_days_ago AS bookings_5_day_lag
-FROM (
-  -- Join to Time Spine Dataset
-  -- Compute Metrics via Expressions
-  SELECT
-    time_spine_src_28006.ds AS metric_time__day
-    , subq_16.__bookings AS bookings_5_days_ago
-  FROM ***************************.mf_time_spine time_spine_src_28006
-  INNER JOIN (
-    -- Read Elements From Semantic Model 'bookings_source'
-    -- Metric Time Dimension 'ds'
-    -- Select: ['__bookings', 'metric_time__day']
-    -- Select: ['__bookings', 'metric_time__day']
-    -- Aggregate Inputs for Simple Metrics
-    SELECT
-      DATE_TRUNC('day', ds) AS metric_time__day
-      , SUM(1) AS __bookings
-    FROM ***************************.fct_bookings bookings_source_src_28000
-    GROUP BY
-      DATE_TRUNC('day', ds)
-  ) subq_16
-  ON
-    time_spine_src_28006.ds - INTERVAL 5 day = subq_16.metric_time__day
-) subq_22
+FROM bookings_5_days_ago_by_day

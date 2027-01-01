@@ -4,32 +4,31 @@ docstring:
   Test case where metric fills nulls and filter is not in group by. Should apply constraint once.
 sql_engine: Databricks
 ---
--- Compute Metrics via Expressions
--- Write to DataTable
+WITH bookings_fill_nulls_with_0_by_day AS (
+  -- Read Elements From Semantic Model 'bookings_source'
+  -- Metric Time Dimension 'ds'
+  SELECT
+    DATE_TRUNC('day', ds) AS metric_time__day
+    , SUM(1) AS __bookings_fill_nulls_with_0
+  FROM ***************************.fct_bookings
+  WHERE is_instant
+  GROUP BY
+    DATE_TRUNC('day', ds)
+)
+
+, bookings_fill_nulls_with_0_by_day_2 AS (
+  -- Join to Time Spine Dataset
+  SELECT
+    mf_time_spine.ds AS metric_time__day
+    , bookings_fill_nulls_with_0_by_day.__bookings_fill_nulls_with_0 AS __bookings_fill_nulls_with_0
+  FROM ***************************.mf_time_spine
+  LEFT OUTER JOIN
+    bookings_fill_nulls_with_0_by_day
+  ON
+    mf_time_spine.ds = bookings_fill_nulls_with_0_by_day.metric_time__day
+)
+
 SELECT
   metric_time__day
   , COALESCE(__bookings_fill_nulls_with_0, 0) AS bookings_fill_nulls_with_0
-FROM (
-  -- Join to Time Spine Dataset
-  SELECT
-    time_spine_src_28006.ds AS metric_time__day
-    , subq_17.__bookings_fill_nulls_with_0 AS __bookings_fill_nulls_with_0
-  FROM ***************************.mf_time_spine time_spine_src_28006
-  LEFT OUTER JOIN (
-    -- Read Elements From Semantic Model 'bookings_source'
-    -- Metric Time Dimension 'ds'
-    -- Select: ['__bookings_fill_nulls_with_0', 'booking__is_instant', 'metric_time__day']
-    -- Constrain Output with WHERE
-    -- Select: ['__bookings_fill_nulls_with_0', 'metric_time__day']
-    -- Aggregate Inputs for Simple Metrics
-    SELECT
-      DATE_TRUNC('day', ds) AS metric_time__day
-      , SUM(1) AS __bookings_fill_nulls_with_0
-    FROM ***************************.fct_bookings bookings_source_src_28000
-    WHERE is_instant
-    GROUP BY
-      DATE_TRUNC('day', ds)
-  ) subq_17
-  ON
-    time_spine_src_28006.ds = subq_17.metric_time__day
-) subq_22
+FROM bookings_fill_nulls_with_0_by_day_2

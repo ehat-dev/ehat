@@ -6,41 +6,38 @@ expectation_description:
   offset join, ideally by pushing it to the time spine before the join rather than
   into the pre-offset metric input.
 ---
--- Compute Metrics via Expressions
--- Write to DataTable
+WITH filtered_mf_time_spine AS (
+  -- Read From Time Spine 'mf_time_spine'
+  SELECT
+    ds AS metric_time__day
+  FROM ***************************.mf_time_spine
+  WHERE ds = '2020-01-01' 
+)
+
+, bookings_by_day AS (
+  -- Read Elements From Semantic Model 'bookings_source'
+  -- Metric Time Dimension 'ds'
+  SELECT
+    DATE_TRUNC('day', ds) AS metric_time__day
+    , SUM(1) AS __bookings
+  FROM ***************************.fct_bookings
+  GROUP BY
+    DATE_TRUNC('day', ds)
+)
+
+, bookings_by_day_2 AS (
+  -- Join to Time Spine Dataset
+  SELECT
+    filtered_mf_time_spine.metric_time__day AS metric_time__day
+    , bookings_by_day.__bookings AS bookings
+  FROM filtered_mf_time_spine
+  INNER JOIN
+    bookings_by_day
+  ON
+    filtered_mf_time_spine.metric_time__day - INTERVAL 5 day = bookings_by_day.metric_time__day
+)
+
 SELECT
   metric_time__day
   , 2 * bookings AS bookings_offset_once
-FROM (
-  -- Join to Time Spine Dataset
-  -- Compute Metrics via Expressions
-  SELECT
-    subq_22.metric_time__day AS metric_time__day
-    , subq_17.__bookings AS bookings
-  FROM (
-    -- Read From Time Spine 'mf_time_spine'
-    -- Change Column Aliases
-    -- Select: ['metric_time__day']
-    -- Constrain Output with WHERE
-    -- Select: ['metric_time__day']
-    SELECT
-      ds AS metric_time__day
-    FROM ***************************.mf_time_spine time_spine_src_28006
-    WHERE ds = '2020-01-01' 
-  ) subq_22
-  INNER JOIN (
-    -- Read Elements From Semantic Model 'bookings_source'
-    -- Metric Time Dimension 'ds'
-    -- Select: ['__bookings', 'metric_time__day']
-    -- Select: ['__bookings', 'metric_time__day']
-    -- Aggregate Inputs for Simple Metrics
-    SELECT
-      DATE_TRUNC('day', ds) AS metric_time__day
-      , SUM(1) AS __bookings
-    FROM ***************************.fct_bookings bookings_source_src_28000
-    GROUP BY
-      DATE_TRUNC('day', ds)
-  ) subq_17
-  ON
-    subq_22.metric_time__day - INTERVAL 5 day = subq_17.metric_time__day
-) subq_24
+FROM bookings_by_day_2

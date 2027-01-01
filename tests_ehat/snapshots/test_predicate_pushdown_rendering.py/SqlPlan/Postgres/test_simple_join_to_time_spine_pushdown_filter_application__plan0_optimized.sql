@@ -7,31 +7,24 @@ docstring:
 sql_engine: Postgres
 ---
 -- Join to Time Spine Dataset
--- Constrain Output with WHERE
--- Compute Metrics via Expressions
--- Write to DataTable
 SELECT
-  time_spine_src_28006.ds AS metric_time__day
-  , subq_18.booking__is_instant AS booking__is_instant
-  , subq_18.__bookings_join_to_time_spine AS bookings_join_to_time_spine
-FROM ***************************.mf_time_spine time_spine_src_28006
+  mf_time_spine.ds AS metric_time__day
+  , bookings_join_to_time_spine_by_day_and_more.booking__is_instant AS booking__is_instant
+  , bookings_join_to_time_spine_by_day_and_more.__bookings_join_to_time_spine AS bookings_join_to_time_spine
+FROM ***************************.mf_time_spine
 LEFT OUTER JOIN (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
-  -- Select: ['__bookings_join_to_time_spine', 'booking__is_instant', 'metric_time__day']
-  -- Constrain Output with WHERE
-  -- Select: ['__bookings_join_to_time_spine', 'booking__is_instant', 'metric_time__day']
-  -- Aggregate Inputs for Simple Metrics
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , is_instant AS booking__is_instant
     , SUM(1) AS __bookings_join_to_time_spine
-  FROM ***************************.fct_bookings bookings_source_src_28000
+  FROM ***************************.fct_bookings
   WHERE is_instant
   GROUP BY
     DATE_TRUNC('day', ds)
     , is_instant
-) subq_18
+) bookings_join_to_time_spine_by_day_and_more
 ON
-  time_spine_src_28006.ds = subq_18.metric_time__day
-WHERE subq_18.booking__is_instant
+  mf_time_spine.ds = bookings_join_to_time_spine_by_day_and_more.metric_time__day
+WHERE bookings_join_to_time_spine_by_day_and_more.booking__is_instant

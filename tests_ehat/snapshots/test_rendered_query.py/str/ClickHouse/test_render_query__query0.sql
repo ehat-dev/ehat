@@ -5,7 +5,7 @@ sql_engine: ClickHouse
 SELECT
   toStartOfDay(ds) AS metric_time__day
   , SUM(1) AS bookings
-FROM ***************************.fct_bookings bookings_source_src_10000
+FROM ***************************.fct_bookings
 GROUP BY
   toStartOfDay(ds)
 SETTINGS join_use_nulls = 1

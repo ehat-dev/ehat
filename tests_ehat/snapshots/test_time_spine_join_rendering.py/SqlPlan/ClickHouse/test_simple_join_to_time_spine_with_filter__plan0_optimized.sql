@@ -4,24 +4,29 @@ docstring:
   Test case where metric fills nulls and filter is not in group by. Should apply constraint once.
 sql_engine: ClickHouse
 ---
+WITH bookings_fill_nulls_with_0_by_day AS (
+  SELECT
+    toStartOfDay(ds) AS metric_time__day
+    , SUM(1) AS __bookings_fill_nulls_with_0
+  FROM ***************************.fct_bookings
+  WHERE is_instant
+  GROUP BY
+    toStartOfDay(ds)
+)
+
+, bookings_fill_nulls_with_0_by_day_2 AS (
+  SELECT
+    mf_time_spine.ds AS metric_time__day
+    , bookings_fill_nulls_with_0_by_day.__bookings_fill_nulls_with_0 AS __bookings_fill_nulls_with_0
+  FROM ***************************.mf_time_spine
+  LEFT OUTER JOIN
+    bookings_fill_nulls_with_0_by_day
+  ON
+    mf_time_spine.ds = bookings_fill_nulls_with_0_by_day.metric_time__day
+)
+
 SELECT
   metric_time__day
   , COALESCE(__bookings_fill_nulls_with_0, 0) AS bookings_fill_nulls_with_0
-FROM (
-  SELECT
-    time_spine_src_28006.ds AS metric_time__day
-    , subq_17.__bookings_fill_nulls_with_0 AS __bookings_fill_nulls_with_0
-  FROM ***************************.mf_time_spine time_spine_src_28006
-  LEFT OUTER JOIN (
-    SELECT
-      toStartOfDay(ds) AS metric_time__day
-      , SUM(1) AS __bookings_fill_nulls_with_0
-    FROM ***************************.fct_bookings bookings_source_src_28000
-    WHERE is_instant
-    GROUP BY
-      toStartOfDay(ds)
-  ) subq_17
-  ON
-    time_spine_src_28006.ds = subq_17.metric_time__day
-) subq_22
+FROM bookings_fill_nulls_with_0_by_day_2
 SETTINGS join_use_nulls = 1

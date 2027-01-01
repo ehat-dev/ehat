@@ -3,17 +3,17 @@ test_filename: test_time_spine_join_rendering.py
 sql_engine: ClickHouse
 ---
 SELECT
-  time_spine_src_28006.ds AS metric_time__day
-  , subq_15.__bookings_join_to_time_spine AS bookings_join_to_time_spine
-FROM ***************************.mf_time_spine time_spine_src_28006
+  mf_time_spine.ds AS metric_time__day
+  , bookings_join_to_time_spine_by_day.__bookings_join_to_time_spine AS bookings_join_to_time_spine
+FROM ***************************.mf_time_spine
 LEFT OUTER JOIN (
   SELECT
     toStartOfDay(ds) AS metric_time__day
     , SUM(1) AS __bookings_join_to_time_spine
-  FROM ***************************.fct_bookings bookings_source_src_28000
+  FROM ***************************.fct_bookings
   GROUP BY
     toStartOfDay(ds)
-) subq_15
+) bookings_join_to_time_spine_by_day
 ON
-  time_spine_src_28006.ds = subq_15.metric_time__day
+  mf_time_spine.ds = bookings_join_to_time_spine_by_day.metric_time__day
 SETTINGS join_use_nulls = 1

@@ -58,6 +58,6 @@ Query for a simple metric and a derived metric that is defined using the same me
         WHEN is_instant
           THEN booking_value
       END) AS instant_booking_value
-    FROM ***************************.fct_bookings bookings_source_src_28000
+    FROM ***************************.fct_bookings
     GROUP BY
       DATE_TRUNC('day', ds)

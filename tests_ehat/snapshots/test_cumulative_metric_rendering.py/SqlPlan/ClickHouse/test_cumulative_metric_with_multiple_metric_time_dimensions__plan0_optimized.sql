@@ -5,27 +5,27 @@ docstring:
 sql_engine: ClickHouse
 ---
 SELECT
-  subq_15.ds AS metric_time__day
-  , toStartOfMonth(subq_15.ds) AS metric_time__month
-  , SUM(subq_13.__revenue) AS trailing_2_months_revenue
-FROM ***************************.mf_time_spine subq_15
+  mf_time_spine.ds AS metric_time__day
+  , toStartOfMonth(mf_time_spine.ds) AS metric_time__month
+  , SUM(revenue_by_day_and_month.__revenue) AS trailing_2_months_revenue
+FROM ***************************.mf_time_spine
 INNER JOIN (
   SELECT
     toStartOfDay(created_at) AS metric_time__day
     , toStartOfMonth(created_at) AS metric_time__month
     , SUM(revenue) AS __revenue
-  FROM ***************************.fct_revenue revenue_src_28000
+  FROM ***************************.fct_revenue
   GROUP BY
     toStartOfDay(created_at)
     , toStartOfMonth(created_at)
-) subq_13
+) revenue_by_day_and_month
 ON
   (
-    subq_13.metric_time__day <= subq_15.ds
+    revenue_by_day_and_month.metric_time__day <= mf_time_spine.ds
   ) AND (
-    subq_13.metric_time__day > addMonths(subq_15.ds, -2)
+    revenue_by_day_and_month.metric_time__day > addMonths(mf_time_spine.ds, -2)
   )
 GROUP BY
-  subq_15.ds
-  , toStartOfMonth(subq_15.ds)
+  mf_time_spine.ds
+  , toStartOfMonth(mf_time_spine.ds)
 SETTINGS join_use_nulls = 1

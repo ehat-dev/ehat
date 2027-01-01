@@ -4,27 +4,22 @@ sql_engine: Postgres
 ---
 -- Metric Time Dimension 'ds'
 -- Join to Custom Granularity Dataset
--- Select: ['__listings', 'metric_time__alien_day', 'listing__ds__month']
--- Select: ['__listings', 'metric_time__alien_day', 'listing__ds__month']
--- Aggregate Inputs for Simple Metrics
--- Compute Metrics via Expressions
--- Write to DataTable
 SELECT
-  subq_8.alien_day AS metric_time__alien_day
-  , subq_7.listing__ds__month AS listing__ds__month
-  , SUM(subq_7.__listings) AS listings
+  mf_time_spine.alien_day AS metric_time__alien_day
+  , dim_listings_latest_rows.listing__ds__month AS listing__ds__month
+  , SUM(dim_listings_latest_rows.__listings) AS listings
 FROM (
   -- Read Elements From Semantic Model 'listings_latest'
   SELECT
     1 AS __listings
     , DATE_TRUNC('day', created_at) AS ds__day
     , DATE_TRUNC('month', created_at) AS listing__ds__month
-  FROM ***************************.dim_listings_latest listings_latest_src_28000
-) subq_7
+  FROM ***************************.dim_listings_latest
+) dim_listings_latest_rows
 LEFT OUTER JOIN
-  ***************************.mf_time_spine subq_8
+  ***************************.mf_time_spine
 ON
-  subq_7.ds__day = subq_8.ds
+  dim_listings_latest_rows.ds__day = mf_time_spine.ds
 GROUP BY
-  subq_8.alien_day
-  , subq_7.listing__ds__month
+  mf_time_spine.alien_day
+  , dim_listings_latest_rows.listing__ds__month

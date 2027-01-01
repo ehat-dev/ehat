@@ -9,12 +9,12 @@ FROM (
   SELECT
     toStartOfDay(ds) AS metric_time__day
     , SUM(CASE
-      WHEN bookings_source_src_28000.is_instant
-        THEN bookings_source_src_28000.booking_value
+      WHEN fct_bookings.is_instant
+        THEN fct_bookings.booking_value
     END) AS booking_value_with_is_instant_constraint
     , SUM(booking_value) AS booking_value
-  FROM ***************************.fct_bookings bookings_source_src_28000
+  FROM ***************************.fct_bookings
   GROUP BY
     toStartOfDay(ds)
-) subq_18
+) fct_bookings_by_day
 SETTINGS join_use_nulls = 1

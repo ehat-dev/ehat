@@ -5,7 +5,7 @@ sql_engine: ClickHouse
 SELECT
   toYear(archived_at) AS metric_time__extract_year
   , SUM(1) AS archived_users
-FROM ***************************.dim_users users_ds_source_src_28000
+FROM ***************************.dim_users
 WHERE toDayOfMonth(archived_at) = '2020-01-01'
 GROUP BY
   toYear(archived_at)

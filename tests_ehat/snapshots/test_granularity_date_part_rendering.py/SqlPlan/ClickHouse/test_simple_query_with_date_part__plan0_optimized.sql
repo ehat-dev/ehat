@@ -5,7 +5,7 @@ sql_engine: ClickHouse
 SELECT
   toDayOfWeek(ds, 0) AS metric_time__extract_dow
   , SUM(1) AS bookings
-FROM ***************************.fct_bookings bookings_source_src_28000
+FROM ***************************.fct_bookings
 GROUP BY
   toDayOfWeek(ds, 0)
 SETTINGS join_use_nulls = 1

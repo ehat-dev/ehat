@@ -8,58 +8,56 @@ expectation_description:
   cumulative offset, ideally by pushing it to the time spine before the join
   rather than inside the pre-offset cumulative input.
 ---
--- Compute Metrics via Expressions
--- Write to DataTable
+WITH filtered_mf_time_spine AS (
+  -- Read From Time Spine 'mf_time_spine'
+  SELECT
+    ds AS metric_time__day
+  FROM ***************************.mf_time_spine
+  WHERE ds = '2020-01-01'
+)
+
+, bookings_by_day AS (
+  -- Read Elements From Semantic Model 'bookings_source'
+  -- Metric Time Dimension 'ds'
+  SELECT
+    DATE_TRUNC('day', ds) AS metric_time__day
+    , SUM(1) AS __bookings
+  FROM ***************************.fct_bookings
+  GROUP BY
+    DATE_TRUNC('day', ds)
+)
+
+, bookings_by_day_2 AS (
+  -- Join Self Over Time Range
+  SELECT
+    mf_time_spine.ds AS metric_time__day
+    , SUM(bookings_by_day.__bookings) AS __bookings
+  FROM ***************************.mf_time_spine
+  INNER JOIN
+    bookings_by_day
+  ON
+    (
+      bookings_by_day.metric_time__day <= mf_time_spine.ds
+    ) AND (
+      bookings_by_day.metric_time__day > mf_time_spine.ds - INTERVAL 7 day
+    )
+  GROUP BY
+    mf_time_spine.ds
+)
+
+, trailing_7_days_bookings_1_week_ago_by_day AS (
+  -- Join to Time Spine Dataset
+  SELECT
+    filtered_mf_time_spine.metric_time__day AS metric_time__day
+    , bookings_by_day_2.__bookings AS trailing_7_days_bookings_1_week_ago
+  FROM filtered_mf_time_spine
+  INNER JOIN
+    bookings_by_day_2
+  ON
+    filtered_mf_time_spine.metric_time__day - INTERVAL 1 week = bookings_by_day_2.metric_time__day
+)
+
 SELECT
   metric_time__day
   , trailing_7_days_bookings_1_week_ago AS trailing_7_days_bookings_offset_1_week
-FROM (
-  -- Join to Time Spine Dataset
-  -- Compute Metrics via Expressions
-  -- Compute Metrics via Expressions
-  SELECT
-    subq_30.metric_time__day AS metric_time__day
-    , subq_25.__bookings AS trailing_7_days_bookings_1_week_ago
-  FROM (
-    -- Read From Time Spine 'mf_time_spine'
-    -- Change Column Aliases
-    -- Select: ['metric_time__day']
-    -- Constrain Output with WHERE
-    -- Select: ['metric_time__day']
-    SELECT
-      ds AS metric_time__day
-    FROM ***************************.mf_time_spine time_spine_src_28006
-    WHERE ds = '2020-01-01'
-  ) subq_30
-  INNER JOIN (
-    -- Join Self Over Time Range
-    -- Select: ['__bookings', 'metric_time__day']
-    -- Aggregate Inputs for Simple Metrics
-    SELECT
-      subq_22.ds AS metric_time__day
-      , SUM(subq_20.__bookings) AS __bookings
-    FROM ***************************.mf_time_spine subq_22
-    INNER JOIN (
-      -- Read Elements From Semantic Model 'bookings_source'
-      -- Metric Time Dimension 'ds'
-      -- Select: ['__bookings', 'metric_time__day']
-      -- Aggregate Inputs for Simple Metrics
-      SELECT
-        DATE_TRUNC('day', ds) AS metric_time__day
-        , SUM(1) AS __bookings
-      FROM ***************************.fct_bookings bookings_source_src_28000
-      GROUP BY
-        DATE_TRUNC('day', ds)
-    ) subq_20
-    ON
-      (
-        subq_20.metric_time__day <= subq_22.ds
-      ) AND (
-        subq_20.metric_time__day > subq_22.ds - INTERVAL 7 day
-      )
-    GROUP BY
-      subq_22.ds
-  ) subq_25
-  ON
-    subq_30.metric_time__day - INTERVAL 1 week = subq_25.metric_time__day
-) subq_33
+FROM trailing_7_days_bookings_1_week_ago_by_day

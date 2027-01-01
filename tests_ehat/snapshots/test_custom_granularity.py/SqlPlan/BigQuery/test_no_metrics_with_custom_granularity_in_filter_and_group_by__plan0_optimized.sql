@@ -6,17 +6,13 @@ sql_engine: BigQuery
 ---
 -- Read Elements From Semantic Model 'listings_latest'
 -- Join to Custom Granularity Dataset
--- Select: ['listing__ds__alien_day']
--- Constrain Output with WHERE
--- Select: ['listing__ds__alien_day']
--- Write to DataTable
 SELECT
-  subq_5.alien_day AS listing__ds__alien_day
-FROM ***************************.dim_listings_latest listings_latest_src_28000
+  mf_time_spine.alien_day AS listing__ds__alien_day
+FROM ***************************.dim_listings_latest
 LEFT OUTER JOIN
-  ***************************.mf_time_spine subq_5
+  ***************************.mf_time_spine
 ON
-  TIMESTAMP_TRUNC(listings_latest_src_28000.created_at, day) = subq_5.ds
-WHERE subq_5.alien_day = '2020-01-01'
+  TIMESTAMP_TRUNC(dim_listings_latest.created_at, day) = mf_time_spine.ds
+WHERE mf_time_spine.alien_day = '2020-01-01'
 GROUP BY
   listing__ds__alien_day

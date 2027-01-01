@@ -54,6 +54,6 @@ Query for 2 simple metrics that are from the same model.
       DATE_TRUNC('day', ds) AS metric_time__day
       , SUM(booking_value) AS booking_value
       , SUM(1) AS bookings
-    FROM ***************************.fct_bookings bookings_source_src_28000
+    FROM ***************************.fct_bookings
     GROUP BY
       DATE_TRUNC('day', ds)

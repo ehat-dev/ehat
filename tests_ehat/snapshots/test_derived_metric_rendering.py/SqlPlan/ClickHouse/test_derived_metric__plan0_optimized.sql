@@ -10,8 +10,8 @@ FROM (
     toStartOfDay(ds) AS metric_time__day
     , COUNT(referrer_id) AS ref_bookings
     , SUM(1) AS bookings
-  FROM ***************************.fct_bookings bookings_source_src_28000
+  FROM ***************************.fct_bookings
   GROUP BY
     toStartOfDay(ds)
-) subq_18
+) fct_bookings_by_day
 SETTINGS join_use_nulls = 1

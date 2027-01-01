@@ -9,8 +9,8 @@ FROM (
   SELECT
     toStartOfDay(ds) AS metric_time__day
     , SUM(1) AS __bookings_fill_nulls_with_0_without_time_spine
-  FROM ***************************.fct_bookings bookings_source_src_28000
+  FROM ***************************.fct_bookings
   GROUP BY
     toStartOfDay(ds)
-) subq_10
+) bookings_fill_nulls_with_0_without_time_spine_by_day
 SETTINGS join_use_nulls = 1

@@ -2,40 +2,39 @@ test_name: test_simple_fill_nulls_with_0_month
 test_filename: test_fill_nulls_with_rendering.py
 sql_engine: Redshift
 ---
--- Compute Metrics via Expressions
--- Write to DataTable
+WITH distinct_month AS (
+  -- Read From Time Spine 'mf_time_spine'
+  SELECT
+    DATE_TRUNC('month', ds) AS metric_time__month
+  FROM ***************************.mf_time_spine
+  GROUP BY
+    DATE_TRUNC('month', ds)
+)
+
+, bookings_fill_nulls_with_0_by_month AS (
+  -- Read Elements From Semantic Model 'bookings_source'
+  -- Metric Time Dimension 'ds'
+  SELECT
+    DATE_TRUNC('month', ds) AS metric_time__month
+    , SUM(1) AS __bookings_fill_nulls_with_0
+  FROM ***************************.fct_bookings
+  GROUP BY
+    DATE_TRUNC('month', ds)
+)
+
+, bookings_fill_nulls_with_0_by_month_2 AS (
+  -- Join to Time Spine Dataset
+  SELECT
+    distinct_month.metric_time__month AS metric_time__month
+    , bookings_fill_nulls_with_0_by_month.__bookings_fill_nulls_with_0 AS __bookings_fill_nulls_with_0
+  FROM distinct_month
+  LEFT OUTER JOIN
+    bookings_fill_nulls_with_0_by_month
+  ON
+    distinct_month.metric_time__month = bookings_fill_nulls_with_0_by_month.metric_time__month
+)
+
 SELECT
   metric_time__month
   , COALESCE(__bookings_fill_nulls_with_0, 0) AS bookings_fill_nulls_with_0
-FROM (
-  -- Join to Time Spine Dataset
-  SELECT
-    subq_19.metric_time__month AS metric_time__month
-    , subq_15.__bookings_fill_nulls_with_0 AS __bookings_fill_nulls_with_0
-  FROM (
-    -- Read From Time Spine 'mf_time_spine'
-    -- Change Column Aliases
-    -- Select: ['metric_time__month']
-    -- Select: ['metric_time__month']
-    SELECT
-      DATE_TRUNC('month', ds) AS metric_time__month
-    FROM ***************************.mf_time_spine time_spine_src_28006
-    GROUP BY
-      DATE_TRUNC('month', ds)
-  ) subq_19
-  LEFT OUTER JOIN (
-    -- Read Elements From Semantic Model 'bookings_source'
-    -- Metric Time Dimension 'ds'
-    -- Select: ['__bookings_fill_nulls_with_0', 'metric_time__month']
-    -- Select: ['__bookings_fill_nulls_with_0', 'metric_time__month']
-    -- Aggregate Inputs for Simple Metrics
-    SELECT
-      DATE_TRUNC('month', ds) AS metric_time__month
-      , SUM(1) AS __bookings_fill_nulls_with_0
-    FROM ***************************.fct_bookings bookings_source_src_28000
-    GROUP BY
-      DATE_TRUNC('month', ds)
-  ) subq_15
-  ON
-    subq_19.metric_time__month = subq_15.metric_time__month
-) subq_20
+FROM bookings_fill_nulls_with_0_by_month_2

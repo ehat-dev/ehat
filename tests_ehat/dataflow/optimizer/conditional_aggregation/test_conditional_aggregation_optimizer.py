@@ -361,7 +361,7 @@ def test_clickhouse_and_bigquery_rendering_and_shadowing_guard(
     ).sql_plan
     ch_ratio_sql = ClickHouseSqlPlanRenderer().render_sql_plan(ch_ratio_plan).sql
     assert "FULL OUTER JOIN" not in ch_ratio_sql.upper()
-    assert "THEN bookings_source_src_10000.booking_value" in ch_ratio_sql
+    assert "THEN fct_bookings.booking_value" in ch_ratio_sql
 
     # ClickHouse scalar totals (`group_by=()`): avoids `CASE WHEN` Nullable promotion via `CROSS JOIN` fallback
     # so empty non-nullable aggregates preserve ClickHouse's `0` empty-input semantics.

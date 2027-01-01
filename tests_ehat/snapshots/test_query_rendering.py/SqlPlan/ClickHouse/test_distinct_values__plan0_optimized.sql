@@ -6,7 +6,7 @@ sql_engine: ClickHouse
 ---
 SELECT
   country AS listing__country_latest
-FROM ***************************.dim_listings_latest listings_latest_src_28000
+FROM ***************************.dim_listings_latest
 WHERE country = 'us'
 GROUP BY
   country

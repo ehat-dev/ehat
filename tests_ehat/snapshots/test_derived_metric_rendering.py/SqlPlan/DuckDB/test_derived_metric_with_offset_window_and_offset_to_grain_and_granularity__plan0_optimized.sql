@@ -2,74 +2,68 @@ test_name: test_derived_metric_with_offset_window_and_offset_to_grain_and_granul
 test_filename: test_derived_metric_rendering.py
 sql_engine: DuckDB
 ---
--- Compute Metrics via Expressions
--- Write to DataTable
-WITH sma_28009_cte AS (
+WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , 1 AS __bookings
-  FROM ***************************.fct_bookings bookings_source_src_28000
+  FROM ***************************.fct_bookings
 )
 
-, pfe_9_cte AS (
+, mf_time_spine_rows AS (
   -- Read From Time Spine 'mf_time_spine'
-  -- Change Column Aliases
-  -- Select: ['metric_time__day', 'metric_time__year']
-  -- Select: ['metric_time__day', 'metric_time__year']
   SELECT
     ds AS metric_time__day
     , DATE_TRUNC('year', ds) AS metric_time__year
-  FROM ***************************.mf_time_spine time_spine_src_28006
+  FROM ***************************.mf_time_spine
+)
+
+, month_start_bookings_by_year AS (
+  -- Join to Time Spine Dataset
+  SELECT
+    mf_time_spine_rows.metric_time__year AS metric_time__year
+    , SUM(fct_bookings_rows.__bookings) AS month_start_bookings
+  FROM mf_time_spine_rows
+  INNER JOIN
+    fct_bookings_rows
+  ON
+    DATE_TRUNC('month', mf_time_spine_rows.metric_time__day) = fct_bookings_rows.metric_time__day
+  WHERE mf_time_spine_rows.metric_time__year = mf_time_spine_rows.metric_time__day
+  GROUP BY
+    mf_time_spine_rows.metric_time__year
+)
+
+, bookings_1_month_ago_by_year AS (
+  -- Join to Time Spine Dataset
+  SELECT
+    mf_time_spine_rows.metric_time__year AS metric_time__year
+    , SUM(fct_bookings_rows.__bookings) AS bookings_1_month_ago
+  FROM mf_time_spine_rows
+  INNER JOIN
+    fct_bookings_rows
+  ON
+    mf_time_spine_rows.metric_time__day = (fct_bookings_rows.metric_time__day + INTERVAL 1 month)
+  GROUP BY
+    mf_time_spine_rows.metric_time__year
+)
+
+, month_start_bookings_and_more_by_year AS (
+  -- Combine Aggregated Outputs
+  SELECT
+    COALESCE(month_start_bookings_by_year.metric_time__year, bookings_1_month_ago_by_year.metric_time__year) AS metric_time__year
+    , MAX(month_start_bookings_by_year.month_start_bookings) AS month_start_bookings
+    , MAX(bookings_1_month_ago_by_year.bookings_1_month_ago) AS bookings_1_month_ago
+  FROM month_start_bookings_by_year
+  FULL OUTER JOIN
+    bookings_1_month_ago_by_year
+  ON
+    month_start_bookings_by_year.metric_time__year = bookings_1_month_ago_by_year.metric_time__year
+  GROUP BY
+    COALESCE(month_start_bookings_by_year.metric_time__year, bookings_1_month_ago_by_year.metric_time__year)
 )
 
 SELECT
-  metric_time__year AS metric_time__year
+  metric_time__year
   , month_start_bookings - bookings_1_month_ago AS bookings_month_start_compared_to_1_month_prior
-FROM (
-  -- Combine Aggregated Outputs
-  SELECT
-    COALESCE(subq_40.metric_time__year, subq_47.metric_time__year) AS metric_time__year
-    , MAX(subq_40.month_start_bookings) AS month_start_bookings
-    , MAX(subq_47.bookings_1_month_ago) AS bookings_1_month_ago
-  FROM (
-    -- Join to Time Spine Dataset
-    -- Select: ['__bookings', 'metric_time__year']
-    -- Select: ['__bookings', 'metric_time__year']
-    -- Aggregate Inputs for Simple Metrics
-    -- Compute Metrics via Expressions
-    SELECT
-      pfe_9_cte.metric_time__year AS metric_time__year
-      , SUM(sma_28009_cte.__bookings) AS month_start_bookings
-    FROM pfe_9_cte
-    INNER JOIN
-      sma_28009_cte
-    ON
-      DATE_TRUNC('month', pfe_9_cte.metric_time__day) = sma_28009_cte.metric_time__day
-    WHERE pfe_9_cte.metric_time__year = pfe_9_cte.metric_time__day
-    GROUP BY
-      pfe_9_cte.metric_time__year
-  ) subq_40
-  FULL OUTER JOIN (
-    -- Join to Time Spine Dataset
-    -- Select: ['__bookings', 'metric_time__year']
-    -- Select: ['__bookings', 'metric_time__year']
-    -- Aggregate Inputs for Simple Metrics
-    -- Compute Metrics via Expressions
-    SELECT
-      pfe_9_cte.metric_time__year AS metric_time__year
-      , SUM(sma_28009_cte.__bookings) AS bookings_1_month_ago
-    FROM pfe_9_cte
-    INNER JOIN
-      sma_28009_cte
-    ON
-      pfe_9_cte.metric_time__day = (sma_28009_cte.metric_time__day + INTERVAL 1 month)
-    GROUP BY
-      pfe_9_cte.metric_time__year
-  ) subq_47
-  ON
-    subq_40.metric_time__year = subq_47.metric_time__year
-  GROUP BY
-    COALESCE(subq_40.metric_time__year, subq_47.metric_time__year)
-) subq_48
+FROM month_start_bookings_and_more_by_year

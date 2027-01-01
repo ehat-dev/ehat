@@ -4,31 +4,21 @@ docstring:
   Tests a distinct values query with a metric in the query-level where filter.
 sql_engine: Redshift
 ---
--- Join Standard Outputs
--- Select: ['listing', 'listing__bookings']
--- Constrain Output with WHERE
--- Select: ['listing']
--- Write to DataTable
 SELECT
-  lux_listing_mapping_src_28000.listing_id AS listing
-FROM ***************************.dim_lux_listing_id_mapping lux_listing_mapping_src_28000
+  dim_lux_listing_id_mapping.listing_id AS listing
+FROM ***************************.dim_lux_listing_id_mapping
 FULL OUTER JOIN (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
-  -- Select: ['__bookings', 'listing']
-  -- Select: ['__bookings', 'listing']
-  -- Aggregate Inputs for Simple Metrics
-  -- Compute Metrics via Expressions
-  -- Select: ['listing', 'listing__bookings']
   SELECT
     listing_id AS listing
     , SUM(1) AS listing__bookings
-  FROM ***************************.fct_bookings bookings_source_src_28000
+  FROM ***************************.fct_bookings
   GROUP BY
     listing_id
-) subq_27
+) bookings_by_listing
 ON
-  lux_listing_mapping_src_28000.listing_id = subq_27.listing
-WHERE subq_27.listing__bookings > 2
+  dim_lux_listing_id_mapping.listing_id = bookings_by_listing.listing
+WHERE bookings_by_listing.listing__bookings > 2
 GROUP BY
-  lux_listing_mapping_src_28000.listing_id
+  dim_lux_listing_id_mapping.listing_id

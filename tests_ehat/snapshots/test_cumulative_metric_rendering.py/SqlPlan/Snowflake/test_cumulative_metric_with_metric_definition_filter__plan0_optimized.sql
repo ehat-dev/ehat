@@ -5,38 +5,28 @@ docstring:
 sql_engine: Snowflake
 ---
 -- Join Self Over Time Range
--- Select: ['__revenue', 'metric_time__day']
--- Aggregate Inputs for Simple Metrics
--- Compute Metrics via Expressions
--- Compute Metrics via Expressions
--- Write to DataTable
 SELECT
-  subq_27.ds AS metric_time__day
-  , SUM(subq_25.__revenue) AS trailing_2_months_revenue_with_filter
-FROM ***************************.mf_time_spine subq_27
+  mf_time_spine.ds AS metric_time__day
+  , SUM(revenue_by_day.__revenue) AS trailing_2_months_revenue_with_filter
+FROM ***************************.mf_time_spine
 INNER JOIN (
-  -- Join Standard Outputs
-  -- Select: ['__revenue', 'user__home_state_latest', 'metric_time__day']
-  -- Constrain Output with WHERE
-  -- Select: ['__revenue', 'metric_time__day']
-  -- Aggregate Inputs for Simple Metrics
   SELECT
-    DATE_TRUNC('day', revenue_src_28000.created_at) AS metric_time__day
-    , SUM(revenue_src_28000.revenue) AS __revenue
-  FROM ***************************.fct_revenue revenue_src_28000
+    DATE_TRUNC('day', fct_revenue.created_at) AS metric_time__day
+    , SUM(fct_revenue.revenue) AS __revenue
+  FROM ***************************.fct_revenue
   LEFT OUTER JOIN
-    ***************************.dim_users_latest users_latest_src_28000
+    ***************************.dim_users_latest
   ON
-    revenue_src_28000.user_id = users_latest_src_28000.user_id
-  WHERE users_latest_src_28000.home_state_latest = 'CA'
+    fct_revenue.user_id = dim_users_latest.user_id
+  WHERE dim_users_latest.home_state_latest = 'CA'
   GROUP BY
-    DATE_TRUNC('day', revenue_src_28000.created_at)
-) subq_25
+    DATE_TRUNC('day', fct_revenue.created_at)
+) revenue_by_day
 ON
   (
-    subq_25.metric_time__day <= subq_27.ds
+    revenue_by_day.metric_time__day <= mf_time_spine.ds
   ) AND (
-    subq_25.metric_time__day > DATEADD(month, -2, subq_27.ds)
+    revenue_by_day.metric_time__day > DATEADD(month, -2, mf_time_spine.ds)
   )
 GROUP BY
-  subq_27.ds
+  mf_time_spine.ds

@@ -9,16 +9,9 @@ docstring:
   The specific scenario is less important here than that it match one that should not be pushed down.
 sql_engine: Postgres
 ---
--- Join Standard Outputs
--- Select: ['__bookings', 'listing__country_latest', 'booking__is_instant', 'listing__is_lux_latest']
--- Constrain Output with WHERE
--- Select: ['__bookings', 'listing__country_latest']
--- Aggregate Inputs for Simple Metrics
--- Compute Metrics via Expressions
--- Write to DataTable
 SELECT
-  listings_latest_src_28000.country AS listing__country_latest
-  , SUM(subq_12.__bookings) AS bookings
+  dim_listings_latest.country AS listing__country_latest
+  , SUM(fct_bookings_rows.__bookings) AS bookings
 FROM (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
@@ -26,12 +19,12 @@ FROM (
     listing_id AS listing
     , is_instant AS booking__is_instant
     , 1 AS __bookings
-  FROM ***************************.fct_bookings bookings_source_src_28000
-) subq_12
+  FROM ***************************.fct_bookings
+) fct_bookings_rows
 LEFT OUTER JOIN
-  ***************************.dim_listings_latest listings_latest_src_28000
+  ***************************.dim_listings_latest
 ON
-  subq_12.listing = listings_latest_src_28000.listing_id
-WHERE subq_12.booking__is_instant OR listings_latest_src_28000.is_lux
+  fct_bookings_rows.listing = dim_listings_latest.listing_id
+WHERE fct_bookings_rows.booking__is_instant OR dim_listings_latest.is_lux
 GROUP BY
-  listings_latest_src_28000.country
+  dim_listings_latest.country

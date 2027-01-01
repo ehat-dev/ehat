@@ -4,16 +4,7 @@ docstring:
   Tests a metric query with various aliases.
 sql_engine: DuckDB
 ---
--- Join Standard Outputs
--- Select: ['__bookings', 'listing__capacity_latest', 'metric_time__day', 'listing', 'listing__booking_fees']
--- Constrain Output with WHERE
--- Select: ['__bookings', 'listing__capacity_latest', 'metric_time__day', 'listing']
--- Aggregate Inputs for Simple Metrics
--- Compute Metrics via Expressions
--- Order By ['bookings', 'metric_time__day', 'listing__capacity_latest', 'listing']
--- Change Column Aliases
--- Write to DataTable
-WITH sma_28009_cte AS (
+WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
@@ -21,44 +12,42 @@ WITH sma_28009_cte AS (
     , listing_id AS listing
     , 1 AS __bookings
     , booking_value AS __booking_value
-  FROM ***************************.fct_bookings bookings_source_src_28000
+  FROM ***************************.fct_bookings
 )
 
-SELECT
-  sma_28009_cte.metric_time__day AS booking_day
-  , sma_28009_cte.listing AS listing_id
-  , listings_latest_src_28000.capacity AS listing_capacity
-  , SUM(sma_28009_cte.__bookings) AS bookings_alias
-FROM sma_28009_cte
-LEFT OUTER JOIN (
-  -- Compute Metrics via Expressions
-  -- Select: ['listing', 'listing__booking_fees']
+, booking_value_by_listing AS (
+  SELECT
+    listing
+    , SUM(__booking_value) AS booking_value
+  FROM fct_bookings_rows
+  GROUP BY
+    listing
+)
+
+, booking_fees_by_listing AS (
   SELECT
     listing
     , booking_value * 0.05 AS listing__booking_fees
-  FROM (
-    -- Read From CTE For node_id=sma_28009
-    -- Select: ['__booking_value', 'listing']
-    -- Select: ['__booking_value', 'listing']
-    -- Aggregate Inputs for Simple Metrics
-    -- Compute Metrics via Expressions
-    SELECT
-      listing
-      , SUM(__booking_value) AS booking_value
-    FROM sma_28009_cte
-    GROUP BY
-      listing
-  ) subq_36
-) subq_38
-ON
-  sma_28009_cte.listing = subq_38.listing
+  FROM booking_value_by_listing
+)
+
+SELECT
+  fct_bookings_rows.metric_time__day AS booking_day
+  , fct_bookings_rows.listing AS listing_id
+  , dim_listings_latest.capacity AS listing_capacity
+  , SUM(fct_bookings_rows.__bookings) AS bookings_alias
+FROM fct_bookings_rows
 LEFT OUTER JOIN
-  ***************************.dim_listings_latest listings_latest_src_28000
+  booking_fees_by_listing
 ON
-  sma_28009_cte.listing = listings_latest_src_28000.listing_id
-WHERE subq_38.listing__booking_fees > 2
+  fct_bookings_rows.listing = booking_fees_by_listing.listing
+LEFT OUTER JOIN
+  ***************************.dim_listings_latest
+ON
+  fct_bookings_rows.listing = dim_listings_latest.listing_id
+WHERE booking_fees_by_listing.listing__booking_fees > 2
 GROUP BY
-  sma_28009_cte.metric_time__day
-  , sma_28009_cte.listing
-  , listings_latest_src_28000.capacity
+  fct_bookings_rows.metric_time__day
+  , fct_bookings_rows.listing
+  , dim_listings_latest.capacity
 ORDER BY bookings_alias, booking_day, listing_capacity, listing_id

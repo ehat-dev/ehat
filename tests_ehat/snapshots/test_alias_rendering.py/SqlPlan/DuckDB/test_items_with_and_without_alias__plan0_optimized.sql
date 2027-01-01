@@ -6,18 +6,11 @@ sql_engine: DuckDB
 ---
 -- Read Elements From Semantic Model 'bookings_source'
 -- Metric Time Dimension 'ds'
--- Select: ['__bookings', 'booking__is_instant']
--- Select: ['__bookings', 'booking__is_instant']
--- Aggregate Inputs for Simple Metrics
--- Compute Metrics via Expressions
--- Order By ['bookings', 'booking__is_instant']
--- Change Column Aliases
--- Write to DataTable
 SELECT
   is_instant AS aliased_is_instant
   , is_instant AS booking__is_instant
   , SUM(1) AS bookings
-FROM ***************************.fct_bookings bookings_source_src_28000
+FROM ***************************.fct_bookings
 GROUP BY
   is_instant
 ORDER BY bookings, aliased_is_instant

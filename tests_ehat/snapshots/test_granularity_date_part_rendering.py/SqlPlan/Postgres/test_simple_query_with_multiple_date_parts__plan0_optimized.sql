@@ -4,27 +4,6 @@ sql_engine: Postgres
 ---
 -- Read Elements From Semantic Model 'bookings_source'
 -- Metric Time Dimension 'ds'
--- Select: [
---   '__bookings',
---   'metric_time__extract_day',
---   'metric_time__extract_dow',
---   'metric_time__extract_doy',
---   'metric_time__extract_month',
---   'metric_time__extract_quarter',
---   'metric_time__extract_year',
--- ]
--- Select: [
---   '__bookings',
---   'metric_time__extract_day',
---   'metric_time__extract_dow',
---   'metric_time__extract_doy',
---   'metric_time__extract_month',
---   'metric_time__extract_quarter',
---   'metric_time__extract_year',
--- ]
--- Aggregate Inputs for Simple Metrics
--- Compute Metrics via Expressions
--- Write to DataTable
 SELECT
   EXTRACT(year FROM ds) AS metric_time__extract_year
   , EXTRACT(quarter FROM ds) AS metric_time__extract_quarter
@@ -33,7 +12,7 @@ SELECT
   , EXTRACT(isodow FROM ds) AS metric_time__extract_dow
   , EXTRACT(doy FROM ds) AS metric_time__extract_doy
   , SUM(1) AS bookings
-FROM ***************************.fct_bookings bookings_source_src_28000
+FROM ***************************.fct_bookings
 GROUP BY
   EXTRACT(year FROM ds)
   , EXTRACT(quarter FROM ds)

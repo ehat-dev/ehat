@@ -4,52 +4,51 @@ docstring:
   Tests rendering a query for a cumulative window metric queried with non-default grain.
 sql_engine: BigQuery
 ---
--- Re-aggregate Metric via Group By
--- Write to DataTable
-SELECT
-  metric_time__year
-  , trailing_2_months_revenue
-FROM (
-  -- Compute Metrics via Expressions
-  -- Compute Metrics via Expressions
+WITH revenue_by_day_and_year AS (
+  -- Read Elements From Semantic Model 'revenue'
+  -- Metric Time Dimension 'ds'
+  SELECT
+    TIMESTAMP_TRUNC(created_at, day) AS metric_time__day
+    , TIMESTAMP_TRUNC(created_at, year) AS metric_time__year
+    , SUM(revenue) AS __revenue
+  FROM ***************************.fct_revenue
+  GROUP BY
+    metric_time__day
+    , metric_time__year
+)
+
+, revenue_by_day_and_year_2 AS (
+  -- Join Self Over Time Range
+  SELECT
+    mf_time_spine.ds AS metric_time__day
+    , TIMESTAMP_TRUNC(mf_time_spine.ds, year) AS metric_time__year
+    , SUM(revenue_by_day_and_year.__revenue) AS __revenue
+  FROM ***************************.mf_time_spine
+  INNER JOIN
+    revenue_by_day_and_year
+  ON
+    (
+      revenue_by_day_and_year.metric_time__day <= mf_time_spine.ds
+    ) AND (
+      revenue_by_day_and_year.metric_time__day > DATE_SUB(CAST(mf_time_spine.ds AS DATETIME), INTERVAL 2 month)
+    )
+  GROUP BY
+    metric_time__day
+    , metric_time__year
+)
+
+, trailing_2_months_revenue_by_year AS (
   -- Window Function for Metric Re-aggregation
   SELECT
     metric_time__year
     , AVG(__revenue) OVER (PARTITION BY metric_time__year) AS trailing_2_months_revenue
-  FROM (
-    -- Join Self Over Time Range
-    -- Select: ['__revenue', 'metric_time__year', 'metric_time__day']
-    -- Aggregate Inputs for Simple Metrics
-    SELECT
-      subq_17.ds AS metric_time__day
-      , TIMESTAMP_TRUNC(subq_17.ds, year) AS metric_time__year
-      , SUM(subq_15.__revenue) AS __revenue
-    FROM ***************************.mf_time_spine subq_17
-    INNER JOIN (
-      -- Read Elements From Semantic Model 'revenue'
-      -- Metric Time Dimension 'ds'
-      -- Select: ['__revenue', 'metric_time__year', 'metric_time__day']
-      -- Aggregate Inputs for Simple Metrics
-      SELECT
-        TIMESTAMP_TRUNC(created_at, day) AS metric_time__day
-        , TIMESTAMP_TRUNC(created_at, year) AS metric_time__year
-        , SUM(revenue) AS __revenue
-      FROM ***************************.fct_revenue revenue_src_28000
-      GROUP BY
-        metric_time__day
-        , metric_time__year
-    ) subq_15
-    ON
-      (
-        subq_15.metric_time__day <= subq_17.ds
-      ) AND (
-        subq_15.metric_time__day > DATE_SUB(CAST(subq_17.ds AS DATETIME), INTERVAL 2 month)
-      )
-    GROUP BY
-      metric_time__day
-      , metric_time__year
-  ) subq_20
-) subq_23
+  FROM revenue_by_day_and_year_2
+)
+
+SELECT
+  metric_time__year
+  , trailing_2_months_revenue
+FROM trailing_2_months_revenue_by_year
 GROUP BY
   metric_time__year
   , trailing_2_months_revenue

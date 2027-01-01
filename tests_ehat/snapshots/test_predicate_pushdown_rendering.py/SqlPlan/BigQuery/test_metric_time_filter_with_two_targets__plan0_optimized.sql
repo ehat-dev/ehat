@@ -7,16 +7,9 @@ docstring:
   TODO: support metric time pushdown
 sql_engine: BigQuery
 ---
--- Join Standard Outputs
--- Select: ['__bookings', 'listing__country_latest', 'metric_time__day']
--- Constrain Output with WHERE
--- Select: ['__bookings', 'listing__country_latest']
--- Aggregate Inputs for Simple Metrics
--- Compute Metrics via Expressions
--- Write to DataTable
 SELECT
-  listings_latest_src_28000.country AS listing__country_latest
-  , SUM(subq_12.__bookings) AS bookings
+  dim_listings_latest.country AS listing__country_latest
+  , SUM(fct_bookings_rows.__bookings) AS bookings
 FROM (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
@@ -24,12 +17,12 @@ FROM (
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , listing_id AS listing
     , 1 AS __bookings
-  FROM ***************************.fct_bookings bookings_source_src_28000
-) subq_12
+  FROM ***************************.fct_bookings
+) fct_bookings_rows
 LEFT OUTER JOIN
-  ***************************.dim_listings_latest listings_latest_src_28000
+  ***************************.dim_listings_latest
 ON
-  subq_12.listing = listings_latest_src_28000.listing_id
-WHERE subq_12.metric_time__day = '2024-01-01'
+  fct_bookings_rows.listing = dim_listings_latest.listing_id
+WHERE fct_bookings_rows.metric_time__day = '2024-01-01'
 GROUP BY
   listing__country_latest

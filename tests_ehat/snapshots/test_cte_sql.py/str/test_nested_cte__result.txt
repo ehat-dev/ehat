@@ -8,223 +8,227 @@ docstring:
   `metric_level_0_index_1`. In addition, a CTE can be generated for `bookings` since it's an input metric to both.
 ---
 sql_without_cte:
-  -- Combine Aggregated Outputs
-  -- Write to DataTable
-  SELECT
-    COALESCE(subq_10.metric_time__day, subq_14.metric_time__day) AS metric_time__day
-    , MAX(subq_10.metric_level_1_index_0) AS metric_level_1_index_0
-    , MAX(subq_14.metric_level_1_index_1) AS metric_level_1_index_1
-  FROM (
-    -- Compute Metrics via Expressions
-    SELECT
-      metric_time__day
-      , metric_level_0_index_0 + metric_level_0_index_1 AS metric_level_1_index_0
-    FROM (
-      -- Combine Aggregated Outputs
-      SELECT
-        COALESCE(subq_6.metric_time__day, subq_8.metric_time__day) AS metric_time__day
-        , MAX(subq_6.metric_level_0_index_0) AS metric_level_0_index_0
-        , MAX(subq_8.metric_level_0_index_1) AS metric_level_0_index_1
-      FROM (
-        -- Compute Metrics via Expressions
-        SELECT
-          metric_time__day
-          , bookings AS metric_level_0_index_0
-        FROM (
-          -- Read Elements From Semantic Model 'bookings_source'
-          -- Metric Time Dimension 'ds'
-          -- Select: ['__bookings', 'metric_time__day']
-          -- Select: ['__bookings', 'metric_time__day']
-          -- Aggregate Inputs for Simple Metrics
-          -- Compute Metrics via Expressions
-          SELECT
-            DATE_TRUNC('day', ds) AS metric_time__day
-            , SUM(1) AS bookings
-          FROM ***************************.bookings_source bookings_source_src_34000
-          GROUP BY
-            DATE_TRUNC('day', ds)
-        ) subq_5
-      ) subq_6
-      FULL OUTER JOIN (
-        -- Compute Metrics via Expressions
-        SELECT
-          metric_time__day
-          , bookings AS metric_level_0_index_1
-        FROM (
-          -- Read Elements From Semantic Model 'bookings_source'
-          -- Metric Time Dimension 'ds'
-          -- Select: ['__bookings', 'metric_time__day']
-          -- Select: ['__bookings', 'metric_time__day']
-          -- Aggregate Inputs for Simple Metrics
-          -- Compute Metrics via Expressions
-          SELECT
-            DATE_TRUNC('day', ds) AS metric_time__day
-            , SUM(1) AS bookings
-          FROM ***************************.bookings_source bookings_source_src_34000
-          GROUP BY
-            DATE_TRUNC('day', ds)
-        ) subq_7
-      ) subq_8
-      ON
-        subq_6.metric_time__day = subq_8.metric_time__day
-      GROUP BY
-        COALESCE(subq_6.metric_time__day, subq_8.metric_time__day)
-    ) subq_9
-  ) subq_10
-  FULL OUTER JOIN (
-    -- Compute Metrics via Expressions
-    SELECT
-      metric_time__day
-      , metric_level_0_index_0 + metric_level_0_index_1 AS metric_level_1_index_1
-    FROM (
-      -- Combine Aggregated Outputs
-      SELECT
-        COALESCE(subq_11.metric_time__day, subq_12.metric_time__day) AS metric_time__day
-        , MAX(subq_11.metric_level_0_index_0) AS metric_level_0_index_0
-        , MAX(subq_12.metric_level_0_index_1) AS metric_level_0_index_1
-      FROM (
-        -- Compute Metrics via Expressions
-        SELECT
-          metric_time__day
-          , bookings AS metric_level_0_index_0
-        FROM (
-          -- Read Elements From Semantic Model 'bookings_source'
-          -- Metric Time Dimension 'ds'
-          -- Select: ['__bookings', 'metric_time__day']
-          -- Select: ['__bookings', 'metric_time__day']
-          -- Aggregate Inputs for Simple Metrics
-          -- Compute Metrics via Expressions
-          SELECT
-            DATE_TRUNC('day', ds) AS metric_time__day
-            , SUM(1) AS bookings
-          FROM ***************************.bookings_source bookings_source_src_34000
-          GROUP BY
-            DATE_TRUNC('day', ds)
-        ) subq_5
-      ) subq_11
-      FULL OUTER JOIN (
-        -- Compute Metrics via Expressions
-        SELECT
-          metric_time__day
-          , bookings AS metric_level_0_index_1
-        FROM (
-          -- Read Elements From Semantic Model 'bookings_source'
-          -- Metric Time Dimension 'ds'
-          -- Select: ['__bookings', 'metric_time__day']
-          -- Select: ['__bookings', 'metric_time__day']
-          -- Aggregate Inputs for Simple Metrics
-          -- Compute Metrics via Expressions
-          SELECT
-            DATE_TRUNC('day', ds) AS metric_time__day
-            , SUM(1) AS bookings
-          FROM ***************************.bookings_source bookings_source_src_34000
-          GROUP BY
-            DATE_TRUNC('day', ds)
-        ) subq_7
-      ) subq_12
-      ON
-        subq_11.metric_time__day = subq_12.metric_time__day
-      GROUP BY
-        COALESCE(subq_11.metric_time__day, subq_12.metric_time__day)
-    ) subq_13
-  ) subq_14
-  ON
-    subq_10.metric_time__day = subq_14.metric_time__day
-  GROUP BY
-    COALESCE(subq_10.metric_time__day, subq_14.metric_time__day)
-
-
-sql_with_cte:
-  -- Combine Aggregated Outputs
-  -- Write to DataTable
-  WITH cm_0_cte AS (
+  WITH bookings_by_day AS (
     -- Read Elements From Semantic Model 'bookings_source'
     -- Metric Time Dimension 'ds'
-    -- Select: ['__bookings', 'metric_time__day']
-    -- Select: ['__bookings', 'metric_time__day']
-    -- Aggregate Inputs for Simple Metrics
-    -- Compute Metrics via Expressions
     SELECT
       DATE_TRUNC('day', ds) AS metric_time__day
       , SUM(1) AS bookings
-    FROM ***************************.bookings_source bookings_source_src_34000
+    FROM ***************************.bookings_source
     GROUP BY
       DATE_TRUNC('day', ds)
   )
 
-  , cm_1_cte AS (
-    -- Compute Metrics via Expressions
+  , metric_level_0_index_0_by_day AS (
     SELECT
       metric_time__day
       , bookings AS metric_level_0_index_0
-    FROM (
-      -- Read From CTE For node_id=cm_0
-      SELECT
-        metric_time__day
-        , bookings
-      FROM cm_0_cte
-    ) subq_21
+    FROM bookings_by_day
   )
 
-  , cm_2_cte AS (
-    -- Compute Metrics via Expressions
+  , bookings_by_day_2 AS (
+    -- Read Elements From Semantic Model 'bookings_source'
+    -- Metric Time Dimension 'ds'
+    SELECT
+      DATE_TRUNC('day', ds) AS metric_time__day
+      , SUM(1) AS bookings
+    FROM ***************************.bookings_source
+    GROUP BY
+      DATE_TRUNC('day', ds)
+  )
+
+  , metric_level_0_index_1_by_day AS (
     SELECT
       metric_time__day
       , bookings AS metric_level_0_index_1
-    FROM (
-      -- Read From CTE For node_id=cm_0
-      SELECT
-        metric_time__day
-        , bookings
-      FROM cm_0_cte
-    ) subq_23
+    FROM bookings_by_day_2
   )
 
-  SELECT
-    COALESCE(subq_26.metric_time__day, subq_30.metric_time__day) AS metric_time__day
-    , MAX(subq_26.metric_level_1_index_0) AS metric_level_1_index_0
-    , MAX(subq_30.metric_level_1_index_1) AS metric_level_1_index_1
-  FROM (
-    -- Compute Metrics via Expressions
+  , metric_level_0_index_0_and_more_by_day AS (
+    -- Combine Aggregated Outputs
+    SELECT
+      COALESCE(metric_level_0_index_0_by_day.metric_time__day, metric_level_0_index_1_by_day.metric_time__day) AS metric_time__day
+      , MAX(metric_level_0_index_0_by_day.metric_level_0_index_0) AS metric_level_0_index_0
+      , MAX(metric_level_0_index_1_by_day.metric_level_0_index_1) AS metric_level_0_index_1
+    FROM metric_level_0_index_0_by_day
+    FULL OUTER JOIN
+      metric_level_0_index_1_by_day
+    ON
+      metric_level_0_index_0_by_day.metric_time__day = metric_level_0_index_1_by_day.metric_time__day
+    GROUP BY
+      COALESCE(metric_level_0_index_0_by_day.metric_time__day, metric_level_0_index_1_by_day.metric_time__day)
+  )
+
+  , metric_level_1_index_0_by_day AS (
     SELECT
       metric_time__day
       , metric_level_0_index_0 + metric_level_0_index_1 AS metric_level_1_index_0
-    FROM (
-      -- Combine Aggregated Outputs
-      SELECT
-        COALESCE(cm_1_cte.metric_time__day, cm_2_cte.metric_time__day) AS metric_time__day
-        , MAX(cm_1_cte.metric_level_0_index_0) AS metric_level_0_index_0
-        , MAX(cm_2_cte.metric_level_0_index_1) AS metric_level_0_index_1
-      FROM cm_1_cte
-      FULL OUTER JOIN
-        cm_2_cte
-      ON
-        cm_1_cte.metric_time__day = cm_2_cte.metric_time__day
-      GROUP BY
-        COALESCE(cm_1_cte.metric_time__day, cm_2_cte.metric_time__day)
-    ) subq_25
-  ) subq_26
-  FULL OUTER JOIN (
-    -- Compute Metrics via Expressions
+    FROM metric_level_0_index_0_and_more_by_day
+  )
+
+  , bookings_by_day_3 AS (
+    -- Read Elements From Semantic Model 'bookings_source'
+    -- Metric Time Dimension 'ds'
+    SELECT
+      DATE_TRUNC('day', ds) AS metric_time__day
+      , SUM(1) AS bookings
+    FROM ***************************.bookings_source
+    GROUP BY
+      DATE_TRUNC('day', ds)
+  )
+
+  , metric_level_0_index_0_by_day_2 AS (
+    SELECT
+      metric_time__day
+      , bookings AS metric_level_0_index_0
+    FROM bookings_by_day_3
+  )
+
+  , bookings_by_day_4 AS (
+    -- Read Elements From Semantic Model 'bookings_source'
+    -- Metric Time Dimension 'ds'
+    SELECT
+      DATE_TRUNC('day', ds) AS metric_time__day
+      , SUM(1) AS bookings
+    FROM ***************************.bookings_source
+    GROUP BY
+      DATE_TRUNC('day', ds)
+  )
+
+  , metric_level_0_index_1_by_day_2 AS (
+    SELECT
+      metric_time__day
+      , bookings AS metric_level_0_index_1
+    FROM bookings_by_day_4
+  )
+
+  , combined_metric_level_0_index_0_and_more_by_day AS (
+    -- Combine Aggregated Outputs
+    SELECT
+      COALESCE(metric_level_0_index_0_by_day_2.metric_time__day, metric_level_0_index_1_by_day_2.metric_time__day) AS metric_time__day
+      , MAX(metric_level_0_index_0_by_day_2.metric_level_0_index_0) AS metric_level_0_index_0
+      , MAX(metric_level_0_index_1_by_day_2.metric_level_0_index_1) AS metric_level_0_index_1
+    FROM metric_level_0_index_0_by_day_2
+    FULL OUTER JOIN
+      metric_level_0_index_1_by_day_2
+    ON
+      metric_level_0_index_0_by_day_2.metric_time__day = metric_level_0_index_1_by_day_2.metric_time__day
+    GROUP BY
+      COALESCE(metric_level_0_index_0_by_day_2.metric_time__day, metric_level_0_index_1_by_day_2.metric_time__day)
+  )
+
+  , metric_level_1_index_1_by_day AS (
     SELECT
       metric_time__day
       , metric_level_0_index_0 + metric_level_0_index_1 AS metric_level_1_index_1
-    FROM (
-      -- Combine Aggregated Outputs
-      SELECT
-        COALESCE(cm_1_cte.metric_time__day, cm_2_cte.metric_time__day) AS metric_time__day
-        , MAX(cm_1_cte.metric_level_0_index_0) AS metric_level_0_index_0
-        , MAX(cm_2_cte.metric_level_0_index_1) AS metric_level_0_index_1
-      FROM cm_1_cte
-      FULL OUTER JOIN
-        cm_2_cte
-      ON
-        cm_1_cte.metric_time__day = cm_2_cte.metric_time__day
-      GROUP BY
-        COALESCE(cm_1_cte.metric_time__day, cm_2_cte.metric_time__day)
-    ) subq_29
-  ) subq_30
+    FROM combined_metric_level_0_index_0_and_more_by_day
+  )
+
+  SELECT
+    COALESCE(metric_level_1_index_0_by_day.metric_time__day, metric_level_1_index_1_by_day.metric_time__day) AS metric_time__day
+    , MAX(metric_level_1_index_0_by_day.metric_level_1_index_0) AS metric_level_1_index_0
+    , MAX(metric_level_1_index_1_by_day.metric_level_1_index_1) AS metric_level_1_index_1
+  FROM metric_level_1_index_0_by_day
+  FULL OUTER JOIN
+    metric_level_1_index_1_by_day
   ON
-    subq_26.metric_time__day = subq_30.metric_time__day
+    metric_level_1_index_0_by_day.metric_time__day = metric_level_1_index_1_by_day.metric_time__day
   GROUP BY
-    COALESCE(subq_26.metric_time__day, subq_30.metric_time__day)
+    COALESCE(metric_level_1_index_0_by_day.metric_time__day, metric_level_1_index_1_by_day.metric_time__day)
+
+
+sql_with_cte:
+  WITH bookings_by_day AS (
+    -- Read Elements From Semantic Model 'bookings_source'
+    -- Metric Time Dimension 'ds'
+    SELECT
+      DATE_TRUNC('day', ds) AS metric_time__day
+      , SUM(1) AS bookings
+    FROM ***************************.bookings_source
+    GROUP BY
+      DATE_TRUNC('day', ds)
+  )
+
+  , bookings_by_day_2 AS (
+    SELECT
+      metric_time__day
+      , bookings
+    FROM bookings_by_day
+  )
+
+  , metric_level_0_index_0_by_day AS (
+    SELECT
+      metric_time__day
+      , bookings AS metric_level_0_index_0
+    FROM bookings_by_day_2
+  )
+
+  , bookings_by_day_3 AS (
+    SELECT
+      metric_time__day
+      , bookings
+    FROM bookings_by_day
+  )
+
+  , metric_level_0_index_1_by_day AS (
+    SELECT
+      metric_time__day
+      , bookings AS metric_level_0_index_1
+    FROM bookings_by_day_3
+  )
+
+  , metric_level_0_index_0_and_more_by_day AS (
+    -- Combine Aggregated Outputs
+    SELECT
+      COALESCE(metric_level_0_index_0_by_day.metric_time__day, metric_level_0_index_1_by_day.metric_time__day) AS metric_time__day
+      , MAX(metric_level_0_index_0_by_day.metric_level_0_index_0) AS metric_level_0_index_0
+      , MAX(metric_level_0_index_1_by_day.metric_level_0_index_1) AS metric_level_0_index_1
+    FROM metric_level_0_index_0_by_day
+    FULL OUTER JOIN
+      metric_level_0_index_1_by_day
+    ON
+      metric_level_0_index_0_by_day.metric_time__day = metric_level_0_index_1_by_day.metric_time__day
+    GROUP BY
+      COALESCE(metric_level_0_index_0_by_day.metric_time__day, metric_level_0_index_1_by_day.metric_time__day)
+  )
+
+  , metric_level_1_index_0_by_day AS (
+    SELECT
+      metric_time__day
+      , metric_level_0_index_0 + metric_level_0_index_1 AS metric_level_1_index_0
+    FROM metric_level_0_index_0_and_more_by_day
+  )
+
+  , combined_metric_level_0_index_0_and_more_by_day AS (
+    -- Combine Aggregated Outputs
+    SELECT
+      COALESCE(metric_level_0_index_0_by_day.metric_time__day, metric_level_0_index_1_by_day.metric_time__day) AS metric_time__day
+      , MAX(metric_level_0_index_0_by_day.metric_level_0_index_0) AS metric_level_0_index_0
+      , MAX(metric_level_0_index_1_by_day.metric_level_0_index_1) AS metric_level_0_index_1
+    FROM metric_level_0_index_0_by_day
+    FULL OUTER JOIN
+      metric_level_0_index_1_by_day
+    ON
+      metric_level_0_index_0_by_day.metric_time__day = metric_level_0_index_1_by_day.metric_time__day
+    GROUP BY
+      COALESCE(metric_level_0_index_0_by_day.metric_time__day, metric_level_0_index_1_by_day.metric_time__day)
+  )
+
+  , metric_level_1_index_1_by_day AS (
+    SELECT
+      metric_time__day
+      , metric_level_0_index_0 + metric_level_0_index_1 AS metric_level_1_index_1
+    FROM combined_metric_level_0_index_0_and_more_by_day
+  )
+
+  SELECT
+    COALESCE(metric_level_1_index_0_by_day.metric_time__day, metric_level_1_index_1_by_day.metric_time__day) AS metric_time__day
+    , MAX(metric_level_1_index_0_by_day.metric_level_1_index_0) AS metric_level_1_index_0
+    , MAX(metric_level_1_index_1_by_day.metric_level_1_index_1) AS metric_level_1_index_1
+  FROM metric_level_1_index_0_by_day
+  FULL OUTER JOIN
+    metric_level_1_index_1_by_day
+  ON
+    metric_level_1_index_0_by_day.metric_time__day = metric_level_1_index_1_by_day.metric_time__day
+  GROUP BY
+    COALESCE(metric_level_1_index_0_by_day.metric_time__day, metric_level_1_index_1_by_day.metric_time__day)

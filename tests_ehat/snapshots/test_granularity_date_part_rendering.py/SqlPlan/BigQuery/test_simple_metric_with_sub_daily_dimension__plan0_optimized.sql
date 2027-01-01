@@ -4,14 +4,9 @@ sql_engine: BigQuery
 ---
 -- Read Elements From Semantic Model 'users_ds_source'
 -- Metric Time Dimension 'created_at'
--- Select: ['__new_users', 'user__archived_at__hour']
--- Select: ['__new_users', 'user__archived_at__hour']
--- Aggregate Inputs for Simple Metrics
--- Compute Metrics via Expressions
--- Write to DataTable
 SELECT
   TIMESTAMP_TRUNC(archived_at, hour) AS user__archived_at__hour
   , SUM(1) AS new_users
-FROM ***************************.dim_users users_ds_source_src_28000
+FROM ***************************.dim_users
 GROUP BY
   user__archived_at__hour

@@ -2,17 +2,10 @@ test_name: test_scd_group_by_and_coarser_grain
 test_filename: test_query_rendering.py
 sql_engine: DuckDB
 ---
--- Join Standard Outputs
--- Select: ['__family_bookings', 'listing__capacity', 'metric_time__month']
--- Constrain Output with WHERE
--- Select: ['__family_bookings', 'listing__capacity', 'metric_time__month']
--- Aggregate Inputs for Simple Metrics
--- Compute Metrics via Expressions
--- Write to DataTable
 SELECT
-  subq_11.metric_time__month AS metric_time__month
-  , listings_src_26000.capacity AS listing__capacity
-  , SUM(subq_11.__family_bookings) AS family_bookings
+  fct_bookings_rows.metric_time__month AS metric_time__month
+  , dim_listings.capacity AS listing__capacity
+  , SUM(fct_bookings_rows.__family_bookings) AS family_bookings
 FROM (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
@@ -21,25 +14,25 @@ FROM (
     , DATE_TRUNC('month', ds) AS metric_time__month
     , listing_id AS listing
     , 1 AS __family_bookings
-  FROM ***************************.fct_bookings bookings_source_src_26000
-) subq_11
+  FROM ***************************.fct_bookings
+) fct_bookings_rows
 LEFT OUTER JOIN
-  ***************************.dim_listings listings_src_26000
+  ***************************.dim_listings
 ON
   (
-    subq_11.listing = listings_src_26000.listing_id
+    fct_bookings_rows.listing = dim_listings.listing_id
   ) AND (
     (
-      subq_11.metric_time__day >= listings_src_26000.active_from
+      fct_bookings_rows.metric_time__day >= dim_listings.active_from
     ) AND (
       (
-        subq_11.metric_time__day < listings_src_26000.active_to
+        fct_bookings_rows.metric_time__day < dim_listings.active_to
       ) OR (
-        listings_src_26000.active_to IS NULL
+        dim_listings.active_to IS NULL
       )
     )
   )
-WHERE listings_src_26000.capacity > 2
+WHERE dim_listings.capacity > 2
 GROUP BY
-  subq_11.metric_time__month
-  , listings_src_26000.capacity
+  fct_bookings_rows.metric_time__month
+  , dim_listings.capacity

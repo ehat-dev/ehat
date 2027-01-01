@@ -5,16 +5,10 @@ docstring:
 sql_engine: DuckDB
 ---
 -- Read Elements From Semantic Model 'listings_latest'
--- Select: ['listing__capacity_latest', 'listing']
--- Constrain Output with WHERE
--- Select: ['listing__capacity_latest', 'listing']
--- Order By ['listing__capacity_latest', 'listing']
--- Change Column Aliases
--- Write to DataTable
 SELECT
   listing_id
   , capacity AS listing_capacity
-FROM ***************************.dim_listings_latest listings_latest_src_28000
+FROM ***************************.dim_listings_latest
 WHERE capacity > 2
 GROUP BY
   listing_id

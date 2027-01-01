@@ -5,14 +5,9 @@ docstring:
 sql_engine: Redshift
 ---
 -- Read Elements From Semantic Model 'listings_latest'
--- Select: ['listing__country_latest']
--- Constrain Output with WHERE
--- Select: ['listing__country_latest']
--- Order By ['listing__country_latest'] Limit 100
--- Write to DataTable
 SELECT
   country AS listing__country_latest
-FROM ***************************.dim_listings_latest listings_latest_src_28000
+FROM ***************************.dim_listings_latest
 WHERE country = 'us'
 GROUP BY
   country

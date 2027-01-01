@@ -4,14 +4,9 @@ sql_engine: Postgres
 ---
 -- Read Elements From Semantic Model 'listings_latest'
 -- Metric Time Dimension 'ds'
--- Select: ['__listings', 'listing__country_latest']
--- Select: ['__listings', 'listing__country_latest']
--- Aggregate Inputs for Simple Metrics
--- Compute Metrics via Expressions
--- Write to DataTable
 SELECT
   country AS listing__country_latest
   , SUM(1) AS listings
-FROM ***************************.dim_listings_latest listings_latest_src_28000
+FROM ***************************.dim_listings_latest
 GROUP BY
   country

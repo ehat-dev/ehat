@@ -5,17 +5,14 @@ docstring:
 sql_engine: DuckDB
 ---
 -- Calculate min and max
--- Write to DataTable
 SELECT
   MIN(listing__country_latest) AS listing__country_latest__min
   , MAX(listing__country_latest) AS listing__country_latest__max
 FROM (
   -- Read Elements From Semantic Model 'listings_latest'
-  -- Select: ['listing__country_latest']
-  -- Select: ['listing__country_latest']
   SELECT
     country AS listing__country_latest
-  FROM ***************************.dim_listings_latest listings_latest_src_28000
+  FROM ***************************.dim_listings_latest
   GROUP BY
     country
-) subq_6
+) distinct_country_latest

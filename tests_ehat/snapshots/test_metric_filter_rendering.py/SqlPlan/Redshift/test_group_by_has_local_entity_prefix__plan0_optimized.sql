@@ -2,44 +2,34 @@ test_name: test_group_by_has_local_entity_prefix
 test_filename: test_metric_filter_rendering.py
 sql_engine: Redshift
 ---
--- Join Standard Outputs
--- Select: ['__listings', 'user__listing__user__average_booking_value']
--- Constrain Output with WHERE
--- Select: ['__listings']
--- Aggregate Inputs for Simple Metrics
--- Compute Metrics via Expressions
--- Write to DataTable
-WITH sma_28014_cte AS (
+WITH dim_listings_latest_rows AS (
   -- Read Elements From Semantic Model 'listings_latest'
   -- Metric Time Dimension 'ds'
   SELECT
     listing_id AS listing
     , user_id AS "user"
     , 1 AS __listings
-  FROM ***************************.dim_listings_latest listings_latest_src_28000
+  FROM ***************************.dim_listings_latest
+)
+
+, average_booking_value_by_user AS (
+  SELECT
+    dim_listings_latest_rows."user" AS listing__user
+    , AVG(fct_bookings.booking_value) AS listing__user__average_booking_value
+  FROM ***************************.fct_bookings
+  LEFT OUTER JOIN
+    dim_listings_latest_rows
+  ON
+    fct_bookings.listing_id = dim_listings_latest_rows.listing
+  GROUP BY
+    dim_listings_latest_rows."user"
 )
 
 SELECT
-  SUM(sma_28014_cte.__listings) AS listings
-FROM sma_28014_cte
-LEFT OUTER JOIN (
-  -- Join Standard Outputs
-  -- Select: ['__average_booking_value', 'listing__user']
-  -- Select: ['__average_booking_value', 'listing__user']
-  -- Aggregate Inputs for Simple Metrics
-  -- Compute Metrics via Expressions
-  -- Select: ['listing__user', 'listing__user__average_booking_value']
-  SELECT
-    sma_28014_cte."user" AS listing__user
-    , AVG(bookings_source_src_28000.booking_value) AS listing__user__average_booking_value
-  FROM ***************************.fct_bookings bookings_source_src_28000
-  LEFT OUTER JOIN
-    sma_28014_cte
-  ON
-    bookings_source_src_28000.listing_id = sma_28014_cte.listing
-  GROUP BY
-    sma_28014_cte."user"
-) subq_43
+  SUM(dim_listings_latest_rows.__listings) AS listings
+FROM dim_listings_latest_rows
+LEFT OUTER JOIN
+  average_booking_value_by_user
 ON
-  sma_28014_cte."user" = subq_43.listing__user
-WHERE subq_43.listing__user__average_booking_value > 1
+  dim_listings_latest_rows."user" = average_booking_value_by_user.listing__user
+WHERE average_booking_value_by_user.listing__user__average_booking_value > 1

@@ -23,8 +23,8 @@ FROM (
         THEN booking_value
     END) AS average_booking_value
     , MAX(booking_value) AS max_booking_value
-  FROM ***************************.fct_bookings bookings_source_src_28000
+  FROM ***************************.fct_bookings
   GROUP BY
     toStartOfDay(ds)
-) subq_18
+) fct_bookings_by_day
 SETTINGS join_use_nulls = 1

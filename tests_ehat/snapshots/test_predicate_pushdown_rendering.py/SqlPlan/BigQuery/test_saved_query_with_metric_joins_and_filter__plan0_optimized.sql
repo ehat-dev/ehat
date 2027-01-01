@@ -6,94 +6,90 @@ docstring:
   This should produce a SQL query that applies the filter outside of the time spine join.
 sql_engine: BigQuery
 ---
--- Compute Metrics via Expressions
--- Write to DataTable
-WITH pfe_6_cte AS (
+WITH dim_listings_latest_rows AS (
   -- Read Elements From Semantic Model 'listings_latest'
   -- Metric Time Dimension 'ds'
-  -- Select: ['capacity_latest', 'is_lux_latest', 'listing']
   SELECT
     listing_id AS listing
     , is_lux AS is_lux_latest
     , capacity AS capacity_latest
-  FROM ***************************.dim_listings_latest listings_latest_src_28000
+  FROM ***************************.dim_listings_latest
+)
+
+, fct_bookings_rows AS (
+  -- Read Elements From Semantic Model 'bookings_source'
+  -- Metric Time Dimension 'ds'
+  SELECT
+    TIMESTAMP_TRUNC(ds, day) AS metric_time__day
+    , listing_id AS listing
+    , 1 AS __bookings
+  FROM ***************************.fct_bookings
+)
+
+, bookings_by_capacity_latest AS (
+  SELECT
+    dim_listings_latest_rows.capacity_latest AS listing__capacity_latest
+    , SUM(fct_bookings_rows.__bookings) AS bookings
+  FROM fct_bookings_rows
+  LEFT OUTER JOIN
+    dim_listings_latest_rows
+  ON
+    fct_bookings_rows.listing = dim_listings_latest_rows.listing
+  WHERE (
+    dim_listings_latest_rows.is_lux_latest
+  ) AND (
+    fct_bookings_rows.metric_time__day >= '2020-01-02'
+  )
+  GROUP BY
+    listing__capacity_latest
+)
+
+, fct_views_rows AS (
+  -- Read Elements From Semantic Model 'views_source'
+  -- Metric Time Dimension 'ds'
+  SELECT
+    TIMESTAMP_TRUNC(ds, day) AS metric_time__day
+    , listing_id AS listing
+    , 1 AS __views
+  FROM ***************************.fct_views
+)
+
+, views_by_capacity_latest AS (
+  SELECT
+    dim_listings_latest_rows.capacity_latest AS listing__capacity_latest
+    , SUM(fct_views_rows.__views) AS views
+  FROM fct_views_rows
+  LEFT OUTER JOIN
+    dim_listings_latest_rows
+  ON
+    fct_views_rows.listing = dim_listings_latest_rows.listing
+  WHERE (
+    dim_listings_latest_rows.is_lux_latest
+  ) AND (
+    fct_views_rows.metric_time__day >= '2020-01-02'
+  )
+  GROUP BY
+    listing__capacity_latest
+)
+
+, bookings_and_views_by_capacity_latest AS (
+  -- Combine Aggregated Outputs
+  SELECT
+    COALESCE(bookings_by_capacity_latest.listing__capacity_latest, views_by_capacity_latest.listing__capacity_latest) AS listing__capacity_latest
+    , MAX(bookings_by_capacity_latest.bookings) AS bookings
+    , MAX(views_by_capacity_latest.views) AS views
+  FROM bookings_by_capacity_latest
+  FULL OUTER JOIN
+    views_by_capacity_latest
+  ON
+    bookings_by_capacity_latest.listing__capacity_latest = views_by_capacity_latest.listing__capacity_latest
+  GROUP BY
+    listing__capacity_latest
 )
 
 SELECT
-  listing__capacity_latest AS listing__capacity_latest
-  , bookings AS bookings
-  , views AS views
+  listing__capacity_latest
+  , bookings
+  , views
   , CAST(bookings AS FLOAT64) / CAST(NULLIF(views, 0) AS FLOAT64) AS bookings_per_view
-FROM (
-  -- Combine Aggregated Outputs
-  SELECT
-    COALESCE(subq_41.listing__capacity_latest, subq_50.listing__capacity_latest) AS listing__capacity_latest
-    , MAX(subq_41.bookings) AS bookings
-    , MAX(subq_50.views) AS views
-  FROM (
-    -- Join Standard Outputs
-    -- Select: ['__bookings', 'listing__capacity_latest', 'listing__is_lux_latest', 'metric_time__day']
-    -- Constrain Output with WHERE
-    -- Select: ['__bookings', 'listing__capacity_latest']
-    -- Aggregate Inputs for Simple Metrics
-    -- Compute Metrics via Expressions
-    SELECT
-      pfe_6_cte.capacity_latest AS listing__capacity_latest
-      , SUM(subq_32.__bookings) AS bookings
-    FROM (
-      -- Read Elements From Semantic Model 'bookings_source'
-      -- Metric Time Dimension 'ds'
-      SELECT
-        TIMESTAMP_TRUNC(ds, day) AS metric_time__day
-        , listing_id AS listing
-        , 1 AS __bookings
-      FROM ***************************.fct_bookings bookings_source_src_28000
-    ) subq_32
-    LEFT OUTER JOIN
-      pfe_6_cte
-    ON
-      subq_32.listing = pfe_6_cte.listing
-    WHERE (
-      pfe_6_cte.is_lux_latest
-    ) AND (
-      subq_32.metric_time__day >= '2020-01-02'
-    )
-    GROUP BY
-      listing__capacity_latest
-  ) subq_41
-  FULL OUTER JOIN (
-    -- Join Standard Outputs
-    -- Select: ['__views', 'listing__capacity_latest', 'listing__is_lux_latest', 'metric_time__day']
-    -- Constrain Output with WHERE
-    -- Select: ['__views', 'listing__capacity_latest']
-    -- Aggregate Inputs for Simple Metrics
-    -- Compute Metrics via Expressions
-    SELECT
-      pfe_6_cte.capacity_latest AS listing__capacity_latest
-      , SUM(subq_43.__views) AS views
-    FROM (
-      -- Read Elements From Semantic Model 'views_source'
-      -- Metric Time Dimension 'ds'
-      SELECT
-        TIMESTAMP_TRUNC(ds, day) AS metric_time__day
-        , listing_id AS listing
-        , 1 AS __views
-      FROM ***************************.fct_views views_source_src_28000
-    ) subq_43
-    LEFT OUTER JOIN
-      pfe_6_cte
-    ON
-      subq_43.listing = pfe_6_cte.listing
-    WHERE (
-      pfe_6_cte.is_lux_latest
-    ) AND (
-      subq_43.metric_time__day >= '2020-01-02'
-    )
-    GROUP BY
-      listing__capacity_latest
-  ) subq_50
-  ON
-    subq_41.listing__capacity_latest = subq_50.listing__capacity_latest
-  GROUP BY
-    listing__capacity_latest
-) subq_51
+FROM bookings_and_views_by_capacity_latest

@@ -4,9 +4,7 @@ docstring:
   Test a query where an offset window metric is queried with one granularity and filtered by a different one.
 sql_engine: Databricks
 ---
--- Compute Metrics via Expressions
--- Write to DataTable
-WITH sma_28009_cte AS (
+WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
@@ -14,63 +12,58 @@ WITH sma_28009_cte AS (
     , DATE_TRUNC('month', ds) AS metric_time__month
     , booking_value AS __booking_value
     , guest_id AS __bookers
-  FROM ***************************.fct_bookings bookings_source_src_28000
+  FROM ***************************.fct_bookings
+)
+
+, filtered_mf_time_spine AS (
+  -- Read From Time Spine 'mf_time_spine'
+  SELECT
+    ds AS metric_time__day
+    , DATE_TRUNC('month', ds) AS metric_time__month
+  FROM ***************************.mf_time_spine
+  WHERE ds = '2020-01-01'
+)
+
+, booking_value_by_month AS (
+  -- Join to Time Spine Dataset
+  SELECT
+    filtered_mf_time_spine.metric_time__month AS metric_time__month
+    , SUM(fct_bookings_rows.__booking_value) AS booking_value
+  FROM filtered_mf_time_spine
+  INNER JOIN
+    fct_bookings_rows
+  ON
+    DATEADD(week, -1, filtered_mf_time_spine.metric_time__day) = fct_bookings_rows.metric_time__day
+  GROUP BY
+    filtered_mf_time_spine.metric_time__month
+)
+
+, bookers_by_month AS (
+  SELECT
+    metric_time__month
+    , COUNT(DISTINCT __bookers) AS bookers
+  FROM fct_bookings_rows
+  WHERE metric_time__day = '2020-01-01'
+  GROUP BY
+    metric_time__month
+)
+
+, booking_value_and_bookers_by_month AS (
+  -- Combine Aggregated Outputs
+  SELECT
+    COALESCE(booking_value_by_month.metric_time__month, bookers_by_month.metric_time__month) AS metric_time__month
+    , MAX(booking_value_by_month.booking_value) AS booking_value
+    , MAX(bookers_by_month.bookers) AS bookers
+  FROM booking_value_by_month
+  FULL OUTER JOIN
+    bookers_by_month
+  ON
+    booking_value_by_month.metric_time__month = bookers_by_month.metric_time__month
+  GROUP BY
+    COALESCE(booking_value_by_month.metric_time__month, bookers_by_month.metric_time__month)
 )
 
 SELECT
-  metric_time__month AS metric_time__month
+  metric_time__month
   , booking_value * 0.05 / bookers AS booking_fees_last_week_per_booker_this_week
-FROM (
-  -- Combine Aggregated Outputs
-  SELECT
-    COALESCE(subq_37.metric_time__month, subq_43.metric_time__month) AS metric_time__month
-    , MAX(subq_37.booking_value) AS booking_value
-    , MAX(subq_43.bookers) AS bookers
-  FROM (
-    -- Join to Time Spine Dataset
-    -- Select: ['__booking_value', 'metric_time__month']
-    -- Select: ['__booking_value', 'metric_time__month']
-    -- Aggregate Inputs for Simple Metrics
-    -- Compute Metrics via Expressions
-    SELECT
-      subq_32.metric_time__month AS metric_time__month
-      , SUM(sma_28009_cte.__booking_value) AS booking_value
-    FROM (
-      -- Read From Time Spine 'mf_time_spine'
-      -- Change Column Aliases
-      -- Select: ['metric_time__day', 'metric_time__month']
-      -- Constrain Output with WHERE
-      -- Select: ['metric_time__day', 'metric_time__month']
-      SELECT
-        ds AS metric_time__day
-        , DATE_TRUNC('month', ds) AS metric_time__month
-      FROM ***************************.mf_time_spine time_spine_src_28006
-      WHERE ds = '2020-01-01'
-    ) subq_32
-    INNER JOIN
-      sma_28009_cte
-    ON
-      DATEADD(week, -1, subq_32.metric_time__day) = sma_28009_cte.metric_time__day
-    GROUP BY
-      subq_32.metric_time__month
-  ) subq_37
-  FULL OUTER JOIN (
-    -- Read From CTE For node_id=sma_28009
-    -- Select: ['__bookers', 'metric_time__month', 'metric_time__day']
-    -- Constrain Output with WHERE
-    -- Select: ['__bookers', 'metric_time__month']
-    -- Aggregate Inputs for Simple Metrics
-    -- Compute Metrics via Expressions
-    SELECT
-      metric_time__month
-      , COUNT(DISTINCT __bookers) AS bookers
-    FROM sma_28009_cte
-    WHERE metric_time__day = '2020-01-01'
-    GROUP BY
-      metric_time__month
-  ) subq_43
-  ON
-    subq_37.metric_time__month = subq_43.metric_time__month
-  GROUP BY
-    COALESCE(subq_37.metric_time__month, subq_43.metric_time__month)
-) subq_44
+FROM booking_value_and_bookers_by_month

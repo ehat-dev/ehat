@@ -4,41 +4,49 @@ docstring:
   Tests a query with 2 simple metrics in the query-level where filter.
 sql_engine: ClickHouse
 ---
-WITH sma_28009_cte AS (
+WITH fct_bookings_rows AS (
   SELECT
     listing_id AS listing
     , 1 AS __bookings
     , guest_id AS __bookers
-  FROM ***************************.fct_bookings bookings_source_src_28000
+  FROM ***************************.fct_bookings
 )
 
-SELECT
-  SUM(subq_38.__listings) AS listings
-FROM (
+, dim_listings_latest_rows AS (
   SELECT
     listing_id AS listing
     , 1 AS __listings
-  FROM ***************************.dim_listings_latest listings_latest_src_28000
-) subq_38
-LEFT OUTER JOIN (
+  FROM ***************************.dim_listings_latest
+)
+
+, bookings_by_listing AS (
   SELECT
     listing
     , SUM(__bookings) AS listing__bookings
-  FROM sma_28009_cte
+  FROM fct_bookings_rows
   GROUP BY
     listing
-) subq_45
-ON
-  subq_38.listing = subq_45.listing
-LEFT OUTER JOIN (
+)
+
+, bookers_by_listing AS (
   SELECT
     listing
     , COUNT(DISTINCT __bookers) AS listing__bookers
-  FROM sma_28009_cte
+  FROM fct_bookings_rows
   GROUP BY
     listing
-) subq_51
+)
+
+SELECT
+  SUM(dim_listings_latest_rows.__listings) AS listings
+FROM dim_listings_latest_rows
+LEFT OUTER JOIN
+  bookings_by_listing
 ON
-  subq_38.listing = subq_51.listing
-WHERE subq_45.listing__bookings > 2 AND subq_51.listing__bookers > 1
+  dim_listings_latest_rows.listing = bookings_by_listing.listing
+LEFT OUTER JOIN
+  bookers_by_listing
+ON
+  dim_listings_latest_rows.listing = bookers_by_listing.listing
+WHERE bookings_by_listing.listing__bookings > 2 AND bookers_by_listing.listing__bookers > 1
 SETTINGS join_use_nulls = 1

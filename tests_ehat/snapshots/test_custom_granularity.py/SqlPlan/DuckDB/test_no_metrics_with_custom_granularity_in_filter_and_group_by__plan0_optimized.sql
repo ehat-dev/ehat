@@ -6,17 +6,13 @@ sql_engine: DuckDB
 ---
 -- Read Elements From Semantic Model 'listings_latest'
 -- Join to Custom Granularity Dataset
--- Select: ['listing__ds__alien_day']
--- Constrain Output with WHERE
--- Select: ['listing__ds__alien_day']
--- Write to DataTable
 SELECT
-  subq_5.alien_day AS listing__ds__alien_day
-FROM ***************************.dim_listings_latest listings_latest_src_28000
+  mf_time_spine.alien_day AS listing__ds__alien_day
+FROM ***************************.dim_listings_latest
 LEFT OUTER JOIN
-  ***************************.mf_time_spine subq_5
+  ***************************.mf_time_spine
 ON
-  DATE_TRUNC('day', listings_latest_src_28000.created_at) = subq_5.ds
-WHERE subq_5.alien_day = '2020-01-01'
+  DATE_TRUNC('day', dim_listings_latest.created_at) = mf_time_spine.ds
+WHERE mf_time_spine.alien_day = '2020-01-01'
 GROUP BY
-  subq_5.alien_day
+  mf_time_spine.alien_day

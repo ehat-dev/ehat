@@ -4,14 +4,9 @@ sql_engine: Databricks
 ---
 -- Read Elements From Semantic Model 'users_ds_source'
 -- Metric Time Dimension 'created_at'
--- Select: ['__new_users', 'user__archived_at__hour']
--- Select: ['__new_users', 'user__archived_at__hour']
--- Aggregate Inputs for Simple Metrics
--- Compute Metrics via Expressions
--- Write to DataTable
 SELECT
   DATE_TRUNC('hour', archived_at) AS user__archived_at__hour
   , SUM(1) AS new_users
-FROM ***************************.dim_users users_ds_source_src_28000
+FROM ***************************.dim_users
 GROUP BY
   DATE_TRUNC('hour', archived_at)

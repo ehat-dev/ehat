@@ -3,12 +3,12 @@ test_filename: test_custom_granularity.py
 sql_engine: ClickHouse
 ---
 SELECT
-  subq_4.alien_day AS booking__ds__alien_day
-FROM ***************************.fct_bookings bookings_source_src_28000
+  mf_time_spine.alien_day AS booking__ds__alien_day
+FROM ***************************.fct_bookings
 LEFT OUTER JOIN
-  ***************************.mf_time_spine subq_4
+  ***************************.mf_time_spine
 ON
-  toStartOfDay(bookings_source_src_28000.ds) = subq_4.ds
+  toStartOfDay(fct_bookings.ds) = mf_time_spine.ds
 GROUP BY
-  subq_4.alien_day
+  mf_time_spine.alien_day
 SETTINGS join_use_nulls = 1
