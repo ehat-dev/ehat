@@ -71,14 +71,8 @@ WITH fct_visits_rows AS (
       , CONCAT(CAST(RANDOM()*100000000 AS INT)::VARCHAR,CAST(RANDOM()*100000000 AS INT)::VARCHAR) AS mf_internal_uuid
     FROM ***************************.fct_buys
   ) fct_buys_rows
-  ON
-    (
-      fct_visits_rows."user" = fct_buys_rows."user"
-    ) AND (
-      (
-        fct_visits_rows.metric_time__day <= fct_buys_rows.metric_time__day
-      )
-    )
+    ON fct_visits_rows."user" = fct_buys_rows."user"
+      AND fct_visits_rows.metric_time__day <= fct_buys_rows.metric_time__day
 )
 
 , fct_buys_with_fct_visits_by_user AS (
@@ -98,10 +92,8 @@ WITH fct_visits_rows AS (
     , MAX(visits_by_user.__visits) AS __visits
     , MAX(fct_buys_with_fct_visits_by_user.__buys) AS __buys
   FROM visits_by_user
-  FULL OUTER JOIN
-    fct_buys_with_fct_visits_by_user
-  ON
-    visits_by_user."user" = fct_buys_with_fct_visits_by_user."user"
+  FULL OUTER JOIN fct_buys_with_fct_visits_by_user
+    ON visits_by_user."user" = fct_buys_with_fct_visits_by_user."user"
   GROUP BY
     COALESCE(visits_by_user."user", fct_buys_with_fct_visits_by_user."user")
 )
@@ -109,8 +101,6 @@ WITH fct_visits_rows AS (
 SELECT
   SUM(dim_listings_latest_rows.__listings) AS listings
 FROM dim_listings_latest_rows
-LEFT OUTER JOIN
-  visits_and_more_by_user
-ON
-  dim_listings_latest_rows."user" = visits_and_more_by_user."user"
+LEFT OUTER JOIN visits_and_more_by_user
+  ON dim_listings_latest_rows."user" = visits_and_more_by_user."user"
 WHERE (CAST(visits_and_more_by_user.__buys AS DOUBLE PRECISION) / CAST(NULLIF(visits_and_more_by_user.__visits, 0) AS DOUBLE PRECISION)) > 2

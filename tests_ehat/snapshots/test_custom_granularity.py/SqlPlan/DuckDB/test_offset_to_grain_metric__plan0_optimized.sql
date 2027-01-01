@@ -12,10 +12,8 @@ WITH fct_bookings_with_mf_time_spine AS (
     , fct_bookings.booking_value AS __booking_value
     , mf_time_spine.alien_day AS metric_time__alien_day
   FROM ***************************.fct_bookings
-  LEFT OUTER JOIN
-    ***************************.mf_time_spine
-  ON
-    DATE_TRUNC('day', fct_bookings.ds) = mf_time_spine.ds
+  LEFT OUTER JOIN ***************************.mf_time_spine
+    ON DATE_TRUNC('day', fct_bookings.ds) = mf_time_spine.ds
 )
 
 , booking_value_by_alien_day AS (
@@ -67,10 +65,8 @@ WITH fct_bookings_with_mf_time_spine AS (
     distinct_alien_day.metric_time__alien_day AS metric_time__alien_day
     , booking_fees_start_of_month_by_alien_day.booking_fees_start_of_month AS booking_fees_start_of_month
   FROM distinct_alien_day
-  INNER JOIN
-    booking_fees_start_of_month_by_alien_day
-  ON
-    DATE_TRUNC('month', distinct_alien_day.metric_time__alien_day) = booking_fees_start_of_month_by_alien_day.metric_time__alien_day
+  INNER JOIN booking_fees_start_of_month_by_alien_day
+    ON DATE_TRUNC('month', distinct_alien_day.metric_time__alien_day) = booking_fees_start_of_month_by_alien_day.metric_time__alien_day
 )
 
 , booking_fees_and_more_by_alien_day AS (
@@ -80,10 +76,8 @@ WITH fct_bookings_with_mf_time_spine AS (
     , MAX(booking_fees_by_alien_day.booking_fees) AS booking_fees
     , MAX(booking_fees_start_of_month_by_alien_day_2.booking_fees_start_of_month) AS booking_fees_start_of_month
   FROM booking_fees_by_alien_day
-  FULL OUTER JOIN
-    booking_fees_start_of_month_by_alien_day_2
-  ON
-    booking_fees_by_alien_day.metric_time__alien_day = booking_fees_start_of_month_by_alien_day_2.metric_time__alien_day
+  FULL OUTER JOIN booking_fees_start_of_month_by_alien_day_2
+    ON booking_fees_by_alien_day.metric_time__alien_day = booking_fees_start_of_month_by_alien_day_2.metric_time__alien_day
   GROUP BY
     COALESCE(booking_fees_by_alien_day.metric_time__alien_day, booking_fees_start_of_month_by_alien_day_2.metric_time__alien_day)
 )

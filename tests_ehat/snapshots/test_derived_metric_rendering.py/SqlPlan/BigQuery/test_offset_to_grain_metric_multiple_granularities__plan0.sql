@@ -319,8 +319,7 @@ FROM (
           , metric_time__month
           , metric_time__year
       ) subq_4
-      ON
-        TIMESTAMP_TRUNC(subq_8.metric_time__day, month) = subq_4.metric_time__day
+        ON TIMESTAMP_TRUNC(subq_8.metric_time__day, month) = subq_4.metric_time__day
     ) subq_9
   ) subq_10
 ) subq_11

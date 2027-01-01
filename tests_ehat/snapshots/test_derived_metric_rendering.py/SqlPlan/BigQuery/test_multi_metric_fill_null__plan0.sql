@@ -420,8 +420,7 @@ FROM (
         metric_time__day
     ) subq_11
   ) subq_12
-  ON
-    subq_6.metric_time__day = subq_12.metric_time__day
+    ON subq_6.metric_time__day = subq_12.metric_time__day
   GROUP BY
     metric_time__day
 ) subq_13

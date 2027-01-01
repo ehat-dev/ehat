@@ -511,8 +511,7 @@ FROM (
         ) subq_10
       ) subq_11
     ) subq_12
-    ON
-      subq_6.booking__is_instant = subq_12.booking__is_instant
+      ON subq_6.booking__is_instant = subq_12.booking__is_instant
     GROUP BY
       COALESCE(subq_6.booking__is_instant, subq_12.booking__is_instant)
   ) subq_13

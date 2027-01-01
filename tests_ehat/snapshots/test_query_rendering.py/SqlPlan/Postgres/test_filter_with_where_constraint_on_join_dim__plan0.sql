@@ -501,8 +501,7 @@ FROM (
                 ) subq_2
               ) subq_3
             ) subq_4
-            ON
-              subq_1.listing = subq_4.listing
+              ON subq_1.listing = subq_4.listing
           ) subq_5
         ) subq_6
         WHERE listing__country_latest = 'us'

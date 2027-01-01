@@ -18,6 +18,5 @@ LEFT OUTER JOIN (
   GROUP BY
     customer_third_hop_id
 ) paraguayan_customers_by_customer_third_hop_id
-ON
-  third_hop_table.customer_third_hop_id = paraguayan_customers_by_customer_third_hop_id.customer_id__customer_third_hop_id
+  ON third_hop_table.customer_third_hop_id = paraguayan_customers_by_customer_third_hop_id.customer_id__customer_third_hop_id
 WHERE paraguayan_customers_by_customer_third_hop_id.customer_id__customer_third_hop_id__paraguayan_customers > 0

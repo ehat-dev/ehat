@@ -31,10 +31,8 @@ WITH filtered_mf_time_spine AS (
     filtered_mf_time_spine.metric_time__day AS metric_time__day
     , bookings_by_day.__bookings AS bookings
   FROM filtered_mf_time_spine
-  INNER JOIN
-    bookings_by_day
-  ON
-    filtered_mf_time_spine.metric_time__day - INTERVAL 5 day = bookings_by_day.metric_time__day
+  INNER JOIN bookings_by_day
+    ON filtered_mf_time_spine.metric_time__day - INTERVAL 5 day = bookings_by_day.metric_time__day
 )
 
 SELECT

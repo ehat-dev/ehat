@@ -24,14 +24,9 @@ WITH revenue_by_day_and_year AS (
     , TIMESTAMP_TRUNC(mf_time_spine.ds, year) AS metric_time__year
     , SUM(revenue_by_day_and_year.__revenue) AS __revenue
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    revenue_by_day_and_year
-  ON
-    (
-      revenue_by_day_and_year.metric_time__day <= mf_time_spine.ds
-    ) AND (
-      revenue_by_day_and_year.metric_time__day > DATE_SUB(CAST(mf_time_spine.ds AS DATETIME), INTERVAL 2 month)
-    )
+  INNER JOIN revenue_by_day_and_year
+    ON revenue_by_day_and_year.metric_time__day <= mf_time_spine.ds
+      AND revenue_by_day_and_year.metric_time__day > DATE_SUB(CAST(mf_time_spine.ds AS DATETIME), INTERVAL 2 month)
   GROUP BY
     metric_time__day
     , metric_time__year

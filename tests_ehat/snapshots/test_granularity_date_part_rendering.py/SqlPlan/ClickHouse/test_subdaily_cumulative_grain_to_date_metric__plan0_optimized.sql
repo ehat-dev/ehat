@@ -14,12 +14,8 @@ INNER JOIN (
   GROUP BY
     toStartOfHour(archived_at)
 ) simple_subdaily_metric_default_day_by_hour
-ON
-  (
-    simple_subdaily_metric_default_day_by_hour.metric_time__hour <= mf_time_spine_hour.ts
-  ) AND (
-    simple_subdaily_metric_default_day_by_hour.metric_time__hour >= toStartOfHour(mf_time_spine_hour.ts)
-  )
+  ON simple_subdaily_metric_default_day_by_hour.metric_time__hour <= mf_time_spine_hour.ts
+    AND simple_subdaily_metric_default_day_by_hour.metric_time__hour >= toStartOfHour(mf_time_spine_hour.ts)
 GROUP BY
   mf_time_spine_hour.ts
 SETTINGS join_use_nulls = 1

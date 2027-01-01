@@ -327,8 +327,7 @@ FROM (
             , metric_time__month
             , metric_time__year
         ) subq_4
-        ON
-          DATE_SUB(CAST(subq_8.metric_time__day AS DATETIME), INTERVAL 1 week) = subq_4.metric_time__day
+          ON DATE_SUB(CAST(subq_8.metric_time__day AS DATETIME), INTERVAL 1 week) = subq_4.metric_time__day
       ) subq_9
     ) subq_10
     FULL OUTER JOIN (
@@ -580,14 +579,9 @@ FROM (
           , metric_time__year
       ) subq_14
     ) subq_15
-    ON
-      (
-        subq_10.metric_time__day = subq_15.metric_time__day
-      ) AND (
-        subq_10.metric_time__month = subq_15.metric_time__month
-      ) AND (
-        subq_10.metric_time__year = subq_15.metric_time__year
-      )
+      ON subq_10.metric_time__day = subq_15.metric_time__day
+        AND subq_10.metric_time__month = subq_15.metric_time__month
+        AND subq_10.metric_time__year = subq_15.metric_time__year
     GROUP BY
       metric_time__day
       , metric_time__month

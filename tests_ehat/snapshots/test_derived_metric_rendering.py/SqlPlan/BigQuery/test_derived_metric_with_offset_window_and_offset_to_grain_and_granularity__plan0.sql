@@ -405,8 +405,7 @@ FROM (
                   FROM ***************************.fct_bookings bookings_source_src_28000
                 ) subq_0
               ) subq_1
-              ON
-                TIMESTAMP_TRUNC(subq_5.metric_time__day, month) = subq_1.metric_time__day
+                ON TIMESTAMP_TRUNC(subq_5.metric_time__day, month) = subq_1.metric_time__day
               WHERE subq_5.metric_time__year = subq_5.metric_time__day
             ) subq_6
           ) subq_7
@@ -803,8 +802,7 @@ FROM (
                   FROM ***************************.fct_bookings bookings_source_src_28000
                 ) subq_0
               ) subq_11
-              ON
-                subq_15.metric_time__day = (DATE_ADD(CAST(subq_11.metric_time__day AS DATETIME), INTERVAL 1 month))
+                ON subq_15.metric_time__day = (DATE_ADD(CAST(subq_11.metric_time__day AS DATETIME), INTERVAL 1 month))
             ) subq_16
           ) subq_17
         ) subq_18
@@ -812,8 +810,7 @@ FROM (
           metric_time__year
       ) subq_19
     ) subq_20
-    ON
-      subq_10.metric_time__year = subq_20.metric_time__year
+      ON subq_10.metric_time__year = subq_20.metric_time__year
     GROUP BY
       metric_time__year
   ) subq_21

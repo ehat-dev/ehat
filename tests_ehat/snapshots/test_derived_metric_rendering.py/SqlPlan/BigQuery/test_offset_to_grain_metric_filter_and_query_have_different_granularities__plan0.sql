@@ -309,8 +309,7 @@ FROM (
         GROUP BY
           metric_time__month
       ) subq_4
-      ON
-        TIMESTAMP_TRUNC(subq_9.metric_time__month, month) = subq_4.metric_time__month
+        ON TIMESTAMP_TRUNC(subq_9.metric_time__month, month) = subq_4.metric_time__month
     ) subq_10
   ) subq_11
 ) subq_12

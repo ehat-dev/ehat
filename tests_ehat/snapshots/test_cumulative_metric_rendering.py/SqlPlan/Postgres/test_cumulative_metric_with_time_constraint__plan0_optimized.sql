@@ -32,13 +32,8 @@ SELECT
   filtered_mf_time_spine.metric_time__day AS metric_time__day
   , SUM(revenue_by_day.__revenue) AS trailing_2_months_revenue
 FROM filtered_mf_time_spine
-INNER JOIN
-  revenue_by_day
-ON
-  (
-    revenue_by_day.metric_time__day <= filtered_mf_time_spine.metric_time__day
-  ) AND (
-    revenue_by_day.metric_time__day > filtered_mf_time_spine.metric_time__day - MAKE_INTERVAL(months => 2)
-  )
+INNER JOIN revenue_by_day
+  ON revenue_by_day.metric_time__day <= filtered_mf_time_spine.metric_time__day
+    AND revenue_by_day.metric_time__day > filtered_mf_time_spine.metric_time__day - MAKE_INTERVAL(months => 2)
 GROUP BY
   filtered_mf_time_spine.metric_time__day

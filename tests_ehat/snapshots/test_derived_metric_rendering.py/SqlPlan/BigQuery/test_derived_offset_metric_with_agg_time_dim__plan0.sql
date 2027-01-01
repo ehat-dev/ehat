@@ -303,8 +303,7 @@ FROM (
           GROUP BY
             booking__ds__day
         ) subq_4
-        ON
-          DATE_SUB(CAST(subq_8.booking__ds__day AS DATETIME), INTERVAL 1 week) = subq_4.booking__ds__day
+          ON DATE_SUB(CAST(subq_8.booking__ds__day AS DATETIME), INTERVAL 1 week) = subq_4.booking__ds__day
       ) subq_9
     ) subq_10
     FULL OUTER JOIN (
@@ -546,8 +545,7 @@ FROM (
           booking__ds__day
       ) subq_14
     ) subq_15
-    ON
-      subq_10.booking__ds__day = subq_15.booking__ds__day
+      ON subq_10.booking__ds__day = subq_15.booking__ds__day
     GROUP BY
       booking__ds__day
   ) subq_16

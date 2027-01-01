@@ -44,10 +44,8 @@ WITH fct_bookings_rows AS (
     filtered_mf_time_spine.metric_time__day AS metric_time__day
     , bookings_by_day_2.__bookings AS bookings_2_weeks_ago
   FROM filtered_mf_time_spine
-  INNER JOIN
-    bookings_by_day_2
-  ON
-    DATE_SUB(CAST(filtered_mf_time_spine.metric_time__day AS DATETIME), INTERVAL 14 day) = bookings_by_day_2.metric_time__day
+  INNER JOIN bookings_by_day_2
+    ON DATE_SUB(CAST(filtered_mf_time_spine.metric_time__day AS DATETIME), INTERVAL 14 day) = bookings_by_day_2.metric_time__day
 )
 
 , bookings_and_more_by_day AS (
@@ -57,10 +55,8 @@ WITH fct_bookings_rows AS (
     , MAX(bookings_by_day.bookings) AS bookings
     , MAX(bookings_2_weeks_ago_by_day.bookings_2_weeks_ago) AS bookings_2_weeks_ago
   FROM bookings_by_day
-  FULL OUTER JOIN
-    bookings_2_weeks_ago_by_day
-  ON
-    bookings_by_day.metric_time__day = bookings_2_weeks_ago_by_day.metric_time__day
+  FULL OUTER JOIN bookings_2_weeks_ago_by_day
+    ON bookings_by_day.metric_time__day = bookings_2_weeks_ago_by_day.metric_time__day
   GROUP BY
     metric_time__day
 )

@@ -17,11 +17,7 @@ INNER JOIN (
   GROUP BY
     DATE_TRUNC('hour', archived_at)
 ) simple_subdaily_metric_default_day_by_hour
-ON
-  (
-    simple_subdaily_metric_default_day_by_hour.metric_time__hour <= mf_time_spine_hour.ts
-  ) AND (
-    simple_subdaily_metric_default_day_by_hour.metric_time__hour > mf_time_spine_hour.ts - INTERVAL 3 hour
-  )
+  ON simple_subdaily_metric_default_day_by_hour.metric_time__hour <= mf_time_spine_hour.ts
+    AND simple_subdaily_metric_default_day_by_hour.metric_time__hour > mf_time_spine_hour.ts - INTERVAL 3 hour
 GROUP BY
   mf_time_spine_hour.ts

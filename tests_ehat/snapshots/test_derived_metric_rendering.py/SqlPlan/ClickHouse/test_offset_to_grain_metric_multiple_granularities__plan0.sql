@@ -306,8 +306,7 @@ FROM (
           , subq_3.metric_time__month
           , subq_3.metric_time__year
       ) subq_4
-      ON
-        toStartOfMonth(subq_8.metric_time__day) = subq_4.metric_time__day
+        ON toStartOfMonth(subq_8.metric_time__day) = subq_4.metric_time__day
     ) subq_9
   ) subq_10
 ) subq_11

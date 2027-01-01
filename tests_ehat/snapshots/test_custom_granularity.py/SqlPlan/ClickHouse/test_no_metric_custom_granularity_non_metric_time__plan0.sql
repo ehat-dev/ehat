@@ -111,10 +111,8 @@ FROM (
         , bookings_source_src_28000.host_id AS booking__host
         , subq_0.alien_day AS booking__ds__alien_day
       FROM ***************************.fct_bookings bookings_source_src_28000
-      LEFT OUTER JOIN
-        ***************************.mf_time_spine subq_0
-      ON
-        toStartOfDay(bookings_source_src_28000.ds) = subq_0.ds
+      LEFT OUTER JOIN ***************************.mf_time_spine subq_0
+        ON toStartOfDay(bookings_source_src_28000.ds) = subq_0.ds
     ) subq_1
   ) subq_2
   GROUP BY

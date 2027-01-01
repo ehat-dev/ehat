@@ -22,12 +22,8 @@ INNER JOIN (
     DATE_TRUNC('month', created_at)
     , DATE_TRUNC('day', created_at)
 ) revenue_by_month_and_day
-ON
-  (
-    revenue_by_month_and_day.metric_time__day <= mf_time_spine.ds
-  ) AND (
-    revenue_by_month_and_day.metric_time__day > mf_time_spine.ds - MAKE_INTERVAL(months => 2)
-  )
+  ON revenue_by_month_and_day.metric_time__day <= mf_time_spine.ds
+    AND revenue_by_month_and_day.metric_time__day > mf_time_spine.ds - MAKE_INTERVAL(months => 2)
 GROUP BY
   DATE_TRUNC('month', mf_time_spine.ds)
   , mf_time_spine.ds

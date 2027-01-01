@@ -514,8 +514,7 @@ FROM (
           subq_9.metric_time__day
       ) subq_10
     ) subq_11
-    ON
-      subq_6.metric_time__day = subq_11.metric_time__day
+      ON subq_6.metric_time__day = subq_11.metric_time__day
     GROUP BY
       COALESCE(subq_6.metric_time__day, subq_11.metric_time__day)
   ) subq_12

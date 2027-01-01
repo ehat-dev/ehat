@@ -247,10 +247,8 @@ FROM (
                 , bookings_source_src_28000.host_id AS booking__host
               FROM ***************************.fct_bookings bookings_source_src_28000
             ) subq_0
-            LEFT OUTER JOIN
-              ***************************.mf_time_spine subq_1
-            ON
-              subq_0.ds__day = subq_1.ds
+            LEFT OUTER JOIN ***************************.mf_time_spine subq_1
+              ON subq_0.ds__day = subq_1.ds
           ) subq_2
         ) subq_3
       ) subq_4
@@ -415,10 +413,8 @@ FROM (
                 , listings_latest_src_28000.user_id AS listing__user
               FROM ***************************.dim_listings_latest listings_latest_src_28000
             ) subq_7
-            LEFT OUTER JOIN
-              ***************************.mf_time_spine subq_8
-            ON
-              subq_7.ds__day = subq_8.ds
+            LEFT OUTER JOIN ***************************.mf_time_spine subq_8
+              ON subq_7.ds__day = subq_8.ds
           ) subq_9
         ) subq_10
       ) subq_11
@@ -426,8 +422,7 @@ FROM (
         metric_time__alien_day
     ) subq_12
   ) subq_13
-  ON
-    subq_6.metric_time__alien_day = subq_13.metric_time__alien_day
+    ON subq_6.metric_time__alien_day = subq_13.metric_time__alien_day
   GROUP BY
     metric_time__alien_day
 ) subq_14

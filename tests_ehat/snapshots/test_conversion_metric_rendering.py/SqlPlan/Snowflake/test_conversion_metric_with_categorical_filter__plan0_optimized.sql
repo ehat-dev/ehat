@@ -84,14 +84,8 @@ WITH fct_visits_rows AS (
       , UUID_STRING() AS mf_internal_uuid
     FROM ***************************.fct_buys
   ) fct_buys_rows
-  ON
-    (
-      fct_visits_rows.user = fct_buys_rows.user
-    ) AND (
-      (
-        fct_visits_rows.metric_time__day <= fct_buys_rows.metric_time__day
-      )
-    )
+    ON fct_visits_rows.user = fct_buys_rows.user
+      AND fct_visits_rows.metric_time__day <= fct_buys_rows.metric_time__day
 )
 
 , fct_buys_with_fct_visits_by_day_and_more AS (
@@ -115,14 +109,9 @@ WITH fct_visits_rows AS (
     , MAX(visits_by_day_and_referrer_id.__visits) AS __visits
     , MAX(fct_buys_with_fct_visits_by_day_and_more.__buys) AS __buys
   FROM visits_by_day_and_referrer_id
-  FULL OUTER JOIN
-    fct_buys_with_fct_visits_by_day_and_more
-  ON
-    (
-      visits_by_day_and_referrer_id.visit__referrer_id = fct_buys_with_fct_visits_by_day_and_more.visit__referrer_id
-    ) AND (
-      visits_by_day_and_referrer_id.metric_time__day = fct_buys_with_fct_visits_by_day_and_more.metric_time__day
-    )
+  FULL OUTER JOIN fct_buys_with_fct_visits_by_day_and_more
+    ON visits_by_day_and_referrer_id.visit__referrer_id = fct_buys_with_fct_visits_by_day_and_more.visit__referrer_id
+      AND visits_by_day_and_referrer_id.metric_time__day = fct_buys_with_fct_visits_by_day_and_more.metric_time__day
   GROUP BY
     COALESCE(visits_by_day_and_referrer_id.metric_time__day, fct_buys_with_fct_visits_by_day_and_more.metric_time__day)
     , COALESCE(visits_by_day_and_referrer_id.visit__referrer_id, fct_buys_with_fct_visits_by_day_and_more.visit__referrer_id)

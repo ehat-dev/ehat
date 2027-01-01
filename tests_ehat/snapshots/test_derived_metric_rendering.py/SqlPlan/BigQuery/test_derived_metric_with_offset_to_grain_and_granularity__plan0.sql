@@ -644,8 +644,7 @@ FROM (
                   FROM ***************************.fct_bookings bookings_source_src_28000
                 ) subq_0
               ) subq_6
-              ON
-                TIMESTAMP_TRUNC(subq_10.metric_time__day, month) = subq_6.metric_time__day
+                ON TIMESTAMP_TRUNC(subq_10.metric_time__day, month) = subq_6.metric_time__day
               WHERE subq_10.metric_time__week = subq_10.metric_time__day
             ) subq_11
           ) subq_12
@@ -654,8 +653,7 @@ FROM (
           metric_time__week
       ) subq_14
     ) subq_15
-    ON
-      subq_5.metric_time__week = subq_15.metric_time__week
+      ON subq_5.metric_time__week = subq_15.metric_time__week
     GROUP BY
       metric_time__week
   ) subq_16

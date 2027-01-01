@@ -335,13 +335,11 @@ FROM (
               GROUP BY
                 subq_3.metric_time__day
             ) subq_4
-            ON
-              addDays(subq_8.metric_time__day, -5) = subq_4.metric_time__day
+              ON addDays(subq_8.metric_time__day, -5) = subq_4.metric_time__day
           ) subq_9
         ) subq_10
       ) subq_11
-      ON
-        addDays(subq_15.metric_time__day, -2) = subq_11.metric_time__day
+        ON addDays(subq_15.metric_time__day, -2) = subq_11.metric_time__day
     ) subq_16
     WHERE metric_time__day = '2020-01-12' or metric_time__day = '2020-01-13'
   ) subq_17

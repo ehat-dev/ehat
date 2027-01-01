@@ -426,8 +426,7 @@ FROM (
         metric_time__day
     ) subq_12
   ) subq_13
-  ON
-    subq_7.metric_time__day = subq_13.metric_time__day
+    ON subq_7.metric_time__day = subq_13.metric_time__day
   GROUP BY
     metric_time__day
 ) subq_14

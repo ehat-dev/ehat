@@ -25,18 +25,11 @@ WITH fct_bookings_rows AS (
     mf_time_spine.ds AS metric_time__day
     , COUNT(DISTINCT fct_bookings_rows.__bookers_fill_nulls_with_0_join_to_timespine) AS __bookers_fill_nulls_with_0_join_to_timespine
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    distinct_day
-  ON
-    (
-      distinct_day.metric_time__day <= mf_time_spine.ds
-    ) AND (
-      distinct_day.metric_time__day > mf_time_spine.ds - MAKE_INTERVAL(days => 2)
-    )
-  INNER JOIN
-    fct_bookings_rows
-  ON
-    distinct_day.metric_time__day = fct_bookings_rows.metric_time__day
+  INNER JOIN distinct_day
+    ON distinct_day.metric_time__day <= mf_time_spine.ds
+      AND distinct_day.metric_time__day > mf_time_spine.ds - MAKE_INTERVAL(days => 2)
+  INNER JOIN fct_bookings_rows
+    ON distinct_day.metric_time__day = fct_bookings_rows.metric_time__day
   GROUP BY
     mf_time_spine.ds
 )
@@ -47,10 +40,8 @@ WITH fct_bookings_rows AS (
     mf_time_spine.ds AS metric_time__day
     , bookers_fill_nulls_with_0_join_to_timespine_by_day.__bookers_fill_nulls_with_0_join_to_timespine AS __bookers_fill_nulls_with_0_join_to_timespine
   FROM ***************************.mf_time_spine
-  LEFT OUTER JOIN
-    bookers_fill_nulls_with_0_join_to_timespine_by_day
-  ON
-    mf_time_spine.ds = bookers_fill_nulls_with_0_join_to_timespine_by_day.metric_time__day
+  LEFT OUTER JOIN bookers_fill_nulls_with_0_join_to_timespine_by_day
+    ON mf_time_spine.ds = bookers_fill_nulls_with_0_join_to_timespine_by_day.metric_time__day
 )
 
 SELECT

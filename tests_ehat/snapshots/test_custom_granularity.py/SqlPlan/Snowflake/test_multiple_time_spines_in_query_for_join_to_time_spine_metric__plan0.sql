@@ -63,10 +63,8 @@ FROM (
               , EXTRACT(doy FROM time_spine_src_28005.ts) AS ts__extract_doy
             FROM ***************************.mf_time_spine_hour time_spine_src_28005
           ) subq_6
-          LEFT OUTER JOIN
-            ***************************.mf_time_spine subq_7
-          ON
-            subq_6.ts__day = subq_7.ds
+          LEFT OUTER JOIN ***************************.mf_time_spine subq_7
+            ON subq_6.ts__day = subq_7.ds
         ) subq_8
       ) subq_9
     ) subq_10
@@ -475,10 +473,8 @@ FROM (
                 , users_ds_source_src_28000.user_id AS user
               FROM ***************************.dim_users users_ds_source_src_28000
             ) subq_0
-            LEFT OUTER JOIN
-              ***************************.mf_time_spine subq_1
-            ON
-              subq_0.archived_at__day = subq_1.ds
+            LEFT OUTER JOIN ***************************.mf_time_spine subq_1
+              ON subq_0.archived_at__day = subq_1.ds
           ) subq_2
         ) subq_3
       ) subq_4
@@ -486,19 +482,10 @@ FROM (
         subq_4.metric_time__alien_day
         , subq_4.metric_time__hour
     ) subq_5
-    ON
-      (
-        (
+      ON (
           subq_10.metric_time__alien_day = subq_5.metric_time__alien_day
-        ) OR (
-          (
-            subq_10.metric_time__alien_day IS NULL
-          ) AND (
-            subq_5.metric_time__alien_day IS NULL
-          )
+          OR (subq_10.metric_time__alien_day IS NULL AND subq_5.metric_time__alien_day IS NULL)
         )
-      ) AND (
-        subq_10.metric_time__hour = subq_5.metric_time__hour
-      )
+        AND subq_10.metric_time__hour = subq_5.metric_time__hour
   ) subq_11
 ) subq_12

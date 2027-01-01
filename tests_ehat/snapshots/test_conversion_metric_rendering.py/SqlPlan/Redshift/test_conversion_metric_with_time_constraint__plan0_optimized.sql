@@ -20,11 +20,8 @@ WITH fct_visits_rows AS (
     visit__referrer_id
     , SUM(__visits) AS __visits
   FROM fct_visits_rows
-  WHERE (
-    visit__referrer_id = 'ref_id_01'
-  ) AND (
-    metric_time__day BETWEEN '2020-01-01' AND '2020-01-02'
-  )
+  WHERE visit__referrer_id = 'ref_id_01'
+    AND metric_time__day BETWEEN '2020-01-01' AND '2020-01-02'
   GROUP BY
     visit__referrer_id
 )
@@ -96,14 +93,8 @@ WITH fct_visits_rows AS (
       , CONCAT(CAST(RANDOM()*100000000 AS INT)::VARCHAR,CAST(RANDOM()*100000000 AS INT)::VARCHAR) AS mf_internal_uuid
     FROM ***************************.fct_buys
   ) fct_buys_rows
-  ON
-    (
-      filtered_fct_visits."user" = fct_buys_rows."user"
-    ) AND (
-      (
-        filtered_fct_visits.metric_time__day <= fct_buys_rows.metric_time__day
-      )
-    )
+    ON filtered_fct_visits."user" = fct_buys_rows."user"
+      AND filtered_fct_visits.metric_time__day <= fct_buys_rows.metric_time__day
 )
 
 , fct_buys_with_fct_visits_by_referrer_id AS (
@@ -112,11 +103,8 @@ WITH fct_visits_rows AS (
     visit__referrer_id
     , SUM(__buys) AS __buys
   FROM fct_buys_with_fct_visits
-  WHERE (
-    metric_time__day BETWEEN '2020-01-01' AND '2020-01-02'
-  ) AND (
-    visit__referrer_id = 'ref_id_01'
-  )
+  WHERE metric_time__day BETWEEN '2020-01-01' AND '2020-01-02'
+    AND visit__referrer_id = 'ref_id_01'
   GROUP BY
     visit__referrer_id
 )
@@ -128,10 +116,8 @@ WITH fct_visits_rows AS (
     , MAX(visits_by_referrer_id.__visits) AS __visits
     , MAX(fct_buys_with_fct_visits_by_referrer_id.__buys) AS __buys
   FROM visits_by_referrer_id
-  FULL OUTER JOIN
-    fct_buys_with_fct_visits_by_referrer_id
-  ON
-    visits_by_referrer_id.visit__referrer_id = fct_buys_with_fct_visits_by_referrer_id.visit__referrer_id
+  FULL OUTER JOIN fct_buys_with_fct_visits_by_referrer_id
+    ON visits_by_referrer_id.visit__referrer_id = fct_buys_with_fct_visits_by_referrer_id.visit__referrer_id
   GROUP BY
     COALESCE(visits_by_referrer_id.visit__referrer_id, fct_buys_with_fct_visits_by_referrer_id.visit__referrer_id)
 )

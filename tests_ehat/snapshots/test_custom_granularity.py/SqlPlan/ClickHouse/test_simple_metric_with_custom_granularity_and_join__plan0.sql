@@ -482,12 +482,9 @@ FROM (
               ) subq_2
             ) subq_3
           ) subq_4
-          ON
-            subq_1.listing = subq_4.listing
-          LEFT OUTER JOIN
-            ***************************.mf_time_spine subq_5
-          ON
-            subq_4.ds__day = subq_5.ds
+            ON subq_1.listing = subq_4.listing
+          LEFT OUTER JOIN ***************************.mf_time_spine subq_5
+            ON subq_4.ds__day = subq_5.ds
         ) subq_6
       ) subq_7
     ) subq_8

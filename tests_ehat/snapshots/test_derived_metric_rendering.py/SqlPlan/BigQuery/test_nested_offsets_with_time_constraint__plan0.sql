@@ -356,12 +356,10 @@ FROM (
             GROUP BY
               metric_time__day
           ) subq_5
-          ON
-            DATE_SUB(CAST(subq_9.metric_time__day AS DATETIME), INTERVAL 5 day) = subq_5.metric_time__day
+            ON DATE_SUB(CAST(subq_9.metric_time__day AS DATETIME), INTERVAL 5 day) = subq_5.metric_time__day
         ) subq_10
       ) subq_11
     ) subq_12
-    ON
-      DATE_SUB(CAST(subq_17.metric_time__day AS DATETIME), INTERVAL 2 day) = subq_12.metric_time__day
+      ON DATE_SUB(CAST(subq_17.metric_time__day AS DATETIME), INTERVAL 2 day) = subq_12.metric_time__day
   ) subq_18
 ) subq_19

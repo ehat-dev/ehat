@@ -24,10 +24,8 @@ WITH fct_bookings_rows AS (
     toStartOfWeek(mf_time_spine.ds, 1) AS metric_time__week
     , SUM(fct_bookings_rows.__bookings) AS bookings_at_start_of_month
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    fct_bookings_rows
-  ON
-    toStartOfMonth(mf_time_spine.ds) = fct_bookings_rows.metric_time__day
+  INNER JOIN fct_bookings_rows
+    ON toStartOfMonth(mf_time_spine.ds) = fct_bookings_rows.metric_time__day
   WHERE toStartOfWeek(mf_time_spine.ds, 1) = mf_time_spine.ds
   GROUP BY
     toStartOfWeek(mf_time_spine.ds, 1)
@@ -39,10 +37,8 @@ WITH fct_bookings_rows AS (
     , MAX(bookings_by_week.bookings) AS bookings
     , MAX(bookings_at_start_of_month_by_week.bookings_at_start_of_month) AS bookings_at_start_of_month
   FROM bookings_by_week
-  FULL OUTER JOIN
-    bookings_at_start_of_month_by_week
-  ON
-    bookings_by_week.metric_time__week = bookings_at_start_of_month_by_week.metric_time__week
+  FULL OUTER JOIN bookings_at_start_of_month_by_week
+    ON bookings_by_week.metric_time__week = bookings_at_start_of_month_by_week.metric_time__week
   GROUP BY
     COALESCE(bookings_by_week.metric_time__week, bookings_at_start_of_month_by_week.metric_time__week)
 )

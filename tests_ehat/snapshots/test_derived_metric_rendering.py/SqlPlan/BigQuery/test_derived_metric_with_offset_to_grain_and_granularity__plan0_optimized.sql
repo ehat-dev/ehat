@@ -27,10 +27,8 @@ WITH fct_bookings_rows AS (
     TIMESTAMP_TRUNC(mf_time_spine.ds, isoweek) AS metric_time__week
     , SUM(fct_bookings_rows.__bookings) AS bookings_at_start_of_month
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    fct_bookings_rows
-  ON
-    TIMESTAMP_TRUNC(mf_time_spine.ds, month) = fct_bookings_rows.metric_time__day
+  INNER JOIN fct_bookings_rows
+    ON TIMESTAMP_TRUNC(mf_time_spine.ds, month) = fct_bookings_rows.metric_time__day
   WHERE TIMESTAMP_TRUNC(mf_time_spine.ds, isoweek) = mf_time_spine.ds
   GROUP BY
     metric_time__week
@@ -43,10 +41,8 @@ WITH fct_bookings_rows AS (
     , MAX(bookings_by_week.bookings) AS bookings
     , MAX(bookings_at_start_of_month_by_week.bookings_at_start_of_month) AS bookings_at_start_of_month
   FROM bookings_by_week
-  FULL OUTER JOIN
-    bookings_at_start_of_month_by_week
-  ON
-    bookings_by_week.metric_time__week = bookings_at_start_of_month_by_week.metric_time__week
+  FULL OUTER JOIN bookings_at_start_of_month_by_week
+    ON bookings_by_week.metric_time__week = bookings_at_start_of_month_by_week.metric_time__week
   GROUP BY
     metric_time__week
 )

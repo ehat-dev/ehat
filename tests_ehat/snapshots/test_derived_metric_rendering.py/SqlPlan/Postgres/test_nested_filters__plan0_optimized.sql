@@ -21,15 +21,9 @@ WITH fct_bookings_rows AS (
     AVG(fct_bookings_rows.__average_booking_value) AS average_booking_value
     , SUM(fct_bookings_rows.__bookings) AS bookings
   FROM fct_bookings_rows
-  LEFT OUTER JOIN
-    ***************************.dim_listings_latest
-  ON
-    fct_bookings_rows.listing = dim_listings_latest.listing_id
-  WHERE (
-    dim_listings_latest.is_lux
-  ) AND (
-    fct_bookings_rows.booking__is_instant
-  )
+  LEFT OUTER JOIN ***************************.dim_listings_latest
+    ON fct_bookings_rows.listing = dim_listings_latest.listing_id
+  WHERE dim_listings_latest.is_lux AND fct_bookings_rows.booking__is_instant
 )
 
 , overall_booking_value AS (
@@ -46,8 +40,7 @@ WITH fct_bookings_rows AS (
     , MAX(overall_fct_bookings.bookings) AS bookings
     , MAX(overall_booking_value.booking_value) AS booking_value
   FROM overall_fct_bookings
-  CROSS JOIN
-    overall_booking_value
+  CROSS JOIN overall_booking_value
 )
 
 , overall_instant_lux_booking_value_rate AS (

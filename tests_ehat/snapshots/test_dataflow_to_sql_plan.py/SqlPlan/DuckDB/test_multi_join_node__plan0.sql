@@ -186,8 +186,7 @@ LEFT OUTER JOIN (
     FROM ***************************.dim_listings_latest listings_latest_src_28000
   ) subq_2
 ) subq_3
-ON
-  subq_1.listing = subq_3.listing
+  ON subq_1.listing = subq_3.listing
 LEFT OUTER JOIN (
   -- Select: ['country_latest', 'listing']
   SELECT
@@ -257,5 +256,4 @@ LEFT OUTER JOIN (
     FROM ***************************.dim_listings_latest listings_latest_src_28000
   ) subq_2
 ) subq_4
-ON
-  subq_1.listing = subq_4.listing
+  ON subq_1.listing = subq_4.listing

@@ -348,8 +348,7 @@ FROM (
                 ) subq_12
               ) subq_13
             ) subq_14
-            ON
-              subq_6.user = subq_14.user
+              ON subq_6.user = subq_14.user
           ) subq_15
         ) subq_16
         WHERE user__revenue_all_time > 1

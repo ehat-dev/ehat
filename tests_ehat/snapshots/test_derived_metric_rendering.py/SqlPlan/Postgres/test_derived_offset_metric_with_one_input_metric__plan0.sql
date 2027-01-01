@@ -297,8 +297,7 @@ FROM (
         GROUP BY
           subq_3.metric_time__day
       ) subq_4
-      ON
-        subq_8.metric_time__day - MAKE_INTERVAL(days => 5) = subq_4.metric_time__day
+        ON subq_8.metric_time__day - MAKE_INTERVAL(days => 5) = subq_4.metric_time__day
     ) subq_9
   ) subq_10
 ) subq_11

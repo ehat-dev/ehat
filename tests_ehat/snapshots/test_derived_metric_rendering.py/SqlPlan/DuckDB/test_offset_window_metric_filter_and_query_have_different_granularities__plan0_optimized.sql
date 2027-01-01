@@ -30,10 +30,8 @@ WITH fct_bookings_rows AS (
     filtered_mf_time_spine.metric_time__month AS metric_time__month
     , SUM(fct_bookings_rows.__booking_value) AS booking_value
   FROM filtered_mf_time_spine
-  INNER JOIN
-    fct_bookings_rows
-  ON
-    filtered_mf_time_spine.metric_time__day - INTERVAL 1 week = fct_bookings_rows.metric_time__day
+  INNER JOIN fct_bookings_rows
+    ON filtered_mf_time_spine.metric_time__day - INTERVAL 1 week = fct_bookings_rows.metric_time__day
   GROUP BY
     filtered_mf_time_spine.metric_time__month
 )
@@ -55,10 +53,8 @@ WITH fct_bookings_rows AS (
     , MAX(booking_value_by_month.booking_value) AS booking_value
     , MAX(bookers_by_month.bookers) AS bookers
   FROM booking_value_by_month
-  FULL OUTER JOIN
-    bookers_by_month
-  ON
-    booking_value_by_month.metric_time__month = bookers_by_month.metric_time__month
+  FULL OUTER JOIN bookers_by_month
+    ON booking_value_by_month.metric_time__month = bookers_by_month.metric_time__month
   GROUP BY
     COALESCE(booking_value_by_month.metric_time__month, bookers_by_month.metric_time__month)
 )

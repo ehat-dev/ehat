@@ -582,8 +582,7 @@ FROM (
                 ) subq_9
               ) subq_10
             ) subq_11
-            ON
-              subq_5.guest = subq_11.guest
+              ON subq_5.guest = subq_11.guest
           ) subq_12
         ) subq_13
         WHERE guest__booking_value > 1.00

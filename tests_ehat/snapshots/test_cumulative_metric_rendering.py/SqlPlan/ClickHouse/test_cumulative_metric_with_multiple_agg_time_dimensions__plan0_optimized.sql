@@ -19,12 +19,8 @@ INNER JOIN (
     toStartOfDay(created_at)
     , toStartOfMonth(created_at)
 ) revenue_by_day_and_month
-ON
-  (
-    revenue_by_day_and_month.revenue_instance__ds__day <= mf_time_spine.ds
-  ) AND (
-    revenue_by_day_and_month.revenue_instance__ds__day > addMonths(mf_time_spine.ds, -2)
-  )
+  ON revenue_by_day_and_month.revenue_instance__ds__day <= mf_time_spine.ds
+    AND revenue_by_day_and_month.revenue_instance__ds__day > addMonths(mf_time_spine.ds, -2)
 GROUP BY
   mf_time_spine.ds
   , toStartOfMonth(mf_time_spine.ds)

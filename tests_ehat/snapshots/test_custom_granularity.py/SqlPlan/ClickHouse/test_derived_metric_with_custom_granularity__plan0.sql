@@ -241,10 +241,8 @@ FROM (
                   , bookings_source_src_28000.host_id AS booking__host
                 FROM ***************************.fct_bookings bookings_source_src_28000
               ) subq_0
-              LEFT OUTER JOIN
-                ***************************.mf_time_spine subq_1
-              ON
-                subq_0.booking__ds__day = subq_1.ds
+              LEFT OUTER JOIN ***************************.mf_time_spine subq_1
+                ON subq_0.booking__ds__day = subq_1.ds
             ) subq_2
           ) subq_3
         ) subq_4
@@ -479,10 +477,8 @@ FROM (
                   , bookings_source_src_28000.host_id AS booking__host
                 FROM ***************************.fct_bookings bookings_source_src_28000
               ) subq_0
-              LEFT OUTER JOIN
-                ***************************.mf_time_spine subq_7
-              ON
-                subq_0.booking__ds__day = subq_7.ds
+              LEFT OUTER JOIN ***************************.mf_time_spine subq_7
+                ON subq_0.booking__ds__day = subq_7.ds
             ) subq_8
           ) subq_9
         ) subq_10
@@ -490,8 +486,7 @@ FROM (
           subq_10.booking__ds__alien_day
       ) subq_11
     ) subq_12
-    ON
-      subq_6.booking__ds__alien_day = subq_12.booking__ds__alien_day
+      ON subq_6.booking__ds__alien_day = subq_12.booking__ds__alien_day
     GROUP BY
       COALESCE(subq_6.booking__ds__alien_day, subq_12.booking__ds__alien_day)
   ) subq_13

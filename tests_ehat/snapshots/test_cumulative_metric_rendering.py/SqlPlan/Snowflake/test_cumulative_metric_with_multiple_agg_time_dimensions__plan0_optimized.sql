@@ -22,12 +22,8 @@ INNER JOIN (
     DATE_TRUNC('day', created_at)
     , DATE_TRUNC('month', created_at)
 ) revenue_by_day_and_month
-ON
-  (
-    revenue_by_day_and_month.revenue_instance__ds__day <= mf_time_spine.ds
-  ) AND (
-    revenue_by_day_and_month.revenue_instance__ds__day > DATEADD(month, -2, mf_time_spine.ds)
-  )
+  ON revenue_by_day_and_month.revenue_instance__ds__day <= mf_time_spine.ds
+    AND revenue_by_day_and_month.revenue_instance__ds__day > DATEADD(month, -2, mf_time_spine.ds)
 GROUP BY
   mf_time_spine.ds
   , DATE_TRUNC('month', mf_time_spine.ds)

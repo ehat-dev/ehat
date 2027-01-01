@@ -289,8 +289,7 @@ FROM (
           GROUP BY
             subq_3.booking__ds__day
         ) subq_4
-        ON
-          addDays(subq_8.booking__ds__day, -7) = subq_4.booking__ds__day
+          ON addDays(subq_8.booking__ds__day, -7) = subq_4.booking__ds__day
       ) subq_9
     ) subq_10
     FULL OUTER JOIN (
@@ -526,8 +525,7 @@ FROM (
           subq_13.booking__ds__day
       ) subq_14
     ) subq_15
-    ON
-      subq_10.booking__ds__day = subq_15.booking__ds__day
+      ON subq_10.booking__ds__day = subq_15.booking__ds__day
     GROUP BY
       COALESCE(subq_10.booking__ds__day, subq_15.booking__ds__day)
   ) subq_16

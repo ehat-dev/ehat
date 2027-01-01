@@ -399,8 +399,7 @@ FROM (
                   FROM ***************************.fct_bookings bookings_source_src_28000
                 ) subq_0
               ) subq_1
-              ON
-                addDays(subq_6.metric_time__day, -7) = subq_1.metric_time__day
+                ON addDays(subq_6.metric_time__day, -7) = subq_1.metric_time__day
             ) subq_7
           ) subq_8
         ) subq_9
@@ -649,8 +648,7 @@ FROM (
           subq_15.metric_time__month
       ) subq_16
     ) subq_17
-    ON
-      subq_11.metric_time__month = subq_17.metric_time__month
+      ON subq_11.metric_time__month = subq_17.metric_time__month
     GROUP BY
       COALESCE(subq_11.metric_time__month, subq_17.metric_time__month)
   ) subq_18

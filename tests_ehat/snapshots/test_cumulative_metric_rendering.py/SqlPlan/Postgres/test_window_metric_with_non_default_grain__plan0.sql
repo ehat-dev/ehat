@@ -164,12 +164,8 @@ FROM (
                     FROM ***************************.fct_revenue revenue_src_28000
                   ) subq_0
                 ) subq_1
-                ON
-                  (
-                    subq_1.metric_time__day <= subq_2.metric_time__day
-                  ) AND (
-                    subq_1.metric_time__day > subq_2.metric_time__day - MAKE_INTERVAL(months => 2)
-                  )
+                  ON subq_1.metric_time__day <= subq_2.metric_time__day
+                    AND subq_1.metric_time__day > subq_2.metric_time__day - MAKE_INTERVAL(months => 2)
               ) subq_4
             ) subq_5
           ) subq_6

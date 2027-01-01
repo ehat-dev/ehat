@@ -36,10 +36,8 @@ SELECT
   , MAX(bookings_by_day.bookings) AS bookings
   , MAX(booking_payments_by_day.booking_payments) AS booking_payments
 FROM bookings_by_day
-FULL OUTER JOIN
-  booking_payments_by_day
-ON
-  bookings_by_day.metric_time__day = booking_payments_by_day.metric_time__day
+FULL OUTER JOIN booking_payments_by_day
+  ON bookings_by_day.metric_time__day = booking_payments_by_day.metric_time__day
 GROUP BY
   COALESCE(bookings_by_day.metric_time__day, booking_payments_by_day.metric_time__day)
 SETTINGS join_use_nulls = 1

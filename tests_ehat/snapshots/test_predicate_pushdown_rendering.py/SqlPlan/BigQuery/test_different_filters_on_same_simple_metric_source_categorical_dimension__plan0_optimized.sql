@@ -20,10 +20,7 @@ FROM (
   -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
-    , AVG(CASE
-      WHEN is_instant
-        THEN booking_value
-    END) AS average_booking_value
+    , AVG(CASE WHEN is_instant THEN booking_value END) AS average_booking_value
     , MAX(booking_value) AS max_booking_value
   FROM ***************************.fct_bookings
   GROUP BY

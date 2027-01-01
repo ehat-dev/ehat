@@ -16,11 +16,7 @@ FROM (
     , MAX(toStartOfDay(ds)) OVER (PARTITION BY user_id) AS ds__day__complete
   FROM ***************************.fct_accounts
 ) fct_accounts_rows
-WHERE (
-  account__account_type = 'savings'
-) AND (
-  ds__day = ds__day__complete
-)
+WHERE account__account_type = 'savings' AND ds__day = ds__day__complete
 GROUP BY
   fct_accounts_rows.user
 SETTINGS join_use_nulls = 1

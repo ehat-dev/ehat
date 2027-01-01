@@ -489,12 +489,8 @@ FROM (
                     FROM ***************************.fct_bookings bookings_source_src_28000
                   ) subq_0
                 ) subq_1
-                ON
-                  (
-                    subq_1.metric_time__day <= subq_2.metric_time__day
-                  ) AND (
-                    subq_1.metric_time__day > subq_2.metric_time__day - INTERVAL 2 day
-                  )
+                  ON subq_1.metric_time__day <= subq_2.metric_time__day
+                    AND subq_1.metric_time__day > subq_2.metric_time__day - INTERVAL 2 day
               ) subq_4
               LEFT OUTER JOIN (
                 -- Select: ['country_latest', 'listing']
@@ -638,8 +634,7 @@ FROM (
                   ) subq_5
                 ) subq_6
               ) subq_7
-              ON
-                subq_4.listing = subq_7.listing
+                ON subq_4.listing = subq_7.listing
             ) subq_8
           ) subq_9
           WHERE booking__is_instant

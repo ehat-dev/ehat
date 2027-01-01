@@ -295,8 +295,7 @@ FROM (
         GROUP BY
           subq_3.metric_time__month
       ) subq_4
-      ON
-        toStartOfMonth(subq_9.metric_time__month) = subq_4.metric_time__month
+        ON toStartOfMonth(subq_9.metric_time__month) = subq_4.metric_time__month
     ) subq_10
   ) subq_11
 ) subq_12

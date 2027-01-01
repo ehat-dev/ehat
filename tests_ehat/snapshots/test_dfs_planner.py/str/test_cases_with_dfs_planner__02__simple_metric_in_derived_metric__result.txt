@@ -79,9 +79,7 @@ Query for a derived metric and one of its input metrics.
       , MAX(booking_value_by_day.booking_value) AS booking_value
       , MAX(booking_fees_by_day.booking_fees) AS booking_fees
     FROM booking_value_by_day
-    FULL OUTER JOIN
-      booking_fees_by_day
-    ON
-      booking_value_by_day.metric_time__day = booking_fees_by_day.metric_time__day
+    FULL OUTER JOIN booking_fees_by_day
+      ON booking_value_by_day.metric_time__day = booking_fees_by_day.metric_time__day
     GROUP BY
       COALESCE(booking_value_by_day.metric_time__day, booking_fees_by_day.metric_time__day)

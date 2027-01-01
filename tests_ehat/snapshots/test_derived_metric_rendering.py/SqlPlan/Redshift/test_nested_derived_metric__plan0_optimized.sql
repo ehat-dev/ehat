@@ -48,10 +48,8 @@ WITH fct_bookings_rows AS (
     , MAX(fct_bookings_by_day.instant) AS instant
     , MAX(non_referred_by_day.non_referred) AS non_referred
   FROM fct_bookings_by_day
-  FULL OUTER JOIN
-    non_referred_by_day
-  ON
-    fct_bookings_by_day.metric_time__day = non_referred_by_day.metric_time__day
+  FULL OUTER JOIN non_referred_by_day
+    ON fct_bookings_by_day.metric_time__day = non_referred_by_day.metric_time__day
   GROUP BY
     COALESCE(fct_bookings_by_day.metric_time__day, non_referred_by_day.metric_time__day)
 )

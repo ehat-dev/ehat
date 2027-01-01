@@ -87,10 +87,8 @@ Query for a derived metric and input metrics that are from different models
         , MAX(bookings_by_day.bookings) AS bookings
         , MAX(listings_by_day.listings) AS listings
       FROM bookings_by_day
-      FULL OUTER JOIN
-        listings_by_day
-      ON
-        bookings_by_day.metric_time__day = listings_by_day.metric_time__day
+      FULL OUTER JOIN listings_by_day
+        ON bookings_by_day.metric_time__day = listings_by_day.metric_time__day
       GROUP BY
         COALESCE(bookings_by_day.metric_time__day, listings_by_day.metric_time__day)
     )
@@ -101,13 +99,9 @@ Query for a derived metric and input metrics that are from different models
       , MAX(listings_by_day.listings) AS listings
       , MAX(CAST(bookings_and_listings_by_day.bookings AS DOUBLE) / CAST(NULLIF(bookings_and_listings_by_day.listings, 0) AS DOUBLE)) AS bookings_per_listing
     FROM bookings_by_day
-    FULL OUTER JOIN
-      listings_by_day
-    ON
-      bookings_by_day.metric_time__day = listings_by_day.metric_time__day
-    FULL OUTER JOIN
-      bookings_and_listings_by_day
-    ON
-      COALESCE(bookings_by_day.metric_time__day, listings_by_day.metric_time__day) = bookings_and_listings_by_day.metric_time__day
+    FULL OUTER JOIN listings_by_day
+      ON bookings_by_day.metric_time__day = listings_by_day.metric_time__day
+    FULL OUTER JOIN bookings_and_listings_by_day
+      ON COALESCE(bookings_by_day.metric_time__day, listings_by_day.metric_time__day) = bookings_and_listings_by_day.metric_time__day
     GROUP BY
       COALESCE(bookings_by_day.metric_time__day, listings_by_day.metric_time__day, bookings_and_listings_by_day.metric_time__day)

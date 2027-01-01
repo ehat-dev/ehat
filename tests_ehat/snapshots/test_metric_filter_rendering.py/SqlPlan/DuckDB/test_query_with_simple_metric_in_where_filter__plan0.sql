@@ -483,8 +483,7 @@ FROM (
                 ) subq_10
               ) subq_11
             ) subq_12
-            ON
-              subq_5.listing = subq_12.listing
+              ON subq_5.listing = subq_12.listing
           ) subq_13
         ) subq_14
         WHERE listing__bookings > 2

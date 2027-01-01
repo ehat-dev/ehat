@@ -470,8 +470,7 @@ FROM (
         GROUP BY
           subq_3.metric_time__hour
       ) subq_4
-      ON
-        DATE_TRUNC('hour', subq_8.metric_time__hour) = subq_4.metric_time__hour
+        ON DATE_TRUNC('hour', subq_8.metric_time__hour) = subq_4.metric_time__hour
     ) subq_9
   ) subq_10
 ) subq_11

@@ -657,12 +657,8 @@ FROM (
                                 ) subq_25
                               ) subq_26
                             ) subq_27
-                            ON
-                              (
-                                subq_24."user" = subq_27."user"
-                              ) AND (
-                                (subq_24.metric_time__day <= subq_27.metric_time__day)
-                              )
+                              ON subq_24."user" = subq_27."user"
+                                AND subq_24.metric_time__day <= subq_27.metric_time__day
                           ) subq_28
                         ) subq_29
                       ) subq_30
@@ -670,15 +666,13 @@ FROM (
                     GROUP BY
                       subq_31."user"
                   ) subq_32
-                  ON
-                    subq_21."user" = subq_32."user"
+                    ON subq_21."user" = subq_32."user"
                   GROUP BY
                     COALESCE(subq_21."user", subq_32."user")
                 ) subq_33
               ) subq_34
             ) subq_35
-            ON
-              subq_16."user" = subq_35."user"
+              ON subq_16."user" = subq_35."user"
           ) subq_36
         ) subq_37
         WHERE user__visit_buy_conversion_rate > 2

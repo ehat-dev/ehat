@@ -728,8 +728,7 @@ FROM (
                             ) subq_7
                           ) subq_11
                         ) subq_12
-                        ON
-                          subq_10.listing = subq_12.listing
+                          ON subq_10.listing = subq_12.listing
                       ) subq_13
                     ) subq_14
                   ) subq_15
@@ -738,8 +737,7 @@ FROM (
                 ) subq_16
               ) subq_17
             ) subq_18
-            ON
-              subq_8."user" = subq_18.listing__user
+              ON subq_8."user" = subq_18.listing__user
           ) subq_19
         ) subq_20
         WHERE user__listing__user__average_booking_value > 1

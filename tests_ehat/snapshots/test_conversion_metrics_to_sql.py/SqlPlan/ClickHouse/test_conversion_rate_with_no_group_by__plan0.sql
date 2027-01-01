@@ -393,16 +393,9 @@ FROM (
                   ) subq_8
                 ) subq_9
               ) subq_10
-              ON
-                (
-                  subq_7.user = subq_10.user
-                ) AND (
-                  (
-                    subq_7.metric_time__day <= subq_10.metric_time__day
-                  ) AND (
-                    subq_7.metric_time__day > addDays(subq_10.metric_time__day, -7)
-                  )
-                )
+                ON subq_7.user = subq_10.user
+                  AND subq_7.metric_time__day <= subq_10.metric_time__day
+                  AND subq_7.metric_time__day > addDays(subq_10.metric_time__day, -7)
             ) subq_11
           ) subq_12
         ) subq_13

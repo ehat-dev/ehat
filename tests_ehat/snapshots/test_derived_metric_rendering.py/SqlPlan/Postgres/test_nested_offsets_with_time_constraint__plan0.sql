@@ -356,12 +356,10 @@ FROM (
             GROUP BY
               subq_4.metric_time__day
           ) subq_5
-          ON
-            subq_9.metric_time__day - MAKE_INTERVAL(days => 5) = subq_5.metric_time__day
+            ON subq_9.metric_time__day - MAKE_INTERVAL(days => 5) = subq_5.metric_time__day
         ) subq_10
       ) subq_11
     ) subq_12
-    ON
-      subq_17.metric_time__day - MAKE_INTERVAL(days => 2) = subq_12.metric_time__day
+      ON subq_17.metric_time__day - MAKE_INTERVAL(days => 2) = subq_12.metric_time__day
   ) subq_18
 ) subq_19

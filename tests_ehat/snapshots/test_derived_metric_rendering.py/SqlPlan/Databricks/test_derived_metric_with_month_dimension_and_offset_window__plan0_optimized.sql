@@ -28,10 +28,8 @@ WITH distinct_month AS (
     distinct_month.metric_time__month AS metric_time__month
     , bookings_monthly_by_month.__bookings_monthly AS bookings_last_month
   FROM distinct_month
-  INNER JOIN
-    bookings_monthly_by_month
-  ON
-    DATEADD(month, -1, distinct_month.metric_time__month) = bookings_monthly_by_month.metric_time__month
+  INNER JOIN bookings_monthly_by_month
+    ON DATEADD(month, -1, distinct_month.metric_time__month) = bookings_monthly_by_month.metric_time__month
 )
 
 SELECT

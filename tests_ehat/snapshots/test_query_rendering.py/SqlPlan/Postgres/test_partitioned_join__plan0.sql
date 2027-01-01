@@ -602,12 +602,8 @@ FROM (
               ) subq_2
             ) subq_3
           ) subq_4
-          ON
-            (
-              subq_1."user" = subq_4."user"
-            ) AND (
-              subq_1.ds_partitioned__day = subq_4.ds_partitioned__day
-            )
+            ON subq_1."user" = subq_4."user"
+              AND subq_1.ds_partitioned__day = subq_4.ds_partitioned__day
         ) subq_5
       ) subq_6
     ) subq_7

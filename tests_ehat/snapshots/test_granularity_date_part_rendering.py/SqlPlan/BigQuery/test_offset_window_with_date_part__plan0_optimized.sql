@@ -27,10 +27,8 @@ WITH fct_bookings_rows AS (
     IF(EXTRACT(dayofweek FROM mf_time_spine.ds) = 1, 7, EXTRACT(dayofweek FROM mf_time_spine.ds) - 1) AS metric_time__extract_dow
     , SUM(fct_bookings_rows.__bookings) AS bookings_2_weeks_ago
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    fct_bookings_rows
-  ON
-    DATE_SUB(CAST(mf_time_spine.ds AS DATETIME), INTERVAL 14 day) = fct_bookings_rows.metric_time__day
+  INNER JOIN fct_bookings_rows
+    ON DATE_SUB(CAST(mf_time_spine.ds AS DATETIME), INTERVAL 14 day) = fct_bookings_rows.metric_time__day
   GROUP BY
     metric_time__extract_dow
 )
@@ -42,10 +40,8 @@ WITH fct_bookings_rows AS (
     , MAX(bookings_by_extract_dow.bookings) AS bookings
     , MAX(bookings_2_weeks_ago_by_extract_dow.bookings_2_weeks_ago) AS bookings_2_weeks_ago
   FROM bookings_by_extract_dow
-  FULL OUTER JOIN
-    bookings_2_weeks_ago_by_extract_dow
-  ON
-    bookings_by_extract_dow.metric_time__extract_dow = bookings_2_weeks_ago_by_extract_dow.metric_time__extract_dow
+  FULL OUTER JOIN bookings_2_weeks_ago_by_extract_dow
+    ON bookings_by_extract_dow.metric_time__extract_dow = bookings_2_weeks_ago_by_extract_dow.metric_time__extract_dow
   GROUP BY
     metric_time__extract_dow
 )

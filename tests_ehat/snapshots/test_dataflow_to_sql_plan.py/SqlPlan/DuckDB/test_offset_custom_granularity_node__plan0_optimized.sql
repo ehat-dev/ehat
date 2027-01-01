@@ -24,8 +24,6 @@ SELECT
   mf_time_spine_rows.ds__day AS ds__day
   , lead_by_alien_day.ds__alien_day__lead AS metric_time__alien_day
 FROM mf_time_spine_rows
-INNER JOIN
-  lead_by_alien_day
-ON
-  mf_time_spine_rows.ds__alien_day = lead_by_alien_day.ds__alien_day
+INNER JOIN lead_by_alien_day
+  ON mf_time_spine_rows.ds__alien_day = lead_by_alien_day.ds__alien_day
 WHERE ds__alien_day__lead IS NOT NULL

@@ -566,8 +566,7 @@ FROM (
                     ) subq_2
                   ) subq_3
                 ) subq_4
-                ON
-                  subq_1.listing = subq_4.listing
+                  ON subq_1.listing = subq_4.listing
               ) subq_5
             ) subq_6
             WHERE listing__country_latest == 'us'
@@ -576,8 +575,7 @@ FROM (
         GROUP BY
           subq_8.metric_time__day
       ) subq_9
-      ON
-        subq_14.metric_time__day - INTERVAL 5 day = subq_9.metric_time__day
+        ON subq_14.metric_time__day - INTERVAL 5 day = subq_9.metric_time__day
     ) subq_15
   ) subq_16
 ) subq_17

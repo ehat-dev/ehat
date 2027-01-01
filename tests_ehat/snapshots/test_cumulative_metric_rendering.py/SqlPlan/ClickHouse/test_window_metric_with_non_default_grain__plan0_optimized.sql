@@ -21,14 +21,9 @@ WITH revenue_by_day_and_year AS (
     , toStartOfYear(mf_time_spine.ds) AS metric_time__year
     , SUM(revenue_by_day_and_year.__revenue) AS __revenue
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    revenue_by_day_and_year
-  ON
-    (
-      revenue_by_day_and_year.metric_time__day <= mf_time_spine.ds
-    ) AND (
-      revenue_by_day_and_year.metric_time__day > addMonths(mf_time_spine.ds, -2)
-    )
+  INNER JOIN revenue_by_day_and_year
+    ON revenue_by_day_and_year.metric_time__day <= mf_time_spine.ds
+      AND revenue_by_day_and_year.metric_time__day > addMonths(mf_time_spine.ds, -2)
   GROUP BY
     mf_time_spine.ds
     , toStartOfYear(mf_time_spine.ds)

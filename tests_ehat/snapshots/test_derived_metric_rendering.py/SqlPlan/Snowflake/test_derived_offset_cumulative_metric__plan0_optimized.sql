@@ -25,18 +25,11 @@ WITH fct_bookings_rows AS (
     mf_time_spine.ds AS metric_time__day
     , COUNT(DISTINCT fct_bookings_rows.__bookers) AS __bookers
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    distinct_day
-  ON
-    (
-      distinct_day.metric_time__day <= mf_time_spine.ds
-    ) AND (
-      distinct_day.metric_time__day > DATEADD(day, -2, mf_time_spine.ds)
-    )
-  INNER JOIN
-    fct_bookings_rows
-  ON
-    distinct_day.metric_time__day = fct_bookings_rows.metric_time__day
+  INNER JOIN distinct_day
+    ON distinct_day.metric_time__day <= mf_time_spine.ds
+      AND distinct_day.metric_time__day > DATEADD(day, -2, mf_time_spine.ds)
+  INNER JOIN fct_bookings_rows
+    ON distinct_day.metric_time__day = fct_bookings_rows.metric_time__day
   GROUP BY
     mf_time_spine.ds
 )
@@ -47,10 +40,8 @@ WITH fct_bookings_rows AS (
     mf_time_spine.ds AS metric_time__day
     , bookers_by_day.__bookers AS every_2_days_bookers_2_days_ago
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    bookers_by_day
-  ON
-    DATEADD(day, -2, mf_time_spine.ds) = bookers_by_day.metric_time__day
+  INNER JOIN bookers_by_day
+    ON DATEADD(day, -2, mf_time_spine.ds) = bookers_by_day.metric_time__day
 )
 
 SELECT

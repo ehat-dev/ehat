@@ -16,10 +16,8 @@ FROM (
     , 1 AS __bookings
   FROM ***************************.fct_bookings
 ) fct_bookings_rows
-LEFT OUTER JOIN
-  ***************************.dim_listings_latest
-ON
-  fct_bookings_rows.listing = dim_listings_latest.listing_id
+LEFT OUTER JOIN ***************************.dim_listings_latest
+  ON fct_bookings_rows.listing = dim_listings_latest.listing_id
 WHERE dim_listings_latest.country = 'us'
 GROUP BY
   booking__is_instant

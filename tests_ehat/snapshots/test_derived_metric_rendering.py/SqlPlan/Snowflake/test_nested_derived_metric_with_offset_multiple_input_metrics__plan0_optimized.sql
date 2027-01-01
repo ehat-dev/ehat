@@ -47,10 +47,8 @@ WITH booking_value_by_day AS (
     mf_time_spine.ds AS metric_time__day
     , booking_fees_start_of_month_by_day.booking_fees_start_of_month AS booking_fees_start_of_month
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    booking_fees_start_of_month_by_day
-  ON
-    DATE_TRUNC('month', mf_time_spine.ds) = booking_fees_start_of_month_by_day.metric_time__day
+  INNER JOIN booking_fees_start_of_month_by_day
+    ON DATE_TRUNC('month', mf_time_spine.ds) = booking_fees_start_of_month_by_day.metric_time__day
 )
 
 , booking_fees_and_more_by_day AS (
@@ -60,10 +58,8 @@ WITH booking_value_by_day AS (
     , MAX(booking_fees_by_day.booking_fees) AS booking_fees
     , MAX(booking_fees_start_of_month_by_day_2.booking_fees_start_of_month) AS booking_fees_start_of_month
   FROM booking_fees_by_day
-  FULL OUTER JOIN
-    booking_fees_start_of_month_by_day_2
-  ON
-    booking_fees_by_day.metric_time__day = booking_fees_start_of_month_by_day_2.metric_time__day
+  FULL OUTER JOIN booking_fees_start_of_month_by_day_2
+    ON booking_fees_by_day.metric_time__day = booking_fees_start_of_month_by_day_2.metric_time__day
   GROUP BY
     COALESCE(booking_fees_by_day.metric_time__day, booking_fees_start_of_month_by_day_2.metric_time__day)
 )

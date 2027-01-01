@@ -11,10 +11,8 @@ FROM (
     , SUM(fct_bookings.booking_value) AS booking_value
     , COUNT(DISTINCT fct_bookings.guest_id) AS bookers
   FROM ***************************.fct_bookings
-  LEFT OUTER JOIN
-    ***************************.mf_time_spine
-  ON
-    toStartOfDay(fct_bookings.ds) = mf_time_spine.ds
+  LEFT OUTER JOIN ***************************.mf_time_spine
+    ON toStartOfDay(fct_bookings.ds) = mf_time_spine.ds
   GROUP BY
     mf_time_spine.alien_day
 ) fct_bookings_by_alien_day

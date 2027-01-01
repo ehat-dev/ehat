@@ -51,10 +51,8 @@ SELECT
   , MAX(derived_shared_alias_1a_by_is_instant.derived_shared_alias_1a) AS derived_shared_alias_1a
   , MAX(derived_shared_alias_2_by_is_instant.derived_shared_alias_2) AS derived_shared_alias_2
 FROM derived_shared_alias_1a_by_is_instant
-FULL OUTER JOIN
-  derived_shared_alias_2_by_is_instant
-ON
-  derived_shared_alias_1a_by_is_instant.booking__is_instant = derived_shared_alias_2_by_is_instant.booking__is_instant
+FULL OUTER JOIN derived_shared_alias_2_by_is_instant
+  ON derived_shared_alias_1a_by_is_instant.booking__is_instant = derived_shared_alias_2_by_is_instant.booking__is_instant
 GROUP BY
   COALESCE(derived_shared_alias_1a_by_is_instant.booking__is_instant, derived_shared_alias_2_by_is_instant.booking__is_instant)
 LIMIT 1

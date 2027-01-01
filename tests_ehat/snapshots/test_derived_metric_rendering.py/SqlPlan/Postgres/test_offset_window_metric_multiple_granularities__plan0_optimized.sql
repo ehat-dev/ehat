@@ -37,10 +37,8 @@ WITH fct_bookings_rows AS (
     , DATE_TRUNC('year', mf_time_spine.ds) AS metric_time__year
     , booking_value_by_day_month_and_year.__booking_value AS booking_value
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    booking_value_by_day_month_and_year
-  ON
-    mf_time_spine.ds - MAKE_INTERVAL(weeks => 1) = booking_value_by_day_month_and_year.metric_time__day
+  INNER JOIN booking_value_by_day_month_and_year
+    ON mf_time_spine.ds - MAKE_INTERVAL(weeks => 1) = booking_value_by_day_month_and_year.metric_time__day
 )
 
 , bookers_by_day_month_and_year AS (
@@ -65,16 +63,10 @@ WITH fct_bookings_rows AS (
     , MAX(booking_value_by_day_month_and_year_2.booking_value) AS booking_value
     , MAX(bookers_by_day_month_and_year.bookers) AS bookers
   FROM booking_value_by_day_month_and_year_2
-  FULL OUTER JOIN
-    bookers_by_day_month_and_year
-  ON
-    (
-      booking_value_by_day_month_and_year_2.metric_time__day = bookers_by_day_month_and_year.metric_time__day
-    ) AND (
-      booking_value_by_day_month_and_year_2.metric_time__month = bookers_by_day_month_and_year.metric_time__month
-    ) AND (
-      booking_value_by_day_month_and_year_2.metric_time__year = bookers_by_day_month_and_year.metric_time__year
-    )
+  FULL OUTER JOIN bookers_by_day_month_and_year
+    ON booking_value_by_day_month_and_year_2.metric_time__day = bookers_by_day_month_and_year.metric_time__day
+      AND booking_value_by_day_month_and_year_2.metric_time__month = bookers_by_day_month_and_year.metric_time__month
+      AND booking_value_by_day_month_and_year_2.metric_time__year = bookers_by_day_month_and_year.metric_time__year
   GROUP BY
     COALESCE(booking_value_by_day_month_and_year_2.metric_time__day, bookers_by_day_month_and_year.metric_time__day)
     , COALESCE(booking_value_by_day_month_and_year_2.metric_time__month, bookers_by_day_month_and_year.metric_time__month)

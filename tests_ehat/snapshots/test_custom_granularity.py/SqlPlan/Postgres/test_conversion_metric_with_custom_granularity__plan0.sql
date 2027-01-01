@@ -113,10 +113,8 @@ FROM (
                 , visits_source_src_28000.session_id AS visit__session
               FROM ***************************.fct_visits visits_source_src_28000
             ) subq_0
-            LEFT OUTER JOIN
-              ***************************.mf_time_spine subq_1
-            ON
-              subq_0.ds__day = subq_1.ds
+            LEFT OUTER JOIN ***************************.mf_time_spine subq_1
+              ON subq_0.ds__day = subq_1.ds
           ) subq_2
         ) subq_3
       ) subq_4
@@ -278,10 +276,8 @@ FROM (
                         , visits_source_src_28000.session_id AS visit__session
                       FROM ***************************.fct_visits visits_source_src_28000
                     ) subq_0
-                    LEFT OUTER JOIN
-                      ***************************.mf_time_spine subq_6
-                    ON
-                      subq_0.ds__day = subq_6.ds
+                    LEFT OUTER JOIN ***************************.mf_time_spine subq_6
+                      ON subq_0.ds__day = subq_6.ds
                   ) subq_7
                 ) subq_8
               ) subq_9
@@ -445,16 +441,9 @@ FROM (
                   ) subq_10
                 ) subq_11
               ) subq_12
-              ON
-                (
-                  subq_9."user" = subq_12."user"
-                ) AND (
-                  (
-                    subq_9.metric_time__day <= subq_12.metric_time__day
-                  ) AND (
-                    subq_9.metric_time__day > subq_12.metric_time__day - MAKE_INTERVAL(days => 7)
-                  )
-                )
+                ON subq_9."user" = subq_12."user"
+                  AND subq_9.metric_time__day <= subq_12.metric_time__day
+                  AND subq_9.metric_time__day > subq_12.metric_time__day - MAKE_INTERVAL(days => 7)
             ) subq_13
           ) subq_14
         ) subq_15
@@ -462,8 +451,7 @@ FROM (
       GROUP BY
         subq_16.metric_time__alien_day
     ) subq_17
-    ON
-      subq_5.metric_time__alien_day = subq_17.metric_time__alien_day
+      ON subq_5.metric_time__alien_day = subq_17.metric_time__alien_day
     GROUP BY
       COALESCE(subq_5.metric_time__alien_day, subq_17.metric_time__alien_day)
   ) subq_18

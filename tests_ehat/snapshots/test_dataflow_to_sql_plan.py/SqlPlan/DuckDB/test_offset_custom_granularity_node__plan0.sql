@@ -34,6 +34,5 @@ INNER JOIN (
   GROUP BY
     cte_0.ds__alien_day
 ) subq_0
-ON
-  cte_0.ds__alien_day = subq_0.ds__alien_day
+  ON cte_0.ds__alien_day = subq_0.ds__alien_day
 WHERE ds__alien_day__lead IS NOT NULL

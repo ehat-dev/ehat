@@ -7,9 +7,7 @@ sql_engine: Redshift
 SELECT
   mf_time_spine.alien_day AS booking__ds__alien_day
 FROM ***************************.fct_bookings
-LEFT OUTER JOIN
-  ***************************.mf_time_spine
-ON
-  DATE_TRUNC('day', fct_bookings.ds) = mf_time_spine.ds
+LEFT OUTER JOIN ***************************.mf_time_spine
+  ON DATE_TRUNC('day', fct_bookings.ds) = mf_time_spine.ds
 GROUP BY
   mf_time_spine.alien_day

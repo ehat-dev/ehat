@@ -512,8 +512,7 @@ FROM (
                   ) subq_2
                 ) subq_3
               ) subq_4
-              ON
-                subq_1.listing = subq_4.listing
+                ON subq_1.listing = subq_4.listing
             ) subq_5
           ) subq_6
         ) subq_7
@@ -870,8 +869,7 @@ FROM (
                   ) subq_2
                 ) subq_12
               ) subq_13
-              ON
-                subq_11.listing = subq_13.listing
+                ON subq_11.listing = subq_13.listing
             ) subq_14
           ) subq_15
         ) subq_16
@@ -880,12 +878,8 @@ FROM (
           , subq_16.listing__country_latest
       ) subq_17
     ) subq_18
-    ON
-      (
-        subq_9.listing__country_latest = subq_18.listing__country_latest
-      ) AND (
-        subq_9.ds__day = subq_18.ds__day
-      )
+      ON subq_9.listing__country_latest = subq_18.listing__country_latest
+        AND subq_9.ds__day = subq_18.ds__day
     GROUP BY
       COALESCE(subq_9.ds__day, subq_18.ds__day)
       , COALESCE(subq_9.listing__country_latest, subq_18.listing__country_latest)

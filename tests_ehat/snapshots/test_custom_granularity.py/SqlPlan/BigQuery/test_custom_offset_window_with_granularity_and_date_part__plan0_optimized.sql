@@ -57,10 +57,8 @@ WITH mf_time_spine_rows AS (
       ELSE NULL
     END AS ds__day__lead
   FROM mf_time_spine_rows
-  INNER JOIN
-    distinct_alien_day_and_lead
-  ON
-    mf_time_spine_rows.ds__alien_day = distinct_alien_day_and_lead.ds__alien_day
+  INNER JOIN distinct_alien_day_and_lead
+    ON mf_time_spine_rows.ds__alien_day = distinct_alien_day_and_lead.ds__alien_day
   WHERE ds__alien_day__first_value__lead IS NOT NULL
 )
 
@@ -82,14 +80,10 @@ WITH mf_time_spine_rows AS (
     , EXTRACT(year FROM mf_time_spine_with_distinct_alien_day_and_lead.ds__day__lead) AS metric_time__extract_year
     , SUM(fct_bookings_rows.__bookings) AS bookings
   FROM mf_time_spine_with_distinct_alien_day_and_lead
-  INNER JOIN
-    fct_bookings_rows
-  ON
-    mf_time_spine_with_distinct_alien_day_and_lead.ds__day = fct_bookings_rows.metric_time__day
-  LEFT OUTER JOIN
-    ***************************.mf_time_spine
-  ON
-    mf_time_spine_with_distinct_alien_day_and_lead.ds__day__lead = mf_time_spine.ds
+  INNER JOIN fct_bookings_rows
+    ON mf_time_spine_with_distinct_alien_day_and_lead.ds__day = fct_bookings_rows.metric_time__day
+  LEFT OUTER JOIN ***************************.mf_time_spine
+    ON mf_time_spine_with_distinct_alien_day_and_lead.ds__day__lead = mf_time_spine.ds
   GROUP BY
     metric_time__alien_day
     , booking__ds__month

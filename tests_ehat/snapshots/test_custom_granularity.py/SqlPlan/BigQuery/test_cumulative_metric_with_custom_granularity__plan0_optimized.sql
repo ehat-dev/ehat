@@ -21,18 +21,11 @@ WITH revenue_by_day AS (
     , mf_time_spine.ds AS metric_time__day
     , SUM(revenue_by_day.__revenue) AS __revenue
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    revenue_by_day
-  ON
-    (
-      revenue_by_day.metric_time__day <= mf_time_spine.ds
-    ) AND (
-      revenue_by_day.metric_time__day > DATE_SUB(CAST(mf_time_spine.ds AS DATETIME), INTERVAL 2 month)
-    )
-  LEFT OUTER JOIN
-    ***************************.mf_time_spine mf_time_spine_2
-  ON
-    mf_time_spine.ds = mf_time_spine_2.ds
+  INNER JOIN revenue_by_day
+    ON revenue_by_day.metric_time__day <= mf_time_spine.ds
+      AND revenue_by_day.metric_time__day > DATE_SUB(CAST(mf_time_spine.ds AS DATETIME), INTERVAL 2 month)
+  LEFT OUTER JOIN ***************************.mf_time_spine mf_time_spine_2
+    ON mf_time_spine.ds = mf_time_spine_2.ds
   GROUP BY
     metric_time__alien_day
     , metric_time__day

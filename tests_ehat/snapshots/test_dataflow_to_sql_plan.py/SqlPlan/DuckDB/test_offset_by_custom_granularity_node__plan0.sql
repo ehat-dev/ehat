@@ -73,7 +73,6 @@ FROM (
         , cte_0.ds__alien_day__last_value
     ) subq_1
   ) subq_2
-  ON
-    cte_0.ds__alien_day = subq_2.ds__alien_day
+    ON cte_0.ds__alien_day = subq_2.ds__alien_day
   WHERE ds__alien_day__first_value__lead IS NOT NULL
 ) subq_3

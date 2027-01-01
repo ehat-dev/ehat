@@ -644,8 +644,7 @@ FROM (
                   FROM ***************************.fct_bookings bookings_source_src_28000
                 ) subq_0
               ) subq_6
-              ON
-                subq_10.metric_time__day - MAKE_INTERVAL(days => 14) = subq_6.metric_time__day
+                ON subq_10.metric_time__day - MAKE_INTERVAL(days => 14) = subq_6.metric_time__day
             ) subq_11
           ) subq_12
         ) subq_13
@@ -653,8 +652,7 @@ FROM (
           subq_13.metric_time__quarter
       ) subq_14
     ) subq_15
-    ON
-      subq_5.metric_time__quarter = subq_15.metric_time__quarter
+      ON subq_5.metric_time__quarter = subq_15.metric_time__quarter
     GROUP BY
       COALESCE(subq_5.metric_time__quarter, subq_15.metric_time__quarter)
   ) subq_16

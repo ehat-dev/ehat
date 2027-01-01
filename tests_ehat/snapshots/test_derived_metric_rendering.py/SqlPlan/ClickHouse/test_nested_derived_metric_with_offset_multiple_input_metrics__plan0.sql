@@ -295,8 +295,7 @@ FROM (
           ) subq_4
         ) subq_5
       ) subq_6
-      ON
-        toStartOfMonth(subq_10.metric_time__day) = subq_6.metric_time__day
+        ON toStartOfMonth(subq_10.metric_time__day) = subq_6.metric_time__day
     ) subq_11
     FULL OUTER JOIN (
       SELECT
@@ -536,8 +535,7 @@ FROM (
         ) subq_15
       ) subq_16
     ) subq_17
-    ON
-      subq_11.metric_time__day = subq_17.metric_time__day
+      ON subq_11.metric_time__day = subq_17.metric_time__day
     GROUP BY
       COALESCE(subq_11.metric_time__day, subq_17.metric_time__day)
   ) subq_18

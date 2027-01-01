@@ -19,5 +19,4 @@ LEFT OUTER JOIN (
     , src0.visit_id
   FROM demo.fct_buys src0
 ) uuid_src
-ON
-  visits_src.visit_id = uuid_src.visit_id
+  ON visits_src.visit_id = uuid_src.visit_id

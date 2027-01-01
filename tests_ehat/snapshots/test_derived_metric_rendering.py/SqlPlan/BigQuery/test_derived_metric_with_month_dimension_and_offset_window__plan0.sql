@@ -131,8 +131,7 @@ FROM (
         GROUP BY
           metric_time__month
       ) subq_4
-      ON
-        DATE_SUB(CAST(subq_8.metric_time__month AS DATETIME), INTERVAL 1 month) = subq_4.metric_time__month
+        ON DATE_SUB(CAST(subq_8.metric_time__month AS DATETIME), INTERVAL 1 month) = subq_4.metric_time__month
     ) subq_9
   ) subq_10
 ) subq_11

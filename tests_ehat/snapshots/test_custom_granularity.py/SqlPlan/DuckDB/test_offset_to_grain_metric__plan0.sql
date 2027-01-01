@@ -319,10 +319,8 @@ FROM (
                         , bookings_source_src_28000.host_id AS booking__host
                       FROM ***************************.fct_bookings bookings_source_src_28000
                     ) subq_0
-                    LEFT OUTER JOIN
-                      ***************************.mf_time_spine subq_1
-                    ON
-                      subq_0.ds__day = subq_1.ds
+                    LEFT OUTER JOIN ***************************.mf_time_spine subq_1
+                      ON subq_0.ds__day = subq_1.ds
                   ) subq_2
                 ) subq_3
               ) subq_4
@@ -332,8 +330,7 @@ FROM (
             ) subq_5
           ) subq_6
         ) subq_7
-        ON
-          DATE_TRUNC('month', subq_11.metric_time__alien_day) = subq_7.metric_time__alien_day
+          ON DATE_TRUNC('month', subq_11.metric_time__alien_day) = subq_7.metric_time__alien_day
       ) subq_12
     ) subq_13
     FULL OUTER JOIN (
@@ -575,10 +572,8 @@ FROM (
                     , bookings_source_src_28000.host_id AS booking__host
                   FROM ***************************.fct_bookings bookings_source_src_28000
                 ) subq_0
-                LEFT OUTER JOIN
-                  ***************************.mf_time_spine subq_14
-                ON
-                  subq_0.ds__day = subq_14.ds
+                LEFT OUTER JOIN ***************************.mf_time_spine subq_14
+                  ON subq_0.ds__day = subq_14.ds
               ) subq_15
             ) subq_16
           ) subq_17
@@ -587,8 +582,7 @@ FROM (
         ) subq_18
       ) subq_19
     ) subq_20
-    ON
-      subq_13.metric_time__alien_day = subq_20.metric_time__alien_day
+      ON subq_13.metric_time__alien_day = subq_20.metric_time__alien_day
     GROUP BY
       COALESCE(subq_13.metric_time__alien_day, subq_20.metric_time__alien_day)
   ) subq_21

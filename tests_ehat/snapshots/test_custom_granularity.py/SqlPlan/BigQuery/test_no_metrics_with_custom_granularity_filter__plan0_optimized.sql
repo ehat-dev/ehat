@@ -9,10 +9,8 @@ sql_engine: BigQuery
 SELECT
   TIMESTAMP_TRUNC(dim_listings_latest.created_at, day) AS listing__ds__day
 FROM ***************************.dim_listings_latest
-LEFT OUTER JOIN
-  ***************************.mf_time_spine
-ON
-  TIMESTAMP_TRUNC(dim_listings_latest.created_at, day) = mf_time_spine.ds
+LEFT OUTER JOIN ***************************.mf_time_spine
+  ON TIMESTAMP_TRUNC(dim_listings_latest.created_at, day) = mf_time_spine.ds
 WHERE mf_time_spine.alien_day = '2020-01-01'
 GROUP BY
   listing__ds__day

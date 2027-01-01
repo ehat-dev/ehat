@@ -42,18 +42,11 @@ WITH filtered_fct_bookings AS (
     filtered_mf_time_spine_2.metric_time__day AS metric_time__day
     , COUNT(DISTINCT filtered_fct_bookings.__bookers) AS __bookers
   FROM filtered_mf_time_spine_2
-  INNER JOIN
-    distinct_day
-  ON
-    (
-      distinct_day.metric_time__day <= filtered_mf_time_spine_2.metric_time__day
-    ) AND (
-      distinct_day.metric_time__day > DATEADD(day, -2, filtered_mf_time_spine_2.metric_time__day)
-    )
-  INNER JOIN
-    filtered_fct_bookings
-  ON
-    distinct_day.metric_time__day = filtered_fct_bookings.metric_time__day
+  INNER JOIN distinct_day
+    ON distinct_day.metric_time__day <= filtered_mf_time_spine_2.metric_time__day
+      AND distinct_day.metric_time__day > DATEADD(day, -2, filtered_mf_time_spine_2.metric_time__day)
+  INNER JOIN filtered_fct_bookings
+    ON distinct_day.metric_time__day = filtered_fct_bookings.metric_time__day
   GROUP BY
     filtered_mf_time_spine_2.metric_time__day
 )
@@ -64,10 +57,8 @@ WITH filtered_fct_bookings AS (
     filtered_mf_time_spine.metric_time__day AS metric_time__day
     , bookers_by_day.__bookers AS every_2_days_bookers_2_days_ago
   FROM filtered_mf_time_spine
-  INNER JOIN
-    bookers_by_day
-  ON
-    DATEADD(day, -2, filtered_mf_time_spine.metric_time__day) = bookers_by_day.metric_time__day
+  INNER JOIN bookers_by_day
+    ON DATEADD(day, -2, filtered_mf_time_spine.metric_time__day) = bookers_by_day.metric_time__day
   WHERE filtered_mf_time_spine.metric_time__day BETWEEN '2019-12-19' AND '2020-01-02'
 )
 

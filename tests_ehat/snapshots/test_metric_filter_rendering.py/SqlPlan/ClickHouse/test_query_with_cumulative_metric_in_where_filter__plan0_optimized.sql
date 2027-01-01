@@ -25,9 +25,7 @@ WITH dim_listings_latest_rows AS (
 SELECT
   SUM(dim_listings_latest_rows.__listings) AS listings
 FROM dim_listings_latest_rows
-LEFT OUTER JOIN
-  revenue_all_time_by_user
-ON
-  dim_listings_latest_rows.user = revenue_all_time_by_user.user
+LEFT OUTER JOIN revenue_all_time_by_user
+  ON dim_listings_latest_rows.user = revenue_all_time_by_user.user
 WHERE revenue_all_time_by_user.user__revenue_all_time > 1
 SETTINGS join_use_nulls = 1

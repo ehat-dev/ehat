@@ -22,12 +22,8 @@ INNER JOIN (
     revenue_instance__ds__day
     , revenue_instance__ds__month
 ) revenue_by_day_and_month
-ON
-  (
-    revenue_by_day_and_month.revenue_instance__ds__day <= mf_time_spine.ds
-  ) AND (
-    revenue_by_day_and_month.revenue_instance__ds__day > DATE_SUB(CAST(mf_time_spine.ds AS DATETIME), INTERVAL 2 month)
-  )
+  ON revenue_by_day_and_month.revenue_instance__ds__day <= mf_time_spine.ds
+    AND revenue_by_day_and_month.revenue_instance__ds__day > DATE_SUB(CAST(mf_time_spine.ds AS DATETIME), INTERVAL 2 month)
 GROUP BY
   revenue_instance__ds__day
   , revenue_instance__ds__month

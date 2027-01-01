@@ -21,12 +21,8 @@ query_4d7d3bdf:
       GROUP BY
         DATE_TRUNC('day', created_at)
     ) revenue_by_day
-    ON
-      (
-        revenue_by_day.metric_time__day <= mf_time_spine.ds
-      ) AND (
-        revenue_by_day.metric_time__day > mf_time_spine.ds - INTERVAL 2 month
-      )
+      ON revenue_by_day.metric_time__day <= mf_time_spine.ds
+        AND revenue_by_day.metric_time__day > mf_time_spine.ds - INTERVAL 2 month
     GROUP BY
       mf_time_spine.ds
 
@@ -48,10 +44,8 @@ query_6b2f4c81:
         , CASE WHEN is_instant THEN 1 ELSE 0 END AS __instant_bookings
       FROM default_schema.fct_bookings
     ) fct_bookings_rows
-    LEFT OUTER JOIN
-      default_schema.dim_listings_latest
-    ON
-      fct_bookings_rows.listing = dim_listings_latest.listing_id
+    LEFT OUTER JOIN default_schema.dim_listings_latest
+      ON fct_bookings_rows.listing = dim_listings_latest.listing_id
     WHERE dim_listings_latest.capacity > 3
     GROUP BY
       fct_bookings_rows.metric_time__day
@@ -64,8 +58,7 @@ query_d4a2583e:
       DATE_TRUNC('month', mf_time_spine.ds) AS metric_time__month
       , dim_listings_latest.capacity AS listing__capacity_latest
     FROM default_schema.dim_listings_latest
-    CROSS JOIN
-      default_schema.mf_time_spine
+    CROSS JOIN default_schema.mf_time_spine
     GROUP BY
       DATE_TRUNC('month', mf_time_spine.ds)
       , dim_listings_latest.capacity
@@ -98,10 +91,8 @@ query_e8bc1839:
         , dim_listings_latest_rows.capacity_latest AS listing__capacity_latest
         , SUM(fct_bookings_rows.__bookings) AS bookings
       FROM fct_bookings_rows
-      LEFT OUTER JOIN
-        dim_listings_latest_rows
-      ON
-        fct_bookings_rows.listing = dim_listings_latest_rows.listing
+      LEFT OUTER JOIN dim_listings_latest_rows
+        ON fct_bookings_rows.listing = dim_listings_latest_rows.listing
       GROUP BY
         fct_bookings_rows.metric_time__day
         , dim_listings_latest_rows.capacity_latest
@@ -123,10 +114,8 @@ query_e8bc1839:
         , dim_listings_latest_rows.capacity_latest AS listing__capacity_latest
         , SUM(fct_views_rows.__views) AS views
       FROM fct_views_rows
-      LEFT OUTER JOIN
-        dim_listings_latest_rows
-      ON
-        fct_views_rows.listing = dim_listings_latest_rows.listing
+      LEFT OUTER JOIN dim_listings_latest_rows
+        ON fct_views_rows.listing = dim_listings_latest_rows.listing
       GROUP BY
         fct_views_rows.metric_time__day
         , dim_listings_latest_rows.capacity_latest
@@ -138,14 +127,9 @@ query_e8bc1839:
       , MAX(bookings_by_day_and_capacity_latest.bookings) AS bookings
       , MAX(views_by_day_and_capacity_latest.views) AS views
     FROM bookings_by_day_and_capacity_latest
-    FULL OUTER JOIN
-      views_by_day_and_capacity_latest
-    ON
-      (
-        bookings_by_day_and_capacity_latest.listing__capacity_latest = views_by_day_and_capacity_latest.listing__capacity_latest
-      ) AND (
-        bookings_by_day_and_capacity_latest.metric_time__day = views_by_day_and_capacity_latest.metric_time__day
-      )
+    FULL OUTER JOIN views_by_day_and_capacity_latest
+      ON bookings_by_day_and_capacity_latest.listing__capacity_latest = views_by_day_and_capacity_latest.listing__capacity_latest
+        AND bookings_by_day_and_capacity_latest.metric_time__day = views_by_day_and_capacity_latest.metric_time__day
     GROUP BY
       COALESCE(bookings_by_day_and_capacity_latest.metric_time__day, views_by_day_and_capacity_latest.metric_time__day)
       , COALESCE(bookings_by_day_and_capacity_latest.listing__capacity_latest, views_by_day_and_capacity_latest.listing__capacity_latest)
@@ -180,15 +164,10 @@ query_f0a43242:
         dim_listings_latest_rows.capacity_latest AS listing__capacity_latest
         , SUM(fct_bookings_rows.__bookings) AS bookings
       FROM fct_bookings_rows
-      LEFT OUTER JOIN
-        dim_listings_latest_rows
-      ON
-        fct_bookings_rows.listing = dim_listings_latest_rows.listing
-      WHERE (
-        dim_listings_latest_rows.is_lux_latest
-      ) AND (
-        fct_bookings_rows.metric_time__day >= '2020-01-02'
-      )
+      LEFT OUTER JOIN dim_listings_latest_rows
+        ON fct_bookings_rows.listing = dim_listings_latest_rows.listing
+      WHERE dim_listings_latest_rows.is_lux_latest
+        AND fct_bookings_rows.metric_time__day >= '2020-01-02'
       GROUP BY
         dim_listings_latest_rows.capacity_latest
     )
@@ -208,15 +187,10 @@ query_f0a43242:
         dim_listings_latest_rows.capacity_latest AS listing__capacity_latest
         , SUM(fct_views_rows.__views) AS views
       FROM fct_views_rows
-      LEFT OUTER JOIN
-        dim_listings_latest_rows
-      ON
-        fct_views_rows.listing = dim_listings_latest_rows.listing
-      WHERE (
-        dim_listings_latest_rows.is_lux_latest
-      ) AND (
-        fct_views_rows.metric_time__day >= '2020-01-02'
-      )
+      LEFT OUTER JOIN dim_listings_latest_rows
+        ON fct_views_rows.listing = dim_listings_latest_rows.listing
+      WHERE dim_listings_latest_rows.is_lux_latest
+        AND fct_views_rows.metric_time__day >= '2020-01-02'
       GROUP BY
         dim_listings_latest_rows.capacity_latest
     )
@@ -228,10 +202,8 @@ query_f0a43242:
         , MAX(bookings_by_capacity_latest.bookings) AS bookings
         , MAX(views_by_capacity_latest.views) AS views
       FROM bookings_by_capacity_latest
-      FULL OUTER JOIN
-        views_by_capacity_latest
-      ON
-        bookings_by_capacity_latest.listing__capacity_latest = views_by_capacity_latest.listing__capacity_latest
+      FULL OUTER JOIN views_by_capacity_latest
+        ON bookings_by_capacity_latest.listing__capacity_latest = views_by_capacity_latest.listing__capacity_latest
       GROUP BY
         COALESCE(bookings_by_capacity_latest.listing__capacity_latest, views_by_capacity_latest.listing__capacity_latest)
     )

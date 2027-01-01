@@ -15,10 +15,8 @@ WITH dim_listings_latest_rows AS (
     dim_listings_latest_rows.user AS listing__user
     , AVG(fct_bookings.booking_value) AS listing__user__average_booking_value
   FROM ***************************.fct_bookings
-  LEFT OUTER JOIN
-    dim_listings_latest_rows
-  ON
-    fct_bookings.listing_id = dim_listings_latest_rows.listing
+  LEFT OUTER JOIN dim_listings_latest_rows
+    ON fct_bookings.listing_id = dim_listings_latest_rows.listing
   GROUP BY
     dim_listings_latest_rows.user
 )
@@ -26,9 +24,7 @@ WITH dim_listings_latest_rows AS (
 SELECT
   SUM(dim_listings_latest_rows.__listings) AS listings
 FROM dim_listings_latest_rows
-LEFT OUTER JOIN
-  average_booking_value_by_user
-ON
-  dim_listings_latest_rows.user = average_booking_value_by_user.listing__user
+LEFT OUTER JOIN average_booking_value_by_user
+  ON dim_listings_latest_rows.user = average_booking_value_by_user.listing__user
 WHERE average_booking_value_by_user.listing__user__average_booking_value > 1
 SETTINGS join_use_nulls = 1

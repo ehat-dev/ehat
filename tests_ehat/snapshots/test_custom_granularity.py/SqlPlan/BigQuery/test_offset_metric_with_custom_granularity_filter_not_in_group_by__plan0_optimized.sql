@@ -25,10 +25,8 @@ WITH filtered_mf_time_spine AS (
     fct_bookings_rows.ds__day AS metric_time__day
     , SUM(fct_bookings_rows.__bookings) AS __bookings
   FROM fct_bookings_rows
-  LEFT OUTER JOIN
-    ***************************.mf_time_spine
-  ON
-    fct_bookings_rows.ds__day = mf_time_spine.ds
+  LEFT OUTER JOIN ***************************.mf_time_spine
+    ON fct_bookings_rows.ds__day = mf_time_spine.ds
   GROUP BY
     metric_time__day
 )
@@ -39,10 +37,8 @@ WITH filtered_mf_time_spine AS (
     filtered_mf_time_spine.metric_time__day AS metric_time__day
     , bookings_by_day.__bookings AS bookings_5_days_ago
   FROM filtered_mf_time_spine
-  INNER JOIN
-    bookings_by_day
-  ON
-    DATE_SUB(CAST(filtered_mf_time_spine.metric_time__day AS DATETIME), INTERVAL 5 day) = bookings_by_day.metric_time__day
+  INNER JOIN bookings_by_day
+    ON DATE_SUB(CAST(filtered_mf_time_spine.metric_time__day AS DATETIME), INTERVAL 5 day) = bookings_by_day.metric_time__day
 )
 
 SELECT

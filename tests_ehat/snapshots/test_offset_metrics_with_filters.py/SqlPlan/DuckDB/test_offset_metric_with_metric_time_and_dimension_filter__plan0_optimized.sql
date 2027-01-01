@@ -21,10 +21,8 @@ WITH fct_bookings_rows AS (
     , fct_bookings_rows.metric_time__day AS metric_time__day
     , fct_bookings_rows.__bookings AS __bookings
   FROM fct_bookings_rows
-  LEFT OUTER JOIN
-    ***************************.dim_listings_latest
-  ON
-    fct_bookings_rows.listing = dim_listings_latest.listing_id
+  LEFT OUTER JOIN ***************************.dim_listings_latest
+    ON fct_bookings_rows.listing = dim_listings_latest.listing_id
 )
 
 , bookings_by_day AS (
@@ -33,10 +31,8 @@ WITH fct_bookings_rows AS (
     mf_time_spine.ds AS metric_time__day
     , SUM(fct_bookings_with_dim_listings_latest.__bookings) AS bookings
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    fct_bookings_with_dim_listings_latest
-  ON
-    mf_time_spine.ds - INTERVAL 5 day = fct_bookings_with_dim_listings_latest.metric_time__day
+  INNER JOIN fct_bookings_with_dim_listings_latest
+    ON mf_time_spine.ds - INTERVAL 5 day = fct_bookings_with_dim_listings_latest.metric_time__day
   WHERE mf_time_spine.ds = '2020-01-01' AND fct_bookings_with_dim_listings_latest.listing__country_latest == 'us'
   GROUP BY
     mf_time_spine.ds

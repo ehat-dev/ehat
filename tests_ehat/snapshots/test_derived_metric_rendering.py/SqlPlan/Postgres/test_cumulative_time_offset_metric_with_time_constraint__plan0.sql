@@ -537,20 +537,15 @@ FROM (
                     ) subq_3
                     WHERE subq_3.metric_time__day BETWEEN '2019-12-15' AND '2020-01-02'
                   ) subq_4
-                  ON
-                    (
-                      subq_4.metric_time__day <= subq_5.metric_time__day
-                    ) AND (
-                      subq_4.metric_time__day > subq_5.metric_time__day - MAKE_INTERVAL(days => 2)
-                    )
+                    ON subq_4.metric_time__day <= subq_5.metric_time__day
+                      AND subq_4.metric_time__day > subq_5.metric_time__day - MAKE_INTERVAL(days => 2)
                 ) subq_7
               ) subq_8
             ) subq_9
             GROUP BY
               subq_9.metric_time__day
           ) subq_10
-          ON
-            subq_15.metric_time__day - MAKE_INTERVAL(days => 2) = subq_10.metric_time__day
+            ON subq_15.metric_time__day - MAKE_INTERVAL(days => 2) = subq_10.metric_time__day
         ) subq_16
         WHERE subq_16.metric_time__day BETWEEN '2019-12-19' AND '2020-01-02'
       ) subq_17

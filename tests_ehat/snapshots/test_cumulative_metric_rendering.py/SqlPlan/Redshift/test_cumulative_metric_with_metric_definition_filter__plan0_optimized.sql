@@ -14,19 +14,13 @@ INNER JOIN (
     DATE_TRUNC('day', fct_revenue.created_at) AS metric_time__day
     , SUM(fct_revenue.revenue) AS __revenue
   FROM ***************************.fct_revenue
-  LEFT OUTER JOIN
-    ***************************.dim_users_latest
-  ON
-    fct_revenue.user_id = dim_users_latest.user_id
+  LEFT OUTER JOIN ***************************.dim_users_latest
+    ON fct_revenue.user_id = dim_users_latest.user_id
   WHERE dim_users_latest.home_state_latest = 'CA'
   GROUP BY
     DATE_TRUNC('day', fct_revenue.created_at)
 ) revenue_by_day
-ON
-  (
-    revenue_by_day.metric_time__day <= mf_time_spine.ds
-  ) AND (
-    revenue_by_day.metric_time__day > DATEADD(month, -2, mf_time_spine.ds)
-  )
+  ON revenue_by_day.metric_time__day <= mf_time_spine.ds
+    AND revenue_by_day.metric_time__day > DATEADD(month, -2, mf_time_spine.ds)
 GROUP BY
   mf_time_spine.ds

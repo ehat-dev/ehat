@@ -25,10 +25,8 @@ WITH bookings_fill_nulls_with_0_by_day_and_more AS (
     , bookings_fill_nulls_with_0_by_day_and_more.booking__is_instant AS booking__is_instant
     , mf_time_spine.ds AS metric_time__day
   FROM ***************************.mf_time_spine
-  LEFT OUTER JOIN
-    bookings_fill_nulls_with_0_by_day_and_more
-  ON
-    mf_time_spine.ds = bookings_fill_nulls_with_0_by_day_and_more.metric_time__day
+  LEFT OUTER JOIN bookings_fill_nulls_with_0_by_day_and_more
+    ON mf_time_spine.ds = bookings_fill_nulls_with_0_by_day_and_more.metric_time__day
   WHERE bookings_fill_nulls_with_0_by_day_and_more.booking__is_instant
 )
 

@@ -732,15 +732,13 @@ FROM (
                         subq_21.listing
                     ) subq_22
                   ) subq_23
-                  ON
-                    subq_18.listing = subq_23.listing
+                    ON subq_18.listing = subq_23.listing
                   GROUP BY
                     COALESCE(subq_18.listing, subq_23.listing)
                 ) subq_24
               ) subq_25
             ) subq_26
-            ON
-              subq_12.listing = subq_26.listing
+              ON subq_12.listing = subq_26.listing
           ) subq_27
         ) subq_28
         WHERE listing__bookings_per_booker > 1

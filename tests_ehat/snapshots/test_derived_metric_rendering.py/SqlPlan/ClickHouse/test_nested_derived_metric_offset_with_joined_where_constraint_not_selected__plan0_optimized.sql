@@ -23,10 +23,8 @@ WITH mf_time_spine_rows AS (
     mf_time_spine_rows.metric_time__day AS metric_time__day
     , bookings_by_day.__bookings AS bookings
   FROM mf_time_spine_rows
-  INNER JOIN
-    bookings_by_day
-  ON
-    addDays(mf_time_spine_rows.metric_time__day, -5) = bookings_by_day.metric_time__day
+  INNER JOIN bookings_by_day
+    ON addDays(mf_time_spine_rows.metric_time__day, -5) = bookings_by_day.metric_time__day
 )
 
 , bookings_offset_once_by_day AS (
@@ -41,10 +39,8 @@ WITH mf_time_spine_rows AS (
     mf_time_spine_rows.metric_time__day AS metric_time__day
     , bookings_offset_once_by_day.bookings_offset_once AS bookings_offset_once
   FROM mf_time_spine_rows
-  INNER JOIN
-    bookings_offset_once_by_day
-  ON
-    addDays(mf_time_spine_rows.metric_time__day, -2) = bookings_offset_once_by_day.metric_time__day
+  INNER JOIN bookings_offset_once_by_day
+    ON addDays(mf_time_spine_rows.metric_time__day, -2) = bookings_offset_once_by_day.metric_time__day
 )
 
 SELECT

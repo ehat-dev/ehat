@@ -16,10 +16,8 @@ WITH bookings_by_day AS (
     mf_time_spine.ds AS booking__ds__day
     , bookings_by_day.__bookings AS bookings_at_start_of_month
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    bookings_by_day
-  ON
-    toStartOfMonth(mf_time_spine.ds) = bookings_by_day.booking__ds__day
+  INNER JOIN bookings_by_day
+    ON toStartOfMonth(mf_time_spine.ds) = bookings_by_day.booking__ds__day
 )
 
 , bookings_and_more_by_day AS (
@@ -28,10 +26,8 @@ WITH bookings_by_day AS (
     , MAX(bookings_by_day.__bookings) AS bookings
     , MAX(bookings_at_start_of_month_by_day.bookings_at_start_of_month) AS bookings_at_start_of_month
   FROM bookings_by_day
-  FULL OUTER JOIN
-    bookings_at_start_of_month_by_day
-  ON
-    bookings_by_day.booking__ds__day = bookings_at_start_of_month_by_day.booking__ds__day
+  FULL OUTER JOIN bookings_at_start_of_month_by_day
+    ON bookings_by_day.booking__ds__day = bookings_at_start_of_month_by_day.booking__ds__day
   GROUP BY
     COALESCE(bookings_by_day.booking__ds__day, bookings_at_start_of_month_by_day.booking__ds__day)
 )

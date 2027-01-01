@@ -23,10 +23,8 @@ O4:
         , 1 AS __bookings
       FROM ***************************.fct_bookings
     ) fct_bookings_rows
-    LEFT OUTER JOIN
-      ***************************.dim_listings_latest
-    ON
-      fct_bookings_rows.listing = dim_listings_latest.listing_id
+    LEFT OUTER JOIN ***************************.dim_listings_latest
+      ON fct_bookings_rows.listing = dim_listings_latest.listing_id
     GROUP BY
       fct_bookings_rows.metric_time__day
       , dim_listings_latest.country
@@ -43,20 +41,14 @@ O4:
         , 1 AS __views
       FROM ***************************.fct_views
     ) fct_views_rows
-    LEFT OUTER JOIN
-      ***************************.dim_listings_latest
-    ON
-      fct_views_rows.listing = dim_listings_latest.listing_id
+    LEFT OUTER JOIN ***************************.dim_listings_latest
+      ON fct_views_rows.listing = dim_listings_latest.listing_id
     GROUP BY
       fct_views_rows.metric_time__day
       , dim_listings_latest.country
   ) views_by_day_and_country_latest
-  ON
-    (
-      bookings_by_day_and_country_latest.listing__country_latest = views_by_day_and_country_latest.listing__country_latest
-    ) AND (
-      bookings_by_day_and_country_latest.metric_time__day = views_by_day_and_country_latest.metric_time__day
-    )
+    ON bookings_by_day_and_country_latest.listing__country_latest = views_by_day_and_country_latest.listing__country_latest
+      AND bookings_by_day_and_country_latest.metric_time__day = views_by_day_and_country_latest.metric_time__day
   GROUP BY
     COALESCE(bookings_by_day_and_country_latest.metric_time__day, views_by_day_and_country_latest.metric_time__day)
     , COALESCE(bookings_by_day_and_country_latest.listing__country_latest, views_by_day_and_country_latest.listing__country_latest)
@@ -83,10 +75,8 @@ O5:
       , dim_listings_latest_rows.country_latest AS listing__country_latest
       , SUM(fct_bookings_rows.__bookings) AS bookings
     FROM fct_bookings_rows
-    LEFT OUTER JOIN
-      dim_listings_latest_rows
-    ON
-      fct_bookings_rows.listing = dim_listings_latest_rows.listing
+    LEFT OUTER JOIN dim_listings_latest_rows
+      ON fct_bookings_rows.listing = dim_listings_latest_rows.listing
     GROUP BY
       fct_bookings_rows.metric_time__day
       , dim_listings_latest_rows.country_latest
@@ -106,10 +96,8 @@ O5:
       , dim_listings_latest_rows.country_latest AS listing__country_latest
       , SUM(fct_views_rows.__views) AS views
     FROM fct_views_rows
-    LEFT OUTER JOIN
-      dim_listings_latest_rows
-    ON
-      fct_views_rows.listing = dim_listings_latest_rows.listing
+    LEFT OUTER JOIN dim_listings_latest_rows
+      ON fct_views_rows.listing = dim_listings_latest_rows.listing
     GROUP BY
       fct_views_rows.metric_time__day
       , dim_listings_latest_rows.country_latest
@@ -121,14 +109,9 @@ O5:
     , MAX(bookings_by_day_and_country_latest.bookings) AS bookings
     , MAX(views_by_day_and_country_latest.views) AS views
   FROM bookings_by_day_and_country_latest
-  FULL OUTER JOIN
-    views_by_day_and_country_latest
-  ON
-    (
-      bookings_by_day_and_country_latest.listing__country_latest = views_by_day_and_country_latest.listing__country_latest
-    ) AND (
-      bookings_by_day_and_country_latest.metric_time__day = views_by_day_and_country_latest.metric_time__day
-    )
+  FULL OUTER JOIN views_by_day_and_country_latest
+    ON bookings_by_day_and_country_latest.listing__country_latest = views_by_day_and_country_latest.listing__country_latest
+      AND bookings_by_day_and_country_latest.metric_time__day = views_by_day_and_country_latest.metric_time__day
   GROUP BY
     COALESCE(bookings_by_day_and_country_latest.metric_time__day, views_by_day_and_country_latest.metric_time__day)
     , COALESCE(bookings_by_day_and_country_latest.listing__country_latest, views_by_day_and_country_latest.listing__country_latest)

@@ -16,10 +16,8 @@ WITH bookings_by_day AS (
     mf_time_spine.ds AS metric_time__day
     , bookings_by_day.__bookings AS bookings_5_days_ago
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    bookings_by_day
-  ON
-    addDays(mf_time_spine.ds, -5) = bookings_by_day.metric_time__day
+  INNER JOIN bookings_by_day
+    ON addDays(mf_time_spine.ds, -5) = bookings_by_day.metric_time__day
 )
 
 SELECT

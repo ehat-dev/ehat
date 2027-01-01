@@ -92,16 +92,9 @@ WITH fct_visits_rows AS (
       , GEN_RANDOM_UUID() AS mf_internal_uuid
     FROM ***************************.fct_buys
   ) fct_buys_rows
-  ON
-    (
-      filtered_fct_visits."user" = fct_buys_rows."user"
-    ) AND (
-      (
-        filtered_fct_visits.metric_time__day <= fct_buys_rows.metric_time__day
-      ) AND (
-        filtered_fct_visits.metric_time__day > fct_buys_rows.metric_time__day - MAKE_INTERVAL(days => 7)
-      )
-    )
+    ON filtered_fct_visits."user" = fct_buys_rows."user"
+      AND filtered_fct_visits.metric_time__day <= fct_buys_rows.metric_time__day
+      AND filtered_fct_visits.metric_time__day > fct_buys_rows.metric_time__day - MAKE_INTERVAL(days => 7)
 )
 
 , fct_buys_with_fct_visits_by_day AS (
@@ -121,10 +114,8 @@ WITH fct_visits_rows AS (
     , MAX(visits_by_day.__visits) AS __visits
     , MAX(fct_buys_with_fct_visits_by_day.__buys) AS __buys
   FROM visits_by_day
-  FULL OUTER JOIN
-    fct_buys_with_fct_visits_by_day
-  ON
-    visits_by_day.metric_time__day = fct_buys_with_fct_visits_by_day.metric_time__day
+  FULL OUTER JOIN fct_buys_with_fct_visits_by_day
+    ON visits_by_day.metric_time__day = fct_buys_with_fct_visits_by_day.metric_time__day
   GROUP BY
     COALESCE(visits_by_day.metric_time__day, fct_buys_with_fct_visits_by_day.metric_time__day)
 )

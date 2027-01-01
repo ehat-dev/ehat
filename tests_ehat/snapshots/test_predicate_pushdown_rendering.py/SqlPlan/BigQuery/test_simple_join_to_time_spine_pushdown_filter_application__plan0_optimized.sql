@@ -25,6 +25,5 @@ LEFT OUTER JOIN (
     metric_time__day
     , booking__is_instant
 ) bookings_join_to_time_spine_by_day_and_more
-ON
-  mf_time_spine.ds = bookings_join_to_time_spine_by_day_and_more.metric_time__day
+  ON mf_time_spine.ds = bookings_join_to_time_spine_by_day_and_more.metric_time__day
 WHERE bookings_join_to_time_spine_by_day_and_more.booking__is_instant

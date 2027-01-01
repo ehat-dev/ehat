@@ -313,16 +313,9 @@ FROM (
                 ) subq_4
               ) subq_5
             ) subq_6
-            ON
-              (
-                subq_3.user = subq_6.user
-              ) AND (
-                (
-                  subq_3.metric_time__day <= subq_6.metric_time__day
-                ) AND (
-                  subq_3.metric_time__day > DATE_SUB(CAST(subq_6.metric_time__day AS DATETIME), INTERVAL 7 day)
-                )
-              )
+              ON subq_3.user = subq_6.user
+                AND subq_3.metric_time__day <= subq_6.metric_time__day
+                AND subq_3.metric_time__day > DATE_SUB(CAST(subq_6.metric_time__day AS DATETIME), INTERVAL 7 day)
           ) subq_7
         ) subq_8
       ) subq_9

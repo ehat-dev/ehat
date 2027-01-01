@@ -303,8 +303,7 @@ FROM (
           GROUP BY
             subq_3.metric_time__day
         ) subq_4
-        ON
-          DATE_TRUNC('month', subq_8.metric_time__day) = subq_4.metric_time__day
+          ON DATE_TRUNC('month', subq_8.metric_time__day) = subq_4.metric_time__day
       ) subq_9
     ) subq_10
     FULL OUTER JOIN (
@@ -593,12 +592,10 @@ FROM (
           GROUP BY
             subq_13.metric_time__day
         ) subq_14
-        ON
-          subq_18.metric_time__day - MAKE_INTERVAL(months => 1) = subq_14.metric_time__day
+          ON subq_18.metric_time__day - MAKE_INTERVAL(months => 1) = subq_14.metric_time__day
       ) subq_19
     ) subq_20
-    ON
-      subq_10.metric_time__day = subq_20.metric_time__day
+      ON subq_10.metric_time__day = subq_20.metric_time__day
     GROUP BY
       COALESCE(subq_10.metric_time__day, subq_20.metric_time__day)
   ) subq_21

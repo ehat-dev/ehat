@@ -27,10 +27,8 @@ WITH dim_listings_latest_rows AS (
     , dim_listings_latest_rows.capacity_latest AS listing__capacity_latest
     , SUM(fct_bookings_rows.__bookings) AS bookings
   FROM fct_bookings_rows
-  LEFT OUTER JOIN
-    dim_listings_latest_rows
-  ON
-    fct_bookings_rows.listing = dim_listings_latest_rows.listing
+  LEFT OUTER JOIN dim_listings_latest_rows
+    ON fct_bookings_rows.listing = dim_listings_latest_rows.listing
   GROUP BY
     fct_bookings_rows.metric_time__day
     , dim_listings_latest_rows.capacity_latest
@@ -52,10 +50,8 @@ WITH dim_listings_latest_rows AS (
     , dim_listings_latest_rows.capacity_latest AS listing__capacity_latest
     , SUM(fct_views_rows.__views) AS views
   FROM fct_views_rows
-  LEFT OUTER JOIN
-    dim_listings_latest_rows
-  ON
-    fct_views_rows.listing = dim_listings_latest_rows.listing
+  LEFT OUTER JOIN dim_listings_latest_rows
+    ON fct_views_rows.listing = dim_listings_latest_rows.listing
   GROUP BY
     fct_views_rows.metric_time__day
     , dim_listings_latest_rows.capacity_latest
@@ -67,14 +63,9 @@ SELECT
   , MAX(bookings_by_day_and_capacity_latest.bookings) AS bookings
   , MAX(views_by_day_and_capacity_latest.views) AS views
 FROM bookings_by_day_and_capacity_latest
-FULL OUTER JOIN
-  views_by_day_and_capacity_latest
-ON
-  (
-    bookings_by_day_and_capacity_latest.listing__capacity_latest = views_by_day_and_capacity_latest.listing__capacity_latest
-  ) AND (
-    bookings_by_day_and_capacity_latest.metric_time__day = views_by_day_and_capacity_latest.metric_time__day
-  )
+FULL OUTER JOIN views_by_day_and_capacity_latest
+  ON bookings_by_day_and_capacity_latest.listing__capacity_latest = views_by_day_and_capacity_latest.listing__capacity_latest
+    AND bookings_by_day_and_capacity_latest.metric_time__day = views_by_day_and_capacity_latest.metric_time__day
 GROUP BY
   COALESCE(bookings_by_day_and_capacity_latest.metric_time__day, views_by_day_and_capacity_latest.metric_time__day)
   , COALESCE(bookings_by_day_and_capacity_latest.listing__capacity_latest, views_by_day_and_capacity_latest.listing__capacity_latest)

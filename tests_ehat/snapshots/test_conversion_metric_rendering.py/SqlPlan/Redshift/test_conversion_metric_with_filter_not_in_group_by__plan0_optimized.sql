@@ -72,16 +72,9 @@ WITH fct_visits_rows AS (
       , CONCAT(CAST(RANDOM()*100000000 AS INT)::VARCHAR,CAST(RANDOM()*100000000 AS INT)::VARCHAR) AS mf_internal_uuid
     FROM ***************************.fct_buys
   ) fct_buys_rows
-  ON
-    (
-      fct_visits_rows."user" = fct_buys_rows."user"
-    ) AND (
-      (
-        fct_visits_rows.metric_time__day <= fct_buys_rows.metric_time__day
-      ) AND (
-        fct_visits_rows.metric_time__day > DATEADD(day, -7, fct_buys_rows.metric_time__day)
-      )
-    )
+    ON fct_visits_rows."user" = fct_buys_rows."user"
+      AND fct_visits_rows.metric_time__day <= fct_buys_rows.metric_time__day
+      AND fct_visits_rows.metric_time__day > DATEADD(day, -7, fct_buys_rows.metric_time__day)
 )
 
 , overall_fct_buys_with_fct_visits AS (

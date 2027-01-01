@@ -23,10 +23,8 @@ WITH filtered_mf_time_spine AS (
     filtered_mf_time_spine.metric_time__day AS metric_time__day
     , bookings_by_day.__bookings AS bookings_5_days_ago
   FROM filtered_mf_time_spine
-  INNER JOIN
-    bookings_by_day
-  ON
-    addDays(filtered_mf_time_spine.metric_time__day, -5) = bookings_by_day.metric_time__day
+  INNER JOIN bookings_by_day
+    ON addDays(filtered_mf_time_spine.metric_time__day, -5) = bookings_by_day.metric_time__day
   WHERE filtered_mf_time_spine.metric_time__day BETWEEN '2019-12-19' AND '2020-01-02'
 )
 

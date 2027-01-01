@@ -244,7 +244,6 @@ FULL OUTER JOIN (
   GROUP BY
     subq_4.is_instant
 ) subq_5
-ON
-  subq_2.is_instant = subq_5.is_instant
+  ON subq_2.is_instant = subq_5.is_instant
 GROUP BY
   COALESCE(subq_2.is_instant, subq_5.is_instant)

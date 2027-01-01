@@ -20,10 +20,8 @@ WITH fct_bookings_rows AS (
     , AVG(fct_bookings_rows.__average_booking_value) AS average_booking_value
     , SUM(fct_bookings_rows.__bookings) AS bookings
   FROM fct_bookings_rows
-  LEFT OUTER JOIN
-    ***************************.dim_listings_latest
-  ON
-    fct_bookings_rows.listing = dim_listings_latest.listing_id
+  LEFT OUTER JOIN ***************************.dim_listings_latest
+    ON fct_bookings_rows.listing = dim_listings_latest.listing_id
   WHERE dim_listings_latest.is_lux
   GROUP BY
     fct_bookings_rows.metric_time__day
@@ -46,10 +44,8 @@ WITH fct_bookings_rows AS (
     , MAX(fct_bookings_by_day.bookings) AS bookings
     , MAX(booking_value_by_day.booking_value) AS booking_value
   FROM fct_bookings_by_day
-  FULL OUTER JOIN
-    booking_value_by_day
-  ON
-    fct_bookings_by_day.metric_time__day = booking_value_by_day.metric_time__day
+  FULL OUTER JOIN booking_value_by_day
+    ON fct_bookings_by_day.metric_time__day = booking_value_by_day.metric_time__day
   GROUP BY
     COALESCE(fct_bookings_by_day.metric_time__day, booking_value_by_day.metric_time__day)
 )

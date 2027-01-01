@@ -57,10 +57,8 @@ WITH mf_time_spine_rows AS (
       ELSE NULL
     END AS ds__day__lead
   FROM mf_time_spine_rows
-  INNER JOIN
-    distinct_alien_day_and_lead
-  ON
-    mf_time_spine_rows.ds__alien_day = distinct_alien_day_and_lead.ds__alien_day
+  INNER JOIN distinct_alien_day_and_lead
+    ON mf_time_spine_rows.ds__alien_day = distinct_alien_day_and_lead.ds__alien_day
   WHERE ds__alien_day__first_value__lead IS NOT NULL
 )
 

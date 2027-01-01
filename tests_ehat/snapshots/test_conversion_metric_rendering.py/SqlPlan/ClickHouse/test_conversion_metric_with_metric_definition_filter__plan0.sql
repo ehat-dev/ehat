@@ -439,16 +439,9 @@ FROM (
                   ) subq_10
                 ) subq_11
               ) subq_12
-              ON
-                (
-                  subq_9.user = subq_12.user
-                ) AND (
-                  (
-                    subq_9.metric_time__day <= subq_12.metric_time__day
-                  ) AND (
-                    subq_9.metric_time__day > addDays(subq_12.metric_time__day, -7)
-                  )
-                )
+                ON subq_9.user = subq_12.user
+                  AND subq_9.metric_time__day <= subq_12.metric_time__day
+                  AND subq_9.metric_time__day > addDays(subq_12.metric_time__day, -7)
             ) subq_13
           ) subq_14
         ) subq_15
@@ -456,8 +449,7 @@ FROM (
       GROUP BY
         subq_16.metric_time__day
     ) subq_17
-    ON
-      subq_5.metric_time__day = subq_17.metric_time__day
+      ON subq_5.metric_time__day = subq_17.metric_time__day
     GROUP BY
       COALESCE(subq_5.metric_time__day, subq_17.metric_time__day)
   ) subq_18

@@ -17,5 +17,4 @@ LEFT OUTER JOIN (
   GROUP BY
     DATE_TRUNC('day', ds)
 ) bookings_join_to_time_spine_by_day
-ON
-  mf_time_spine.ds = bookings_join_to_time_spine_by_day.metric_time__day
+  ON mf_time_spine.ds = bookings_join_to_time_spine_by_day.metric_time__day

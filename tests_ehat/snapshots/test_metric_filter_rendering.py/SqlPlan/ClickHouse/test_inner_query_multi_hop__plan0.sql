@@ -683,16 +683,11 @@ FROM (
                                 ) subq_16
                               ) subq_17
                             ) subq_18
-                            ON
-                              subq_15.customer_id = subq_18.customer_id
+                              ON subq_15.customer_id = subq_18.customer_id
                           ) subq_19
                         ) subq_20
-                        ON
-                          (
-                            subq_13.account_id = subq_20.account_id
-                          ) AND (
-                            subq_13.ds_partitioned__day = subq_20.ds_partitioned__day
-                          )
+                          ON subq_13.account_id = subq_20.account_id
+                            AND subq_13.ds_partitioned__day = subq_20.ds_partitioned__day
                       ) subq_21
                     ) subq_22
                   ) subq_23
@@ -701,8 +696,7 @@ FROM (
                 ) subq_24
               ) subq_25
             ) subq_26
-            ON
-              subq_11.customer_third_hop_id = subq_26.account_id__customer_id__customer_third_hop_id
+              ON subq_11.customer_third_hop_id = subq_26.account_id__customer_id__customer_third_hop_id
           ) subq_27
         ) subq_28
         WHERE customer_third_hop_id__account_id__customer_id__customer_third_hop_id__txn_count > 2

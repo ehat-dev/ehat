@@ -19,10 +19,6 @@ FROM (
     , MAX(TIMESTAMP_TRUNC(ds, day)) OVER (PARTITION BY user_id) AS ds__day__complete
   FROM ***************************.fct_accounts
 ) fct_accounts_rows
-WHERE (
-  account__account_type = 'savings'
-) AND (
-  ds__day = ds__day__complete
-)
+WHERE account__account_type = 'savings' AND ds__day = ds__day__complete
 GROUP BY
   user

@@ -167,8 +167,7 @@ FROM (
         GROUP BY
           subq_3.metric_time__day
       ) subq_4
-      ON
-        subq_8.metric_time__day = subq_4.metric_time__day
+        ON subq_8.metric_time__day = subq_4.metric_time__day
     ) subq_9
     FULL OUTER JOIN (
       -- Join to Time Spine Dataset
@@ -523,16 +522,9 @@ FROM (
                     ) subq_13
                   ) subq_14
                 ) subq_15
-                ON
-                  (
-                    subq_12."user" = subq_15."user"
-                  ) AND (
-                    (
-                      subq_12.metric_time__day <= subq_15.metric_time__day
-                    ) AND (
-                      subq_12.metric_time__day > subq_15.metric_time__day - MAKE_INTERVAL(days => 7)
-                    )
-                  )
+                  ON subq_12."user" = subq_15."user"
+                    AND subq_12.metric_time__day <= subq_15.metric_time__day
+                    AND subq_12.metric_time__day > subq_15.metric_time__day - MAKE_INTERVAL(days => 7)
               ) subq_16
             ) subq_17
           ) subq_18
@@ -540,11 +532,9 @@ FROM (
         GROUP BY
           subq_19.metric_time__day
       ) subq_20
-      ON
-        subq_24.metric_time__day = subq_20.metric_time__day
+        ON subq_24.metric_time__day = subq_20.metric_time__day
     ) subq_25
-    ON
-      subq_9.metric_time__day = subq_25.metric_time__day
+      ON subq_9.metric_time__day = subq_25.metric_time__day
     GROUP BY
       COALESCE(subq_9.metric_time__day, subq_25.metric_time__day)
   ) subq_26

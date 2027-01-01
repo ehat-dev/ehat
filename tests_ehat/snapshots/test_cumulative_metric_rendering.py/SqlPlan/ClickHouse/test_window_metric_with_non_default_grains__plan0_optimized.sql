@@ -28,18 +28,11 @@ WITH fct_bookings_rows AS (
     , toStartOfWeek(mf_time_spine.ds, 1) AS metric_time__week
     , COUNT(DISTINCT fct_bookings_rows.__bookers_fill_nulls_with_0_join_to_timespine) AS __bookers_fill_nulls_with_0_join_to_timespine
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    distinct_day
-  ON
-    (
-      distinct_day.metric_time__day <= mf_time_spine.ds
-    ) AND (
-      distinct_day.metric_time__day > addDays(mf_time_spine.ds, -2)
-    )
-  INNER JOIN
-    fct_bookings_rows
-  ON
-    distinct_day.metric_time__day = fct_bookings_rows.metric_time__day
+  INNER JOIN distinct_day
+    ON distinct_day.metric_time__day <= mf_time_spine.ds
+      AND distinct_day.metric_time__day > addDays(mf_time_spine.ds, -2)
+  INNER JOIN fct_bookings_rows
+    ON distinct_day.metric_time__day = fct_bookings_rows.metric_time__day
   GROUP BY
     toStartOfMonth(mf_time_spine.ds)
     , mf_time_spine.ds
@@ -53,16 +46,10 @@ WITH fct_bookings_rows AS (
     , toStartOfMonth(mf_time_spine.ds) AS booking__ds__month
     , bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m.__bookers_fill_nulls_with_0_join_to_timespine AS __bookers_fill_nulls_with_0_join_to_timespine
   FROM ***************************.mf_time_spine
-  LEFT OUTER JOIN
-    bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m
-  ON
-    (
-      toStartOfWeek(mf_time_spine.ds, 1) = bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m.metric_time__week
-    ) AND (
-      toStartOfMonth(mf_time_spine.ds) = bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m.booking__ds__month
-    ) AND (
-      mf_time_spine.ds = bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m.metric_time__day
-    )
+  LEFT OUTER JOIN bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m
+    ON toStartOfWeek(mf_time_spine.ds, 1) = bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m.metric_time__week
+      AND toStartOfMonth(mf_time_spine.ds) = bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m.booking__ds__month
+      AND mf_time_spine.ds = bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m.metric_time__day
 )
 
 , every_two_days_bookers_fill_nulls_with_0_by_week_and_more AS (

@@ -476,18 +476,10 @@ FROM (
                   ) subq_8
                 ) subq_9
               ) subq_10
-              ON
-                (
-                  subq_7.user = subq_10.user
-                ) AND (
-                  subq_7.session = subq_10.session_id
-                ) AND (
-                  (
-                    subq_7.metric_time__day <= subq_10.metric_time__day
-                  ) AND (
-                    subq_7.metric_time__day > DATEADD(day, -7, subq_10.metric_time__day)
-                  )
-                )
+                ON subq_7.user = subq_10.user
+                  AND subq_7.session = subq_10.session_id
+                  AND subq_7.metric_time__day <= subq_10.metric_time__day
+                  AND subq_7.metric_time__day > DATEADD(day, -7, subq_10.metric_time__day)
             ) subq_11
           ) subq_12
         ) subq_13
@@ -496,12 +488,8 @@ FROM (
         subq_14.metric_time__day
         , subq_14.visit__referrer_id
     ) subq_15
-    ON
-      (
-        subq_4.visit__referrer_id = subq_15.visit__referrer_id
-      ) AND (
-        subq_4.metric_time__day = subq_15.metric_time__day
-      )
+      ON subq_4.visit__referrer_id = subq_15.visit__referrer_id
+        AND subq_4.metric_time__day = subq_15.metric_time__day
     GROUP BY
       COALESCE(subq_4.metric_time__day, subq_15.metric_time__day)
       , COALESCE(subq_4.visit__referrer_id, subq_15.visit__referrer_id)

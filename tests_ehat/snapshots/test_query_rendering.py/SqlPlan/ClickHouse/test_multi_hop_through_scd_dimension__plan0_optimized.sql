@@ -19,10 +19,8 @@ WITH fct_bookings_rows AS (
     , dim_listings.listing_id AS listing
     , dim_users_latest.home_state_latest AS user__home_state_latest
   FROM ***************************.dim_listings
-  LEFT OUTER JOIN
-    ***************************.dim_users_latest
-  ON
-    dim_listings.user_id = dim_users_latest.user_id
+  LEFT OUTER JOIN ***************************.dim_users_latest
+    ON dim_listings.user_id = dim_users_latest.user_id
 )
 
 SELECT
@@ -30,22 +28,13 @@ SELECT
   , dim_listings_with_dim_users_latest.user__home_state_latest AS listing__user__home_state_latest
   , SUM(fct_bookings_rows.__bookings) AS bookings
 FROM fct_bookings_rows
-LEFT OUTER JOIN
-  dim_listings_with_dim_users_latest
-ON
-  (
-    fct_bookings_rows.listing = dim_listings_with_dim_users_latest.listing
-  ) AND (
-    (
-      fct_bookings_rows.metric_time__day >= dim_listings_with_dim_users_latest.window_start__day
-    ) AND (
-      (
-        fct_bookings_rows.metric_time__day < dim_listings_with_dim_users_latest.window_end__day
-      ) OR (
-        dim_listings_with_dim_users_latest.window_end__day IS NULL
-      )
+LEFT OUTER JOIN dim_listings_with_dim_users_latest
+  ON fct_bookings_rows.listing = dim_listings_with_dim_users_latest.listing
+    AND fct_bookings_rows.metric_time__day >= dim_listings_with_dim_users_latest.window_start__day
+    AND (
+      fct_bookings_rows.metric_time__day < dim_listings_with_dim_users_latest.window_end__day
+      OR dim_listings_with_dim_users_latest.window_end__day IS NULL
     )
-  )
 GROUP BY
   fct_bookings_rows.metric_time__day
   , dim_listings_with_dim_users_latest.user__home_state_latest

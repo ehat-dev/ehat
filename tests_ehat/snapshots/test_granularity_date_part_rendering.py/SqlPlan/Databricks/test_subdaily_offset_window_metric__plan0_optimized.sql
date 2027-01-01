@@ -19,10 +19,8 @@ WITH archived_users_by_hour AS (
     mf_time_spine_hour.ts AS metric_time__hour
     , archived_users_by_hour.__archived_users AS archived_users
   FROM ***************************.mf_time_spine_hour
-  INNER JOIN
-    archived_users_by_hour
-  ON
-    DATEADD(hour, -1, mf_time_spine_hour.ts) = archived_users_by_hour.metric_time__hour
+  INNER JOIN archived_users_by_hour
+    ON DATEADD(hour, -1, mf_time_spine_hour.ts) = archived_users_by_hour.metric_time__hour
 )
 
 SELECT

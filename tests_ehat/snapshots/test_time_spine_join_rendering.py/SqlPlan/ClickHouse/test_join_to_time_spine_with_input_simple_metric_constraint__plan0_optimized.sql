@@ -19,13 +19,7 @@ WITH filtered_mf_time_spine AS (
     , is_instant AS booking__is_instant
     , SUM(1) AS __instant_bookings_with_measure_filter
   FROM ***************************.fct_bookings
-  WHERE (
-    is_instant
-  ) AND (
-    listing_id IS NOT NULL
-  ) AND (
-    toStartOfDay(ds) > '2020-01-01'
-  )
+  WHERE is_instant AND listing_id IS NOT NULL AND toStartOfDay(ds) > '2020-01-01'
   GROUP BY
     toStartOfDay(ds)
     , is_instant
@@ -36,8 +30,6 @@ SELECT
   , instant_bookings_with_measure_filter_by_day_and_more.booking__is_instant AS booking__is_instant
   , instant_bookings_with_measure_filter_by_day_and_more.__instant_bookings_with_measure_filter AS instant_bookings_with_measure_filter
 FROM filtered_mf_time_spine
-LEFT OUTER JOIN
-  instant_bookings_with_measure_filter_by_day_and_more
-ON
-  filtered_mf_time_spine.metric_time__day = instant_bookings_with_measure_filter_by_day_and_more.metric_time__day
+LEFT OUTER JOIN instant_bookings_with_measure_filter_by_day_and_more
+  ON filtered_mf_time_spine.metric_time__day = instant_bookings_with_measure_filter_by_day_and_more.metric_time__day
 SETTINGS join_use_nulls = 1

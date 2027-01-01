@@ -38,11 +38,7 @@ SELECT
   , fct_bookings_rows.listing AS listing
   , fct_bookings_rows.__bookings AS __bookings
 FROM fct_bookings_rows
-LEFT OUTER JOIN
-  dim_listings_latest_rows_2
-ON
-  fct_bookings_rows.listing = dim_listings_latest_rows_2.listing
-LEFT OUTER JOIN
-  dim_listings_latest_rows_3
-ON
-  fct_bookings_rows.listing = dim_listings_latest_rows_3.listing
+LEFT OUTER JOIN dim_listings_latest_rows_2
+  ON fct_bookings_rows.listing = dim_listings_latest_rows_2.listing
+LEFT OUTER JOIN dim_listings_latest_rows_3
+  ON fct_bookings_rows.listing = dim_listings_latest_rows_3.listing

@@ -507,8 +507,7 @@ FROM (
               metric_time__day
           ) subq_9
         ) subq_10
-        ON
-          subq_5.metric_time__day = subq_10.metric_time__day
+          ON subq_5.metric_time__day = subq_10.metric_time__day
         GROUP BY
           metric_time__day
       ) subq_11
@@ -752,8 +751,7 @@ FROM (
           metric_time__day
       ) subq_16
     ) subq_17
-    ON
-      subq_12.metric_time__day = subq_17.metric_time__day
+      ON subq_12.metric_time__day = subq_17.metric_time__day
     FULL OUTER JOIN (
       -- Compute Metrics via Expressions
       SELECT
@@ -993,8 +991,7 @@ FROM (
           metric_time__day
       ) subq_9
     ) subq_18
-    ON
-      COALESCE(subq_12.metric_time__day, subq_17.metric_time__day) = subq_18.metric_time__day
+      ON COALESCE(subq_12.metric_time__day, subq_17.metric_time__day) = subq_18.metric_time__day
     GROUP BY
       metric_time__day
   ) subq_19

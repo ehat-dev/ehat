@@ -371,20 +371,12 @@ FROM (
                 FROM ***************************.dim_listings listings_src_26000
               ) subq_2
             ) subq_3
-            ON
-              (
-                subq_1.listing = subq_3.listing
-              ) AND (
-                (
-                  subq_1.metric_time__day >= subq_3.window_start__day
-                ) AND (
-                  (
-                    subq_1.metric_time__day < subq_3.window_end__day
-                  ) OR (
-                    subq_3.window_end__day IS NULL
-                  )
+              ON subq_1.listing = subq_3.listing
+                AND subq_1.metric_time__day >= subq_3.window_start__day
+                AND (
+                  subq_1.metric_time__day < subq_3.window_end__day
+                  OR subq_3.window_end__day IS NULL
                 )
-              )
           ) subq_4
         ) subq_5
         WHERE listing__capacity > 2

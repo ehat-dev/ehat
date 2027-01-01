@@ -661,11 +661,9 @@ FROM (
                     ) subq_2
                   ) subq_3
                 ) subq_4
-                ON
-                  subq_1.listing = subq_4.listing
+                  ON subq_1.listing = subq_4.listing
               ) subq_5
-              ON
-                subq_9.metric_time__day - INTERVAL 5 day = subq_5.metric_time__day
+                ON subq_9.metric_time__day - INTERVAL 5 day = subq_5.metric_time__day
             ) subq_10
           ) subq_11
           WHERE metric_time__day = '2020-01-01' AND listing__country_latest == 'us'

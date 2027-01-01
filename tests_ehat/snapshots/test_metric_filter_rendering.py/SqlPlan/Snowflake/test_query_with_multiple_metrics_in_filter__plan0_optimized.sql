@@ -44,12 +44,8 @@ WITH fct_bookings_rows AS (
 SELECT
   SUM(dim_listings_latest_rows.__listings) AS listings
 FROM dim_listings_latest_rows
-LEFT OUTER JOIN
-  bookings_by_listing
-ON
-  dim_listings_latest_rows.listing = bookings_by_listing.listing
-LEFT OUTER JOIN
-  bookers_by_listing
-ON
-  dim_listings_latest_rows.listing = bookers_by_listing.listing
+LEFT OUTER JOIN bookings_by_listing
+  ON dim_listings_latest_rows.listing = bookings_by_listing.listing
+LEFT OUTER JOIN bookers_by_listing
+  ON dim_listings_latest_rows.listing = bookers_by_listing.listing
 WHERE bookings_by_listing.listing__bookings > 2 AND bookers_by_listing.listing__bookers > 1

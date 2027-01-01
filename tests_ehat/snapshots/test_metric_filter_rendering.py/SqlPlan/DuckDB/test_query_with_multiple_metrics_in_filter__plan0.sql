@@ -486,8 +486,7 @@ FROM (
                 ) subq_14
               ) subq_15
             ) subq_16
-            ON
-              subq_9.listing = subq_16.listing
+              ON subq_9.listing = subq_16.listing
             LEFT OUTER JOIN (
               -- Select: ['listing', 'listing__bookers']
               SELECT
@@ -733,8 +732,7 @@ FROM (
                 ) subq_20
               ) subq_21
             ) subq_22
-            ON
-              subq_9.listing = subq_22.listing
+              ON subq_9.listing = subq_22.listing
           ) subq_23
         ) subq_24
         WHERE listing__bookings > 2 AND listing__bookers > 1

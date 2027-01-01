@@ -27,10 +27,8 @@ WITH fct_bookings_rows AS (
     mf_time_spine.ds AS booking__ds__day
     , booking_value_by_day.__booking_value AS booking_value
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    booking_value_by_day
-  ON
-    DATE_SUB(CAST(mf_time_spine.ds AS DATETIME), INTERVAL 1 week) = booking_value_by_day.booking__ds__day
+  INNER JOIN booking_value_by_day
+    ON DATE_SUB(CAST(mf_time_spine.ds AS DATETIME), INTERVAL 1 week) = booking_value_by_day.booking__ds__day
 )
 
 , bookers_by_day AS (
@@ -49,10 +47,8 @@ WITH fct_bookings_rows AS (
     , MAX(booking_value_by_day_2.booking_value) AS booking_value
     , MAX(bookers_by_day.bookers) AS bookers
   FROM booking_value_by_day_2
-  FULL OUTER JOIN
-    bookers_by_day
-  ON
-    booking_value_by_day_2.booking__ds__day = bookers_by_day.booking__ds__day
+  FULL OUTER JOIN bookers_by_day
+    ON booking_value_by_day_2.booking__ds__day = bookers_by_day.booking__ds__day
   GROUP BY
     booking__ds__day
 )

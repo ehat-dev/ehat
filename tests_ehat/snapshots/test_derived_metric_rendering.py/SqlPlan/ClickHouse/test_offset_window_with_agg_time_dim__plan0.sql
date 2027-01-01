@@ -522,12 +522,10 @@ FROM (
           GROUP BY
             subq_8.booking__ds__day
         ) subq_9
-        ON
-          addDays(subq_13.booking__ds__day, -14) = subq_9.booking__ds__day
+          ON addDays(subq_13.booking__ds__day, -14) = subq_9.booking__ds__day
       ) subq_14
     ) subq_15
-    ON
-      subq_5.booking__ds__day = subq_15.booking__ds__day
+      ON subq_5.booking__ds__day = subq_15.booking__ds__day
     GROUP BY
       COALESCE(subq_5.booking__ds__day, subq_15.booking__ds__day)
   ) subq_16

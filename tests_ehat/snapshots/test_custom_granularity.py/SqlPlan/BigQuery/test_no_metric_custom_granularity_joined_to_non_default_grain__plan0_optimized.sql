@@ -9,16 +9,11 @@ SELECT
   , TIMESTAMP_TRUNC(dim_users.bio_added_ts, month) AS user__bio_added_ts__month
   , mf_time_spine.ds AS metric_time__day
 FROM ***************************.dim_users
-CROSS JOIN
-  ***************************.mf_time_spine
-LEFT OUTER JOIN
-  ***************************.mf_time_spine mf_time_spine_2
-ON
-  mf_time_spine.ds = mf_time_spine_2.ds
-LEFT OUTER JOIN
-  ***************************.mf_time_spine mf_time_spine_3
-ON
-  TIMESTAMP_TRUNC(dim_users.bio_added_ts, day) = mf_time_spine_3.ds
+CROSS JOIN ***************************.mf_time_spine
+LEFT OUTER JOIN ***************************.mf_time_spine mf_time_spine_2
+  ON mf_time_spine.ds = mf_time_spine_2.ds
+LEFT OUTER JOIN ***************************.mf_time_spine mf_time_spine_3
+  ON TIMESTAMP_TRUNC(dim_users.bio_added_ts, day) = mf_time_spine_3.ds
 GROUP BY
   user__bio_added_ts__alien_day
   , metric_time__alien_day

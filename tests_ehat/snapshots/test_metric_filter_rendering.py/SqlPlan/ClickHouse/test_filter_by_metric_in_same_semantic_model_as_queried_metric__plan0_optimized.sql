@@ -24,9 +24,7 @@ WITH fct_bookings_rows AS (
 SELECT
   COUNT(DISTINCT fct_bookings_rows.__bookers) AS bookers
 FROM fct_bookings_rows
-LEFT OUTER JOIN
-  booking_value_by_guest
-ON
-  fct_bookings_rows.guest = booking_value_by_guest.guest
+LEFT OUTER JOIN booking_value_by_guest
+  ON fct_bookings_rows.guest = booking_value_by_guest.guest
 WHERE booking_value_by_guest.guest__booking_value > 1.00
 SETTINGS join_use_nulls = 1

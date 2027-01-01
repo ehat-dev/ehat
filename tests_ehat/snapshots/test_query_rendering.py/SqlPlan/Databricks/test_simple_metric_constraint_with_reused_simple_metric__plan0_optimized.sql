@@ -10,10 +10,7 @@ FROM (
   -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
-    , SUM(CASE
-      WHEN is_instant
-        THEN booking_value
-    END) AS booking_value_with_is_instant_constraint
+    , SUM(CASE WHEN is_instant THEN booking_value END) AS booking_value_with_is_instant_constraint
     , SUM(booking_value) AS booking_value
   FROM ***************************.fct_bookings
   GROUP BY

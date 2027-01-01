@@ -423,12 +423,8 @@ FROM (
                   ) subq_8
                 ) subq_9
               ) subq_10
-              ON
-                (
-                  subq_7.user = subq_10.user
-                ) AND (
-                  (subq_7.metric_time__day <= subq_10.metric_time__day)
-                )
+                ON subq_7.user = subq_10.user
+                  AND subq_7.metric_time__day <= subq_10.metric_time__day
             ) subq_11
           ) subq_12
         ) subq_13
@@ -436,8 +432,7 @@ FROM (
       GROUP BY
         subq_14.visit__referrer_id
     ) subq_15
-    ON
-      subq_4.visit__referrer_id = subq_15.visit__referrer_id
+      ON subq_4.visit__referrer_id = subq_15.visit__referrer_id
     GROUP BY
       COALESCE(subq_4.visit__referrer_id, subq_15.visit__referrer_id)
   ) subq_16

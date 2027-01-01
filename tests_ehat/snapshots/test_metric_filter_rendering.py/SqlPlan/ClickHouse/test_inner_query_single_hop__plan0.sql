@@ -269,8 +269,7 @@ FROM (
                 ) subq_12
               ) subq_13
             ) subq_14
-            ON
-              subq_6.customer_third_hop_id = subq_14.customer_id__customer_third_hop_id
+              ON subq_6.customer_third_hop_id = subq_14.customer_id__customer_third_hop_id
           ) subq_15
         ) subq_16
         WHERE customer_third_hop_id__customer_id__customer_third_hop_id__paraguayan_customers > 0

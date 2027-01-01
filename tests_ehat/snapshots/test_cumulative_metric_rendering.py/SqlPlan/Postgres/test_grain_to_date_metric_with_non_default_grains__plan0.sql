@@ -181,12 +181,8 @@ FROM (
                     FROM ***************************.fct_revenue revenue_src_28000
                   ) subq_0
                 ) subq_1
-                ON
-                  (
-                    subq_1.metric_time__day <= subq_2.metric_time__day
-                  ) AND (
-                    subq_1.metric_time__day >= DATE_TRUNC('month', subq_2.metric_time__day)
-                  )
+                  ON subq_1.metric_time__day <= subq_2.metric_time__day
+                    AND subq_1.metric_time__day >= DATE_TRUNC('month', subq_2.metric_time__day)
               ) subq_4
             ) subq_5
           ) subq_6

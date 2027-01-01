@@ -569,16 +569,9 @@ FROM (
                       ) subq_13
                     ) subq_14
                   ) subq_15
-                  ON
-                    (
-                      subq_12.user = subq_15.user
-                    ) AND (
-                      (
-                        subq_12.metric_time__day <= subq_15.metric_time__day
-                      ) AND (
-                        subq_12.metric_time__day > DATE_SUB(CAST(subq_15.metric_time__day AS DATETIME), INTERVAL 7 day)
-                      )
-                    )
+                    ON subq_12.user = subq_15.user
+                      AND subq_12.metric_time__day <= subq_15.metric_time__day
+                      AND subq_12.metric_time__day > DATE_SUB(CAST(subq_15.metric_time__day AS DATETIME), INTERVAL 7 day)
                 ) subq_16
               ) subq_17
               WHERE visit__referrer_id = 'ref_id_01'
@@ -591,12 +584,8 @@ FROM (
         metric_time__day
         , visit__referrer_id
     ) subq_22
-    ON
-      (
-        subq_8.visit__referrer_id = subq_22.visit__referrer_id
-      ) AND (
-        subq_8.metric_time__day = subq_22.metric_time__day
-      )
+      ON subq_8.visit__referrer_id = subq_22.visit__referrer_id
+        AND subq_8.metric_time__day = subq_22.metric_time__day
     GROUP BY
       metric_time__day
       , visit__referrer_id

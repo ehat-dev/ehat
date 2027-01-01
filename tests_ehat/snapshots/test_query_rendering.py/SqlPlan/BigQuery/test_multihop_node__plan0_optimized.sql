@@ -14,20 +14,11 @@ LEFT OUTER JOIN (
     , bridge_table.account_id AS account_id
     , customer_table.customer_name AS customer_id__customer_name
   FROM ***************************.bridge_table
-  LEFT OUTER JOIN
-    ***************************.customer_table
-  ON
-    (
-      bridge_table.customer_id = customer_table.customer_id
-    ) AND (
-      TIMESTAMP_TRUNC(bridge_table.ds_partitioned, day) = TIMESTAMP_TRUNC(customer_table.ds_partitioned, day)
-    )
+  LEFT OUTER JOIN ***************************.customer_table
+    ON bridge_table.customer_id = customer_table.customer_id
+      AND TIMESTAMP_TRUNC(bridge_table.ds_partitioned, day) = TIMESTAMP_TRUNC(customer_table.ds_partitioned, day)
 ) bridge_table_with_customer_table
-ON
-  (
-    account_month_txns.account_id = bridge_table_with_customer_table.account_id
-  ) AND (
-    TIMESTAMP_TRUNC(account_month_txns.ds_partitioned, day) = bridge_table_with_customer_table.ds_partitioned__day
-  )
+  ON account_month_txns.account_id = bridge_table_with_customer_table.account_id
+    AND TIMESTAMP_TRUNC(account_month_txns.ds_partitioned, day) = bridge_table_with_customer_table.ds_partitioned__day
 GROUP BY
   account_id__customer_id__customer_name

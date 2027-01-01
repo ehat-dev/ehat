@@ -416,16 +416,9 @@ FROM (
                     ) subq_9
                   ) subq_10
                 ) subq_11
-                ON
-                  (
-                    subq_8.user = subq_11.user
-                  ) AND (
-                    (
-                      subq_8.metric_time__day <= subq_11.metric_time__day
-                    ) AND (
-                      subq_8.metric_time__day > addDays(subq_11.metric_time__day, -7)
-                    )
-                  )
+                  ON subq_8.user = subq_11.user
+                    AND subq_8.metric_time__day <= subq_11.metric_time__day
+                    AND subq_8.metric_time__day > addDays(subq_11.metric_time__day, -7)
               ) subq_12
             ) subq_13
             WHERE metric_time__day = '2020-01-01'
@@ -435,8 +428,7 @@ FROM (
       GROUP BY
         subq_16.metric_time__day
     ) subq_17
-    ON
-      subq_5.metric_time__day = subq_17.metric_time__day
+      ON subq_5.metric_time__day = subq_17.metric_time__day
     GROUP BY
       COALESCE(subq_5.metric_time__day, subq_17.metric_time__day)
   ) subq_18

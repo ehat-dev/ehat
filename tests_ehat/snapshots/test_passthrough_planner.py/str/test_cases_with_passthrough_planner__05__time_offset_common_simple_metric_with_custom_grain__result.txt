@@ -89,10 +89,8 @@ Query for a simple metric and a derived metric that time-offsets the same simple
         mf_time_spine_rows.metric_time__day AS metric_time__day
         , bookings_by_day.__bookings AS bookings
       FROM mf_time_spine_rows
-      INNER JOIN
-        bookings_by_day
-      ON
-        mf_time_spine_rows.metric_time__day - INTERVAL 5 day = bookings_by_day.metric_time__day
+      INNER JOIN bookings_by_day
+        ON mf_time_spine_rows.metric_time__day - INTERVAL 5 day = bookings_by_day.metric_time__day
     )
 
     , bookings_offset_once_by_day AS (
@@ -107,10 +105,8 @@ Query for a simple metric and a derived metric that time-offsets the same simple
         mf_time_spine_rows.metric_time__day AS metric_time__day
         , bookings_offset_once_by_day.bookings_offset_once AS bookings_offset_once
       FROM mf_time_spine_rows
-      INNER JOIN
-        bookings_offset_once_by_day
-      ON
-        mf_time_spine_rows.metric_time__day - INTERVAL 2 day = bookings_offset_once_by_day.metric_time__day
+      INNER JOIN bookings_offset_once_by_day
+        ON mf_time_spine_rows.metric_time__day - INTERVAL 2 day = bookings_offset_once_by_day.metric_time__day
     )
 
     , bookings_offset_twice_by_day AS (
@@ -125,9 +121,7 @@ Query for a simple metric and a derived metric that time-offsets the same simple
       , MAX(bookings_by_day.__bookings) AS bookings
       , MAX(bookings_offset_twice_by_day.bookings_offset_twice) AS bookings_offset_twice
     FROM bookings_by_day
-    FULL OUTER JOIN
-      bookings_offset_twice_by_day
-    ON
-      bookings_by_day.metric_time__day = bookings_offset_twice_by_day.metric_time__day
+    FULL OUTER JOIN bookings_offset_twice_by_day
+      ON bookings_by_day.metric_time__day = bookings_offset_twice_by_day.metric_time__day
     GROUP BY
       COALESCE(bookings_by_day.metric_time__day, bookings_offset_twice_by_day.metric_time__day)

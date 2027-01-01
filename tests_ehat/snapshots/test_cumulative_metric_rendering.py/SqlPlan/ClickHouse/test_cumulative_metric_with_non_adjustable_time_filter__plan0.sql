@@ -360,12 +360,8 @@ FROM (
                   FROM ***************************.fct_bookings bookings_source_src_28000
                 ) subq_0
               ) subq_1
-              ON
-                (
-                  subq_1.metric_time__day <= subq_2.metric_time__day
-                ) AND (
-                  subq_1.metric_time__day > addDays(subq_2.metric_time__day, -2)
-                )
+                ON subq_1.metric_time__day <= subq_2.metric_time__day
+                  AND subq_1.metric_time__day > addDays(subq_2.metric_time__day, -2)
             ) subq_4
           ) subq_5
           WHERE metric_time__day = '2020-01-03' or metric_time__day = '2020-01-07'

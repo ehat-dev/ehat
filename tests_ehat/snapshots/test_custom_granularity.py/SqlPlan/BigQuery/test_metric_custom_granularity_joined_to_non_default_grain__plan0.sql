@@ -168,10 +168,8 @@ FROM (
               , listings_latest_src_28000.user_id AS listing__user
             FROM ***************************.dim_listings_latest listings_latest_src_28000
           ) subq_0
-          LEFT OUTER JOIN
-            ***************************.mf_time_spine subq_1
-          ON
-            subq_0.ds__day = subq_1.ds
+          LEFT OUTER JOIN ***************************.mf_time_spine subq_1
+            ON subq_0.ds__day = subq_1.ds
         ) subq_2
       ) subq_3
     ) subq_4

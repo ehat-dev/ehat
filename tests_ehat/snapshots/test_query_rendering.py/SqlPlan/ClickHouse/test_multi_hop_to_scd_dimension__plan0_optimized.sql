@@ -19,10 +19,8 @@ WITH fct_bookings_rows AS (
     , dim_lux_listing_id_mapping.listing_id AS listing
     , dim_lux_listings.is_confirmed_lux AS lux_listing__is_confirmed_lux
   FROM ***************************.dim_lux_listing_id_mapping
-  LEFT OUTER JOIN
-    ***************************.dim_lux_listings
-  ON
-    dim_lux_listing_id_mapping.lux_listing_id = dim_lux_listings.lux_listing_id
+  LEFT OUTER JOIN ***************************.dim_lux_listings
+    ON dim_lux_listing_id_mapping.lux_listing_id = dim_lux_listings.lux_listing_id
 )
 
 SELECT
@@ -30,22 +28,13 @@ SELECT
   , dim_lux_listing_id_mapping_with_dim_lux_listings.lux_listing__is_confirmed_lux AS listing__lux_listing__is_confirmed_lux
   , SUM(fct_bookings_rows.__bookings) AS bookings
 FROM fct_bookings_rows
-LEFT OUTER JOIN
-  dim_lux_listing_id_mapping_with_dim_lux_listings
-ON
-  (
-    fct_bookings_rows.listing = dim_lux_listing_id_mapping_with_dim_lux_listings.listing
-  ) AND (
-    (
-      fct_bookings_rows.metric_time__day >= dim_lux_listing_id_mapping_with_dim_lux_listings.lux_listing__window_start__day
-    ) AND (
-      (
-        fct_bookings_rows.metric_time__day < dim_lux_listing_id_mapping_with_dim_lux_listings.lux_listing__window_end__day
-      ) OR (
-        dim_lux_listing_id_mapping_with_dim_lux_listings.lux_listing__window_end__day IS NULL
-      )
+LEFT OUTER JOIN dim_lux_listing_id_mapping_with_dim_lux_listings
+  ON fct_bookings_rows.listing = dim_lux_listing_id_mapping_with_dim_lux_listings.listing
+    AND fct_bookings_rows.metric_time__day >= dim_lux_listing_id_mapping_with_dim_lux_listings.lux_listing__window_start__day
+    AND (
+      fct_bookings_rows.metric_time__day < dim_lux_listing_id_mapping_with_dim_lux_listings.lux_listing__window_end__day
+      OR dim_lux_listing_id_mapping_with_dim_lux_listings.lux_listing__window_end__day IS NULL
     )
-  )
 GROUP BY
   fct_bookings_rows.metric_time__day
   , dim_lux_listing_id_mapping_with_dim_lux_listings.lux_listing__is_confirmed_lux

@@ -27,18 +27,11 @@ SELECT
   mf_time_spine.ds AS metric_time__day
   , COUNT(DISTINCT fct_bookings_rows.__bookers) AS every_two_days_bookers
 FROM ***************************.mf_time_spine
-INNER JOIN
-  distinct_day
-ON
-  (
-    distinct_day.metric_time__day <= mf_time_spine.ds
-  ) AND (
-    distinct_day.metric_time__day > addDays(mf_time_spine.ds, -2)
-  )
-INNER JOIN
-  fct_bookings_rows
-ON
-  distinct_day.metric_time__day = fct_bookings_rows.metric_time__day
+INNER JOIN distinct_day
+  ON distinct_day.metric_time__day <= mf_time_spine.ds
+    AND distinct_day.metric_time__day > addDays(mf_time_spine.ds, -2)
+INNER JOIN fct_bookings_rows
+  ON distinct_day.metric_time__day = fct_bookings_rows.metric_time__day
 WHERE mf_time_spine.ds = '2020-01-03' or mf_time_spine.ds = '2020-01-07'
 GROUP BY
   mf_time_spine.ds

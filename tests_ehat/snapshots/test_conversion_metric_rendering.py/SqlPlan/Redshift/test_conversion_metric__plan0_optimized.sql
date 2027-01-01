@@ -65,14 +65,8 @@ WITH fct_visits_rows AS (
       , CONCAT(CAST(RANDOM()*100000000 AS INT)::VARCHAR,CAST(RANDOM()*100000000 AS INT)::VARCHAR) AS mf_internal_uuid
     FROM ***************************.fct_buys
   ) fct_buys_rows
-  ON
-    (
-      fct_visits_rows."user" = fct_buys_rows."user"
-    ) AND (
-      (
-        fct_visits_rows.metric_time__day <= fct_buys_rows.metric_time__day
-      )
-    )
+    ON fct_visits_rows."user" = fct_buys_rows."user"
+      AND fct_visits_rows.metric_time__day <= fct_buys_rows.metric_time__day
 )
 
 , fct_buys_with_fct_visits_by_day AS (
@@ -93,10 +87,8 @@ WITH fct_visits_rows AS (
     , MAX(visits_by_day.__visits) AS __visits
     , MAX(fct_buys_with_fct_visits_by_day.__buys) AS __buys
   FROM visits_by_day
-  FULL OUTER JOIN
-    fct_buys_with_fct_visits_by_day
-  ON
-    visits_by_day.metric_time__day = fct_buys_with_fct_visits_by_day.metric_time__day
+  FULL OUTER JOIN fct_buys_with_fct_visits_by_day
+    ON visits_by_day.metric_time__day = fct_buys_with_fct_visits_by_day.metric_time__day
   GROUP BY
     COALESCE(visits_by_day.metric_time__day, fct_buys_with_fct_visits_by_day.metric_time__day)
 )

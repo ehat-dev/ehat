@@ -522,12 +522,10 @@ FROM (
           GROUP BY
             subq_8.metric_time__day
         ) subq_9
-        ON
-          toStartOfMonth(subq_13.metric_time__day) = subq_9.metric_time__day
+          ON toStartOfMonth(subq_13.metric_time__day) = subq_9.metric_time__day
       ) subq_14
     ) subq_15
-    ON
-      subq_5.metric_time__day = subq_15.metric_time__day
+      ON subq_5.metric_time__day = subq_15.metric_time__day
     GROUP BY
       COALESCE(subq_5.metric_time__day, subq_15.metric_time__day)
   ) subq_16

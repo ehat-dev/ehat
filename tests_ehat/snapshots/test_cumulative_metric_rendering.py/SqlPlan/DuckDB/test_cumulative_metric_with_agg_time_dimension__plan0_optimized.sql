@@ -19,11 +19,7 @@ INNER JOIN (
   GROUP BY
     DATE_TRUNC('day', created_at)
 ) revenue_by_day
-ON
-  (
-    revenue_by_day.revenue_instance__ds__day <= mf_time_spine.ds
-  ) AND (
-    revenue_by_day.revenue_instance__ds__day > mf_time_spine.ds - INTERVAL 2 month
-  )
+  ON revenue_by_day.revenue_instance__ds__day <= mf_time_spine.ds
+    AND revenue_by_day.revenue_instance__ds__day > mf_time_spine.ds - INTERVAL 2 month
 GROUP BY
   mf_time_spine.ds

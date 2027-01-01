@@ -308,8 +308,7 @@ FROM (
           GROUP BY
             metric_time__day
         ) subq_5
-        ON
-          DATE_SUB(CAST(subq_10.metric_time__day AS DATETIME), INTERVAL 5 day) = subq_5.metric_time__day
+          ON DATE_SUB(CAST(subq_10.metric_time__day AS DATETIME), INTERVAL 5 day) = subq_5.metric_time__day
       ) subq_11
       WHERE subq_11.metric_time__day BETWEEN '2019-12-19' AND '2020-01-02'
     ) subq_12

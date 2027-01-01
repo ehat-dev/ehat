@@ -629,16 +629,10 @@ FROM (
                 FROM ***************************.dim_users users_ds_source_src_28000
               ) subq_0
             ) subq_1
-            ON
-              (
-                subq_1.metric_time__hour <= subq_2.metric_time__hour
-              ) AND (
-                subq_1.metric_time__hour > DATEADD(hour, -3, subq_2.metric_time__hour)
-              )
-            LEFT OUTER JOIN
-              ***************************.mf_time_spine subq_4
-            ON
-              subq_2.metric_time__day = subq_4.ds
+              ON subq_1.metric_time__hour <= subq_2.metric_time__hour
+                AND subq_1.metric_time__hour > DATEADD(hour, -3, subq_2.metric_time__hour)
+            LEFT OUTER JOIN ***************************.mf_time_spine subq_4
+              ON subq_2.metric_time__day = subq_4.ds
           ) subq_5
         ) subq_6
       ) subq_7

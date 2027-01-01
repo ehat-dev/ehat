@@ -29,12 +29,8 @@ WITH revenue_by_day_week_and_quarter AS (
     , TIMESTAMP_TRUNC(mf_time_spine.ds, quarter) AS metric_time__quarter
     , SUM(revenue_by_day_week_and_quarter.__revenue) AS revenue_all_time
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    revenue_by_day_week_and_quarter
-  ON
-    (
-      revenue_by_day_week_and_quarter.metric_time__day <= mf_time_spine.ds
-    )
+  INNER JOIN revenue_by_day_week_and_quarter
+    ON revenue_by_day_week_and_quarter.metric_time__day <= mf_time_spine.ds
   GROUP BY
     metric_time__day
     , metric_time__week

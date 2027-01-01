@@ -185,8 +185,7 @@ FROM (
                     GROUP BY
                       cte_2.ds__alien_day
                   ) subq_3
-                  ON
-                    cte_2.ds__alien_day = subq_3.ds__alien_day
+                    ON cte_2.ds__alien_day = subq_3.ds__alien_day
                   WHERE ds__alien_day__lead IS NOT NULL
                 ) subq_4
               ) subq_5
@@ -402,8 +401,7 @@ FROM (
                 FROM ***************************.fct_bookings bookings_source_src_28000
               ) subq_1
             ) subq_2
-            ON
-              subq_6.ds__day = subq_2.metric_time__day
+              ON subq_6.ds__day = subq_2.metric_time__day
           ) subq_7
         ) subq_8
       ) subq_9

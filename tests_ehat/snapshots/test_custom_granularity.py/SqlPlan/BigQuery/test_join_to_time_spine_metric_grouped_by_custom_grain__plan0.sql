@@ -290,17 +290,14 @@ FROM (
                 , bookings_source_src_28000.host_id AS booking__host
               FROM ***************************.fct_bookings bookings_source_src_28000
             ) subq_0
-            LEFT OUTER JOIN
-              ***************************.mf_time_spine subq_1
-            ON
-              subq_0.ds__day = subq_1.ds
+            LEFT OUTER JOIN ***************************.mf_time_spine subq_1
+              ON subq_0.ds__day = subq_1.ds
           ) subq_2
         ) subq_3
       ) subq_4
       GROUP BY
         metric_time__alien_day
     ) subq_5
-    ON
-      subq_9.metric_time__alien_day = subq_5.metric_time__alien_day
+      ON subq_9.metric_time__alien_day = subq_5.metric_time__alien_day
   ) subq_10
 ) subq_11

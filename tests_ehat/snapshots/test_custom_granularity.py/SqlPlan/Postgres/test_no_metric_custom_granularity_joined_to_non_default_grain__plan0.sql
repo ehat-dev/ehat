@@ -451,14 +451,10 @@ FROM (
           ) subq_1
         ) subq_2
       ) subq_3
-      LEFT OUTER JOIN
-        ***************************.mf_time_spine subq_4
-      ON
-        subq_3.metric_time__day = subq_4.ds
-      LEFT OUTER JOIN
-        ***************************.mf_time_spine subq_5
-      ON
-        subq_0.user__bio_added_ts__day = subq_5.ds
+      LEFT OUTER JOIN ***************************.mf_time_spine subq_4
+        ON subq_3.metric_time__day = subq_4.ds
+      LEFT OUTER JOIN ***************************.mf_time_spine subq_5
+        ON subq_0.user__bio_added_ts__day = subq_5.ds
     ) subq_6
   ) subq_7
   GROUP BY

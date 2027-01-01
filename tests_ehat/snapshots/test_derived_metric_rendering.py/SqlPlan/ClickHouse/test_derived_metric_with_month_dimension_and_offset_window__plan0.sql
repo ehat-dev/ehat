@@ -118,8 +118,7 @@ FROM (
         GROUP BY
           subq_3.metric_time__month
       ) subq_4
-      ON
-        addMonths(subq_8.metric_time__month, -1) = subq_4.metric_time__month
+        ON addMonths(subq_8.metric_time__month, -1) = subq_4.metric_time__month
     ) subq_9
   ) subq_10
 ) subq_11

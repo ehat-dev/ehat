@@ -620,12 +620,8 @@ FROM (
                 FROM ***************************.dim_users users_ds_source_src_28000
               ) subq_0
             ) subq_1
-            ON
-              (
-                subq_1.metric_time__hour <= subq_2.metric_time__hour
-              ) AND (
-                subq_1.metric_time__hour >= DATE_TRUNC('hour', subq_2.metric_time__hour)
-              )
+              ON subq_1.metric_time__hour <= subq_2.metric_time__hour
+                AND subq_1.metric_time__hour >= DATE_TRUNC('hour', subq_2.metric_time__hour)
           ) subq_4
         ) subq_5
       ) subq_6

@@ -81,14 +81,8 @@ WITH fct_visits_rows AS (
       , UUID() AS mf_internal_uuid
     FROM ***************************.fct_buys
   ) fct_buys_rows
-  ON
-    (
-      fct_visits_rows.user = fct_buys_rows.user
-    ) AND (
-      (
-        fct_visits_rows.metric_time__day <= fct_buys_rows.metric_time__day
-      )
-    )
+    ON fct_visits_rows.user = fct_buys_rows.user
+      AND fct_visits_rows.metric_time__day <= fct_buys_rows.metric_time__day
 )
 
 , fct_buys_with_fct_visits_by_referrer_id AS (
@@ -108,10 +102,8 @@ WITH fct_visits_rows AS (
     , MAX(visits_by_referrer_id.__visits) AS __visits
     , MAX(fct_buys_with_fct_visits_by_referrer_id.__buys) AS __buys
   FROM visits_by_referrer_id
-  FULL OUTER JOIN
-    fct_buys_with_fct_visits_by_referrer_id
-  ON
-    visits_by_referrer_id.visit__referrer_id = fct_buys_with_fct_visits_by_referrer_id.visit__referrer_id
+  FULL OUTER JOIN fct_buys_with_fct_visits_by_referrer_id
+    ON visits_by_referrer_id.visit__referrer_id = fct_buys_with_fct_visits_by_referrer_id.visit__referrer_id
   GROUP BY
     COALESCE(visits_by_referrer_id.visit__referrer_id, fct_buys_with_fct_visits_by_referrer_id.visit__referrer_id)
 )

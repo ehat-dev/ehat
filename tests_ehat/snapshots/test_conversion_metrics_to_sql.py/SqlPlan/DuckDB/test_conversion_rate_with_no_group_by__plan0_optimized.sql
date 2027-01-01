@@ -61,16 +61,9 @@ WITH fct_visits_rows AS (
       , GEN_RANDOM_UUID() AS mf_internal_uuid
     FROM ***************************.fct_buys
   ) fct_buys_rows
-  ON
-    (
-      fct_visits_rows.user = fct_buys_rows.user
-    ) AND (
-      (
-        fct_visits_rows.metric_time__day <= fct_buys_rows.metric_time__day
-      ) AND (
-        fct_visits_rows.metric_time__day > fct_buys_rows.metric_time__day - INTERVAL 7 day
-      )
-    )
+    ON fct_visits_rows.user = fct_buys_rows.user
+      AND fct_visits_rows.metric_time__day <= fct_buys_rows.metric_time__day
+      AND fct_visits_rows.metric_time__day > fct_buys_rows.metric_time__day - INTERVAL 7 day
 )
 
 , overall_fct_buys_with_fct_visits AS (
@@ -83,5 +76,4 @@ WITH fct_visits_rows AS (
 SELECT
   CAST(MAX(overall_fct_buys_with_fct_visits.__buys) AS DOUBLE) / CAST(NULLIF(MAX(overall_visits.__visits), 0) AS DOUBLE) AS visit_buy_conversion_rate_7days
 FROM overall_visits
-CROSS JOIN
-  overall_fct_buys_with_fct_visits
+CROSS JOIN overall_fct_buys_with_fct_visits

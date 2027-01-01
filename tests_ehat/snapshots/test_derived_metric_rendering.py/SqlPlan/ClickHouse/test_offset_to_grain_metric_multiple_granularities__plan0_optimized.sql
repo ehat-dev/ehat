@@ -24,10 +24,8 @@ WITH bookings_by_day_month_and_year AS (
     , toStartOfYear(mf_time_spine.ds) AS metric_time__year
     , bookings_by_day_month_and_year.__bookings AS bookings_start_of_month
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    bookings_by_day_month_and_year
-  ON
-    toStartOfMonth(mf_time_spine.ds) = bookings_by_day_month_and_year.metric_time__day
+  INNER JOIN bookings_by_day_month_and_year
+    ON toStartOfMonth(mf_time_spine.ds) = bookings_by_day_month_and_year.metric_time__day
 )
 
 SELECT

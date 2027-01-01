@@ -14,6 +14,5 @@ LEFT OUTER JOIN (
   GROUP BY
     toStartOfDay(ds)
 ) bookings_join_to_time_spine_by_day
-ON
-  mf_time_spine.ds = bookings_join_to_time_spine_by_day.metric_time__day
+  ON mf_time_spine.ds = bookings_join_to_time_spine_by_day.metric_time__day
 SETTINGS join_use_nulls = 1

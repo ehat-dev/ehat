@@ -561,15 +561,11 @@ FROM (
                     FROM ***************************.fct_bookings bookings_source_src_28000
                   ) subq_0
                 ) subq_1
-                ON
-                  subq_5.metric_time__day - INTERVAL 5 day = subq_1.metric_time__day
+                  ON subq_5.metric_time__day - INTERVAL 5 day = subq_1.metric_time__day
               ) subq_6
-              ON
-                subq_10.metric_time__day - INTERVAL 2 day = subq_6.metric_time__day
-              LEFT OUTER JOIN
-                ***************************.mf_time_spine subq_11
-              ON
-                subq_10.metric_time__day = subq_11.ds
+                ON subq_10.metric_time__day - INTERVAL 2 day = subq_6.metric_time__day
+              LEFT OUTER JOIN ***************************.mf_time_spine subq_11
+                ON subq_10.metric_time__day = subq_11.ds
             ) subq_12
           ) subq_13
         ) subq_14

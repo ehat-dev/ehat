@@ -197,8 +197,7 @@ FROM (
                   FROM ***************************.dim_users_latest users_latest_src_28000
                 ) subq_2
               ) subq_3
-              ON
-                subq_1.user = subq_3.user
+                ON subq_1.user = subq_3.user
             ) subq_4
           ) subq_5
           WHERE visit__referrer_id = '123456'
@@ -468,8 +467,7 @@ FROM (
                           FROM ***************************.dim_users_latest users_latest_src_28000
                         ) subq_10
                       ) subq_11
-                      ON
-                        subq_9.user = subq_11.user
+                        ON subq_9.user = subq_11.user
                     ) subq_12
                   ) subq_13
                 ) subq_14
@@ -630,16 +628,9 @@ FROM (
                     ) subq_15
                   ) subq_16
                 ) subq_17
-                ON
-                  (
-                    subq_14.user = subq_17.user
-                  ) AND (
-                    (
-                      subq_14.metric_time__day <= subq_17.metric_time__day
-                    ) AND (
-                      subq_14.metric_time__day > addDays(subq_17.metric_time__day, -7)
-                    )
-                  )
+                  ON subq_14.user = subq_17.user
+                    AND subq_14.metric_time__day <= subq_17.metric_time__day
+                    AND subq_14.metric_time__day > addDays(subq_17.metric_time__day, -7)
               ) subq_18
             ) subq_19
             WHERE visit__referrer_id = '123456'
@@ -650,12 +641,8 @@ FROM (
         subq_22.metric_time__day
         , subq_22.user__home_state_latest
     ) subq_23
-    ON
-      (
-        subq_8.user__home_state_latest = subq_23.user__home_state_latest
-      ) AND (
-        subq_8.metric_time__day = subq_23.metric_time__day
-      )
+      ON subq_8.user__home_state_latest = subq_23.user__home_state_latest
+        AND subq_8.metric_time__day = subq_23.metric_time__day
     GROUP BY
       COALESCE(subq_8.metric_time__day, subq_23.metric_time__day)
       , COALESCE(subq_8.user__home_state_latest, subq_23.user__home_state_latest)

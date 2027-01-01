@@ -637,15 +637,13 @@ FROM (
                         listing
                     ) subq_23
                   ) subq_24
-                  ON
-                    subq_18.listing = subq_24.listing
+                    ON subq_18.listing = subq_24.listing
                   GROUP BY
                     listing
                 ) subq_25
               ) subq_26
             ) subq_27
-            ON
-              subq_12.listing = subq_27.listing
+              ON subq_12.listing = subq_27.listing
           ) subq_28
         ) subq_29
         WHERE listing__views_times_booking_value > 1

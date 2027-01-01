@@ -470,8 +470,7 @@ FROM (
         GROUP BY
           metric_time__hour
       ) subq_4
-      ON
-        DATE_SUB(CAST(subq_8.metric_time__hour AS DATETIME), INTERVAL 1 hour) = subq_4.metric_time__hour
+        ON DATE_SUB(CAST(subq_8.metric_time__hour AS DATETIME), INTERVAL 1 hour) = subq_4.metric_time__hour
     ) subq_9
   ) subq_10
 ) subq_11

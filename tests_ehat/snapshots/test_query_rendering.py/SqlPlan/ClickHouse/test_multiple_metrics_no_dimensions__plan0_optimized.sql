@@ -20,6 +20,5 @@ SELECT
   MAX(overall_bookings.bookings) AS bookings
   , MAX(overall_listings.listings) AS listings
 FROM overall_bookings
-CROSS JOIN
-  overall_listings
+CROSS JOIN overall_listings
 SETTINGS join_use_nulls = 1

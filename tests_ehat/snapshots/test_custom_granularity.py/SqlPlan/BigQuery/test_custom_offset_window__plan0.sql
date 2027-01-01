@@ -223,8 +223,7 @@ FROM (
                           , ds__alien_day__last_value
                       ) subq_7
                     ) subq_8
-                    ON
-                      cte_2.ds__alien_day = subq_8.ds__alien_day
+                      ON cte_2.ds__alien_day = subq_8.ds__alien_day
                     WHERE ds__alien_day__first_value__lead IS NOT NULL
                   ) subq_9
                 ) subq_10
@@ -443,8 +442,7 @@ FROM (
                 FROM ***************************.fct_bookings bookings_source_src_28000
               ) subq_4
             ) subq_5
-            ON
-              subq_12.ds__day = subq_5.metric_time__day
+              ON subq_12.ds__day = subq_5.metric_time__day
           ) subq_13
         ) subq_14
       ) subq_15

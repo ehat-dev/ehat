@@ -26,12 +26,8 @@ WITH revenue_by_day_week_and_quarter AS (
     , toStartOfQuarter(mf_time_spine.ds) AS metric_time__quarter
     , SUM(revenue_by_day_week_and_quarter.__revenue) AS revenue_all_time
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    revenue_by_day_week_and_quarter
-  ON
-    (
-      revenue_by_day_week_and_quarter.metric_time__day <= mf_time_spine.ds
-    )
+  INNER JOIN revenue_by_day_week_and_quarter
+    ON revenue_by_day_week_and_quarter.metric_time__day <= mf_time_spine.ds
   GROUP BY
     mf_time_spine.ds
     , toStartOfWeek(mf_time_spine.ds, 1)

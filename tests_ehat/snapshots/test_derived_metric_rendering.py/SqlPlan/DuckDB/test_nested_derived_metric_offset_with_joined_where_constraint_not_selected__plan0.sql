@@ -359,12 +359,10 @@ FROM (
             GROUP BY
               subq_4.metric_time__day
           ) subq_5
-          ON
-            subq_9.metric_time__day - INTERVAL 5 day = subq_5.metric_time__day
+            ON subq_9.metric_time__day - INTERVAL 5 day = subq_5.metric_time__day
         ) subq_10
       ) subq_11
     ) subq_12
-    ON
-      subq_16.metric_time__day - INTERVAL 2 day = subq_12.metric_time__day
+      ON subq_16.metric_time__day - INTERVAL 2 day = subq_12.metric_time__day
   ) subq_17
 ) subq_18

@@ -27,10 +27,8 @@ WITH distinct_alien_day AS (
     mf_time_spine.alien_day AS metric_time__alien_day
     , SUM(fct_bookings_rows.__bookings_join_to_time_spine) AS __bookings_join_to_time_spine
   FROM fct_bookings_rows
-  LEFT OUTER JOIN
-    ***************************.mf_time_spine
-  ON
-    fct_bookings_rows.ds__day = mf_time_spine.ds
+  LEFT OUTER JOIN ***************************.mf_time_spine
+    ON fct_bookings_rows.ds__day = mf_time_spine.ds
   WHERE mf_time_spine.alien_day = '2020-01-01'
   GROUP BY
     metric_time__alien_day
@@ -40,7 +38,5 @@ SELECT
   distinct_alien_day.metric_time__alien_day AS metric_time__alien_day
   , bookings_join_to_time_spine_by_alien_day.__bookings_join_to_time_spine AS bookings_join_to_time_spine
 FROM distinct_alien_day
-LEFT OUTER JOIN
-  bookings_join_to_time_spine_by_alien_day
-ON
-  distinct_alien_day.metric_time__alien_day = bookings_join_to_time_spine_by_alien_day.metric_time__alien_day
+LEFT OUTER JOIN bookings_join_to_time_spine_by_alien_day
+  ON distinct_alien_day.metric_time__alien_day = bookings_join_to_time_spine_by_alien_day.metric_time__alien_day

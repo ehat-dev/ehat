@@ -33,14 +33,9 @@ WITH filtered_mf_time_spine AS (
     mf_time_spine.ds AS metric_time__day
     , SUM(bookings_by_day.__bookings) AS __bookings
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    bookings_by_day
-  ON
-    (
-      bookings_by_day.metric_time__day <= mf_time_spine.ds
-    ) AND (
-      bookings_by_day.metric_time__day > mf_time_spine.ds - INTERVAL 7 day
-    )
+  INNER JOIN bookings_by_day
+    ON bookings_by_day.metric_time__day <= mf_time_spine.ds
+      AND bookings_by_day.metric_time__day > mf_time_spine.ds - INTERVAL 7 day
   GROUP BY
     mf_time_spine.ds
 )
@@ -51,10 +46,8 @@ WITH filtered_mf_time_spine AS (
     filtered_mf_time_spine.metric_time__day AS metric_time__day
     , bookings_by_day_2.__bookings AS trailing_7_days_bookings_1_week_ago
   FROM filtered_mf_time_spine
-  INNER JOIN
-    bookings_by_day_2
-  ON
-    filtered_mf_time_spine.metric_time__day - INTERVAL 1 week = bookings_by_day_2.metric_time__day
+  INNER JOIN bookings_by_day_2
+    ON filtered_mf_time_spine.metric_time__day - INTERVAL 1 week = bookings_by_day_2.metric_time__day
 )
 
 SELECT

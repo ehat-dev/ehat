@@ -441,24 +441,15 @@ FROM (
                   FROM ***************************.dim_lux_listings lux_listings_src_26000
                 ) subq_6
               ) subq_7
-              ON
-                subq_5.lux_listing = subq_7.lux_listing
+                ON subq_5.lux_listing = subq_7.lux_listing
             ) subq_8
           ) subq_9
-          ON
-            (
-              subq_4.listing = subq_9.listing
-            ) AND (
-              (
-                subq_4.metric_time__day >= subq_9.lux_listing__window_start__day
-              ) AND (
-                (
-                  subq_4.metric_time__day < subq_9.lux_listing__window_end__day
-                ) OR (
-                  subq_9.lux_listing__window_end__day IS NULL
-                )
+            ON subq_4.listing = subq_9.listing
+              AND subq_4.metric_time__day >= subq_9.lux_listing__window_start__day
+              AND (
+                subq_4.metric_time__day < subq_9.lux_listing__window_end__day
+                OR subq_9.lux_listing__window_end__day IS NULL
               )
-            )
         ) subq_10
       ) subq_11
     ) subq_12

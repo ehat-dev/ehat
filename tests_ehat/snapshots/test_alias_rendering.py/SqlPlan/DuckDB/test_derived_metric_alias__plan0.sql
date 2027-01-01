@@ -617,8 +617,7 @@ FROM (
                   ) subq_11
                 ) subq_12
               ) subq_13
-              ON
-                subq_6.listing = subq_13.listing
+                ON subq_6.listing = subq_13.listing
             ) subq_14
           ) subq_15
           WHERE listing__booking_fees > 2

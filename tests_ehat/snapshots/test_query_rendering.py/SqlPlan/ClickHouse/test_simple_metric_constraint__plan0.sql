@@ -497,8 +497,7 @@ FROM (
                     ) subq_2
                   ) subq_3
                 ) subq_4
-                ON
-                  subq_1.listing = subq_4.listing
+                  ON subq_1.listing = subq_4.listing
               ) subq_5
             ) subq_6
             WHERE listing__is_lux_latest
@@ -990,8 +989,7 @@ FROM (
                     ) subq_2
                   ) subq_12
                 ) subq_13
-                ON
-                  subq_11.listing = subq_13.listing
+                  ON subq_11.listing = subq_13.listing
               ) subq_14
             ) subq_15
             WHERE listing__is_lux_latest
@@ -1001,8 +999,7 @@ FROM (
           subq_17.metric_time__day
       ) subq_18
     ) subq_19
-    ON
-      subq_10.metric_time__day = subq_19.metric_time__day
+      ON subq_10.metric_time__day = subq_19.metric_time__day
     FULL OUTER JOIN (
       SELECT
         subq_23.metric_time__day
@@ -1236,8 +1233,7 @@ FROM (
           subq_22.metric_time__day
       ) subq_23
     ) subq_24
-    ON
-      COALESCE(subq_10.metric_time__day, subq_19.metric_time__day) = subq_24.metric_time__day
+      ON COALESCE(subq_10.metric_time__day, subq_19.metric_time__day) = subq_24.metric_time__day
     GROUP BY
       COALESCE(subq_10.metric_time__day, subq_19.metric_time__day, subq_24.metric_time__day)
   ) subq_25

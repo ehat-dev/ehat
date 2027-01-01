@@ -21,5 +21,4 @@ WITH overall_bookings AS (
 SELECT
   CAST(MAX(overall_bookings.bookings) AS FLOAT64) / CAST(NULLIF(MAX(overall_listings.listings), 0) AS FLOAT64) AS bookings_per_listing
 FROM overall_bookings
-CROSS JOIN
-  overall_listings
+CROSS JOIN overall_listings

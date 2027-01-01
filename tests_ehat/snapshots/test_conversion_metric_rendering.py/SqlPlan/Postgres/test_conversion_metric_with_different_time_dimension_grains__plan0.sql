@@ -410,16 +410,9 @@ FROM (
                   ) subq_8
                 ) subq_9
               ) subq_10
-              ON
-                (
-                  subq_7."user" = subq_10."user"
-                ) AND (
-                  (
-                    subq_7.metric_time__month <= subq_10.metric_time__month
-                  ) AND (
-                    subq_7.metric_time__month > subq_10.metric_time__month - MAKE_INTERVAL(months => 1)
-                  )
-                )
+                ON subq_7."user" = subq_10."user"
+                  AND subq_7.metric_time__month <= subq_10.metric_time__month
+                  AND subq_7.metric_time__month > subq_10.metric_time__month - MAKE_INTERVAL(months => 1)
             ) subq_11
           ) subq_12
         ) subq_13

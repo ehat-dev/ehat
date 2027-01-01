@@ -28,14 +28,9 @@ query_4d7d3bdf:
       time_spine.ds AS metric_time__day
       , SUM(revenue_by_day.__revenue) AS trailing_2_months_revenue
     FROM simple_semantic_manifest.time_spine
-    INNER JOIN
-      revenue_by_day
-    ON
-      (
-        revenue_by_day.metric_time__day <= time_spine.ds
-      ) AND (
-        revenue_by_day.metric_time__day > time_spine.ds - INTERVAL 2 month
-      )
+    INNER JOIN revenue_by_day
+      ON revenue_by_day.metric_time__day <= time_spine.ds
+        AND revenue_by_day.metric_time__day > time_spine.ds - INTERVAL 2 month
     GROUP BY
       time_spine.ds
 
@@ -68,10 +63,8 @@ query_6b2f4c81:
       , SUM(dummy_table_rows.__bookings) AS bookings
       , SUM(dummy_table_rows.__instant_bookings) AS instant_bookings
     FROM dummy_table_rows
-    LEFT OUTER JOIN
-      dummy_table_rows_2
-    ON
-      dummy_table_rows.listing = dummy_table_rows_2.listing
+    LEFT OUTER JOIN dummy_table_rows_2
+      ON dummy_table_rows.listing = dummy_table_rows_2.listing
     WHERE (dummy_table_rows_2.capacity_latest IS NOT NULL)
     GROUP BY
       dummy_table_rows.metric_time__day
@@ -89,8 +82,7 @@ query_d4a2583e:
         '1' AS listing__capacity_latest
       FROM simple_semantic_manifest.dummy_table
     ) dummy_table_rows
-    CROSS JOIN
-      simple_semantic_manifest.time_spine
+    CROSS JOIN simple_semantic_manifest.time_spine
     GROUP BY
       DATE_TRUNC('month', time_spine.ds)
       , dummy_table_rows.listing__capacity_latest
@@ -123,10 +115,8 @@ query_e8bc1839:
         , dummy_table_rows.capacity_latest AS listing__capacity_latest
         , SUM(dummy_table_rows_2.__bookings) AS bookings
       FROM dummy_table_rows_2
-      LEFT OUTER JOIN
-        dummy_table_rows
-      ON
-        dummy_table_rows_2.listing = dummy_table_rows.listing
+      LEFT OUTER JOIN dummy_table_rows
+        ON dummy_table_rows_2.listing = dummy_table_rows.listing
       GROUP BY
         dummy_table_rows_2.metric_time__day
         , dummy_table_rows.capacity_latest
@@ -148,10 +138,8 @@ query_e8bc1839:
         , dummy_table_rows.capacity_latest AS listing__capacity_latest
         , SUM(dummy_table_rows_3.__views) AS views
       FROM dummy_table_rows_3
-      LEFT OUTER JOIN
-        dummy_table_rows
-      ON
-        dummy_table_rows_3.listing = dummy_table_rows.listing
+      LEFT OUTER JOIN dummy_table_rows
+        ON dummy_table_rows_3.listing = dummy_table_rows.listing
       GROUP BY
         dummy_table_rows_3.metric_time__day
         , dummy_table_rows.capacity_latest
@@ -163,14 +151,9 @@ query_e8bc1839:
       , MAX(bookings_by_day_and_capacity_latest.bookings) AS bookings
       , MAX(views_by_day_and_capacity_latest.views) AS views
     FROM bookings_by_day_and_capacity_latest
-    FULL OUTER JOIN
-      views_by_day_and_capacity_latest
-    ON
-      (
-        bookings_by_day_and_capacity_latest.listing__capacity_latest = views_by_day_and_capacity_latest.listing__capacity_latest
-      ) AND (
-        bookings_by_day_and_capacity_latest.metric_time__day = views_by_day_and_capacity_latest.metric_time__day
-      )
+    FULL OUTER JOIN views_by_day_and_capacity_latest
+      ON bookings_by_day_and_capacity_latest.listing__capacity_latest = views_by_day_and_capacity_latest.listing__capacity_latest
+        AND bookings_by_day_and_capacity_latest.metric_time__day = views_by_day_and_capacity_latest.metric_time__day
     GROUP BY
       COALESCE(bookings_by_day_and_capacity_latest.metric_time__day, views_by_day_and_capacity_latest.metric_time__day)
       , COALESCE(bookings_by_day_and_capacity_latest.listing__capacity_latest, views_by_day_and_capacity_latest.listing__capacity_latest)
@@ -205,15 +188,10 @@ query_f0a43242:
         dummy_table_rows.capacity_latest AS listing__capacity_latest
         , SUM(dummy_table_rows_2.__bookings) AS bookings
       FROM dummy_table_rows_2
-      LEFT OUTER JOIN
-        dummy_table_rows
-      ON
-        dummy_table_rows_2.listing = dummy_table_rows.listing
-      WHERE (
-        (dummy_table_rows.is_lux_latest IS NOT NULL)
-      ) AND (
-        (dummy_table_rows_2.metric_time__day IS NOT NULL)
-      )
+      LEFT OUTER JOIN dummy_table_rows
+        ON dummy_table_rows_2.listing = dummy_table_rows.listing
+      WHERE (dummy_table_rows.is_lux_latest IS NOT NULL)
+        AND (dummy_table_rows_2.metric_time__day IS NOT NULL)
       GROUP BY
         dummy_table_rows.capacity_latest
     )
@@ -233,15 +211,10 @@ query_f0a43242:
         dummy_table_rows.capacity_latest AS listing__capacity_latest
         , SUM(dummy_table_rows_3.__views) AS views
       FROM dummy_table_rows_3
-      LEFT OUTER JOIN
-        dummy_table_rows
-      ON
-        dummy_table_rows_3.listing = dummy_table_rows.listing
-      WHERE (
-        (dummy_table_rows.is_lux_latest IS NOT NULL)
-      ) AND (
-        (dummy_table_rows_3.metric_time__day IS NOT NULL)
-      )
+      LEFT OUTER JOIN dummy_table_rows
+        ON dummy_table_rows_3.listing = dummy_table_rows.listing
+      WHERE (dummy_table_rows.is_lux_latest IS NOT NULL)
+        AND (dummy_table_rows_3.metric_time__day IS NOT NULL)
       GROUP BY
         dummy_table_rows.capacity_latest
     )
@@ -253,10 +226,8 @@ query_f0a43242:
         , MAX(bookings_by_capacity_latest.bookings) AS bookings
         , MAX(views_by_capacity_latest.views) AS views
       FROM bookings_by_capacity_latest
-      FULL OUTER JOIN
-        views_by_capacity_latest
-      ON
-        bookings_by_capacity_latest.listing__capacity_latest = views_by_capacity_latest.listing__capacity_latest
+      FULL OUTER JOIN views_by_capacity_latest
+        ON bookings_by_capacity_latest.listing__capacity_latest = views_by_capacity_latest.listing__capacity_latest
       GROUP BY
         COALESCE(bookings_by_capacity_latest.listing__capacity_latest, views_by_capacity_latest.listing__capacity_latest)
     )

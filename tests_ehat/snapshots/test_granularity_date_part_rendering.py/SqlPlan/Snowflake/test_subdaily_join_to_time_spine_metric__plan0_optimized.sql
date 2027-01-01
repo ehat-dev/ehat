@@ -17,5 +17,4 @@ LEFT OUTER JOIN (
   GROUP BY
     DATE_TRUNC('hour', archived_at)
 ) subdaily_join_to_time_spine_metric_by_hour
-ON
-  mf_time_spine_hour.ts = subdaily_join_to_time_spine_metric_by_hour.metric_time__hour
+  ON mf_time_spine_hour.ts = subdaily_join_to_time_spine_metric_by_hour.metric_time__hour

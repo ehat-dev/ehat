@@ -25,10 +25,8 @@ SELECT
   dim_listings_latest_rows.metric_time__day AS metric_time__day
   , SUM(dim_listings_latest_rows.__active_listings) AS active_listings
 FROM dim_listings_latest_rows
-LEFT OUTER JOIN
-  bookings_by_listing
-ON
-  dim_listings_latest_rows.listing = bookings_by_listing.listing
+LEFT OUTER JOIN bookings_by_listing
+  ON dim_listings_latest_rows.listing = bookings_by_listing.listing
 WHERE bookings_by_listing.listing__bookings > 2
 GROUP BY
   dim_listings_latest_rows.metric_time__day

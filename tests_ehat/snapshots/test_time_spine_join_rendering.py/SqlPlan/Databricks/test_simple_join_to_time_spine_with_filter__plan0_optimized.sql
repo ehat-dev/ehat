@@ -22,10 +22,8 @@ WITH bookings_fill_nulls_with_0_by_day AS (
     mf_time_spine.ds AS metric_time__day
     , bookings_fill_nulls_with_0_by_day.__bookings_fill_nulls_with_0 AS __bookings_fill_nulls_with_0
   FROM ***************************.mf_time_spine
-  LEFT OUTER JOIN
-    bookings_fill_nulls_with_0_by_day
-  ON
-    mf_time_spine.ds = bookings_fill_nulls_with_0_by_day.metric_time__day
+  LEFT OUTER JOIN bookings_fill_nulls_with_0_by_day
+    ON mf_time_spine.ds = bookings_fill_nulls_with_0_by_day.metric_time__day
 )
 
 SELECT

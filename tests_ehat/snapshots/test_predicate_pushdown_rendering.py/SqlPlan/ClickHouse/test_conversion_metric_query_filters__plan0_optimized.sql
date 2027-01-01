@@ -21,10 +21,8 @@ WITH fct_visits_rows AS (
     , fct_visits_rows.visit__referrer_id AS visit__referrer_id
     , fct_visits_rows.__visits AS __visits
   FROM fct_visits_rows
-  LEFT OUTER JOIN
-    ***************************.dim_users_latest
-  ON
-    fct_visits_rows.user = dim_users_latest.user_id
+  LEFT OUTER JOIN ***************************.dim_users_latest
+    ON fct_visits_rows.user = dim_users_latest.user_id
 )
 
 , visits_by_day_and_home_state_latest AS (
@@ -107,16 +105,9 @@ WITH fct_visits_rows AS (
       , generateUUIDv4() AS mf_internal_uuid
     FROM ***************************.fct_buys
   ) fct_buys_rows
-  ON
-    (
-      fct_visits_with_dim_users_latest.user = fct_buys_rows.user
-    ) AND (
-      (
-        fct_visits_with_dim_users_latest.metric_time__day <= fct_buys_rows.metric_time__day
-      ) AND (
-        fct_visits_with_dim_users_latest.metric_time__day > addDays(fct_buys_rows.metric_time__day, -7)
-      )
-    )
+    ON fct_visits_with_dim_users_latest.user = fct_buys_rows.user
+      AND fct_visits_with_dim_users_latest.metric_time__day <= fct_buys_rows.metric_time__day
+      AND fct_visits_with_dim_users_latest.metric_time__day > addDays(fct_buys_rows.metric_time__day, -7)
 )
 
 , fct_buys_with_fct_visits_by_day_and_more AS (
@@ -138,14 +129,9 @@ WITH fct_visits_rows AS (
     , MAX(visits_by_day_and_home_state_latest.__visits) AS __visits
     , MAX(fct_buys_with_fct_visits_by_day_and_more.__buys) AS __buys
   FROM visits_by_day_and_home_state_latest
-  FULL OUTER JOIN
-    fct_buys_with_fct_visits_by_day_and_more
-  ON
-    (
-      visits_by_day_and_home_state_latest.user__home_state_latest = fct_buys_with_fct_visits_by_day_and_more.user__home_state_latest
-    ) AND (
-      visits_by_day_and_home_state_latest.metric_time__day = fct_buys_with_fct_visits_by_day_and_more.metric_time__day
-    )
+  FULL OUTER JOIN fct_buys_with_fct_visits_by_day_and_more
+    ON visits_by_day_and_home_state_latest.user__home_state_latest = fct_buys_with_fct_visits_by_day_and_more.user__home_state_latest
+      AND visits_by_day_and_home_state_latest.metric_time__day = fct_buys_with_fct_visits_by_day_and_more.metric_time__day
   GROUP BY
     COALESCE(visits_by_day_and_home_state_latest.metric_time__day, fct_buys_with_fct_visits_by_day_and_more.metric_time__day)
     , COALESCE(visits_by_day_and_home_state_latest.user__home_state_latest, fct_buys_with_fct_visits_by_day_and_more.user__home_state_latest)

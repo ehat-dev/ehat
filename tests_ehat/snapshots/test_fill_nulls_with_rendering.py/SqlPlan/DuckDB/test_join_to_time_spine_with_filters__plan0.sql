@@ -433,8 +433,7 @@ FROM (
         GROUP BY
           subq_7.metric_time__day
       ) subq_8
-      ON
-        subq_14.metric_time__day = subq_8.metric_time__day
+        ON subq_14.metric_time__day = subq_8.metric_time__day
     ) subq_15
     WHERE subq_15.metric_time__day BETWEEN '2020-01-03' AND '2020-01-05'
   ) subq_16

@@ -399,12 +399,9 @@ FROM (
                 FROM ***************************.fct_bookings bookings_source_src_28000
               ) subq_0
             ) subq_1
-            ON
-              subq_5.booking__ds__day - MAKE_INTERVAL(days => 5) = subq_1.booking__ds__day
-            LEFT OUTER JOIN
-              ***************************.mf_time_spine subq_6
-            ON
-              subq_5.booking__ds__day = subq_6.ds
+              ON subq_5.booking__ds__day - MAKE_INTERVAL(days => 5) = subq_1.booking__ds__day
+            LEFT OUTER JOIN ***************************.mf_time_spine subq_6
+              ON subq_5.booking__ds__day = subq_6.ds
           ) subq_7
         ) subq_8
       ) subq_9

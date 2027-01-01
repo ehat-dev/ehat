@@ -312,20 +312,13 @@ FROM (
               ) subq_0
             ) subq_1
           ) subq_2
-          WHERE (
-            booking__is_instant
-          ) AND (
-            listing IS NOT NULL
-          ) AND (
-            metric_time__day > '2020-01-01'
-          )
+          WHERE booking__is_instant AND listing IS NOT NULL AND metric_time__day > '2020-01-01'
         ) subq_3
       ) subq_4
       GROUP BY
         metric_time__day
         , booking__is_instant
     ) subq_5
-    ON
-      subq_10.metric_time__day = subq_5.metric_time__day
+      ON subq_10.metric_time__day = subq_5.metric_time__day
   ) subq_11
 ) subq_12

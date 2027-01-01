@@ -31,10 +31,8 @@ WITH distinct_month AS (
     distinct_month.metric_time__month AS metric_time__month
     , bookings_by_month.__bookings AS bookings_start_of_month
   FROM distinct_month
-  INNER JOIN
-    bookings_by_month
-  ON
-    TIMESTAMP_TRUNC(distinct_month.metric_time__month, month) = bookings_by_month.metric_time__month
+  INNER JOIN bookings_by_month
+    ON TIMESTAMP_TRUNC(distinct_month.metric_time__month, month) = bookings_by_month.metric_time__month
 )
 
 SELECT

@@ -339,13 +339,11 @@ FROM (
             GROUP BY
               subq_4.metric_time__day
           ) subq_5
-          ON
-            addDays(subq_9.metric_time__day, -5) = subq_5.metric_time__day
+            ON addDays(subq_9.metric_time__day, -5) = subq_5.metric_time__day
         ) subq_10
       ) subq_11
     ) subq_12
-    ON
-      addDays(subq_16.metric_time__day, -2) = subq_12.metric_time__day
+      ON addDays(subq_16.metric_time__day, -2) = subq_12.metric_time__day
   ) subq_17
 ) subq_18
 SETTINGS join_use_nulls = 1

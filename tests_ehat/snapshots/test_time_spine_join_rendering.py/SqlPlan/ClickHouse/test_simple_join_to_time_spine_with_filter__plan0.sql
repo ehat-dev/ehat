@@ -290,8 +290,7 @@ FROM (
       GROUP BY
         subq_4.metric_time__day
     ) subq_5
-    ON
-      subq_9.metric_time__day = subq_5.metric_time__day
+      ON subq_9.metric_time__day = subq_5.metric_time__day
   ) subq_10
 ) subq_11
 SETTINGS join_use_nulls = 1
