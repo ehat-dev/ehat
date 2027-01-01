@@ -2334,7 +2334,7 @@ class DataflowPlanBuilder:
         if uses_offset and output_constraint and not input_offsets:
             window_constraint = offset_input_constraint(
                 simple_metric_recipe,
-                spec_properties.agg_time_dimension_grain,
+                spec_properties,
                 output_constraint,
                 self._time_period_adjuster,
             )

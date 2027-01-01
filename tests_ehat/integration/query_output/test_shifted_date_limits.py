@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import datetime
 import logging
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from typing import Optional
 
 import pytest
@@ -34,6 +34,8 @@ semantic_model:
     - {name: order, type: primary, expr: order_id}
   dimensions:
     - {name: ordered_at, type: time, type_params: {time_granularity: day}}
+    - {name: paid_at, type: time, type_params: {time_granularity: day}}
+    - {name: shop, type: categorical}
 ---
 metric:
   name: revenue
@@ -53,6 +55,16 @@ metric:
   name: weekly_revenue
   type: cumulative
   type_params: {cumulative_type_params: {metric: {name: revenue}, window: 7 days}}
+---
+metric:
+  name: last_paid_revenue
+  type: simple
+  type_params:
+    expr: amount
+    metric_aggregation_params:
+      semantic_model: orders
+      agg: sum
+      non_additive_dimension: {name: paid_at, window_choice: max}
 """
 
 _SHIFTS = {
@@ -61,22 +73,29 @@ _SHIFTS = {
     "a_year_ago": "offset_window: 1 year",
     "at_start_of_month": "offset_to_grain: month",
 }
-_INPUT_METRICS = ("revenue", "filled_revenue", "weekly_revenue")
+_INPUT_METRICS = ("revenue", "filled_revenue", "weekly_revenue", "last_paid_revenue")
+_FEBRUARY = (datetime.datetime(2020, 2, 1), datetime.datetime(2020, 2, 29))
 
 
 @pytest.fixture(scope="module")
 def engine(
     sql_client: SqlClient, create_source_tables: None, ehat_test_configuration: EhatTestConfiguration
 ) -> Iterator[EhatEngine]:
-    """An engine for a table with one order per day from 2019-01-01 until 2020-12-30. Each has a different amount."""
+    """An engine for a table with one order per day from 2019-01-01 until 2020-12-30. Each has a different amount.
+
+    Each order is paid on the same day. Only the first one is from the shop 'closed'.
+    """
     schema = ehat_test_configuration.ehat_source_schema
     table = f"{schema}.{_TABLE}"
     first_day = datetime.date(2019, 1, 1)
     rows = ", ".join(
-        f"({i}, {i * i + 1}, TIMESTAMP '{first_day + datetime.timedelta(days=i)} 00:00:00')" for i in range(730)
+        f"({i}, {i * i + 1}, '{'open' if i else 'closed'}', TIMESTAMP '{day} 00:00:00', TIMESTAMP '{day} 00:00:00')"
+        for i, day in ((i, first_day + datetime.timedelta(days=i)) for i in range(730))
     )
     sql_client.execute(f"DROP TABLE IF EXISTS {table}")
-    sql_client.execute(f"CREATE TABLE {table} (order_id INT, amount INT, ordered_at TIMESTAMP)")
+    sql_client.execute(
+        f"CREATE TABLE {table} (order_id INT, amount INT, shop VARCHAR, ordered_at TIMESTAMP, paid_at TIMESTAMP)"
+    )
     sql_client.execute(f"INSERT INTO {table} VALUES {rows}")
     shifted_metrics = "".join(
         f"""
@@ -98,12 +117,17 @@ metric:
 
 
 def _query(
-    engine: EhatEngine, metric_name: str, grain: str, bounds: Optional[tuple[datetime.datetime, datetime.datetime]]
+    engine: EhatEngine,
+    metric_name: str,
+    grain: str,
+    bounds: Optional[tuple[datetime.datetime, datetime.datetime]],
+    where_constraints: Sequence[str] = (),
 ) -> tuple[dict[str, str], str]:
     """Return the value by the start of the period, and the SQL."""
     request = EhatQueryRequest.create(
         metric_names=(metric_name,),
         group_by_names=(f"metric_time__{grain}",),
+        where_constraints=where_constraints,
         time_constraint_start=bounds[0] if bounds else None,
         time_constraint_end=bounds[1] if bounds else None,
     )
@@ -115,7 +139,7 @@ def _query(
 
 @pytest.mark.parametrize("grain", ["day", "week", "month"])
 @pytest.mark.parametrize("shift", _SHIFTS)
-@pytest.mark.parametrize("input_metric", _INPUT_METRICS)
+@pytest.mark.parametrize("input_metric", ["revenue", "filled_revenue", "weekly_revenue"])
 def test_same_values_as_without_a_limit(engine: EhatEngine, input_metric: str, shift: str, grain: str) -> None:
     """A limit selects periods. It doesn't change their values, e.g. for a month that is shorter than the month before."""
     metric_name = f"{input_metric}_{shift}"
@@ -152,3 +176,25 @@ def test_limit_on_the_table(engine: EhatEngine, metric_name: str, first_date: st
     _, sql = _query(engine, metric_name, "day", bounds)
     if f"BETWEEN '{first_date}' AND '{last_date}'" not in sql:
         pytest.fail(f"Expected a limit from {first_date} until {last_date} in:\n{sql}")
+
+
+@pytest.mark.parametrize(
+    "metric_name, where_constraints",
+    [
+        # Only the order that was paid last counts, and that isn't in February.
+        pytest.param("last_paid_revenue_a_week_ago", (), id="latest_by_another_date"),
+        # The days of February are filled because the shop has an order, which is from 2019.
+        pytest.param(
+            "filled_revenue_a_week_ago",
+            ("{{ Dimension('order__shop') }} = 'closed' OR {{ TimeDimension('metric_time', 'day') }} = '2020-02-10'",),
+            id="fill_if_any_order_matches",
+        ),
+    ],
+)
+def test_orders_of_other_dates_count(engine: EhatEngine, metric_name: str, where_constraints: Sequence[str]) -> None:
+    """These need all orders, because those outside of the shifted dates change the result."""
+    values, sql = _query(engine, metric_name, "day", _FEBRUARY, where_constraints)
+    all_values, _ = _query(engine, metric_name, "day", None, where_constraints)
+    expected = {period: value for period, value in all_values.items() if "2020-02-01" <= period <= "2020-02-29"}
+    if not all_values or values != expected:
+        pytest.fail(f"Expected {expected}, got {values} from:\n{sql}")

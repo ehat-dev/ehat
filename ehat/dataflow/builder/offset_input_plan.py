@@ -15,6 +15,7 @@ from ehat_semantics.sql.sql_join_type import SqlJoinType
 from ehat_semantics.time.time_period import TimePeriodAdjuster
 
 from ehat.dataflow.builder.custom_calendar import CustomOffsetProjection
+from ehat.dataflow.builder.simple_metric_input_spec_properties import SimpleMetricInputSpecProperties
 from ehat.dataflow.dataflow_plan import DataflowPlanNode
 from ehat.metric_evaluation.metric_query_helper import MetricQueryHelper
 from ehat_semantic_interfaces.type_enums import TimeGranularity
@@ -56,7 +57,7 @@ def input_offset_stages(
 
 def offset_input_constraint(
     recipe: SimpleMetricRecipe,
-    input_grain: TimeGranularity,
+    spec_properties: SimpleMetricInputSpecProperties,
     output_constraint: TimeRangeConstraint,
     time_period_adjuster: TimePeriodAdjuster,
 ) -> Optional[TimeRangeConstraint]:
@@ -67,28 +68,32 @@ def offset_input_constraint(
     * 1 month ago -> [2020-01-01, 2020-01-31]
     * the start of the month -> [2020-02-01, 2020-02-29]
     """
-    if input_grain is not TimeGranularity.DAY:
+    if spec_properties.agg_time_dimension_grain is not TimeGranularity.DAY:
+        return None
+    non_additive_spec = spec_properties.non_additive_dimension_spec
+    if non_additive_spec and non_additive_spec.name != spec_properties.agg_time_dimension.element_name:
+        # The latest row by another date can be outside of the dates.
         return None
     fill_join = recipe.after_aggregation_time_spine_join_description
     if fill_join and fill_join.join_type is SqlJoinType.LEFT_OUTER and recipe.pre_aggregation_filter_specs:
         # Dates without input are filled if the filter matches any input row, and that can be on any date.
         return None
-    for join in (recipe.before_aggregation_time_spine_join_description, fill_join):
-        if join is None:
-            continue
-        if join.offset_to_grain is not None:
-            return TimeRangeConstraint(
-                start_time=time_period_adjuster.adjust_to_start_of_period(
-                    join.offset_to_grain, output_constraint.start_time
-                ),
-                end_time=output_constraint.end_time,
-            )
-        window = join.standard_offset_window
-        if window is not None and window.count > 0:
-            unit = TimeGranularity(window.granularity)
-            shifted = time_period_adjuster.shift_time_constraint_back(output_constraint, unit, window.count)
-            if shifted is not None and unit > TimeGranularity.WEEK:
-                # Months have unequal lengths: a February lag needs all 31 January days.
-                return time_period_adjuster.expand_time_constraint_to_fill_granularity(shifted, TimeGranularity.MONTH)
-            return shifted
-    return None
+    join = recipe.before_aggregation_time_spine_join_description or fill_join
+    if join is None:
+        return None
+    if join.offset_to_grain is not None:
+        return TimeRangeConstraint(
+            start_time=time_period_adjuster.adjust_to_start_of_period(
+                join.offset_to_grain, output_constraint.start_time
+            ),
+            end_time=output_constraint.end_time,
+        )
+    window = join.standard_offset_window
+    if window is None or window.count <= 0:
+        return None
+    unit = TimeGranularity(window.granularity)
+    shifted = time_period_adjuster.shift_time_constraint_back(output_constraint, unit, window.count)
+    if shifted is not None and unit > TimeGranularity.WEEK:
+        # Months have unequal lengths: a February lag needs all 31 January days.
+        return time_period_adjuster.expand_time_constraint_to_fill_granularity(shifted, TimeGranularity.MONTH)
+    return shifted
