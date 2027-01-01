@@ -370,7 +370,7 @@ class CumulativePreAggregationOptimizer(
           <- [WhereFilterNode (time / SCD / custom-grain filters)]
           <- [SelectorNode]
           <- [JoinToCustomGranularityNode]
-          <- [JoinOnEntitiesNode (SCD dimension joins)]
+          <- [JoinOnEntitiesNode (joins that depend on the time)]
           <- JoinOverTimeRangeNode
           <- [AggregateSimpleMetricInputsNode (empty null_fill_value_mapping)]
           <- [SelectorNode (pre-agg grain specs)]
@@ -596,12 +596,7 @@ class CumulativePreAggregationOptimizer(
 
         Only the condition of the join matters. What is joined, e.g. a metric in a filter, is the same for every time.
         """
-        return (
-            join_target.join_type in _SAFE_PUSHABLE_JOIN_TYPES
-            and join_target.join_on_entity is not None
-            and join_target.validity_window is None
-            and len(join_target.join_on_partition_time_dimensions) == 0
-        )
+        return join_target.validity_window is None and len(join_target.join_on_partition_time_dimensions) == 0
 
     def _local_unique_entity_references(
         self,

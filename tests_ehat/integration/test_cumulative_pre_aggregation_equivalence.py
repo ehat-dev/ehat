@@ -206,6 +206,21 @@ def _assert_equivalent_with_guards(
             False,
         ),
         (
+            "metric_filter_and_metric_time_filter",
+            ("trailing_2_months_revenue",),
+            (METRIC_TIME_ELEMENT_NAME,),
+            (
+                "{{ Metric('revenue', group_by=['user']) }} > 5000",
+                "{{ TimeDimension('metric_time', 'day') }} >= '2020-04-01'",
+            ),
+            None,
+            None,
+            True,
+            1,
+            1,
+            False,
+        ),
+        (
             "metric_filter_with_metric_time",
             ("trailing_2_months_revenue",),
             (METRIC_TIME_ELEMENT_NAME,),
