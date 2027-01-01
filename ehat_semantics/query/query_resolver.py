@@ -720,7 +720,7 @@ class EhatQueryResolver:
             )
         )
         simple_metric_semantic_models = self._get_models_for_simple_metrics(resolution_dag)
-        semantic_models_in_exists_dimensions = self._get_models_for_exists_dimensions(
+        semantic_models_in_lookups = self._get_models_for_lookups(
             resolve_group_by_item_result.linkable_element_set, each_group_bys, filter_spec_lookup
         )
 
@@ -728,7 +728,7 @@ class EhatQueryResolver:
             semantic_models_in_group_by_items,
             semantic_models_in_filters,
             simple_metric_semantic_models,
-            semantic_models_in_exists_dimensions,
+            semantic_models_in_lookups,
         )
         queried_semantic_models -= {SemanticModelDerivation.VIRTUAL_SEMANTIC_MODEL_REFERENCE}
 
@@ -773,13 +773,13 @@ class EhatQueryResolver:
             queried_semantic_models=tuple(sorted(queried_semantic_models)),
         )
 
-    def _get_models_for_exists_dimensions(
+    def _get_models_for_lookups(
         self,
         group_by_item_set: BaseGroupByItemSet,
         each_group_bys: Sequence[EachGroupBy],
         filter_spec_lookup: FilterSpecResolutionLookUp,
     ) -> Set[SemanticModelReference]:
-        """Return the models that are read for the dimensions in the query that are defined with an `EXISTS`."""
+        """Return the models that are read for the lookups of the dimensions in the query."""
         elements = {
             (model_reference, annotated_spec.element_name)
             for item_set in (
@@ -799,7 +799,7 @@ class EhatQueryResolver:
         )
         return set(
             itertools.chain.from_iterable(
-                self._manifest_lookup.exists_dimension_lookup.get_read_models(model_reference, element_name)
+                self._manifest_lookup.lookup_dimension_finder.get_read_models(model_reference, element_name)
                 for model_reference, element_name in elements
             )
         )

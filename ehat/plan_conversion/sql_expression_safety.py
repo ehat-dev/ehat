@@ -382,7 +382,7 @@ class _SqlPlanExpressionsAreSafeVisitor(SqlPlanNodeVisitor[bool]):
     @override
     def visit_query_from_clause_node(self, node: SqlSelectTextNode) -> bool:
         # Arbitrary raw SQL text cannot be proven deterministic or error-safe across merged branches.
-        return False
+        return node.has_only_constants
 
     @override
     def visit_cte_node(self, node: SqlCteNode) -> bool:

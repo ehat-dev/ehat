@@ -25,7 +25,7 @@ from ehat.sql.render.expr_renderer import (
     SqlExpressionRenderResult,
 )
 from ehat.sql.render.sql_plan_renderer import DefaultSqlPlanRenderer, SqlPlanRenderResult
-from ehat.sql.sql_plan import SqlPlan
+from ehat.sql.sql_plan import SqlPlan, SqlPlanNode
 from ehat_semantic_interfaces.enum_extension import assert_values_exhausted
 from ehat_semantic_interfaces.type_enums.date_part import DatePart
 from ehat_semantic_interfaces.type_enums.time_granularity import TimeGranularity
@@ -39,6 +39,16 @@ logger = logging.getLogger(__name__)
 # and readonly ClickHouse Cloud users can run query SETTINGS but not SET.
 # https://clickhouse.com/docs/operations/settings/settings#join_use_nulls
 CLICKHOUSE_JOIN_USE_NULLS_SETTING = "join_use_nulls = 1"
+# With one join, ClickHouse silently reads a name without an alias from the left table if both sides have it. For the lookups of
+# a dimension, that would be a column of the table with the same name. With this setting, it's an error, as with two joins.
+CLICKHOUSE_AMBIGUOUS_NAME_SETTING = "single_join_prefer_left_table = 0"
+
+
+def _has_lookup_join(node: SqlPlanNode) -> bool:
+    select_node = node.as_select_node
+    if select_node is not None and any(len(join.only_for_lookups) > 0 for join in select_node.join_descs):
+        return True
+    return any(_has_lookup_join(parent_node) for parent_node in node.parent_nodes)
 
 
 def clickhouse_explain_statement(stmt: str) -> str:
@@ -400,6 +410,8 @@ class ClickHouseSqlPlanRenderer(DefaultSqlPlanRenderer):
         # DefaultSqlPlanRenderer owns the complete statement and does not emit
         # a terminator or SETTINGS clause, so no arbitrary-SQL parsing is needed.
         sql = f"{result.sql}\nSETTINGS {CLICKHOUSE_JOIN_USE_NULLS_SETTING}"
+        if _has_lookup_join(sql_query_plan.render_node):
+            sql += f", {CLICKHOUSE_AMBIGUOUS_NAME_SETTING}"
         return SqlPlanRenderResult(sql=sql, bind_parameter_set=result.bind_parameter_set)
 
     @override

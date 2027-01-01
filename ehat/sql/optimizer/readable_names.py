@@ -376,10 +376,10 @@ class _ReadableNameVisitor(SqlPlanNodeVisitor[_NamedNode]):
                 from_source_alias=aliases[0],
                 cte_sources=ctes,
                 join_descs=tuple(
-                    SqlJoinDescription(
+                    dataclasses.replace(
+                        join,
                         right_source=right_source,
                         right_source_alias=alias,
-                        join_type=join.join_type,
                         on_condition=rename(join.on_condition) if join.on_condition else None,
                     )
                     for join, right_source, alias in zip(node.join_descs, new_source_nodes[1:], aliases[1:])

@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import List, Optional, Sequence, Tuple
 
 from ehat_semantics.aggregation_properties import AggregationState
@@ -39,7 +40,7 @@ from ehat_semantics.time.granularity import ExpandedTimeGranularity
 from ehat_semantics.time.time_spine_source import TimeSpineSource
 from ehat_semantics.toolkit.ehat_logging.lazy_formattable import LazyFormat
 
-from ehat.dataset.exists_match_sql import ExistsMatchSqlBuilder
+from ehat.dataset.exists_match_sql import ORDER_COLUMN_NAME, ExistsMatchSqlBuilder
 from ehat.dataset.semantic_model_adapter import SemanticModelDataSet
 from ehat.dataset.sql_dataset import SqlDataSet
 from ehat.sql.sql_plan import (
@@ -91,7 +92,7 @@ class SemanticModelToDataSetConverter:
         self._column_association_resolver = column_association_resolver
         self._manifest_lookup = manifest_lookup
         self._manifest_object_lookup = manifest_lookup.manifest_object_lookup
-        self._exists_dimension_lookup = manifest_lookup.exists_dimension_lookup
+        self._lookup_dimension_finder = manifest_lookup.lookup_dimension_finder
 
     def _create_dimension_instance(
         self,
@@ -170,9 +171,15 @@ class SemanticModelToDataSetConverter:
 
     @staticmethod
     def _make_element_sql_expr(
-        table_alias: str, element_name: str, element_expr: Optional[str] = None
+        table_alias: str,
+        element_name: str,
+        element_expr: Optional[str] = None,
+        lookup_name_to_alias: Mapping[str, str] = MappingProxyType({}),
     ) -> SqlExpressionNode:
-        """Create an expression that can be used for reading the element from the semantic model's SQL."""
+        """Create an expression that can be used for reading the element from the semantic model's SQL.
+
+        `lookup_name_to_alias` has the lookups of the element, and the aliases of the joined subqueries with their values.
+        """
         if element_expr:
             if SemanticModelToDataSetConverter._SQL_IDENTIFIER_REGEX.match(
                 element_expr
@@ -181,10 +188,11 @@ class SemanticModelToDataSetConverter:
                 "FALSE",
                 "NULL",
             ):
+                lookup_alias = lookup_name_to_alias.get(element_expr.lower())
                 return SqlColumnReferenceExpression.create(
                     SqlColumnReference(
-                        table_alias=table_alias,
-                        column_name=element_expr,
+                        table_alias=lookup_alias or table_alias,
+                        column_name=element_expr if lookup_alias is None else element_expr.lower(),
                     )
                 )
             count_match = ConvertCountMetricToSumRule.COUNT_CONVERSION_RE.match(element_expr)
@@ -195,13 +203,18 @@ class SemanticModelToDataSetConverter:
                     text_around_columns=(element_expr[: count_match.start(1)], element_expr[count_match.end(1) :]),
                     columns=(
                         SqlColumnReferenceExpression.create(
-                            SqlColumnReference(table_alias=table_alias, column_name=count_match[1]),
+                            SqlColumnReference(
+                                table_alias=lookup_name_to_alias.get(count_match[1].lower(), table_alias),
+                                column_name=count_match[1],
+                            ),
                             should_render_table_alias=False,
                         ),
                     ),
                 )
             # Model elements are inputs at the source row grain. Metric aggregation happens above this projection.
-            return SqlStringExpression.create(sql_expr=element_expr, is_row_level=True)
+            return SqlStringExpression.create(
+                sql_expr=element_expr, is_row_level=True, lookup_names=tuple(lookup_name_to_alias)
+            )
 
         return SqlColumnReferenceExpression.create(
             SqlColumnReference(
@@ -252,25 +265,38 @@ class SemanticModelToDataSetConverter:
 
         return simple_metric_instances, select_columns
 
+    def _make_dimension_sql_expr(
+        self,
+        model_reference: SemanticModelReference,
+        dimension: Dimension,
+        table_alias: str,
+        lookup_name_to_alias: Mapping[str, str],
+    ) -> SqlExpressionNode:
+        lookup_dimension = self._lookup_dimension_finder.get(model_reference, dimension.name)
+        if lookup_dimension is None:
+            return self._make_element_sql_expr(table_alias, dimension.reference.element_name, dimension.expr)
+        return self._make_element_sql_expr(
+            table_alias,
+            dimension.reference.element_name,
+            lookup_dimension.sql_expr,
+            {lookup_name: lookup_name_to_alias[lookup_name] for lookup_name in lookup_dimension.lookup_names},
+        )
+
     def _convert_dimensions(
         self,
         semantic_model_name: str,
         dimensions: Sequence[Dimension],
         entity_links: Tuple[EntityReference, ...],
         table_alias: str,
+        lookup_name_to_alias: Mapping[str, str],
     ) -> DimensionConversionResult:
         dimension_instances = []
         time_dimension_instances = []
         select_columns = []
 
         for dimension in dimensions or []:
-            exists_dimension = self._exists_dimension_lookup.get(
-                SemanticModelReference(semantic_model_name), dimension.name
-            )
-            dimension_select_expr = SemanticModelToDataSetConverter._make_element_sql_expr(
-                table_alias=table_alias,
-                element_name=dimension.reference.element_name,
-                element_expr=exists_dimension.sql_expr if exists_dimension is not None else dimension.expr,
+            dimension_select_expr = self._make_dimension_sql_expr(
+                SemanticModelReference(semantic_model_name), dimension, table_alias, lookup_name_to_alias
             )
             if dimension.type == DimensionType.CATEGORICAL:
                 dimension_instance = self._create_dimension_instance(
@@ -450,38 +476,45 @@ class SemanticModelToDataSetConverter:
             )
         return entity_instances, select_columns
 
-    def _create_exists_joins(
+    def _create_lookup_joins(
         self, semantic_model: SemanticModel, dimensions: Sequence[Dimension], table_alias: str
-    ) -> Tuple[SqlJoinDescription, ...]:
-        """Create a join for each of the `EXISTS` in the dimensions. See `ExistsDimension.sql_expr`."""
-        exists_dimensions = (
-            self._exists_dimension_lookup.get(semantic_model.reference, dimension.name) for dimension in dimensions
+    ) -> Sequence[SqlJoinDescription]:
+        """Create the joins for the lookups of the dimensions. Dimensions with the same lookup share a join."""
+        lookup_dimensions = (
+            self._lookup_dimension_finder.get(semantic_model.reference, dimension.name) for dimension in dimensions
         )
-        matches = dict.fromkeys(
-            match for exists_dimension in exists_dimensions if exists_dimension for match in exists_dimension.matches
+        lookups = tuple(
+            lookup
+            for lookup_dimension in lookup_dimensions
+            if lookup_dimension is not None
+            for lookup in lookup_dimension.lookups
         )
-        entity_reference_to_entity = {entity.reference: entity for entity in semantic_model.entities}
+        if len(lookups) == 0:
+            return ()
         sql_builder = ExistsMatchSqlBuilder(
             self._column_association_resolver, self._manifest_lookup, data_set_converter=self
         )
-        return tuple(
-            sql_builder.create_optional_join(
-                match,
-                entity_expr=self._make_element_sql_expr(
-                    table_alias=table_alias,
-                    element_name=entity_reference_to_entity[match.row_entity.reference].name,
-                    element_expr=entity_reference_to_entity[match.row_entity.reference].expr,
-                ),
-            )
-            for match in matches
+        return sql_builder.create_lookup_joins(
+            lookups,
+            entity_exprs={
+                entity.reference: self._make_element_sql_expr(table_alias, entity.name, entity.expr)
+                for entity in semantic_model.entities
+            },
         )
 
     def create_sql_source_data_set(
-        self, model_reference: SemanticModelReference, exists_dimension_names: Optional[Collection[str]] = None
+        self,
+        model_reference: SemanticModelReference,
+        lookup_dimension_names: Optional[Collection[str]] = None,
+        order_element_name: Optional[str] = None,
     ) -> SemanticModelDataSet:
         """Create an SQL source data set from a semantic model in the model.
 
-        If `exists_dimension_names` is set, other dimensions that are defined with an `EXISTS` are left out.
+        Args:
+            model_reference: The semantic model.
+            lookup_dimension_names: If set, other dimensions with lookups are left out.
+            order_element_name: If set, add a column with the value of this dimension or entity to order by. The normal column
+            of a time dimension isn't enough, as it's truncated to e.g. the day.
         """
         # Gather all instances and columns from all semantic models.
         all_simple_metric_input_instances: List[SimpleMetricInputInstance] = []
@@ -522,16 +555,24 @@ class SemanticModelToDataSetConverter:
         dimensions = tuple(
             dimension
             for dimension in semantic_model.dimensions
-            if exists_dimension_names is None
-            or dimension.name in exists_dimension_names
-            or self._exists_dimension_lookup.get(model_reference, dimension.name) is None
+            if lookup_dimension_names is None
+            or dimension.name in lookup_dimension_names
+            or self._lookup_dimension_finder.get(model_reference, dimension.name) is None
         )
+        lookup_joins = self._create_lookup_joins(semantic_model, dimensions, from_source_alias)
+        # An `exists` has two joins, and the value is in the last one.
+        lookup_name_to_alias = {
+            lookup_name: join_desc.right_source_alias
+            for join_desc in lookup_joins
+            for lookup_name in join_desc.only_for_lookups
+        }
         conversion_results = [
             self._convert_dimensions(
                 semantic_model_name=semantic_model.name,
                 dimensions=dimensions,
                 entity_links=entity_links,
                 table_alias=from_source_alias,
+                lookup_name_to_alias=lookup_name_to_alias,
             )
             for entity_links in possible_entity_links
         ]
@@ -571,6 +612,17 @@ class SemanticModelToDataSetConverter:
             all_entity_instances.extend(entity_instances)
             all_select_columns.extend(select_columns)
 
+        for dimension in dimensions:
+            if dimension.name == order_element_name:
+                order_expr = self._make_dimension_sql_expr(
+                    model_reference, dimension, from_source_alias, lookup_name_to_alias
+                )
+                all_select_columns.append(SqlSelectColumn(order_expr, ORDER_COLUMN_NAME))
+        for entity in semantic_model.entities:
+            if entity.reference.element_name == order_element_name:
+                order_expr = self._make_element_sql_expr(from_source_alias, entity.name, entity.expr)
+                all_select_columns.append(SqlSelectColumn(order_expr, ORDER_COLUMN_NAME))
+
         # Generate the "from" clause depending on whether it's an SQL query or an SQL table.
         from_source = SqlTableNode.create(sql_table=SqlTable.from_string(semantic_model.node_relation.relation_name))
 
@@ -579,7 +631,7 @@ class SemanticModelToDataSetConverter:
             select_columns=tuple(all_select_columns),
             from_source=from_source,
             from_source_alias=from_source_alias,
-            join_descs=self._create_exists_joins(semantic_model, dimensions, from_source_alias),
+            join_descs=tuple(lookup_joins),
         )
 
         return SemanticModelDataSet(

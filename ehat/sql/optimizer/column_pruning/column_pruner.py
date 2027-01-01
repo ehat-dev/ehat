@@ -106,8 +106,7 @@ class SqlColumnPrunerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
     def _is_join_needed(
         join_desc: SqlJoinDescription, node: SqlSelectStatementNode, select_columns: Sequence[SqlSelectColumn]
     ) -> bool:
-        column_name = join_desc.only_for_column
-        if column_name is None:
+        if len(join_desc.only_for_lookups) == 0:
             return True
         lineage = SqlExpressionTreeLineage.merge_iterable(
             (
@@ -116,10 +115,11 @@ class SqlColumnPrunerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
                 *((node.where.lineage,) if node.where is not None else ()),
             )
         )
-        # The text of an expression doesn't say which columns it uses, but it has to include the name.
-        return any(column_name in string_expr.sql_expr for string_expr in lineage.string_exprs) or any(
-            column_name == reference.col_ref.column_name for reference in lineage.column_reference_exprs
-        )
+        used_names = {
+            *(name for string_expr in lineage.string_exprs for name in string_expr.lookup_names),
+            *(reference.col_ref.column_name for reference in lineage.column_reference_exprs),
+        }
+        return not used_names.isdisjoint(join_desc.only_for_lookups)
 
     def visit_table_node(self, node: SqlTableNode) -> SqlPlanNode:
         """There are no SELECT columns in this node, so pruning cannot apply."""

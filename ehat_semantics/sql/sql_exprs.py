@@ -337,6 +337,8 @@ class SqlStringExpression(SqlExpressionNode):
             expression may contain an aggregate even if it uses no columns, e.g. COUNT(*).
         text_around_columns: If set, the pieces of text before, between and after `parent_nodes`, which are the columns
             in the string. e.g. ("", " > 1") and (src.a,) for "a > 1". Rewriting a column doesn't update `sql_expr`.
+        lookup_names: The lookups of a dimension that the string uses by their name. Each is a column of a joined source.
+            Other columns in the string aren't known, so `used_columns` isn't set.
     """
 
     sql_expr: str
@@ -345,6 +347,7 @@ class SqlStringExpression(SqlExpressionNode):
     used_columns: Optional[Tuple[str, ...]] = None
     is_row_level: bool = False
     text_around_columns: Tuple[str, ...] = ()
+    lookup_names: Tuple[str, ...] = ()
 
     @staticmethod
     def create(  # noqa: D102
@@ -355,6 +358,7 @@ class SqlStringExpression(SqlExpressionNode):
         is_row_level: bool = False,
         text_around_columns: Tuple[str, ...] = (),
         columns: Tuple[SqlExpressionNode, ...] = (),
+        lookup_names: Tuple[str, ...] = (),
     ) -> SqlStringExpression:
         assert len(text_around_columns) == (len(columns) + 1 if columns else 0)
         return SqlStringExpression(
@@ -365,6 +369,7 @@ class SqlStringExpression(SqlExpressionNode):
             used_columns=used_columns,
             is_row_level=is_row_level,
             text_around_columns=text_around_columns,
+            lookup_names=lookup_names,
         )
 
     @classmethod
@@ -405,6 +410,7 @@ class SqlStringExpression(SqlExpressionNode):
             is_row_level=self.is_row_level,
             text_around_columns=self.text_around_columns,
             columns=tuple(x.rewrite(column_replacements, should_render_table_alias) for x in self.parent_nodes),
+            lookup_names=self.lookup_names,
         )
 
     @property
@@ -427,6 +433,7 @@ class SqlStringExpression(SqlExpressionNode):
             and self.is_row_level == other.is_row_level
             and self.bind_parameter_set == other.bind_parameter_set
             and self.text_around_columns == other.text_around_columns
+            and self.lookup_names == other.lookup_names
             and self._parents_match(other)
         )
 

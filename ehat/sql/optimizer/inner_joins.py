@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import logging
 from typing import FrozenSet, List, Optional
 
@@ -47,12 +48,7 @@ class SqlInnerJoinVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
             if join_type is SqlJoinType.INNER and left_join_count:
                 tables_with_match |= _find_tables_with_match(join_desc.on_condition)
             join_descs.append(
-                SqlJoinDescription(
-                    right_source=join_desc.right_source.accept(self),
-                    right_source_alias=join_desc.right_source_alias,
-                    join_type=join_type,
-                    on_condition=join_desc.on_condition,
-                )
+                dataclasses.replace(join_desc, right_source=join_desc.right_source.accept(self), join_type=join_type)
             )
 
         return SqlSelectStatementNode.create(

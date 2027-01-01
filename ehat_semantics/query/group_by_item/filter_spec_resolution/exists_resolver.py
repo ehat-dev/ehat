@@ -10,7 +10,7 @@ from ehat_semantics.model.semantics.linkable_element_set_base import AnnotatedSp
 from ehat_semantics.specs.dimension_spec import DimensionSpec
 from ehat_semantics.specs.each_group_by import EachGroupBy
 from ehat_semantics.specs.entity_spec import EntitySpec
-from ehat_semantics.specs.where_filter.exists_match import ExistsMatch
+from ehat_semantics.specs.where_filter.exists_match import ExistsMatch, LookupMatch, PickedField
 from ehat_semantics.sql.field_condition import FieldConditionError, parse_field_condition
 
 from ehat_semantic_interfaces.call_parameter_sets import (
@@ -18,7 +18,8 @@ from ehat_semantic_interfaces.call_parameter_sets import (
     ExistsCallParameterSet,
     InvalidExistsException,
 )
-from ehat_semantic_interfaces.protocols import SemanticModel
+from ehat_semantic_interfaces.parsing.where_filter.exists_template import create_rows_call
+from ehat_semantic_interfaces.protocols import DimensionLookup, SemanticModel
 from ehat_semantic_interfaces.references import EntityReference, SemanticModelElementReference
 
 logger = logging.getLogger(__name__)
@@ -27,7 +28,7 @@ logger = logging.getLogger(__name__)
 class ExistsResolver:
     """Resolves `EXISTS(order__tags WHERE ...)` to the model and fields that it needs.
 
-    Also resolves `EACH(order__tags.tag_name WHERE ...)` in a group-by, which uses the same rows.
+    Also resolves `EACH(order__tags.tag_name WHERE ...)` in a group-by and the `lookups` of a dimension, which use the same rows.
     """
 
     def __init__(self, collection_lookup: CollectionLookup) -> None:  # noqa: D107
@@ -38,25 +39,75 @@ class ExistsResolver:
         collection = self._find_collection("EXISTS", call, self._collection_lookup.get_collections(entity))
         return self._create_match(call.text, "EXISTS", call, self._create_row_entity(entity), collection)
 
-    def resolve_in_model(self, call: ExistsCallParameterSet, semantic_model: SemanticModel) -> ExistsMatch:
-        """Resolve the call for the rows of a semantic model, which only have the entities in the definition."""
+    def resolve_lookup(self, lookup: DimensionLookup, semantic_model: SemanticModel) -> LookupMatch:
+        """Resolve a lookup for the rows of a semantic model, which only have the entities in the definition."""
+        keyword, path = ("`exists`", lookup.exists) if lookup.exists is not None else ("`rows`", lookup.rows)
+        order_keyword, order_field_name = (
+            ("`max_by`", lookup.max_by) if lookup.max_by is not None else ("`min_by`", lookup.min_by)
+        )
+        setting_is_used = tuple(
+            value is not None for value in (lookup.exists, lookup.rows, lookup.field, lookup.max_by, lookup.min_by)
+        )
+        if path is None or setting_is_used not in (
+            (True, False, False, False, False),
+            (False, True, True, True, False),
+            (False, True, True, False, True),
+        ):
+            raise InvalidExistsException(
+                "Write `exists` to know if there is a row, such as {name: has_gift, exists: order__tags}, or `rows`, `field` "
+                "and one of `max_by` and `min_by` for a field of one row, such as {name: latest_status, rows: "
+                "order__shipments, field: status, max_by: shipped_at}. Both can have a `where`."
+            )
+
+        where_text = "`where`"
+        call = create_rows_call(
+            path=path,
+            condition=lookup.where,
+            path_text=f"{keyword} with `{path}`",
+            condition_text=where_text,
+            keyword=where_text,
+        )
         entity_names = tuple(entity.reference.element_name for entity in semantic_model.entities)
         entity_reference = call.entity.entity_reference
         if len(call.entity.entity_path) > 0 or entity_reference.element_name not in entity_names:
             raise InvalidExistsException(
-                f"EXISTS({call.path}) has to start with an entity of semantic model `{semantic_model.name}`: "
+                f"`{path}` has to start with an entity of semantic model `{semantic_model.name}`: "
                 f"{', '.join(f'`{entity_name}`' for entity_name in entity_names)}."
             )
         collections = self._collection_lookup.get_collections_in_models(
             (SemanticModelElementReference.create_from_references(semantic_model.reference, entity_reference),)
         )
-        return self._create_match(
-            call.text,
-            "EXISTS",
-            call,
-            EntitySpec.create_from_reference(entity_reference),
-            self._find_collection("EXISTS", call, collections),
+        collection = self._find_collection(keyword, call, collections)
+        rows = self._create_match(
+            where_text, where_text, call, EntitySpec.create_from_reference(entity_reference), collection
         )
+        if lookup.field is None or order_field_name is None:
+            return LookupMatch(name=lookup.name, rows=rows, picked_field=None)
+
+        if len(collection.key_references) == 0:
+            raise InvalidExistsException(
+                f"`{path}` can't be used, as semantic model `{collection.model_reference.semantic_model_name}` has no primary "
+                f"or unique entity with a column. Add one, so that it's always the same row if several have the same "
+                f"`{order_field_name}`."
+            )
+        picked_field = PickedField(
+            value_field=self._find_field("`field`", collection, path, lookup.field),
+            order_field=self._find_field(order_keyword, collection, path, order_field_name),
+            descending=lookup.max_by is not None,
+            key_references=collection.key_references,
+        )
+        fields = dict.fromkeys((*rows.fields, picked_field.order_field, picked_field.value_field))
+        return LookupMatch(name=lookup.name, rows=replace(rows, fields=tuple(fields)), picked_field=picked_field)
+
+    def _find_field(self, written: str, collection: Collection, path: str, field_name: str) -> CollectionField:
+        """Return the only field with this name."""
+        fields = self._find_fields(written, collection, (field_name,))
+        if len(fields) == 0:
+            raise InvalidExistsException(
+                f"In {written}: `{field_name}` isn't a field of `{path}`. The fields are: "
+                f"{', '.join(collection.field_names)}."
+            )
+        return fields[0]
 
     def resolve_each(self, call: EachCallParameterSet, column_name: str, entity: AnnotatedSpec) -> EachGroupBy:
         """Resolve the call, given the column for it and the group-by item of the entity that it starts with."""

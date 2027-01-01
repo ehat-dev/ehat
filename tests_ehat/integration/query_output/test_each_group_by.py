@@ -1038,7 +1038,7 @@ def test_listed_group_bys(engine: EhatEngine, metric_names: Sequence[str]) -> No
     # All fields, and the longer paths that other metrics have.
     possible_names = {
         f"EACH({path}.{field.name})"
-        for path, collections in engine._semantic_manifest_lookup.collection_lookup._path_to_collections.items()
+        for path, collections in engine._semantic_manifest_lookup.collection_lookup.path_to_collections.items()
         for field in collections[0].fields
     }
     for metric_name in ("revenue", "tag_count", "views", "reviews"):

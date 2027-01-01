@@ -167,29 +167,50 @@ def parse_each(group_by_item: str) -> Optional[EachCallParameterSet]:
     )
 
 
-def _create_call(keyword: str, start: str, path: str, condition: Optional[str]) -> ExistsCallParameterSet:
-    """Check the parts of a call. `start` is what was written before the condition, for the messages."""
+def create_rows_call(
+    path: str, condition: Optional[str], path_text: str, condition_text: str, keyword: str
+) -> ExistsCallParameterSet:
+    """Check the names and the condition for the rows, e.g. `order__tags` and `weight > 2`.
+
+    Args:
+        path: The name of the rows.
+        condition: The SQL for the rows to use.
+        path_text: What was written for the rows, e.g. `EXISTS(order__tags)`. This is for the messages, like the next ones.
+        condition_text: What was written for the condition, e.g. `EXISTS(order__tags WHERE ...)`.
+        keyword: What the condition is in, e.g. `EXISTS`.
+    """
     entity_name, separator, collection_name = path.rpartition(DUNDER)
     if not (entity_name and separator and collection_name):
         raise InvalidExistsException(
-            f"{start}) needs the entity that has the rows, such as `order__tags` for the tags of an order."
+            f"{path_text} needs the entity that has the rows, such as `order__tags` for the tags of an order."
         )
     if condition is not None:
         if not condition.strip():
-            raise InvalidExistsException(f"{start} WHERE) needs a condition after WHERE.")
+            raise InvalidExistsException(f"{condition_text} needs a condition after WHERE.")
         for token in _TOKEN.finditer(condition):
             if token.lastgroup == "braces_open":
                 raise InvalidExistsException(
-                    f"Write the fields of `{path}` in {keyword} by their name, without braces: "
-                    f"{start} WHERE tag_name = 'gift'). Conditions on anything else go outside of {keyword}."
+                    f"Write the fields of `{path}` in {keyword} by their name, without braces, such as "
+                    f"`tag_name = 'gift'`. Conditions on anything else go outside of {keyword}."
                 )
             if token.lastgroup == "exists":
-                raise InvalidExistsException(f"{start} WHERE ...) can't have another EXISTS in the condition.")
+                raise InvalidExistsException(f"{condition_text} can't have another EXISTS in the condition.")
             if token.lastgroup == "comment":
-                raise InvalidExistsException(f"{start} WHERE ...) can't have a comment in the condition.")
+                raise InvalidExistsException(f"{condition_text} can't have a comment in the condition.")
 
     return ExistsCallParameterSet(
         entity=ParameterSetFactory.create_entity(entity_name),
         collection_name=collection_name,
         condition=condition.strip() if condition is not None else None,
+    )
+
+
+def _create_call(keyword: str, start: str, path: str, condition: Optional[str]) -> ExistsCallParameterSet:
+    """Create the call for SQL that starts with e.g. `EXISTS(order__tags`."""
+    return create_rows_call(
+        path=path,
+        condition=condition,
+        path_text=f"{start})",
+        condition_text=f"{start} WHERE ...)",
+        keyword=keyword,
     )

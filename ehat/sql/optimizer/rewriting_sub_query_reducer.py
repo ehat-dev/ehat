@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import logging
 from collections import Counter
 from dataclasses import dataclass
@@ -133,13 +134,7 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
                 cte_source.with_new_select(cte_source.select_statement.accept(self)) for cte_source in node.cte_sources
             ),
             join_descs=tuple(
-                SqlJoinDescription(
-                    right_source=join_desc.right_source.accept(self),
-                    right_source_alias=join_desc.right_source_alias,
-                    on_condition=join_desc.on_condition,
-                    join_type=join_desc.join_type,
-                )
-                for join_desc in node.join_descs
+                join_desc.with_right_source(join_desc.right_source.accept(self)) for join_desc in node.join_descs
             ),
             group_bys=node.group_bys,
             order_bys=node.order_bys,
@@ -771,13 +766,13 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
             column_replacements_from_all_joins.append(column_replacements)
 
             new_join_descs.append(
-                SqlJoinDescription(
+                dataclasses.replace(
+                    join_desc,
                     right_source=join_select_node.from_source,
                     right_source_alias=join_select_node.from_source_alias,
                     on_condition=(
                         join_desc.on_condition.rewrite(column_replacements) if join_desc.on_condition else None
                     ),
-                    join_type=join_desc.join_type,
                 )
             )
 
@@ -791,13 +786,11 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         # columns from other joins, so the column replacements have to be applied to all join ON conditions.
         for column_replacements in column_replacements_from_all_joins:
             new_join_descs = [
-                SqlJoinDescription(
-                    right_source=x.right_source,
-                    right_source_alias=x.right_source_alias,
+                dataclasses.replace(
+                    x,
                     on_condition=(
                         x.on_condition.rewrite(column_replacements=column_replacements) if x.on_condition else None
                     ),
-                    join_type=x.join_type,
                 )
                 for x in new_join_descs
             ]
@@ -820,13 +813,11 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
             from_source_alias = from_source_select.from_source_alias
 
             new_join_descs = [
-                SqlJoinDescription(
-                    right_source=x.right_source,
-                    right_source_alias=x.right_source_alias,
+                dataclasses.replace(
+                    x,
                     on_condition=(
                         x.on_condition.rewrite(column_replacements=column_replacements) if x.on_condition else None
                     ),
-                    join_type=x.join_type,
                 )
                 for x in new_join_descs
             ]
@@ -1052,15 +1043,7 @@ class SqlGroupByRewritingVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
             cte_sources=tuple(
                 cte_source.with_new_select(cte_source.select_statement.accept(self)) for cte_source in node.cte_sources
             ),
-            join_descs=tuple(
-                SqlJoinDescription(
-                    right_source=x.right_source.accept(self),
-                    right_source_alias=x.right_source_alias,
-                    on_condition=x.on_condition,
-                    join_type=x.join_type,
-                )
-                for x in node.join_descs
-            ),
+            join_descs=tuple(x.with_right_source(x.right_source.accept(self)) for x in node.join_descs),
             group_bys=tuple(new_group_bys),
             order_bys=node.order_bys,
             where=node.where,

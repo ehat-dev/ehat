@@ -19,15 +19,18 @@ class SqlSelectTextNode(SqlPlanNode):
 
     Attributes:
         select_query: The SQL select query to include in the FROM clause.
+        has_only_constants: The producer guarantees that the query has the same rows each time, and can't fail.
     """
 
     select_query: str
+    has_only_constants: bool = False
 
     @staticmethod
-    def create(select_query: str) -> SqlSelectTextNode:  # noqa: D102
+    def create(select_query: str, has_only_constants: bool = False) -> SqlSelectTextNode:  # noqa: D102
         return SqlSelectTextNode(
             parent_nodes=(),
             select_query=select_query,
+            has_only_constants=has_only_constants,
         )
 
     @classmethod
@@ -57,5 +60,7 @@ class SqlSelectTextNode(SqlPlanNode):
     @override
     def copy(self) -> SqlSelectTextNode:
         return SqlSelectTextNode(
-            parent_nodes=tuple(node.copy() for node in self.parent_nodes), select_query=self.select_query
+            parent_nodes=tuple(node.copy() for node in self.parent_nodes),
+            select_query=self.select_query,
+            has_only_constants=self.has_only_constants,
         )

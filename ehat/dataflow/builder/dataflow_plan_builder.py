@@ -2782,11 +2782,11 @@ class DataflowPlanBuilder:
                 output_node = WhereFilterNode.create(parent_node=output_node, filter_specs=filter_specs_after_snapshot)
 
         for each in each_group_bys:
-            exists_dimension_lookup = self._semantic_manifest_lookup.exists_dimension_lookup
+            lookup_dimension_finder = self._semantic_manifest_lookup.lookup_dimension_finder
             read_models = (
                 *each.rows.model_references,
                 *itertools.chain.from_iterable(
-                    exists_dimension_lookup.get_read_models(field.model_reference, field.element_name)
+                    lookup_dimension_finder.get_read_models(field.model_reference, field.element_name)
                     for field in each.rows.fields
                 ),
             )

@@ -21,7 +21,7 @@ from ehat.sql.optimizer.readable_names import IDENTIFIER_REGEX, expressions_in_s
 from ehat.sql.optimizer.sql_query_plan_optimizer import SqlPlanOptimizer
 from ehat.sql.sql_cte_node import SqlCteNode
 from ehat.sql.sql_plan import SqlPlanNode, SqlPlanNodeVisitor, SqlSelectColumn
-from ehat.sql.sql_select_node import SqlJoinDescription, SqlSelectStatementNode
+from ehat.sql.sql_select_node import SqlSelectStatementNode
 from ehat.sql.sql_select_text_node import SqlSelectTextNode
 from ehat.sql.sql_table_node import SqlTableNode
 
@@ -270,10 +270,10 @@ class _SharedStepVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
             if node.cte_sources
             else (),
             join_descs=tuple(
-                SqlJoinDescription(
+                dataclasses.replace(
+                    join,
                     right_source=source,
                     right_source_alias=f"source_{i}",
-                    join_type=join.join_type,
                     on_condition=rewrite(join.on_condition) if join.on_condition else None,
                 )
                 for i, (join, source) in enumerate(zip(node.join_descs, new_sources[1:]), start=1)

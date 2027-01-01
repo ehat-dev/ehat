@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class ExistsMatch(SerializableDataclass):
-    """An `EXISTS(order__tags WHERE weight > 2)` in a filter.
+    """An `EXISTS(order__tags WHERE weight > 2)` in a filter. A lookup of a dimension uses the same rows.
 
     The SQL of the filter has a column in its place, which is true if there's a row that meets the condition, and false
     otherwise. It's never NULL.
@@ -45,3 +45,28 @@ class ExistsMatch(SerializableDataclass):
     def model_references(self) -> Sequence[SemanticModelReference]:
         """The models that are read to find the rows."""
         return tuple(dict.fromkeys((self.model_reference, *(field.model_reference for field in self.fields))))
+
+
+@dataclass(frozen=True)
+class PickedField:
+    """The `field`, and the `max_by` or `min_by` of a lookup."""
+
+    # e.g. `status`
+    value_field: CollectionField
+    # The first row by this field is used, e.g. `shipped_at`. Rows without a value are last.
+    order_field: CollectionField
+    # True for `max_by`, and false for `min_by`.
+    descending: bool
+    # These identify a row, so they decide if there's a tie.
+    key_references: Tuple[EntityReference, ...]
+
+
+@dataclass(frozen=True)
+class LookupMatch:
+    """A lookup of a dimension, e.g. `{name: has_gift, exists: order__tags, where: "tag_name = 'gift'"}`."""
+
+    name: str
+    # The rows to use. It has all fields that are read, also those in `picked_field`.
+    rows: ExistsMatch
+    # If it isn't set, the value is whether there is such a row.
+    picked_field: Optional[PickedField]

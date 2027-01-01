@@ -23,7 +23,7 @@ from ehat_semantics.instances import (
     group_instances_by_type,
 )
 from ehat_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
-from ehat_semantics.model.semantics.exists_dimension_lookup import ExistsDimension
+from ehat_semantics.model.semantics.lookup_dimension_finder import LookupDimension
 from ehat_semantics.naming.linkable_spec_name import DUNDER
 from ehat_semantics.specs.column_assoc import ColumnAssociation, ColumnAssociationResolver
 from ehat_semantics.specs.dimension_spec import DimensionSpec
@@ -918,7 +918,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 # then the joined data set should have the "user__country" dimension.
                 new_instances: Tuple[MdoInstance, ...] = ()
                 group_by_metric_specs = right_instance_set_filtered.spec_set.group_by_metric_specs
-                exists_dimensions = self._get_exists_dimensions(right_data_set.instance_set)
+                lookup_dimensions = self._get_lookup_dimensions(right_data_set.instance_set)
                 for original_instance in right_instance_set_filtered.linkable_instances:
                     new_instance = original_instance.with_entity_prefix(
                         join_on_entity, column_association_resolver=self._column_association_resolver
@@ -928,7 +928,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                         right_data_set_alias,
                         original_instance.associated_column.column_name,
                         column_alias=new_instance.associated_column.column_name,
-                        exists_dimension=exists_dimensions.get(original_instance.spec),
+                        lookup_dimension=lookup_dimensions.get(original_instance.spec),
                     )
                     if original_instance.spec in group_by_metric_specs:
                         (left_entity_column,) = from_data_set.column_associations_for_entity(join_on_entity)
@@ -958,10 +958,10 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
 
         # In queries without metrics, the left side can have no row too. e.g. for a customer without an order.
         if any(join_target.join_type is SqlJoinType.FULL_OUTER for join_target in node.join_targets):
-            for spec, exists_dimension in self._get_exists_dimensions(from_data_set.instance_set).items():
+            for spec, lookup_dimension in self._get_lookup_dimensions(from_data_set.instance_set).items():
                 column_name = self._column_association_resolver.resolve_spec(spec).column_name
                 select_columns += (
-                    create_joined_column(from_data_set_alias, column_name, column_name, exists_dimension),
+                    create_joined_column(from_data_set_alias, column_name, column_name, lookup_dimension),
                 )
 
         select_columns += create_simple_select_columns_for_instance_sets(
@@ -1811,14 +1811,14 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             tuple(filter_spec for filter_spec in filter_specs if len(filter_spec.exists_matches) > 0),
         )
 
-    def _get_exists_dimensions(self, instance_set: InstanceSet) -> Mapping[DimensionSpec, ExistsDimension]:
-        """Return the definitions of the dimensions with an `EXISTS` in the `expr`."""
-        lookup = self._semantic_manifest_lookup.exists_dimension_lookup
+    def _get_lookup_dimensions(self, instance_set: InstanceSet) -> Mapping[DimensionSpec, LookupDimension]:
+        """Return the definitions of the dimensions with lookups."""
+        finder = self._semantic_manifest_lookup.lookup_dimension_finder
         return {
-            instance.spec: exists_dimension
+            instance.spec: lookup_dimension
             for instance in instance_set.dimension_instances
             for reference in instance.defined_from
-            if (exists_dimension := lookup.get(reference.semantic_model_reference, reference.element_name)) is not None
+            if (lookup_dimension := finder.get(reference.semantic_model_reference, reference.element_name)) is not None
         }
 
     @staticmethod
