@@ -1,3 +1,5 @@
+<img src="assets/icon.svg" alt="ehat icon" width="96">
+
 # ehat (Residual)
 
 **ehat (Residual) is a package aimed at bringing residual denormalization to 0.**
