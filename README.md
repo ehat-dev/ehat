@@ -263,6 +263,17 @@ semantic_model:
 
 `allocated_amount` by `deal_share__person` adds up to the total.
 
+## Divide in a derived metric
+
+The `expr` of a derived metric goes to the warehouse as you wrote it, so the warehouse's rules for `/` apply:
+
+| `expr: revenue / orders` | Result |
+| --- | --- |
+| ClickHouse, decimals `1.59` and `2.00` | `0.79`, as it keeps the two decimal places of `revenue` |
+| PostgreSQL, whole numbers `3` and `2` | `1` |
+
+To keep the decimal places, use a metric of type `ratio`, or write `revenue * 1.0 / orders`.
+
 ## Work on it
 
 [ARCHITECTURE.md](ARCHITECTURE.md) shows where a change belongs. [CONTRIBUTING.md](CONTRIBUTING.md) covers setup and
