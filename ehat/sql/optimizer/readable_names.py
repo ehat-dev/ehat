@@ -248,14 +248,17 @@ class _ReadableNameVisitor(SqlPlanNodeVisitor[_NamedNode]):
         """Return the first name that's available in any case, or the first one with a number, e.g. `trips_by_day_2`."""
         candidates = []
         for name in names:
-            name = re.sub(r"\W+", "_", name, flags=re.ASCII).strip("_")[:_MAX_NAME_LENGTH].strip("_")
-            candidates.append(f"t_{name}" if not name or name[0].isdigit() else name)
+            name = re.sub(r"\W+", "_", name, flags=re.ASCII).strip("_")
+            name = f"t_{name}" if not name or name[0].isdigit() else name
+            candidates.append(name[:_MAX_NAME_LENGTH].strip("_"))
         numbered_names = (f"{candidates[0]}_{number}" for number in itertools.count(2))
         return next(x for x in itertools.chain(candidates, numbered_names) if x.lower() not in unavailable_names)
 
-    def _name_step(self, contents: _SourceContents) -> _SourceContents:
-        """Return the contents with a name that's unique in the query."""
-        name = self._find_unused_name((contents.name, *contents.other_names), self._unavailable_names)
+    def _name_step(self, contents: _SourceContents, aliases_in_select: Set[str] = frozenset()) -> _SourceContents:
+        """Return the contents with a name that's unique in the query, and not an alias in the SELECT that reads it."""
+        name = self._find_unused_name(
+            (contents.name, *contents.other_names), self._unavailable_names | aliases_in_select
+        )
         self._unavailable_names.add(name.lower())
         return dataclasses.replace(contents, name=name)
 
@@ -293,6 +296,8 @@ class _ReadableNameVisitor(SqlPlanNodeVisitor[_NamedNode]):
     @override
     def visit_select_statement_node(self, node: SqlSelectStatementNode) -> _NamedNode:
         is_outermost_select, self._is_in_outermost_select = self._is_in_outermost_select, False
+        # The CTEs in this SELECT can't be read from outside of it.
+        outer_cte_alias_to_contents = dict(self._cte_alias_to_contents)
         ctes = tuple(self._name_cte(cte) for cte in node.cte_sources)
         expressions = _expressions_in_select(node)
         # An alias for a table can't be the same as a column that this SELECT refers to, as `trips` or `trips.fare` could
@@ -311,8 +316,9 @@ class _ReadableNameVisitor(SqlPlanNodeVisitor[_NamedNode]):
         ):
             source = source_node.accept(self)
             new_source_node = source.node
+            aliases_in_select = {other.name.lower() for other in sources.values()}
             if source_node.as_sql_table_node is None:
-                contents = self._name_step(source.contents)
+                contents = self._name_step(source.contents, aliases_in_select)
                 select_node = source_node.as_select_node
                 select_columns = select_node.select_columns if select_node else ()
                 # PostgreSQL stores a CTE with random values instead of merging it with the query, which is slower.
@@ -322,10 +328,10 @@ class _ReadableNameVisitor(SqlPlanNodeVisitor[_NamedNode]):
                     new_source_node = SqlTableNode.create(SqlTable(schema_name=None, table_name=contents.name))
             else:
                 # Aliases for a table only need to be unique in this SELECT, so that each query can call it `trips`.
-                unavailable = unavailable_aliases | {other.name.lower() for other in sources.values()}
+                unavailable = unavailable_aliases | aliases_in_select
                 names = [source.contents.name]
                 # A second read of the same source is easier to recognize with a number.
-                if source.contents.name not in {other.name for other in sources.values()}:
+                if source.contents.name.lower() not in aliases_in_select:
                     names.append(f"{source.contents.table_name}_table")
                 alias_name = self._find_unused_name(names, unavailable | RESERVED_WORDS_AND_USER)
                 contents = dataclasses.replace(source.contents, name=alias_name)
@@ -349,6 +355,7 @@ class _ReadableNameVisitor(SqlPlanNodeVisitor[_NamedNode]):
 
         if self._move_subqueries_to_ctes:
             ctes = tuple(self._ctes) if is_outermost_select else ()
+        self._cte_alias_to_contents = outer_cte_alias_to_contents
 
         aliases = tuple(contents.name for contents in sources.values())
         return _NamedNode(

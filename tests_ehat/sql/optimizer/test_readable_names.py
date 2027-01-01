@@ -21,6 +21,7 @@ from ehat.engine.ehat_engine import EhatQueryRequest
 from ehat.protocols.sql_client import SqlClient
 from ehat.sql.optimizer.readable_names import SqlReadableNameOptimizer
 from ehat.sql.sql_ctas_node import SqlCreateTableAsNode
+from ehat.sql.sql_cte_node import SqlCteNode
 from ehat.sql.sql_plan import SqlPlan, SqlPlanNode, SqlSelectColumn
 from ehat.sql.sql_select_node import SqlJoinDescription, SqlSelectStatementNode
 from ehat.sql.sql_table_node import SqlTableNode
@@ -117,17 +118,6 @@ def test_random_values_stay_in_a_subquery(sql_client: SqlClient, orders_table: S
 def test_sources_with_the_same_contents(sql_client: SqlClient, orders_table: SqlTableNode, allow_cte: bool) -> None:
     """Two reads of a table and two similar subqueries in a SELECT get different names, also in the ON condition."""
 
-    def total_by_customer(alias: str, sql_function: SqlFunction) -> SqlSelectStatementNode:
-        customer = SqlSelectColumn(_column(alias, "customer"), column_alias="customer")
-        total: SqlExpressionNode = SqlAggregateFunctionExpression.create(sql_function, (_column(alias, "amount"),))
-        return SqlSelectStatementNode.create(
-            description="",
-            select_columns=(customer, SqlSelectColumn(total, column_alias="total")),
-            from_source=orders_table,
-            from_source_alias=alias,
-            group_bys=(customer,),
-        )
-
     def join(right_source: SqlPlanNode, alias: str, comparison: SqlComparison) -> SqlJoinDescription:
         return SqlJoinDescription(
             right_source=right_source,
@@ -147,10 +137,10 @@ def test_sources_with_the_same_contents(sql_client: SqlClient, orders_table: Sql
             SqlSelectColumn(_column("c", "amount"), column_alias="same_customer_amount"),
             SqlSelectColumn(_column("d", "amount"), column_alias="later_customer_amount"),
         ),
-        from_source=total_by_customer("s", SqlFunction.SUM),
+        from_source=_total_by_customer(orders_table, SqlFunction.SUM),
         from_source_alias="a",
         join_descs=(
-            join(total_by_customer("s", SqlFunction.COUNT_DISTINCT), "b", SqlComparison.EQUALS),
+            join(_total_by_customer(orders_table, SqlFunction.COUNT_DISTINCT), "b", SqlComparison.EQUALS),
             join(orders_table, "c", SqlComparison.EQUALS),
             join(orders_table, "d", SqlComparison.LESS_THAN),
         ),
@@ -168,6 +158,71 @@ def test_sources_with_the_same_contents(sql_client: SqlClient, orders_table: Sql
     sql_client.execute(f"DROP TABLE {result_table.sql}")
     if rows != expected:
         pytest.fail(f"Expected {expected} but the table has {rows}")
+
+
+def _total_by_customer(orders_table: SqlTableNode, sql_function: SqlFunction) -> SqlSelectStatementNode:
+    customer = SqlSelectColumn(_column("s", "customer"), column_alias="customer")
+    total: SqlExpressionNode = SqlAggregateFunctionExpression.create(sql_function, (_column("s", "amount"),))
+    return SqlSelectStatementNode.create(
+        description="",
+        select_columns=(customer, SqlSelectColumn(total, column_alias="total")),
+        from_source=orders_table,
+        from_source_alias="s",
+        group_bys=(customer,),
+    )
+
+
+def _select_totals(sources: Sequence[SqlPlanNode], cte_sources: Sequence[SqlCteNode] = ()) -> SqlSelectStatementNode:
+    """Join the sources on the customer and select the total of each one."""
+    aliases = tuple(f"source_{index}" for index in range(len(sources)))
+    return SqlSelectStatementNode.create(
+        description="",
+        select_columns=(
+            SqlSelectColumn(_column(aliases[0], "customer"), column_alias="customer"),
+            SqlSelectColumn(_column(aliases[0], "total"), column_alias="total"),
+            *(SqlSelectColumn(_column(alias, "total"), column_alias=f"total_{alias}") for alias in aliases[1:]),
+        ),
+        cte_sources=tuple(cte_sources),
+        from_source=sources[0],
+        from_source_alias=aliases[0],
+        join_descs=tuple(
+            SqlJoinDescription(
+                right_source=source,
+                right_source_alias=alias,
+                join_type=SqlJoinType.INNER,
+                on_condition=SqlComparisonExpression.create(
+                    _column(aliases[0], "customer"), SqlComparison.EQUALS, _column(alias, "customer")
+                ),
+            )
+            for source, alias in zip(sources[1:], aliases[1:])
+        ),
+    )
+
+
+@pytest.mark.parametrize("allow_cte", [True, False])
+def test_subquery_after_two_reads_of_a_cte(sql_client: SqlClient, orders_table: SqlTableNode, allow_cte: bool) -> None:
+    """The second read is called `total_by_customer_2`, so a subquery with the same contents needs another name."""
+    cte = SqlCteNode.create(_total_by_customer(orders_table, SqlFunction.SUM), cte_alias="c0")
+    read_cte = SqlTableNode.create(SqlTable(schema_name=None, table_name="c0"))
+    counts = _total_by_customer(orders_table, SqlFunction.COUNT_DISTINCT)
+    _check_rows(
+        sql_client,
+        _select_totals((read_cte, read_cte, counts), (cte,)),
+        allow_cte,
+        expected=[(1, 5, 5, 1), (2, 6, 6, 1)],
+    )
+
+
+@pytest.mark.parametrize("allow_cte", [True, False])
+def test_cte_in_a_subquery_has_its_own_scope(
+    sql_client: SqlClient, orders_table: SqlTableNode, allow_cte: bool
+) -> None:
+    """A CTE in a subquery can have the same name as one outside of it."""
+    sums = SqlCteNode.create(_total_by_customer(orders_table, SqlFunction.SUM), cte_alias="c0")
+    counts = SqlCteNode.create(_total_by_customer(orders_table, SqlFunction.COUNT_DISTINCT), cte_alias="c0")
+    read_cte = SqlTableNode.create(SqlTable(schema_name=None, table_name="c0"))
+    node = _select_totals((_select_totals((read_cte,), (counts,)), read_cte), (sums,))
+    _check_rows(sql_client, node, allow_cte, expected=[(1, 1, 5), (2, 1, 6)])
 
 
 def test_sql_does_not_depend_on_earlier_queries(
