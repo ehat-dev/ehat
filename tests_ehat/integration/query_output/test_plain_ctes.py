@@ -10,7 +10,10 @@ from ehat_semantics.sql.sql_exprs import (
     SqlColumnReferenceExpression,
     SqlExpressionNode,
     SqlFunction,
+    SqlGenerateUuidExpression,
     SqlStringExpression,
+    SqlWindowFunction,
+    SqlWindowFunctionExpression,
 )
 from ehat_semantics.sql.sql_join_type import SqlJoinType
 from ehat_semantics.sql.sql_table import SqlTable
@@ -90,6 +93,8 @@ _CAPACITY = SqlColumnReferenceExpression.from_column_reference("t", "capacity")
         ("join", False),
         ("total", False),
         ("random", False),
+        ("generated_id", False),
+        ("window", False),
     ),
 )
 def test_cte_is_inlined(it_helpers: IntegrationTestHelpers, case: str, is_inlined: bool) -> None:
@@ -107,6 +112,8 @@ def test_cte_is_inlined(it_helpers: IntegrationTestHelpers, case: str, is_inline
         "join": _cte(it_helpers, _CAPACITY, is_joined=True),
         "total": _cte(it_helpers, total),
         "random": _cte(it_helpers, random),
+        "generated_id": _cte(it_helpers, SqlGenerateUuidExpression.create()),
+        "window": _cte(it_helpers, SqlWindowFunctionExpression.create(SqlWindowFunction.MAX, (_CAPACITY,))),
     }[case]
     table = SqlTableNode.create(SqlTable(schema_name=None, table_name="listings_cte"))
     # Another CTE that only returns the rows of the first one.
@@ -131,6 +138,66 @@ def test_cte_is_inlined(it_helpers: IntegrationTestHelpers, case: str, is_inline
     sql = render(SqlPlan(SqlPlainCteInliner().optimize(node))).sql
     if ("listings_cte AS (" not in sql) is not is_inlined or "copy_cte AS (" in sql:
         pytest.fail(f"Expected {is_inlined=} and no copy in:\n{sql}")
+    if case in ("random", "generated_id", "limit"):
+        # The rows are different each time.
+        return
     expected, actual = (sorted(it_helpers.sql_client.query(x).rows, key=str) for x in (render(SqlPlan(node)).sql, sql))
-    if not expected or (actual != expected and case not in ("random", "limit")):
+    if not expected or actual != expected:
         pytest.fail(f"Expected {expected}, got {actual} from:\n{sql}")
+
+
+@pytest.mark.parametrize("name_in_subquery", ("x", "y"))
+def test_subquery_has_cte_with_the_same_name(it_helpers: IntegrationTestHelpers, name_in_subquery: str) -> None:
+    """In the subquery, `x` is another CTE than outside of it, and `y` still reads the `x` from outside."""
+
+    def select_from(name: str, *ctes: SqlCteNode) -> SqlSelectStatementNode:
+        return SqlSelectStatementNode.create(
+            description="Read CTE",
+            select_columns=(
+                SqlSelectColumn(SqlColumnReferenceExpression.from_column_reference("s", "value"), "value"),
+            ),
+            from_source=SqlTableNode.create(SqlTable(None, name)),
+            from_source_alias="s",
+            cte_sources=ctes,
+        )
+
+    large = _cte(it_helpers, _CAPACITY, where=SqlStringExpression.create("capacity > 4"))
+    small = _cte(it_helpers, _CAPACITY, where=SqlStringExpression.create("capacity < 4"))
+    outer_x = _cte(it_helpers, _CAPACITY) if name_in_subquery == "x" else small
+    node = SqlSelectStatementNode.create(
+        description="Read subquery",
+        select_columns=(SqlSelectColumn(SqlColumnReferenceExpression.from_column_reference("sub", "value"), "value"),),
+        from_source=select_from(name_in_subquery, SqlCteNode.create(large, "x")),
+        from_source_alias="sub",
+        cte_sources=(SqlCteNode.create(outer_x, "x"), SqlCteNode.create(select_from("x"), "y")),
+    )
+    render = it_helpers.sql_client.sql_plan_renderer.render_sql_plan
+    sql = render(SqlPlan(SqlPlainCteInliner().optimize(node))).sql
+    expected, actual = (it_helpers.sql_client.query(x).rows for x in (render(SqlPlan(node)).sql, sql))
+    if not expected or actual != expected:
+        pytest.fail(f"Expected {expected}, got {actual} from:\n{sql}")
+
+
+def test_copies_have_different_columns() -> None:
+    """The column pruner needs a separate node for each place, to leave out columns that only another place uses."""
+    table = SqlTableNode.create(SqlTable(None, "x"))
+    column = SqlSelectColumn(SqlColumnReferenceExpression.from_column_reference("a", "value"), "value")
+    rows = SqlSelectStatementNode.create(
+        description="Rows",
+        select_columns=(column,),
+        from_source=SqlTableNode.create(SqlTable("demo", "listings")),
+        from_source_alias="a",
+    )
+    optimized = SqlPlainCteInliner().optimize(
+        SqlSelectStatementNode.create(
+            description="Join",
+            select_columns=(column,),
+            from_source=table,
+            from_source_alias="a",
+            join_descs=(SqlJoinDescription(table, "b", SqlJoinType.CROSS_JOIN),),
+            cte_sources=(SqlCteNode.create(rows, "x"),),
+        )
+    )
+    select = optimized.as_select_node
+    if select is None or select.from_source is select.join_descs[0].right_source:
+        pytest.fail("Expected two nodes")
