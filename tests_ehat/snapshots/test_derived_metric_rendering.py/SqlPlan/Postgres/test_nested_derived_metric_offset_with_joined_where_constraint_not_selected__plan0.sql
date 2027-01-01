@@ -14,8 +14,8 @@ FROM (
   FROM (
     -- Join to Time Spine Dataset
     SELECT
-      subq_16.metric_time__day AS metric_time__day
-      , subq_12.bookings_offset_once AS bookings_offset_once
+      subq_16.metric_time__day
+      , subq_12.bookings_offset_once
     FROM (
       -- Select: ['metric_time__day']
       SELECT
@@ -72,8 +72,8 @@ FROM (
         FROM (
           -- Join to Time Spine Dataset
           SELECT
-            subq_9.metric_time__day AS metric_time__day
-            , subq_5.__bookings AS __bookings
+            subq_9.metric_time__day
+            , subq_5.__bookings
           FROM (
             -- Select: ['metric_time__day']
             SELECT

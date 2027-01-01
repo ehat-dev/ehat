@@ -9,7 +9,6 @@ SELECT
   , SUM(__current_account_balance_by_user) AS current_account_balance_by_user
 FROM (
   -- Read Elements From Semantic Model 'accounts_source'
-  -- Metric Time Dimension 'ds'
   -- Find MAX(ds__day) in each partition
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS ds__day

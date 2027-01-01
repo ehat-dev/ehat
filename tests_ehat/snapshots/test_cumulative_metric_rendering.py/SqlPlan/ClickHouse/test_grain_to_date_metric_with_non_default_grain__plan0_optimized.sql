@@ -25,20 +25,12 @@ WITH revenue_by_day_and_month AS (
   GROUP BY mf_time_spine.ds, toStartOfMonth(mf_time_spine.ds)
 )
 
-, revenue_mtd_by_month AS (
-  SELECT
-    metric_time__month
-    , FIRST_VALUE(revenue_mtd) OVER (
-      PARTITION BY metric_time__month
-      ORDER BY metric_time__day
-      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-    ) AS revenue_mtd
-  FROM revenue_mtd_by_day_and_month
-)
-
-SELECT
+SELECT DISTINCT
   metric_time__month
-  , revenue_mtd
-FROM revenue_mtd_by_month
-GROUP BY metric_time__month, revenue_mtd
+  , FIRST_VALUE(revenue_mtd) OVER (
+    PARTITION BY metric_time__month
+    ORDER BY metric_time__day
+    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+  ) AS revenue_mtd
+FROM revenue_mtd_by_day_and_month
 SETTINGS join_use_nulls = 1

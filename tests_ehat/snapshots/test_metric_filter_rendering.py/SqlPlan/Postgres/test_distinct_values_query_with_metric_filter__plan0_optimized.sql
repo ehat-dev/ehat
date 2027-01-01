@@ -5,11 +5,10 @@ docstring:
 sql_engine: Postgres
 ---
 SELECT
-  dim_lux_listing_id_mapping.listing_id AS listing
+  COALESCE(dim_lux_listing_id_mapping.listing_id, bookings_by_listing.listing) AS listing
 FROM ***************************.dim_lux_listing_id_mapping
 FULL OUTER JOIN (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     listing_id AS listing
     , SUM(1) AS listing__bookings
@@ -17,5 +16,9 @@ FULL OUTER JOIN (
   GROUP BY listing_id
 ) bookings_by_listing
   ON dim_lux_listing_id_mapping.listing_id = bookings_by_listing.listing
-WHERE bookings_by_listing.listing__bookings > 2
-GROUP BY dim_lux_listing_id_mapping.listing_id
+WHERE COALESCE(bookings_by_listing.listing__bookings, CASE
+  WHEN COALESCE(dim_lux_listing_id_mapping.listing_id, bookings_by_listing.listing) IS NULL
+    THEN NULL
+  ELSE 0
+END) > 2
+GROUP BY COALESCE(dim_lux_listing_id_mapping.listing_id, bookings_by_listing.listing)

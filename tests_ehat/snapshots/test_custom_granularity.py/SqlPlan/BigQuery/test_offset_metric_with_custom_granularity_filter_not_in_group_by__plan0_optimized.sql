@@ -3,7 +3,6 @@ test_filename: test_custom_granularity.py
 sql_engine: BigQuery
 ---
 WITH filtered_mf_time_spine AS (
-  -- Read From Time Spine 'mf_time_spine'
   SELECT
     ds AS metric_time__day
   FROM ***************************.mf_time_spine
@@ -19,8 +18,6 @@ WITH filtered_mf_time_spine AS (
 )
 
 , bookings_by_day AS (
-  -- Metric Time Dimension 'ds'
-  -- Join to Custom Granularity Dataset
   SELECT
     fct_bookings_rows.ds__day AS metric_time__day
     , SUM(fct_bookings_rows.__bookings) AS __bookings
@@ -30,17 +27,9 @@ WITH filtered_mf_time_spine AS (
   GROUP BY metric_time__day
 )
 
-, bookings_5_days_ago_by_day AS (
-  -- Join to Time Spine Dataset
-  SELECT
-    filtered_mf_time_spine.metric_time__day AS metric_time__day
-    , bookings_by_day.__bookings AS bookings_5_days_ago
-  FROM filtered_mf_time_spine
-  INNER JOIN bookings_by_day
-    ON DATE_SUB(CAST(filtered_mf_time_spine.metric_time__day AS DATETIME), INTERVAL 5 day) = bookings_by_day.metric_time__day
-)
-
 SELECT
-  metric_time__day
-  , bookings_5_days_ago AS bookings_5_day_lag
-FROM bookings_5_days_ago_by_day
+  filtered_mf_time_spine.metric_time__day AS metric_time__day
+  , bookings_by_day.__bookings AS bookings_5_day_lag
+FROM filtered_mf_time_spine
+INNER JOIN bookings_by_day
+  ON DATE_SUB(CAST(filtered_mf_time_spine.metric_time__day AS DATETIME), INTERVAL 5 day) = bookings_by_day.metric_time__day

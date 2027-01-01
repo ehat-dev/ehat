@@ -7,7 +7,6 @@ from ehat_semantics.sql.sql_exprs import SqlExpressionNode
 from typing_extensions import override
 
 from ehat.sql.optimizer.sql_query_plan_optimizer import SqlPlanOptimizer
-from ehat.sql.sql_ctas_node import SqlCreateTableAsNode
 from ehat.sql.sql_cte_node import SqlCteNode
 from ehat.sql.sql_plan import (
     SqlPlanNode,
@@ -78,12 +77,6 @@ class SqlTableAliasSimplifierVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
 
     def visit_query_from_clause_node(self, node: SqlSelectTextNode) -> SqlPlanNode:  # noqa: D102
         return node
-
-    def visit_create_table_as_node(self, node: SqlCreateTableAsNode) -> SqlPlanNode:  # noqa: D102
-        return SqlCreateTableAsNode.create(
-            sql_table=node.sql_table,
-            parent_node=node.parent_node.accept(self),
-        )
 
 
 class SqlTableAliasSimplifier(SqlPlanOptimizer):

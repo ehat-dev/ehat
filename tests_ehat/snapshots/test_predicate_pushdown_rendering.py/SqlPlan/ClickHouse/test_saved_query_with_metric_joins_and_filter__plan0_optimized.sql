@@ -6,15 +6,7 @@ docstring:
   This should produce a SQL query that applies the filter outside of the time spine join.
 sql_engine: ClickHouse
 ---
-WITH dim_listings_latest_rows AS (
-  SELECT
-    listing_id AS listing
-    , is_lux AS is_lux_latest
-    , capacity AS capacity_latest
-  FROM ***************************.dim_listings_latest
-)
-
-, fct_bookings_rows AS (
+WITH fct_bookings_rows AS (
   SELECT
     toStartOfDay(ds) AS metric_time__day
     , listing_id AS listing
@@ -24,14 +16,14 @@ WITH dim_listings_latest_rows AS (
 
 , bookings_by_capacity_latest AS (
   SELECT
-    dim_listings_latest_rows.capacity_latest AS listing__capacity_latest
+    dim_listings_latest.capacity AS listing__capacity_latest
     , SUM(fct_bookings_rows.__bookings) AS bookings
   FROM fct_bookings_rows
-  LEFT OUTER JOIN dim_listings_latest_rows
-    ON fct_bookings_rows.listing = dim_listings_latest_rows.listing
-  WHERE dim_listings_latest_rows.is_lux_latest
+  INNER JOIN ***************************.dim_listings_latest
+    ON fct_bookings_rows.listing = dim_listings_latest.listing_id
+  WHERE dim_listings_latest.is_lux
     AND fct_bookings_rows.metric_time__day >= '2020-01-02'
-  GROUP BY dim_listings_latest_rows.capacity_latest
+  GROUP BY dim_listings_latest.capacity
 )
 
 , fct_views_rows AS (
@@ -44,14 +36,13 @@ WITH dim_listings_latest_rows AS (
 
 , views_by_capacity_latest AS (
   SELECT
-    dim_listings_latest_rows.capacity_latest AS listing__capacity_latest
+    dim_listings_latest.capacity AS listing__capacity_latest
     , SUM(fct_views_rows.__views) AS views
   FROM fct_views_rows
-  LEFT OUTER JOIN dim_listings_latest_rows
-    ON fct_views_rows.listing = dim_listings_latest_rows.listing
-  WHERE dim_listings_latest_rows.is_lux_latest
-    AND fct_views_rows.metric_time__day >= '2020-01-02'
-  GROUP BY dim_listings_latest_rows.capacity_latest
+  INNER JOIN ***************************.dim_listings_latest
+    ON fct_views_rows.listing = dim_listings_latest.listing_id
+  WHERE dim_listings_latest.is_lux AND fct_views_rows.metric_time__day >= '2020-01-02'
+  GROUP BY dim_listings_latest.capacity
 )
 
 , bookings_and_views_by_capacity_latest AS (

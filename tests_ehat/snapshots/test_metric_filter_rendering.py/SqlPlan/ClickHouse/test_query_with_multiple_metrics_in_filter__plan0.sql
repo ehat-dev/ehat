@@ -27,8 +27,8 @@ FROM (
             , subq_23.__listings AS listings
           FROM (
             SELECT
-              subq_16.listing__bookings AS listing__bookings
-              , subq_22.listing__bookers AS listing__bookers
+              COALESCE(subq_16.listing__bookings, CASE WHEN subq_9.listing IS NULL THEN NULL ELSE 0 END) AS listing__bookings
+              , COALESCE(subq_22.listing__bookers, CASE WHEN subq_9.listing IS NULL THEN NULL ELSE 0 END) AS listing__bookers
               , subq_9.ds__day AS ds__day
               , subq_9.ds__week AS ds__week
               , subq_9.ds__month AS ds__month

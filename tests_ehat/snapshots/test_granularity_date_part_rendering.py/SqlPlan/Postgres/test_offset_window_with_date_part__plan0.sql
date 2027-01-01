@@ -278,113 +278,113 @@ FROM (
             FROM (
               -- Join to Time Spine Dataset
               SELECT
-                subq_10.metric_time__day AS metric_time__day
-                , subq_10.metric_time__extract_dow AS metric_time__extract_dow
-                , subq_6.ds__day AS ds__day
-                , subq_6.ds__week AS ds__week
-                , subq_6.ds__month AS ds__month
-                , subq_6.ds__quarter AS ds__quarter
-                , subq_6.ds__year AS ds__year
-                , subq_6.ds__extract_year AS ds__extract_year
-                , subq_6.ds__extract_quarter AS ds__extract_quarter
-                , subq_6.ds__extract_month AS ds__extract_month
-                , subq_6.ds__extract_day AS ds__extract_day
-                , subq_6.ds__extract_dow AS ds__extract_dow
-                , subq_6.ds__extract_doy AS ds__extract_doy
-                , subq_6.ds_partitioned__day AS ds_partitioned__day
-                , subq_6.ds_partitioned__week AS ds_partitioned__week
-                , subq_6.ds_partitioned__month AS ds_partitioned__month
-                , subq_6.ds_partitioned__quarter AS ds_partitioned__quarter
-                , subq_6.ds_partitioned__year AS ds_partitioned__year
-                , subq_6.ds_partitioned__extract_year AS ds_partitioned__extract_year
-                , subq_6.ds_partitioned__extract_quarter AS ds_partitioned__extract_quarter
-                , subq_6.ds_partitioned__extract_month AS ds_partitioned__extract_month
-                , subq_6.ds_partitioned__extract_day AS ds_partitioned__extract_day
-                , subq_6.ds_partitioned__extract_dow AS ds_partitioned__extract_dow
-                , subq_6.ds_partitioned__extract_doy AS ds_partitioned__extract_doy
-                , subq_6.paid_at__day AS paid_at__day
-                , subq_6.paid_at__week AS paid_at__week
-                , subq_6.paid_at__month AS paid_at__month
-                , subq_6.paid_at__quarter AS paid_at__quarter
-                , subq_6.paid_at__year AS paid_at__year
-                , subq_6.paid_at__extract_year AS paid_at__extract_year
-                , subq_6.paid_at__extract_quarter AS paid_at__extract_quarter
-                , subq_6.paid_at__extract_month AS paid_at__extract_month
-                , subq_6.paid_at__extract_day AS paid_at__extract_day
-                , subq_6.paid_at__extract_dow AS paid_at__extract_dow
-                , subq_6.paid_at__extract_doy AS paid_at__extract_doy
-                , subq_6.booking__ds__day AS booking__ds__day
-                , subq_6.booking__ds__week AS booking__ds__week
-                , subq_6.booking__ds__month AS booking__ds__month
-                , subq_6.booking__ds__quarter AS booking__ds__quarter
-                , subq_6.booking__ds__year AS booking__ds__year
-                , subq_6.booking__ds__extract_year AS booking__ds__extract_year
-                , subq_6.booking__ds__extract_quarter AS booking__ds__extract_quarter
-                , subq_6.booking__ds__extract_month AS booking__ds__extract_month
-                , subq_6.booking__ds__extract_day AS booking__ds__extract_day
-                , subq_6.booking__ds__extract_dow AS booking__ds__extract_dow
-                , subq_6.booking__ds__extract_doy AS booking__ds__extract_doy
-                , subq_6.booking__ds_partitioned__day AS booking__ds_partitioned__day
-                , subq_6.booking__ds_partitioned__week AS booking__ds_partitioned__week
-                , subq_6.booking__ds_partitioned__month AS booking__ds_partitioned__month
-                , subq_6.booking__ds_partitioned__quarter AS booking__ds_partitioned__quarter
-                , subq_6.booking__ds_partitioned__year AS booking__ds_partitioned__year
-                , subq_6.booking__ds_partitioned__extract_year AS booking__ds_partitioned__extract_year
-                , subq_6.booking__ds_partitioned__extract_quarter AS booking__ds_partitioned__extract_quarter
-                , subq_6.booking__ds_partitioned__extract_month AS booking__ds_partitioned__extract_month
-                , subq_6.booking__ds_partitioned__extract_day AS booking__ds_partitioned__extract_day
-                , subq_6.booking__ds_partitioned__extract_dow AS booking__ds_partitioned__extract_dow
-                , subq_6.booking__ds_partitioned__extract_doy AS booking__ds_partitioned__extract_doy
-                , subq_6.booking__paid_at__day AS booking__paid_at__day
-                , subq_6.booking__paid_at__week AS booking__paid_at__week
-                , subq_6.booking__paid_at__month AS booking__paid_at__month
-                , subq_6.booking__paid_at__quarter AS booking__paid_at__quarter
-                , subq_6.booking__paid_at__year AS booking__paid_at__year
-                , subq_6.booking__paid_at__extract_year AS booking__paid_at__extract_year
-                , subq_6.booking__paid_at__extract_quarter AS booking__paid_at__extract_quarter
-                , subq_6.booking__paid_at__extract_month AS booking__paid_at__extract_month
-                , subq_6.booking__paid_at__extract_day AS booking__paid_at__extract_day
-                , subq_6.booking__paid_at__extract_dow AS booking__paid_at__extract_dow
-                , subq_6.booking__paid_at__extract_doy AS booking__paid_at__extract_doy
-                , subq_6.metric_time__week AS metric_time__week
-                , subq_6.metric_time__month AS metric_time__month
-                , subq_6.metric_time__quarter AS metric_time__quarter
-                , subq_6.metric_time__year AS metric_time__year
-                , subq_6.metric_time__extract_year AS metric_time__extract_year
-                , subq_6.metric_time__extract_quarter AS metric_time__extract_quarter
-                , subq_6.metric_time__extract_month AS metric_time__extract_month
-                , subq_6.metric_time__extract_day AS metric_time__extract_day
-                , subq_6.metric_time__extract_doy AS metric_time__extract_doy
-                , subq_6.listing AS listing
-                , subq_6.guest AS guest
-                , subq_6.host AS host
-                , subq_6.booking__listing AS booking__listing
-                , subq_6.booking__guest AS booking__guest
-                , subq_6.booking__host AS booking__host
-                , subq_6.is_instant AS is_instant
-                , subq_6.booking__is_instant AS booking__is_instant
-                , subq_6.__bookings AS __bookings
-                , subq_6.__average_booking_value AS __average_booking_value
-                , subq_6.__instant_bookings AS __instant_bookings
-                , subq_6.__booking_value AS __booking_value
-                , subq_6.__max_booking_value AS __max_booking_value
-                , subq_6.__min_booking_value AS __min_booking_value
-                , subq_6.__instant_booking_value AS __instant_booking_value
-                , subq_6.__average_instant_booking_value AS __average_instant_booking_value
-                , subq_6.__booking_value_for_non_null_listing_id AS __booking_value_for_non_null_listing_id
-                , subq_6.__bookers AS __bookers
-                , subq_6.__referred_bookings AS __referred_bookings
-                , subq_6.__median_booking_value AS __median_booking_value
-                , subq_6.__booking_value_p99 AS __booking_value_p99
-                , subq_6.__discrete_booking_value_p99 AS __discrete_booking_value_p99
-                , subq_6.__approximate_continuous_booking_value_p99 AS __approximate_continuous_booking_value_p99
-                , subq_6.__approximate_discrete_booking_value_p99 AS __approximate_discrete_booking_value_p99
-                , subq_6.__bookings_join_to_time_spine AS __bookings_join_to_time_spine
-                , subq_6.__bookings_fill_nulls_with_0_without_time_spine AS __bookings_fill_nulls_with_0_without_time_spine
-                , subq_6.__bookings_fill_nulls_with_0 AS __bookings_fill_nulls_with_0
-                , subq_6.__instant_bookings_with_measure_filter AS __instant_bookings_with_measure_filter
-                , subq_6.__bookings_join_to_time_spine_with_tiered_filters AS __bookings_join_to_time_spine_with_tiered_filters
-                , subq_6.__bookers_fill_nulls_with_0_join_to_timespine AS __bookers_fill_nulls_with_0_join_to_timespine
+                subq_10.metric_time__day
+                , subq_10.metric_time__extract_dow
+                , subq_6.ds__day
+                , subq_6.ds__week
+                , subq_6.ds__month
+                , subq_6.ds__quarter
+                , subq_6.ds__year
+                , subq_6.ds__extract_year
+                , subq_6.ds__extract_quarter
+                , subq_6.ds__extract_month
+                , subq_6.ds__extract_day
+                , subq_6.ds__extract_dow
+                , subq_6.ds__extract_doy
+                , subq_6.ds_partitioned__day
+                , subq_6.ds_partitioned__week
+                , subq_6.ds_partitioned__month
+                , subq_6.ds_partitioned__quarter
+                , subq_6.ds_partitioned__year
+                , subq_6.ds_partitioned__extract_year
+                , subq_6.ds_partitioned__extract_quarter
+                , subq_6.ds_partitioned__extract_month
+                , subq_6.ds_partitioned__extract_day
+                , subq_6.ds_partitioned__extract_dow
+                , subq_6.ds_partitioned__extract_doy
+                , subq_6.paid_at__day
+                , subq_6.paid_at__week
+                , subq_6.paid_at__month
+                , subq_6.paid_at__quarter
+                , subq_6.paid_at__year
+                , subq_6.paid_at__extract_year
+                , subq_6.paid_at__extract_quarter
+                , subq_6.paid_at__extract_month
+                , subq_6.paid_at__extract_day
+                , subq_6.paid_at__extract_dow
+                , subq_6.paid_at__extract_doy
+                , subq_6.booking__ds__day
+                , subq_6.booking__ds__week
+                , subq_6.booking__ds__month
+                , subq_6.booking__ds__quarter
+                , subq_6.booking__ds__year
+                , subq_6.booking__ds__extract_year
+                , subq_6.booking__ds__extract_quarter
+                , subq_6.booking__ds__extract_month
+                , subq_6.booking__ds__extract_day
+                , subq_6.booking__ds__extract_dow
+                , subq_6.booking__ds__extract_doy
+                , subq_6.booking__ds_partitioned__day
+                , subq_6.booking__ds_partitioned__week
+                , subq_6.booking__ds_partitioned__month
+                , subq_6.booking__ds_partitioned__quarter
+                , subq_6.booking__ds_partitioned__year
+                , subq_6.booking__ds_partitioned__extract_year
+                , subq_6.booking__ds_partitioned__extract_quarter
+                , subq_6.booking__ds_partitioned__extract_month
+                , subq_6.booking__ds_partitioned__extract_day
+                , subq_6.booking__ds_partitioned__extract_dow
+                , subq_6.booking__ds_partitioned__extract_doy
+                , subq_6.booking__paid_at__day
+                , subq_6.booking__paid_at__week
+                , subq_6.booking__paid_at__month
+                , subq_6.booking__paid_at__quarter
+                , subq_6.booking__paid_at__year
+                , subq_6.booking__paid_at__extract_year
+                , subq_6.booking__paid_at__extract_quarter
+                , subq_6.booking__paid_at__extract_month
+                , subq_6.booking__paid_at__extract_day
+                , subq_6.booking__paid_at__extract_dow
+                , subq_6.booking__paid_at__extract_doy
+                , subq_6.metric_time__week
+                , subq_6.metric_time__month
+                , subq_6.metric_time__quarter
+                , subq_6.metric_time__year
+                , subq_6.metric_time__extract_year
+                , subq_6.metric_time__extract_quarter
+                , subq_6.metric_time__extract_month
+                , subq_6.metric_time__extract_day
+                , subq_6.metric_time__extract_doy
+                , subq_6.listing
+                , subq_6.guest
+                , subq_6.host
+                , subq_6.booking__listing
+                , subq_6.booking__guest
+                , subq_6.booking__host
+                , subq_6.is_instant
+                , subq_6.booking__is_instant
+                , subq_6.__bookings
+                , subq_6.__average_booking_value
+                , subq_6.__instant_bookings
+                , subq_6.__booking_value
+                , subq_6.__max_booking_value
+                , subq_6.__min_booking_value
+                , subq_6.__instant_booking_value
+                , subq_6.__average_instant_booking_value
+                , subq_6.__booking_value_for_non_null_listing_id
+                , subq_6.__bookers
+                , subq_6.__referred_bookings
+                , subq_6.__median_booking_value
+                , subq_6.__booking_value_p99
+                , subq_6.__discrete_booking_value_p99
+                , subq_6.__approximate_continuous_booking_value_p99
+                , subq_6.__approximate_discrete_booking_value_p99
+                , subq_6.__bookings_join_to_time_spine
+                , subq_6.__bookings_fill_nulls_with_0_without_time_spine
+                , subq_6.__bookings_fill_nulls_with_0
+                , subq_6.__instant_bookings_with_measure_filter
+                , subq_6.__bookings_join_to_time_spine_with_tiered_filters
+                , subq_6.__bookers_fill_nulls_with_0_join_to_timespine
               FROM (
                 -- Select: ['metric_time__day', 'metric_time__extract_dow']
                 SELECT

@@ -2,23 +2,15 @@ test_name: test_nested_offsets_with_time_constraint
 test_filename: test_derived_metric_rendering.py
 sql_engine: BigQuery
 ---
-WITH mf_time_spine_rows AS (
-  -- Read From Time Spine 'mf_time_spine'
+WITH filtered_mf_time_spine AS (
   SELECT
     ds AS metric_time__day
   FROM ***************************.mf_time_spine
-)
-
-, filtered_mf_time_spine AS (
-  SELECT
-    metric_time__day
-  FROM mf_time_spine_rows
-  WHERE metric_time__day BETWEEN '2020-01-12' AND '2020-01-13'
+  WHERE ds BETWEEN '2020-01-12' AND '2020-01-13'
 )
 
 , bookings_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , SUM(1) AS __bookings
@@ -26,34 +18,18 @@ WITH mf_time_spine_rows AS (
   GROUP BY metric_time__day
 )
 
-, bookings_by_day_2 AS (
-  -- Join to Time Spine Dataset
-  SELECT
-    mf_time_spine_rows.metric_time__day AS metric_time__day
-    , bookings_by_day.__bookings AS bookings
-  FROM mf_time_spine_rows
-  INNER JOIN bookings_by_day
-    ON DATE_SUB(CAST(mf_time_spine_rows.metric_time__day AS DATETIME), INTERVAL 5 day) = bookings_by_day.metric_time__day
-)
-
 , bookings_offset_once_by_day AS (
   SELECT
-    metric_time__day
-    , 2 * bookings AS bookings_offset_once
-  FROM bookings_by_day_2
-)
-
-, bookings_offset_once_by_day_2 AS (
-  -- Join to Time Spine Dataset
-  SELECT
-    filtered_mf_time_spine.metric_time__day AS metric_time__day
-    , bookings_offset_once_by_day.bookings_offset_once AS bookings_offset_once
-  FROM filtered_mf_time_spine
-  INNER JOIN bookings_offset_once_by_day
-    ON DATE_SUB(CAST(filtered_mf_time_spine.metric_time__day AS DATETIME), INTERVAL 2 day) = bookings_offset_once_by_day.metric_time__day
+    mf_time_spine.ds AS metric_time__day
+    , 2 * bookings_by_day.__bookings AS bookings_offset_once
+  FROM ***************************.mf_time_spine
+  INNER JOIN bookings_by_day
+    ON DATE_SUB(CAST(mf_time_spine.ds AS DATETIME), INTERVAL 5 day) = bookings_by_day.metric_time__day
 )
 
 SELECT
-  metric_time__day
-  , 2 * bookings_offset_once AS bookings_offset_twice
-FROM bookings_offset_once_by_day_2
+  filtered_mf_time_spine.metric_time__day AS metric_time__day
+  , 2 * bookings_offset_once_by_day.bookings_offset_once AS bookings_offset_twice
+FROM filtered_mf_time_spine
+INNER JOIN bookings_offset_once_by_day
+  ON DATE_SUB(CAST(filtered_mf_time_spine.metric_time__day AS DATETIME), INTERVAL 2 day) = bookings_offset_once_by_day.metric_time__day

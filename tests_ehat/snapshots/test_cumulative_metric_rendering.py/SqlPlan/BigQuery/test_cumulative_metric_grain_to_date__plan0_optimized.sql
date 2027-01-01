@@ -5,7 +5,6 @@ docstring:
 sql_engine: BigQuery
 ---
 -- Read Elements From Semantic Model 'revenue'
--- Metric Time Dimension 'ds'
 SELECT
   TIMESTAMP_TRUNC(created_at, month) AS ds__month
   , SUM(revenue) AS revenue_mtd

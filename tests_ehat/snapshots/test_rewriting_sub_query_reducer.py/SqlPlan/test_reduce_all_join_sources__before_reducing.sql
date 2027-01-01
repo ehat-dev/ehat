@@ -8,7 +8,7 @@ SELECT
   SUM(bookings_src.bookings) AS bookings
   , listings_src1.country_latest AS listing__country_latest
   , listings_src2.capacity_latest AS listing__capacity_latest
-  , bookings_src.ds AS ds
+  , bookings_src.ds
 FROM (
   -- bookings_src
   SELECT

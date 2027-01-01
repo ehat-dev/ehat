@@ -27,10 +27,10 @@ FROM (
     FROM (
       -- Join to Time Spine Dataset
       SELECT
-        subq_8.metric_time__day AS metric_time__day
-        , subq_8.metric_time__month AS metric_time__month
-        , subq_8.metric_time__year AS metric_time__year
-        , subq_4.__bookings AS __bookings
+        subq_8.metric_time__day
+        , subq_8.metric_time__month
+        , subq_8.metric_time__year
+        , subq_4.__bookings
       FROM (
         -- Select: ['metric_time__day', 'metric_time__month', 'metric_time__year']
         SELECT

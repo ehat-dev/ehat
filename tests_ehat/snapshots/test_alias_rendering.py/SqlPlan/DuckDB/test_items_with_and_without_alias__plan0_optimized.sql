@@ -5,7 +5,6 @@ docstring:
 sql_engine: DuckDB
 ---
 -- Read Elements From Semantic Model 'bookings_source'
--- Metric Time Dimension 'ds'
 SELECT
   is_instant AS aliased_is_instant
   , is_instant AS booking__is_instant

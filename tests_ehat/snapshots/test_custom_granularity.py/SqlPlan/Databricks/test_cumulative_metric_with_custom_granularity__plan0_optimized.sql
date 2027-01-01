@@ -4,7 +4,6 @@ sql_engine: Databricks
 ---
 WITH revenue_by_day AS (
   -- Read Elements From Semantic Model 'revenue'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', created_at) AS metric_time__day
     , SUM(revenue) AS __revenue
@@ -14,7 +13,6 @@ WITH revenue_by_day AS (
 
 , revenue_by_alien_day_and_day AS (
   -- Join Self Over Time Range
-  -- Join to Custom Granularity Dataset
   SELECT
     mf_time_spine_2.alien_day AS metric_time__alien_day
     , mf_time_spine.ds AS metric_time__day
@@ -28,16 +26,7 @@ WITH revenue_by_day AS (
   GROUP BY mf_time_spine_2.alien_day, mf_time_spine.ds
 )
 
-, trailing_2_months_revenue_by_alien_day AS (
-  -- Window Function for Metric Re-aggregation
-  SELECT
-    metric_time__alien_day
-    , AVG(__revenue) OVER (PARTITION BY metric_time__alien_day) AS trailing_2_months_revenue
-  FROM revenue_by_alien_day_and_day
-)
-
-SELECT
+SELECT DISTINCT
   metric_time__alien_day
-  , trailing_2_months_revenue
-FROM trailing_2_months_revenue_by_alien_day
-GROUP BY metric_time__alien_day, trailing_2_months_revenue
+  , AVG(__revenue) OVER (PARTITION BY metric_time__alien_day) AS trailing_2_months_revenue
+FROM revenue_by_alien_day_and_day

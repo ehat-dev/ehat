@@ -4,7 +4,6 @@ sql_engine: Snowflake
 ---
 WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds_partitioned) AS ds_partitioned__day
     , listing_id AS listing

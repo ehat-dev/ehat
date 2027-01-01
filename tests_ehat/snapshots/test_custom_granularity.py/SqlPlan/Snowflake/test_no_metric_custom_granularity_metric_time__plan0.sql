@@ -17,18 +17,18 @@ FROM (
       -- Metric Time Dimension 'ds'
       -- Join to Custom Granularity Dataset
       SELECT
-        subq_0.ds__day AS ds__day
-        , subq_0.ds__week AS ds__week
-        , subq_0.ds__month AS ds__month
-        , subq_0.ds__quarter AS ds__quarter
-        , subq_0.ds__year AS ds__year
-        , subq_0.ds__extract_year AS ds__extract_year
-        , subq_0.ds__extract_quarter AS ds__extract_quarter
-        , subq_0.ds__extract_month AS ds__extract_month
-        , subq_0.ds__extract_day AS ds__extract_day
-        , subq_0.ds__extract_dow AS ds__extract_dow
-        , subq_0.ds__extract_doy AS ds__extract_doy
-        , subq_0.ds__alien_day AS ds__alien_day
+        subq_0.ds__day
+        , subq_0.ds__week
+        , subq_0.ds__month
+        , subq_0.ds__quarter
+        , subq_0.ds__year
+        , subq_0.ds__extract_year
+        , subq_0.ds__extract_quarter
+        , subq_0.ds__extract_month
+        , subq_0.ds__extract_day
+        , subq_0.ds__extract_dow
+        , subq_0.ds__extract_doy
+        , subq_0.ds__alien_day
         , subq_0.ds__day AS metric_time__day
         , subq_0.ds__week AS metric_time__week
         , subq_0.ds__month AS metric_time__month

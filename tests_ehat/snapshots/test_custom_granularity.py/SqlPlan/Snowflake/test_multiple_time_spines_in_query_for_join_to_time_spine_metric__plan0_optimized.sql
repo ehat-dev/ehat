@@ -3,7 +3,6 @@ test_filename: test_custom_granularity.py
 sql_engine: Snowflake
 ---
 WITH mf_time_spine_hour_with_mf_time_spine AS (
-  -- Join to Custom Granularity Dataset
   SELECT
     mf_time_spine.alien_day AS metric_time__alien_day
     , mf_time_spine_hour.ts AS metric_time__hour
@@ -22,8 +21,6 @@ WITH mf_time_spine_hour_with_mf_time_spine AS (
 )
 
 , subdaily_join_to_time_spine_metric_by_alien_day_and_more AS (
-  -- Metric Time Dimension 'archived_at'
-  -- Join to Custom Granularity Dataset
   SELECT
     mf_time_spine.alien_day AS metric_time__alien_day
     , dim_users_rows.archived_at__hour AS metric_time__hour
@@ -35,8 +32,8 @@ WITH mf_time_spine_hour_with_mf_time_spine AS (
 )
 
 SELECT
-  mf_time_spine_hour_with_mf_time_spine.metric_time__alien_day AS metric_time__alien_day
-  , mf_time_spine_hour_with_mf_time_spine.metric_time__hour AS metric_time__hour
+  mf_time_spine_hour_with_mf_time_spine.metric_time__alien_day
+  , mf_time_spine_hour_with_mf_time_spine.metric_time__hour
   , subdaily_join_to_time_spine_metric_by_alien_day_and_more.__subdaily_join_to_time_spine_metric AS subdaily_join_to_time_spine_metric
 FROM mf_time_spine_hour_with_mf_time_spine
 LEFT OUTER JOIN subdaily_join_to_time_spine_metric_by_alien_day_and_more

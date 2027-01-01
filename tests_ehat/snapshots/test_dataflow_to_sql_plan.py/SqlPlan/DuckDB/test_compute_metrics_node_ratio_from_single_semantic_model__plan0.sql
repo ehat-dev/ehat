@@ -20,9 +20,9 @@ FROM (
     -- Join Standard Outputs
     SELECT
       subq_3.country_latest AS listing__country_latest
-      , subq_1.listing AS listing
-      , subq_1.__bookings AS __bookings
-      , subq_1.__bookers AS __bookers
+      , subq_1.listing
+      , subq_1.__bookings
+      , subq_1.__bookers
     FROM (
       -- Select: ['__bookings', '__bookers', 'listing']
       SELECT

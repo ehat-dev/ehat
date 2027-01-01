@@ -33,44 +33,44 @@ FROM (
             -- Join Standard Outputs
             SELECT
               subq_26.account_id__customer_id__customer_third_hop_id AS customer_third_hop_id__account_id__customer_id__customer_third_hop_id
-              , subq_26.account_id__customer_id__customer_third_hop_id__txn_count AS customer_third_hop_id__account_id__customer_id__customer_third_hop_id__txn_count
-              , subq_11.third_hop_ds__day AS third_hop_ds__day
-              , subq_11.third_hop_ds__week AS third_hop_ds__week
-              , subq_11.third_hop_ds__month AS third_hop_ds__month
-              , subq_11.third_hop_ds__quarter AS third_hop_ds__quarter
-              , subq_11.third_hop_ds__year AS third_hop_ds__year
-              , subq_11.third_hop_ds__extract_year AS third_hop_ds__extract_year
-              , subq_11.third_hop_ds__extract_quarter AS third_hop_ds__extract_quarter
-              , subq_11.third_hop_ds__extract_month AS third_hop_ds__extract_month
-              , subq_11.third_hop_ds__extract_day AS third_hop_ds__extract_day
-              , subq_11.third_hop_ds__extract_dow AS third_hop_ds__extract_dow
-              , subq_11.third_hop_ds__extract_doy AS third_hop_ds__extract_doy
-              , subq_11.customer_third_hop_id__third_hop_ds__day AS customer_third_hop_id__third_hop_ds__day
-              , subq_11.customer_third_hop_id__third_hop_ds__week AS customer_third_hop_id__third_hop_ds__week
-              , subq_11.customer_third_hop_id__third_hop_ds__month AS customer_third_hop_id__third_hop_ds__month
-              , subq_11.customer_third_hop_id__third_hop_ds__quarter AS customer_third_hop_id__third_hop_ds__quarter
-              , subq_11.customer_third_hop_id__third_hop_ds__year AS customer_third_hop_id__third_hop_ds__year
-              , subq_11.customer_third_hop_id__third_hop_ds__extract_year AS customer_third_hop_id__third_hop_ds__extract_year
-              , subq_11.customer_third_hop_id__third_hop_ds__extract_quarter AS customer_third_hop_id__third_hop_ds__extract_quarter
-              , subq_11.customer_third_hop_id__third_hop_ds__extract_month AS customer_third_hop_id__third_hop_ds__extract_month
-              , subq_11.customer_third_hop_id__third_hop_ds__extract_day AS customer_third_hop_id__third_hop_ds__extract_day
-              , subq_11.customer_third_hop_id__third_hop_ds__extract_dow AS customer_third_hop_id__third_hop_ds__extract_dow
-              , subq_11.customer_third_hop_id__third_hop_ds__extract_doy AS customer_third_hop_id__third_hop_ds__extract_doy
-              , subq_11.metric_time__day AS metric_time__day
-              , subq_11.metric_time__week AS metric_time__week
-              , subq_11.metric_time__month AS metric_time__month
-              , subq_11.metric_time__quarter AS metric_time__quarter
-              , subq_11.metric_time__year AS metric_time__year
-              , subq_11.metric_time__extract_year AS metric_time__extract_year
-              , subq_11.metric_time__extract_quarter AS metric_time__extract_quarter
-              , subq_11.metric_time__extract_month AS metric_time__extract_month
-              , subq_11.metric_time__extract_day AS metric_time__extract_day
-              , subq_11.metric_time__extract_dow AS metric_time__extract_dow
-              , subq_11.metric_time__extract_doy AS metric_time__extract_doy
-              , subq_11.customer_third_hop_id AS customer_third_hop_id
-              , subq_11.value AS value
-              , subq_11.customer_third_hop_id__value AS customer_third_hop_id__value
-              , subq_11.__third_hop_count AS __third_hop_count
+              , COALESCE(subq_26.account_id__customer_id__customer_third_hop_id__txn_count, CASE WHEN subq_11.customer_third_hop_id IS NULL THEN NULL ELSE 0 END) AS customer_third_hop_id__account_id__customer_id__customer_third_hop_id__txn_count
+              , subq_11.third_hop_ds__day
+              , subq_11.third_hop_ds__week
+              , subq_11.third_hop_ds__month
+              , subq_11.third_hop_ds__quarter
+              , subq_11.third_hop_ds__year
+              , subq_11.third_hop_ds__extract_year
+              , subq_11.third_hop_ds__extract_quarter
+              , subq_11.third_hop_ds__extract_month
+              , subq_11.third_hop_ds__extract_day
+              , subq_11.third_hop_ds__extract_dow
+              , subq_11.third_hop_ds__extract_doy
+              , subq_11.customer_third_hop_id__third_hop_ds__day
+              , subq_11.customer_third_hop_id__third_hop_ds__week
+              , subq_11.customer_third_hop_id__third_hop_ds__month
+              , subq_11.customer_third_hop_id__third_hop_ds__quarter
+              , subq_11.customer_third_hop_id__third_hop_ds__year
+              , subq_11.customer_third_hop_id__third_hop_ds__extract_year
+              , subq_11.customer_third_hop_id__third_hop_ds__extract_quarter
+              , subq_11.customer_third_hop_id__third_hop_ds__extract_month
+              , subq_11.customer_third_hop_id__third_hop_ds__extract_day
+              , subq_11.customer_third_hop_id__third_hop_ds__extract_dow
+              , subq_11.customer_third_hop_id__third_hop_ds__extract_doy
+              , subq_11.metric_time__day
+              , subq_11.metric_time__week
+              , subq_11.metric_time__month
+              , subq_11.metric_time__quarter
+              , subq_11.metric_time__year
+              , subq_11.metric_time__extract_year
+              , subq_11.metric_time__extract_quarter
+              , subq_11.metric_time__extract_month
+              , subq_11.metric_time__extract_day
+              , subq_11.metric_time__extract_dow
+              , subq_11.metric_time__extract_doy
+              , subq_11.customer_third_hop_id
+              , subq_11.value
+              , subq_11.customer_third_hop_id__value
+              , subq_11.__third_hop_count
             FROM (
               -- Metric Time Dimension 'third_hop_ds'
               SELECT
@@ -173,64 +173,64 @@ FROM (
                         SELECT
                           subq_20.ds_partitioned__day AS account_id__ds_partitioned__day
                           , subq_20.customer_id__customer_third_hop_id AS account_id__customer_id__customer_third_hop_id
-                          , subq_13.ds_partitioned__day AS ds_partitioned__day
-                          , subq_13.ds_partitioned__week AS ds_partitioned__week
-                          , subq_13.ds_partitioned__month AS ds_partitioned__month
-                          , subq_13.ds_partitioned__quarter AS ds_partitioned__quarter
-                          , subq_13.ds_partitioned__year AS ds_partitioned__year
-                          , subq_13.ds_partitioned__extract_year AS ds_partitioned__extract_year
-                          , subq_13.ds_partitioned__extract_quarter AS ds_partitioned__extract_quarter
-                          , subq_13.ds_partitioned__extract_month AS ds_partitioned__extract_month
-                          , subq_13.ds_partitioned__extract_day AS ds_partitioned__extract_day
-                          , subq_13.ds_partitioned__extract_dow AS ds_partitioned__extract_dow
-                          , subq_13.ds_partitioned__extract_doy AS ds_partitioned__extract_doy
-                          , subq_13.ds__day AS ds__day
-                          , subq_13.ds__week AS ds__week
-                          , subq_13.ds__month AS ds__month
-                          , subq_13.ds__quarter AS ds__quarter
-                          , subq_13.ds__year AS ds__year
-                          , subq_13.ds__extract_year AS ds__extract_year
-                          , subq_13.ds__extract_quarter AS ds__extract_quarter
-                          , subq_13.ds__extract_month AS ds__extract_month
-                          , subq_13.ds__extract_day AS ds__extract_day
-                          , subq_13.ds__extract_dow AS ds__extract_dow
-                          , subq_13.ds__extract_doy AS ds__extract_doy
-                          , subq_13.account_id__ds_partitioned__week AS account_id__ds_partitioned__week
-                          , subq_13.account_id__ds_partitioned__month AS account_id__ds_partitioned__month
-                          , subq_13.account_id__ds_partitioned__quarter AS account_id__ds_partitioned__quarter
-                          , subq_13.account_id__ds_partitioned__year AS account_id__ds_partitioned__year
-                          , subq_13.account_id__ds_partitioned__extract_year AS account_id__ds_partitioned__extract_year
-                          , subq_13.account_id__ds_partitioned__extract_quarter AS account_id__ds_partitioned__extract_quarter
-                          , subq_13.account_id__ds_partitioned__extract_month AS account_id__ds_partitioned__extract_month
-                          , subq_13.account_id__ds_partitioned__extract_day AS account_id__ds_partitioned__extract_day
-                          , subq_13.account_id__ds_partitioned__extract_dow AS account_id__ds_partitioned__extract_dow
-                          , subq_13.account_id__ds_partitioned__extract_doy AS account_id__ds_partitioned__extract_doy
-                          , subq_13.account_id__ds__day AS account_id__ds__day
-                          , subq_13.account_id__ds__week AS account_id__ds__week
-                          , subq_13.account_id__ds__month AS account_id__ds__month
-                          , subq_13.account_id__ds__quarter AS account_id__ds__quarter
-                          , subq_13.account_id__ds__year AS account_id__ds__year
-                          , subq_13.account_id__ds__extract_year AS account_id__ds__extract_year
-                          , subq_13.account_id__ds__extract_quarter AS account_id__ds__extract_quarter
-                          , subq_13.account_id__ds__extract_month AS account_id__ds__extract_month
-                          , subq_13.account_id__ds__extract_day AS account_id__ds__extract_day
-                          , subq_13.account_id__ds__extract_dow AS account_id__ds__extract_dow
-                          , subq_13.account_id__ds__extract_doy AS account_id__ds__extract_doy
-                          , subq_13.metric_time__day AS metric_time__day
-                          , subq_13.metric_time__week AS metric_time__week
-                          , subq_13.metric_time__month AS metric_time__month
-                          , subq_13.metric_time__quarter AS metric_time__quarter
-                          , subq_13.metric_time__year AS metric_time__year
-                          , subq_13.metric_time__extract_year AS metric_time__extract_year
-                          , subq_13.metric_time__extract_quarter AS metric_time__extract_quarter
-                          , subq_13.metric_time__extract_month AS metric_time__extract_month
-                          , subq_13.metric_time__extract_day AS metric_time__extract_day
-                          , subq_13.metric_time__extract_dow AS metric_time__extract_dow
-                          , subq_13.metric_time__extract_doy AS metric_time__extract_doy
-                          , subq_13.account_id AS account_id
-                          , subq_13.account_month AS account_month
-                          , subq_13.account_id__account_month AS account_id__account_month
-                          , subq_13.__txn_count AS __txn_count
+                          , subq_13.ds_partitioned__day
+                          , subq_13.ds_partitioned__week
+                          , subq_13.ds_partitioned__month
+                          , subq_13.ds_partitioned__quarter
+                          , subq_13.ds_partitioned__year
+                          , subq_13.ds_partitioned__extract_year
+                          , subq_13.ds_partitioned__extract_quarter
+                          , subq_13.ds_partitioned__extract_month
+                          , subq_13.ds_partitioned__extract_day
+                          , subq_13.ds_partitioned__extract_dow
+                          , subq_13.ds_partitioned__extract_doy
+                          , subq_13.ds__day
+                          , subq_13.ds__week
+                          , subq_13.ds__month
+                          , subq_13.ds__quarter
+                          , subq_13.ds__year
+                          , subq_13.ds__extract_year
+                          , subq_13.ds__extract_quarter
+                          , subq_13.ds__extract_month
+                          , subq_13.ds__extract_day
+                          , subq_13.ds__extract_dow
+                          , subq_13.ds__extract_doy
+                          , subq_13.account_id__ds_partitioned__week
+                          , subq_13.account_id__ds_partitioned__month
+                          , subq_13.account_id__ds_partitioned__quarter
+                          , subq_13.account_id__ds_partitioned__year
+                          , subq_13.account_id__ds_partitioned__extract_year
+                          , subq_13.account_id__ds_partitioned__extract_quarter
+                          , subq_13.account_id__ds_partitioned__extract_month
+                          , subq_13.account_id__ds_partitioned__extract_day
+                          , subq_13.account_id__ds_partitioned__extract_dow
+                          , subq_13.account_id__ds_partitioned__extract_doy
+                          , subq_13.account_id__ds__day
+                          , subq_13.account_id__ds__week
+                          , subq_13.account_id__ds__month
+                          , subq_13.account_id__ds__quarter
+                          , subq_13.account_id__ds__year
+                          , subq_13.account_id__ds__extract_year
+                          , subq_13.account_id__ds__extract_quarter
+                          , subq_13.account_id__ds__extract_month
+                          , subq_13.account_id__ds__extract_day
+                          , subq_13.account_id__ds__extract_dow
+                          , subq_13.account_id__ds__extract_doy
+                          , subq_13.metric_time__day
+                          , subq_13.metric_time__week
+                          , subq_13.metric_time__month
+                          , subq_13.metric_time__quarter
+                          , subq_13.metric_time__year
+                          , subq_13.metric_time__extract_year
+                          , subq_13.metric_time__extract_quarter
+                          , subq_13.metric_time__extract_month
+                          , subq_13.metric_time__extract_day
+                          , subq_13.metric_time__extract_dow
+                          , subq_13.metric_time__extract_doy
+                          , subq_13.account_id
+                          , subq_13.account_month
+                          , subq_13.account_id__account_month
+                          , subq_13.__txn_count
                         FROM (
                           -- Metric Time Dimension 'ds'
                           SELECT
@@ -393,59 +393,59 @@ FROM (
                               , subq_18.metric_time__extract_doy AS customer_id__metric_time__extract_doy
                               , subq_18.customer_third_hop_id AS customer_id__customer_third_hop_id
                               , subq_18.customer_third_hop_id__customer_id AS customer_id__customer_third_hop_id__customer_id
-                              , subq_15.ds_partitioned__day AS ds_partitioned__day
-                              , subq_15.ds_partitioned__week AS ds_partitioned__week
-                              , subq_15.ds_partitioned__month AS ds_partitioned__month
-                              , subq_15.ds_partitioned__quarter AS ds_partitioned__quarter
-                              , subq_15.ds_partitioned__year AS ds_partitioned__year
-                              , subq_15.ds_partitioned__extract_year AS ds_partitioned__extract_year
-                              , subq_15.ds_partitioned__extract_quarter AS ds_partitioned__extract_quarter
-                              , subq_15.ds_partitioned__extract_month AS ds_partitioned__extract_month
-                              , subq_15.ds_partitioned__extract_day AS ds_partitioned__extract_day
-                              , subq_15.ds_partitioned__extract_dow AS ds_partitioned__extract_dow
-                              , subq_15.ds_partitioned__extract_doy AS ds_partitioned__extract_doy
-                              , subq_15.account_id__ds_partitioned__day AS account_id__ds_partitioned__day
-                              , subq_15.account_id__ds_partitioned__week AS account_id__ds_partitioned__week
-                              , subq_15.account_id__ds_partitioned__month AS account_id__ds_partitioned__month
-                              , subq_15.account_id__ds_partitioned__quarter AS account_id__ds_partitioned__quarter
-                              , subq_15.account_id__ds_partitioned__year AS account_id__ds_partitioned__year
-                              , subq_15.account_id__ds_partitioned__extract_year AS account_id__ds_partitioned__extract_year
-                              , subq_15.account_id__ds_partitioned__extract_quarter AS account_id__ds_partitioned__extract_quarter
-                              , subq_15.account_id__ds_partitioned__extract_month AS account_id__ds_partitioned__extract_month
-                              , subq_15.account_id__ds_partitioned__extract_day AS account_id__ds_partitioned__extract_day
-                              , subq_15.account_id__ds_partitioned__extract_dow AS account_id__ds_partitioned__extract_dow
-                              , subq_15.account_id__ds_partitioned__extract_doy AS account_id__ds_partitioned__extract_doy
-                              , subq_15.bridge_account__ds_partitioned__day AS bridge_account__ds_partitioned__day
-                              , subq_15.bridge_account__ds_partitioned__week AS bridge_account__ds_partitioned__week
-                              , subq_15.bridge_account__ds_partitioned__month AS bridge_account__ds_partitioned__month
-                              , subq_15.bridge_account__ds_partitioned__quarter AS bridge_account__ds_partitioned__quarter
-                              , subq_15.bridge_account__ds_partitioned__year AS bridge_account__ds_partitioned__year
-                              , subq_15.bridge_account__ds_partitioned__extract_year AS bridge_account__ds_partitioned__extract_year
-                              , subq_15.bridge_account__ds_partitioned__extract_quarter AS bridge_account__ds_partitioned__extract_quarter
-                              , subq_15.bridge_account__ds_partitioned__extract_month AS bridge_account__ds_partitioned__extract_month
-                              , subq_15.bridge_account__ds_partitioned__extract_day AS bridge_account__ds_partitioned__extract_day
-                              , subq_15.bridge_account__ds_partitioned__extract_dow AS bridge_account__ds_partitioned__extract_dow
-                              , subq_15.bridge_account__ds_partitioned__extract_doy AS bridge_account__ds_partitioned__extract_doy
-                              , subq_15.metric_time__day AS metric_time__day
-                              , subq_15.metric_time__week AS metric_time__week
-                              , subq_15.metric_time__month AS metric_time__month
-                              , subq_15.metric_time__quarter AS metric_time__quarter
-                              , subq_15.metric_time__year AS metric_time__year
-                              , subq_15.metric_time__extract_year AS metric_time__extract_year
-                              , subq_15.metric_time__extract_quarter AS metric_time__extract_quarter
-                              , subq_15.metric_time__extract_month AS metric_time__extract_month
-                              , subq_15.metric_time__extract_day AS metric_time__extract_day
-                              , subq_15.metric_time__extract_dow AS metric_time__extract_dow
-                              , subq_15.metric_time__extract_doy AS metric_time__extract_doy
-                              , subq_15.account_id AS account_id
-                              , subq_15.customer_id AS customer_id
-                              , subq_15.account_id__customer_id AS account_id__customer_id
-                              , subq_15.bridge_account__account_id AS bridge_account__account_id
-                              , subq_15.bridge_account__customer_id AS bridge_account__customer_id
-                              , subq_15.extra_dim AS extra_dim
-                              , subq_15.account_id__extra_dim AS account_id__extra_dim
-                              , subq_15.bridge_account__extra_dim AS bridge_account__extra_dim
-                              , subq_15.__account_customer_combos AS __account_customer_combos
+                              , subq_15.ds_partitioned__day
+                              , subq_15.ds_partitioned__week
+                              , subq_15.ds_partitioned__month
+                              , subq_15.ds_partitioned__quarter
+                              , subq_15.ds_partitioned__year
+                              , subq_15.ds_partitioned__extract_year
+                              , subq_15.ds_partitioned__extract_quarter
+                              , subq_15.ds_partitioned__extract_month
+                              , subq_15.ds_partitioned__extract_day
+                              , subq_15.ds_partitioned__extract_dow
+                              , subq_15.ds_partitioned__extract_doy
+                              , subq_15.account_id__ds_partitioned__day
+                              , subq_15.account_id__ds_partitioned__week
+                              , subq_15.account_id__ds_partitioned__month
+                              , subq_15.account_id__ds_partitioned__quarter
+                              , subq_15.account_id__ds_partitioned__year
+                              , subq_15.account_id__ds_partitioned__extract_year
+                              , subq_15.account_id__ds_partitioned__extract_quarter
+                              , subq_15.account_id__ds_partitioned__extract_month
+                              , subq_15.account_id__ds_partitioned__extract_day
+                              , subq_15.account_id__ds_partitioned__extract_dow
+                              , subq_15.account_id__ds_partitioned__extract_doy
+                              , subq_15.bridge_account__ds_partitioned__day
+                              , subq_15.bridge_account__ds_partitioned__week
+                              , subq_15.bridge_account__ds_partitioned__month
+                              , subq_15.bridge_account__ds_partitioned__quarter
+                              , subq_15.bridge_account__ds_partitioned__year
+                              , subq_15.bridge_account__ds_partitioned__extract_year
+                              , subq_15.bridge_account__ds_partitioned__extract_quarter
+                              , subq_15.bridge_account__ds_partitioned__extract_month
+                              , subq_15.bridge_account__ds_partitioned__extract_day
+                              , subq_15.bridge_account__ds_partitioned__extract_dow
+                              , subq_15.bridge_account__ds_partitioned__extract_doy
+                              , subq_15.metric_time__day
+                              , subq_15.metric_time__week
+                              , subq_15.metric_time__month
+                              , subq_15.metric_time__quarter
+                              , subq_15.metric_time__year
+                              , subq_15.metric_time__extract_year
+                              , subq_15.metric_time__extract_quarter
+                              , subq_15.metric_time__extract_month
+                              , subq_15.metric_time__extract_day
+                              , subq_15.metric_time__extract_dow
+                              , subq_15.metric_time__extract_doy
+                              , subq_15.account_id
+                              , subq_15.customer_id
+                              , subq_15.account_id__customer_id
+                              , subq_15.bridge_account__account_id
+                              , subq_15.bridge_account__customer_id
+                              , subq_15.extra_dim
+                              , subq_15.account_id__extra_dim
+                              , subq_15.bridge_account__extra_dim
+                              , subq_15.__account_customer_combos
                             FROM (
                               -- Metric Time Dimension 'ds_partitioned'
                               SELECT

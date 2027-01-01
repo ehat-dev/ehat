@@ -19,6 +19,7 @@ from ehat.dataflow.dataflow_plan import (
 from ehat.dataflow.dataflow_plan_analyzer import DataflowPlanAnalyzer
 from ehat.dataflow.nodes.filter_elements import SelectorNode
 from ehat.plan_conversion.to_sql_plan.dataflow_to_sql import DataflowToSqlPlanConverter
+from ehat.protocols.sql_client import SqlEngine
 from ehat.sql.optimizer.optimization_levels import SqlGenerationOptionSet, SqlOptimizationLevel
 from ehat.sql.render.sql_plan_renderer import DefaultSqlPlanRenderer
 from tests_ehat.fixtures.manifest_fixtures import EhatEngineTestFixture, SemanticManifestSetup
@@ -35,9 +36,7 @@ def convert_and_check(
 ) -> None:
     """Convert the dataflow plan to SQL and compare with snapshots."""
     # Generate without CTEs
-    optimizers = SqlGenerationOptionSet.options_for_level(
-        SqlOptimizationLevel.O5, use_column_alias_in_group_by=False
-    ).optimizers
+    optimizers = SqlGenerationOptionSet.options_for_level(SqlOptimizationLevel.O5, SqlEngine.DUCKDB.features).optimizers
     conversion_result = dataflow_to_sql_converter.convert_using_specifics(
         dataflow_plan_node=node,
         sql_query_plan_id=None,

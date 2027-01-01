@@ -27,60 +27,60 @@ FROM (
         -- Join Standard Outputs
         SELECT
           subq_5.home_state_latest AS user__home_state_latest
-          , subq_0.window_start__day AS window_start__day
-          , subq_0.window_start__week AS window_start__week
-          , subq_0.window_start__month AS window_start__month
-          , subq_0.window_start__quarter AS window_start__quarter
-          , subq_0.window_start__year AS window_start__year
-          , subq_0.window_start__extract_year AS window_start__extract_year
-          , subq_0.window_start__extract_quarter AS window_start__extract_quarter
-          , subq_0.window_start__extract_month AS window_start__extract_month
-          , subq_0.window_start__extract_day AS window_start__extract_day
-          , subq_0.window_start__extract_dow AS window_start__extract_dow
-          , subq_0.window_start__extract_doy AS window_start__extract_doy
-          , subq_0.window_end__day AS window_end__day
-          , subq_0.window_end__week AS window_end__week
-          , subq_0.window_end__month AS window_end__month
-          , subq_0.window_end__quarter AS window_end__quarter
-          , subq_0.window_end__year AS window_end__year
-          , subq_0.window_end__extract_year AS window_end__extract_year
-          , subq_0.window_end__extract_quarter AS window_end__extract_quarter
-          , subq_0.window_end__extract_month AS window_end__extract_month
-          , subq_0.window_end__extract_day AS window_end__extract_day
-          , subq_0.window_end__extract_dow AS window_end__extract_dow
-          , subq_0.window_end__extract_doy AS window_end__extract_doy
-          , subq_0.listing__window_start__day AS listing__window_start__day
-          , subq_0.listing__window_start__week AS listing__window_start__week
-          , subq_0.listing__window_start__month AS listing__window_start__month
-          , subq_0.listing__window_start__quarter AS listing__window_start__quarter
-          , subq_0.listing__window_start__year AS listing__window_start__year
-          , subq_0.listing__window_start__extract_year AS listing__window_start__extract_year
-          , subq_0.listing__window_start__extract_quarter AS listing__window_start__extract_quarter
-          , subq_0.listing__window_start__extract_month AS listing__window_start__extract_month
-          , subq_0.listing__window_start__extract_day AS listing__window_start__extract_day
-          , subq_0.listing__window_start__extract_dow AS listing__window_start__extract_dow
-          , subq_0.listing__window_start__extract_doy AS listing__window_start__extract_doy
-          , subq_0.listing__window_end__day AS listing__window_end__day
-          , subq_0.listing__window_end__week AS listing__window_end__week
-          , subq_0.listing__window_end__month AS listing__window_end__month
-          , subq_0.listing__window_end__quarter AS listing__window_end__quarter
-          , subq_0.listing__window_end__year AS listing__window_end__year
-          , subq_0.listing__window_end__extract_year AS listing__window_end__extract_year
-          , subq_0.listing__window_end__extract_quarter AS listing__window_end__extract_quarter
-          , subq_0.listing__window_end__extract_month AS listing__window_end__extract_month
-          , subq_0.listing__window_end__extract_day AS listing__window_end__extract_day
-          , subq_0.listing__window_end__extract_dow AS listing__window_end__extract_dow
-          , subq_0.listing__window_end__extract_doy AS listing__window_end__extract_doy
-          , subq_3.metric_time__month AS metric_time__month
-          , subq_0.listing AS listing
-          , subq_0.user AS user
-          , subq_0.listing__user AS listing__user
-          , subq_0.country AS country
-          , subq_0.is_lux AS is_lux
-          , subq_0.capacity AS capacity
-          , subq_0.listing__country AS listing__country
-          , subq_0.listing__is_lux AS listing__is_lux
-          , subq_0.listing__capacity AS listing__capacity
+          , subq_0.window_start__day
+          , subq_0.window_start__week
+          , subq_0.window_start__month
+          , subq_0.window_start__quarter
+          , subq_0.window_start__year
+          , subq_0.window_start__extract_year
+          , subq_0.window_start__extract_quarter
+          , subq_0.window_start__extract_month
+          , subq_0.window_start__extract_day
+          , subq_0.window_start__extract_dow
+          , subq_0.window_start__extract_doy
+          , subq_0.window_end__day
+          , subq_0.window_end__week
+          , subq_0.window_end__month
+          , subq_0.window_end__quarter
+          , subq_0.window_end__year
+          , subq_0.window_end__extract_year
+          , subq_0.window_end__extract_quarter
+          , subq_0.window_end__extract_month
+          , subq_0.window_end__extract_day
+          , subq_0.window_end__extract_dow
+          , subq_0.window_end__extract_doy
+          , subq_0.listing__window_start__day
+          , subq_0.listing__window_start__week
+          , subq_0.listing__window_start__month
+          , subq_0.listing__window_start__quarter
+          , subq_0.listing__window_start__year
+          , subq_0.listing__window_start__extract_year
+          , subq_0.listing__window_start__extract_quarter
+          , subq_0.listing__window_start__extract_month
+          , subq_0.listing__window_start__extract_day
+          , subq_0.listing__window_start__extract_dow
+          , subq_0.listing__window_start__extract_doy
+          , subq_0.listing__window_end__day
+          , subq_0.listing__window_end__week
+          , subq_0.listing__window_end__month
+          , subq_0.listing__window_end__quarter
+          , subq_0.listing__window_end__year
+          , subq_0.listing__window_end__extract_year
+          , subq_0.listing__window_end__extract_quarter
+          , subq_0.listing__window_end__extract_month
+          , subq_0.listing__window_end__extract_day
+          , subq_0.listing__window_end__extract_dow
+          , subq_0.listing__window_end__extract_doy
+          , subq_3.metric_time__month
+          , subq_0.listing
+          , COALESCE(subq_0.user, subq_5.user) AS user
+          , COALESCE(subq_0.listing__user, subq_5.user) AS listing__user
+          , subq_0.country
+          , subq_0.is_lux
+          , subq_0.capacity
+          , subq_0.listing__country
+          , subq_0.listing__is_lux
+          , subq_0.listing__capacity
         FROM (
           -- Read Elements From Semantic Model 'listings'
           SELECT

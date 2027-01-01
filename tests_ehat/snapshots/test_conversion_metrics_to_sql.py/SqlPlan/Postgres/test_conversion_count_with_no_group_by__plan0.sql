@@ -31,25 +31,16 @@ FROM (
             , subq_7.__buys_fill_nulls_with_0
             , subq_7.__visits
           FROM (
-            -- Dedupe the fanout with mf_internal_uuid in the conversion data set
-            SELECT DISTINCT
-              FIRST_VALUE(subq_3.__visits) OVER (
-                PARTITION BY subq_6."user", subq_6.metric_time__day, subq_6.mf_internal_uuid
+            -- Number the base events of each conversion, starting with the latest one
+            SELECT
+              subq_3.metric_time__day
+              , subq_3."user"
+              , subq_3.__visits
+              , subq_6.__buys_fill_nulls_with_0
+              , ROW_NUMBER() OVER (
+                PARTITION BY subq_6.mf_internal_uuid
                 ORDER BY subq_3.metric_time__day DESC
-                ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-              ) AS __visits
-              , FIRST_VALUE(subq_3.metric_time__day) OVER (
-                PARTITION BY subq_6."user", subq_6.metric_time__day, subq_6.mf_internal_uuid
-                ORDER BY subq_3.metric_time__day DESC
-                ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-              ) AS metric_time__day
-              , FIRST_VALUE(subq_3."user") OVER (
-                PARTITION BY subq_6."user", subq_6.metric_time__day, subq_6.mf_internal_uuid
-                ORDER BY subq_3.metric_time__day DESC
-                ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-              ) AS "user"
-              , subq_6.mf_internal_uuid AS mf_internal_uuid
-              , subq_6.__buys_fill_nulls_with_0 AS __buys_fill_nulls_with_0
+              ) AS mf_internal_uuid__row_number
             FROM (
               -- Select: ['__visits', 'metric_time__day', 'user']
               SELECT
@@ -308,6 +299,7 @@ FROM (
                 AND subq_3.metric_time__day <= subq_6.metric_time__day
                 AND subq_3.metric_time__day > subq_6.metric_time__day - MAKE_INTERVAL(days => 7)
           ) subq_7
+          WHERE subq_7.mf_internal_uuid__row_number = 1
         ) subq_8
       ) subq_9
     ) subq_10

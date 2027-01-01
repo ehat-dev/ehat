@@ -3,7 +3,6 @@ test_filename: test_fill_nulls_with_rendering.py
 sql_engine: Redshift
 ---
 WITH distinct_day AS (
-  -- Read From Time Spine 'mf_time_spine_hour'
   SELECT
     DATE_TRUNC('day', ts) AS metric_time__day
   FROM ***************************.mf_time_spine_hour
@@ -13,7 +12,6 @@ WITH distinct_day AS (
 
 , archived_users_join_to_time_spine_by_day AS (
   -- Read Elements From Semantic Model 'users_ds_source'
-  -- Metric Time Dimension 'archived_at'
   SELECT
     DATE_TRUNC('day', archived_at) AS metric_time__day
     , SUM(1) AS __archived_users_join_to_time_spine
@@ -24,7 +22,7 @@ WITH distinct_day AS (
 )
 
 SELECT
-  distinct_day.metric_time__day AS metric_time__day
+  distinct_day.metric_time__day
   , archived_users_join_to_time_spine_by_day.__archived_users_join_to_time_spine AS archived_users_join_to_time_spine
 FROM distinct_day
 LEFT OUTER JOIN archived_users_join_to_time_spine_by_day

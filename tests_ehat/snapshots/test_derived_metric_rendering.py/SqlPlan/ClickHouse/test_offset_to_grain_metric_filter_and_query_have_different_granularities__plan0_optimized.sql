@@ -20,17 +20,10 @@ WITH distinct_month AS (
   GROUP BY toStartOfMonth(ds)
 )
 
-, bookings_start_of_month_by_month AS (
-  SELECT
-    distinct_month.metric_time__month AS metric_time__month
-    , bookings_by_month.__bookings AS bookings_start_of_month
-  FROM distinct_month
-  INNER JOIN bookings_by_month
-    ON toStartOfMonth(distinct_month.metric_time__month) = bookings_by_month.metric_time__month
-)
-
 SELECT
-  metric_time__month
-  , bookings_start_of_month AS bookings_at_start_of_month
-FROM bookings_start_of_month_by_month
+  distinct_month.metric_time__month AS metric_time__month
+  , bookings_by_month.__bookings AS bookings_at_start_of_month
+FROM distinct_month
+INNER JOIN bookings_by_month
+  ON toStartOfMonth(distinct_month.metric_time__month) = bookings_by_month.metric_time__month
 SETTINGS join_use_nulls = 1

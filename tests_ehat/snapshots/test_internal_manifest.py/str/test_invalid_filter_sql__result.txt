@@ -11,7 +11,6 @@ query_b2a9d821:
       , SUM(bookings) AS bookings
     FROM (
       -- Read Elements From Semantic Model 'bookings_source'
-      -- Metric Time Dimension 'ds'
       SELECT
         DATE_TRUNC('day', ds) AS metric_time__day
         , 1 AS bookings
@@ -23,14 +22,13 @@ query_b2a9d821:
     (_duckdb.BinderException) Binder Error: Referenced column "invalid_column" not found in FROM clause!
     Candidate bindings: "metric_time__day"
 
-    LINE 12: WHERE invalid_column > 1
+    LINE 11: WHERE invalid_column > 1
                    ^^^^^^^^^^^^^^
     [SQL: EXPLAIN SELECT
       metric_time__day
       , SUM(bookings) AS bookings
     FROM (
       -- Read Elements From Semantic Model 'bookings_source'
-      -- Metric Time Dimension 'ds'
       SELECT
         DATE_TRUNC('day', ds) AS metric_time__day
         , 1 AS bookings

@@ -3,7 +3,6 @@ test_filename: test_fill_nulls_with_rendering.py
 sql_engine: BigQuery
 ---
 WITH distinct_day AS (
-  -- Read From Time Spine 'mf_time_spine_hour'
   SELECT
     TIMESTAMP_TRUNC(ts, day) AS metric_time__day
   FROM ***************************.mf_time_spine_hour
@@ -13,7 +12,6 @@ WITH distinct_day AS (
 
 , archived_users_join_to_time_spine_by_day AS (
   -- Read Elements From Semantic Model 'users_ds_source'
-  -- Metric Time Dimension 'archived_at'
   SELECT
     TIMESTAMP_TRUNC(archived_at, day) AS metric_time__day
     , SUM(1) AS __archived_users_join_to_time_spine

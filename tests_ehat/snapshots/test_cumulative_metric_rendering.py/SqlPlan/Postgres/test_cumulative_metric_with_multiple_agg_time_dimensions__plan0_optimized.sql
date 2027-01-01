@@ -12,7 +12,6 @@ SELECT
 FROM ***************************.mf_time_spine
 INNER JOIN (
   -- Read Elements From Semantic Model 'revenue'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', created_at) AS revenue_instance__ds__day
     , DATE_TRUNC('month', created_at) AS revenue_instance__ds__month

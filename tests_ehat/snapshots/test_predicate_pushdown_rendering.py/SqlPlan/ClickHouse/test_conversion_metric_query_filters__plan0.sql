@@ -237,49 +237,20 @@ FROM (
                 , subq_18.__buys AS buys
                 , subq_18.__visits AS visits
               FROM (
-                SELECT DISTINCT
-                  FIRST_VALUE(subq_14.__visits) OVER (
-                    PARTITION BY subq_17.user, subq_17.metric_time__day, subq_17.mf_internal_uuid
-                    ORDER BY
-                      subq_14.metric_time__day DESC
-                      , subq_14.user__home_state_latest
-                      , subq_14.visit__referrer_id
-                    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                  ) AS __visits
-                  , FIRST_VALUE(subq_14.visit__referrer_id) OVER (
-                    PARTITION BY subq_17.user, subq_17.metric_time__day, subq_17.mf_internal_uuid
-                    ORDER BY
-                      subq_14.metric_time__day DESC
-                      , subq_14.user__home_state_latest
-                      , subq_14.visit__referrer_id
-                    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                  ) AS visit__referrer_id
-                  , FIRST_VALUE(subq_14.user__home_state_latest) OVER (
-                    PARTITION BY subq_17.user, subq_17.metric_time__day, subq_17.mf_internal_uuid
-                    ORDER BY
-                      subq_14.metric_time__day DESC
-                      , subq_14.user__home_state_latest
-                      , subq_14.visit__referrer_id
-                    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                  ) AS user__home_state_latest
-                  , FIRST_VALUE(subq_14.metric_time__day) OVER (
-                    PARTITION BY subq_17.user, subq_17.metric_time__day, subq_17.mf_internal_uuid
-                    ORDER BY
-                      subq_14.metric_time__day DESC
-                      , subq_14.user__home_state_latest
-                      , subq_14.visit__referrer_id
-                    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                  ) AS metric_time__day
-                  , FIRST_VALUE(subq_14.user) OVER (
-                    PARTITION BY subq_17.user, subq_17.metric_time__day, subq_17.mf_internal_uuid
-                    ORDER BY
-                      subq_14.metric_time__day DESC
-                      , subq_14.user__home_state_latest
-                      , subq_14.visit__referrer_id
-                    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                  ) AS user
-                  , subq_17.mf_internal_uuid AS mf_internal_uuid
+                SELECT
+                  subq_14.metric_time__day AS metric_time__day
+                  , subq_14.user AS user
+                  , subq_14.visit__referrer_id AS visit__referrer_id
+                  , subq_14.user__home_state_latest AS user__home_state_latest
+                  , subq_14.__visits AS __visits
                   , subq_17.__buys AS __buys
+                  , ROW_NUMBER() OVER (
+                    PARTITION BY subq_17.mf_internal_uuid
+                    ORDER BY
+                      subq_14.metric_time__day DESC
+                      , subq_14.user__home_state_latest
+                      , subq_14.visit__referrer_id
+                  ) AS mf_internal_uuid__row_number
                 FROM (
                   SELECT
                     subq_13.metric_time__day
@@ -615,6 +586,7 @@ FROM (
                     AND subq_14.metric_time__day <= subq_17.metric_time__day
                     AND subq_14.metric_time__day > addDays(subq_17.metric_time__day, -7)
               ) subq_18
+              WHERE subq_18.mf_internal_uuid__row_number = 1
             ) subq_19
             WHERE visit__referrer_id = '123456'
           ) subq_20

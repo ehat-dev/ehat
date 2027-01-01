@@ -9,7 +9,6 @@ SELECT
   , SUM(dim_listings_latest_rows.__listings) AS listings
 FROM (
   -- Read Elements From Semantic Model 'listings_latest'
-  -- Metric Time Dimension 'ds'
   SELECT
     user_id AS "user"
     , is_lux AS listing__is_lux_latest

@@ -9,7 +9,6 @@ SELECT
   , SUM(fct_bookings_rows.__bookings) AS bookings
 FROM (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     listing_id AS listing
     , is_instant AS booking__is_instant

@@ -4,7 +4,6 @@ sql_engine: BigQuery
 ---
 WITH bookings_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , SUM(1) AS __bookings
@@ -13,7 +12,6 @@ WITH bookings_by_day AS (
 )
 
 , bookings_2_weeks_ago_by_day AS (
-  -- Join to Time Spine Dataset
   SELECT
     mf_time_spine.ds AS metric_time__day
     , bookings_by_day.__bookings AS bookings_2_weeks_ago
@@ -22,19 +20,10 @@ WITH bookings_by_day AS (
     ON DATE_SUB(CAST(mf_time_spine.ds AS DATETIME), INTERVAL 14 day) = bookings_by_day.metric_time__day
 )
 
-, bookings_and_more_by_day AS (
-  -- Combine Aggregated Outputs
-  SELECT
-    COALESCE(bookings_by_day.metric_time__day, bookings_2_weeks_ago_by_day.metric_time__day) AS metric_time__day
-    , MAX(bookings_by_day.__bookings) AS bookings
-    , MAX(bookings_2_weeks_ago_by_day.bookings_2_weeks_ago) AS bookings_2_weeks_ago
-  FROM bookings_by_day
-  FULL OUTER JOIN bookings_2_weeks_ago_by_day
-    ON bookings_by_day.metric_time__day = bookings_2_weeks_ago_by_day.metric_time__day
-  GROUP BY metric_time__day
-)
-
 SELECT
   metric_time__day
-  , bookings - bookings_2_weeks_ago AS bookings_growth_2_weeks
-FROM bookings_and_more_by_day
+  , MAX(bookings_by_day.__bookings) - MAX(bookings_2_weeks_ago_by_day.bookings_2_weeks_ago) AS bookings_growth_2_weeks
+FROM bookings_by_day
+FULL OUTER JOIN bookings_2_weeks_ago_by_day
+  USING (metric_time__day)
+GROUP BY metric_time__day

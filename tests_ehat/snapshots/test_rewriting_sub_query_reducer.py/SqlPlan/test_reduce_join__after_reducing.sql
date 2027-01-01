@@ -7,7 +7,7 @@ docstring:
 SELECT
   SUM(bookings_src.bookings) AS bookings
   , dim_listings_src.country AS listing__country_latest
-  , bookings_src.ds AS ds
+  , bookings_src.ds
 FROM (
   -- bookings_src
   SELECT

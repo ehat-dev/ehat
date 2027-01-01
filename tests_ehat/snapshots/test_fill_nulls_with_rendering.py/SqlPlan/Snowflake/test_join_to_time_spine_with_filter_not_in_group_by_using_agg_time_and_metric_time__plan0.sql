@@ -14,8 +14,8 @@ FROM (
   FROM (
     -- Join to Time Spine Dataset
     SELECT
-      subq_10.metric_time__day AS metric_time__day
-      , subq_5.__bookings_join_to_time_spine_with_tiered_filters AS __bookings_join_to_time_spine_with_tiered_filters
+      subq_10.metric_time__day
+      , subq_5.__bookings_join_to_time_spine_with_tiered_filters
     FROM (
       -- Select: ['metric_time__day']
       SELECT

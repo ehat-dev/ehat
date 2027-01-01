@@ -4,7 +4,7 @@ import dataclasses
 import itertools
 import logging
 import re
-from collections.abc import Iterable, Mapping, Sequence, Set
+from collections.abc import Iterable, Iterator, Mapping, Sequence, Set
 from dataclasses import dataclass
 
 from ehat_semantics.sql.reserved_words import RESERVED_WORDS_AND_USER
@@ -19,7 +19,6 @@ from ehat_semantics.sql.sql_table import SqlTable
 from typing_extensions import override
 
 from ehat.sql.optimizer.sql_query_plan_optimizer import SqlPlanOptimizer
-from ehat.sql.sql_ctas_node import SqlCreateTableAsNode
 from ehat.sql.sql_cte_node import SqlCteNode
 from ehat.sql.sql_plan import SqlPlanNode, SqlPlanNodeVisitor
 from ehat.sql.sql_select_node import SqlJoinDescription, SqlSelectStatementNode
@@ -37,7 +36,7 @@ _READABLE_VALUES_LENGTH = 30
 
 # Matches each name in raw SQL, e.g. `trips.fare > 10` -> `trips`, `fare`. Also matches keywords and words in string
 # literals, which only means that a few more names are avoided.
-_IDENTIFIER_REGEX = re.compile(r"[^\W\d]\w*")
+IDENTIFIER_REGEX = re.compile(r"[^\W\d]\w*")
 
 # Lines in descriptions that name an internal step or repeat what the SQL below them already says.
 _UNHELPFUL_COMMENT_REGEX = re.compile(
@@ -53,6 +52,14 @@ _UNHELPFUL_COMMENT_REGEX = re.compile(
     r"|Constrain Time Range to \[.*"
     r"|Join on (?:MIN|MAX)\(.*"
     r"|Change Column Aliases"
+    r"|Metric Time Dimension '.*"
+    r"|Read From Time Spine '.*"
+    r"|Combine Aggregated Outputs"
+    r"|Join to (?:Time Spine|Custom Granularity) Dataset"
+    r"|Window Function for Metric Re-aggregation"
+    r"|Re-aggregate Metric via Group By"
+    r"|Add column with generated UUID"
+    r"|Remove Duplicate Times"
     r"|Order By \[.*)$\n?",
     flags=re.MULTILINE,
 )
@@ -89,7 +96,8 @@ def _clean_description(description: str) -> str:
     return "\n".join(dict.fromkeys(_UNHELPFUL_COMMENT_REGEX.sub("", description).splitlines()))
 
 
-def _expressions_in_select(node: SqlSelectStatementNode) -> Sequence[SqlExpressionNode]:
+def expressions_in_select(node: SqlSelectStatementNode) -> Sequence[SqlExpressionNode]:
+    """Return the expressions in all clauses of the SELECT, without the ones in its sources."""
     return (
         *(column.expr for column in node.select_columns),
         *(join.on_condition for join in node.join_descs if join.on_condition),
@@ -105,25 +113,29 @@ def _names_in_expression(expr: SqlExpressionNode) -> Set[str]:
     return {
         *(ref.col_ref.column_name for ref in lineage.column_reference_exprs),
         *(ref.column_alias for ref in lineage.column_alias_reference_exprs),
-        *(name for string_expr in lineage.string_exprs for name in _IDENTIFIER_REGEX.findall(string_expr.sql_expr)),
+        *(name for string_expr in lineage.string_exprs for name in IDENTIFIER_REGEX.findall(string_expr.sql_expr)),
     }
 
 
-def _names_in_query(node: SqlPlanNode) -> Iterable[str]:
-    """Return the names of all columns and tables in the query, but not the aliases of tables."""
+def _names_in_query(node: SqlPlanNode, cte_aliases: Set[str]) -> Iterable[str]:
+    """Return the names of all columns and tables in the query, but not the aliases of tables and CTEs."""
     select_node, table_node = node.as_select_node, node.as_sql_table_node
     if select_node is not None:
         yield from (column.column_alias for column in select_node.select_columns)
-        for expr in _expressions_in_select(select_node):
+        for expr in expressions_in_select(select_node):
             yield from _names_in_expression(expr)
-    elif table_node is not None:
+    elif table_node is not None and table_node.sql_table.sql not in cte_aliases:
         yield table_node.sql_table.table_name
     for parent_node in node.parent_nodes:
-        yield from _names_in_query(parent_node)
+        yield from _names_in_query(parent_node, cte_aliases)
 
 
-def _count_selects(node: SqlPlanNode) -> int:
-    return (node.as_select_node is not None) + sum(_count_selects(parent_node) for parent_node in node.parent_nodes)
+def selects_in_query(node: SqlPlanNode) -> Iterator[SqlSelectStatementNode]:
+    """Return all SELECTs, e.g. also the ones in subqueries."""
+    if node.as_select_node is not None:
+        yield node.as_select_node
+    for parent_node in node.parent_nodes:
+        yield from selects_in_query(parent_node)
 
 
 def _short_name(column_name: str) -> str:
@@ -191,12 +203,14 @@ def _describe_select(node: SqlSelectStatementNode, sources: Mapping[str, _Source
     if has_table_rows:
         if others:
             name = _join_names(f"{table_name}_with_", others)
-            # Pairs of rows that were matched, e.g. `trips_with_signups`, are what's counted after this.
-            value_names = (name,) if node.distinct else ()
         else:
             name = f"filtered_{table_name}" if node.where else f"{table_name}_rows"
     else:
-        keys = tuple(_short_name(x.column_alias) for x in node.select_columns if x.column_alias not in value_columns)
+        keys = tuple(
+            _short_name(x.column_alias)
+            for x in node.select_columns
+            if x.column_alias not in value_columns and not x.expr.as_window_function_expression
+        )
         if not value_columns:
             name = _join_names("distinct_", keys)
         else:
@@ -289,17 +303,12 @@ class _ReadableNameVisitor(SqlPlanNodeVisitor[_NamedNode]):
         return _NamedNode(node, _SourceContents(name="source_rows", table_name="source"))
 
     @override
-    def visit_create_table_as_node(self, node: SqlCreateTableAsNode) -> _NamedNode:
-        select = node.parent_node.accept(self)
-        return _NamedNode(SqlCreateTableAsNode.create(node.sql_table, parent_node=select.node), select.contents)
-
-    @override
     def visit_select_statement_node(self, node: SqlSelectStatementNode) -> _NamedNode:
         is_outermost_select, self._is_in_outermost_select = self._is_in_outermost_select, False
         # The CTEs in this SELECT can't be read from outside of it.
         outer_cte_alias_to_contents = dict(self._cte_alias_to_contents)
         ctes = tuple(self._name_cte(cte) for cte in node.cte_sources)
-        expressions = _expressions_in_select(node)
+        expressions = expressions_in_select(node)
         # An alias for a table can't be the same as a column that this SELECT refers to, as `trips` or `trips.fare` could
         # mean either. An output column is only in the way if a table alias is written out.
         unavailable_aliases = {name.lower() for expr in expressions for name in _names_in_expression(expr)}
@@ -418,7 +427,10 @@ class SqlReadableNameOptimizer(SqlPlanOptimizer):
 
     @override
     def optimize(self, node: SqlPlanNode) -> SqlPlanNode:
-        unavailable_names = RESERVED_WORDS_AND_USER | {name.lower() for name in _names_in_query(node)}
+        selects = tuple(selects_in_query(node))
+        # All CTEs get new names.
+        cte_aliases = {cte.cte_alias for select in selects for cte in select.cte_sources}
+        names = {name.lower() for name in _names_in_query(node, cte_aliases)}
         # A single subquery is short enough to read in place.
-        move_subqueries_to_ctes = self._allow_cte and _count_selects(node) > 2
-        return node.accept(_ReadableNameVisitor(unavailable_names, move_subqueries_to_ctes)).node
+        move_subqueries_to_ctes = self._allow_cte and len(selects) > 2
+        return node.accept(_ReadableNameVisitor(RESERVED_WORDS_AND_USER | names, move_subqueries_to_ctes)).node

@@ -41,6 +41,15 @@ class SnowflakeSqlExpressionRenderer(DefaultSqlExpressionRenderer):
             SqlPercentileFunctionType.APPROXIMATE_CONTINUOUS,
         }
 
+    @property
+    @override
+    def can_filter_dates_without_truncation(self) -> bool:
+        """DATE_TRUNC keeps the offset of a TIMESTAMP_TZ value, but a literal gets the offset of the session.
+
+        e.g. if the session is at -07:00, 2020-01-01 20:00 +00:00 is after '2020-01-01', but the start of its day isn't.
+        """
+        return False
+
     @override
     def render_date_part(self, date_part: DatePart) -> str:
         if date_part is DatePart.DOW:
@@ -80,7 +89,7 @@ class SnowflakeSqlExpressionRenderer(DefaultSqlExpressionRenderer):
             assert_values_exhausted(node.percentile_args.function_type)
 
         return SqlExpressionRenderResult(
-            sql=f"{function_str}({percentile}) WITHIN GROUP (ORDER BY ({arg_rendered.sql}))",
+            sql=f"{function_str}({percentile}) WITHIN GROUP (ORDER BY {arg_rendered.sql})",
             bind_parameter_set=params,
         )
 

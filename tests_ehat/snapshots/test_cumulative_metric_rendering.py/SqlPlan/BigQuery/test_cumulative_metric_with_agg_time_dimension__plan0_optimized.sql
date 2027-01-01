@@ -11,7 +11,6 @@ SELECT
 FROM ***************************.mf_time_spine
 INNER JOIN (
   -- Read Elements From Semantic Model 'revenue'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(created_at, day) AS revenue_instance__ds__day
     , SUM(revenue) AS __revenue

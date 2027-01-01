@@ -9,47 +9,39 @@ WITH fct_bookings_rows AS (
   FROM ***************************.fct_bookings
 )
 
-, mf_time_spine_rows AS (
-  SELECT
-    ds AS metric_time__day
-    , toStartOfYear(ds) AS metric_time__year
-  FROM ***************************.mf_time_spine
-)
-
 , month_start_bookings_by_year AS (
   SELECT
-    mf_time_spine_rows.metric_time__year AS metric_time__year
+    toStartOfYear(mf_time_spine.ds) AS metric_time__year
     , SUM(fct_bookings_rows.__bookings) AS month_start_bookings
-  FROM mf_time_spine_rows
+  FROM ***************************.mf_time_spine
   INNER JOIN fct_bookings_rows
-    ON toStartOfMonth(mf_time_spine_rows.metric_time__day) = fct_bookings_rows.metric_time__day
-  WHERE mf_time_spine_rows.metric_time__year = mf_time_spine_rows.metric_time__day
-  GROUP BY mf_time_spine_rows.metric_time__year
+    ON toStartOfMonth(mf_time_spine.ds) = fct_bookings_rows.metric_time__day
+  WHERE toStartOfYear(mf_time_spine.ds) = mf_time_spine.ds
+  GROUP BY toStartOfYear(mf_time_spine.ds)
+)
+
+, fct_bookings_rows_2 AS (
+  SELECT
+    toStartOfDay(ds) AS metric_time__day
+    , 1 AS __bookings
+  FROM ***************************.fct_bookings
 )
 
 , bookings_1_month_ago_by_year AS (
   SELECT
-    mf_time_spine_rows.metric_time__year AS metric_time__year
-    , SUM(fct_bookings_rows.__bookings) AS bookings_1_month_ago
-  FROM mf_time_spine_rows
-  INNER JOIN fct_bookings_rows
-    ON mf_time_spine_rows.metric_time__day = (addMonths(fct_bookings_rows.metric_time__day, 1))
-  GROUP BY mf_time_spine_rows.metric_time__year
-)
-
-, month_start_bookings_and_more_by_year AS (
-  SELECT
-    COALESCE(month_start_bookings_by_year.metric_time__year, bookings_1_month_ago_by_year.metric_time__year) AS metric_time__year
-    , MAX(month_start_bookings_by_year.month_start_bookings) AS month_start_bookings
-    , MAX(bookings_1_month_ago_by_year.bookings_1_month_ago) AS bookings_1_month_ago
-  FROM month_start_bookings_by_year
-  FULL OUTER JOIN bookings_1_month_ago_by_year
-    ON month_start_bookings_by_year.metric_time__year = bookings_1_month_ago_by_year.metric_time__year
-  GROUP BY COALESCE(month_start_bookings_by_year.metric_time__year, bookings_1_month_ago_by_year.metric_time__year)
+    toStartOfYear(mf_time_spine.ds) AS metric_time__year
+    , SUM(fct_bookings_rows_2.__bookings) AS bookings_1_month_ago
+  FROM ***************************.mf_time_spine
+  INNER JOIN fct_bookings_rows_2
+    ON mf_time_spine.ds = (addMonths(fct_bookings_rows_2.metric_time__day, 1))
+  GROUP BY toStartOfYear(mf_time_spine.ds)
 )
 
 SELECT
-  metric_time__year
-  , month_start_bookings - bookings_1_month_ago AS bookings_month_start_compared_to_1_month_prior
-FROM month_start_bookings_and_more_by_year
+  COALESCE(month_start_bookings_by_year.metric_time__year, bookings_1_month_ago_by_year.metric_time__year) AS metric_time__year
+  , MAX(month_start_bookings_by_year.month_start_bookings) - MAX(bookings_1_month_ago_by_year.bookings_1_month_ago) AS bookings_month_start_compared_to_1_month_prior
+FROM month_start_bookings_by_year
+FULL OUTER JOIN bookings_1_month_ago_by_year
+  ON month_start_bookings_by_year.metric_time__year = bookings_1_month_ago_by_year.metric_time__year
+GROUP BY COALESCE(month_start_bookings_by_year.metric_time__year, bookings_1_month_ago_by_year.metric_time__year)
 SETTINGS join_use_nulls = 1

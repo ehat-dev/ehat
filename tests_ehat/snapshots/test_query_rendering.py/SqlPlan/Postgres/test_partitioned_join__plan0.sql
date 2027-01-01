@@ -33,67 +33,67 @@ FROM (
           SELECT
             subq_4.home_state AS user__home_state
             , subq_4.ds_partitioned__day AS user__ds_partitioned__day
-            , subq_1.ds__day AS ds__day
-            , subq_1.ds__week AS ds__week
-            , subq_1.ds__month AS ds__month
-            , subq_1.ds__quarter AS ds__quarter
-            , subq_1.ds__year AS ds__year
-            , subq_1.ds__extract_year AS ds__extract_year
-            , subq_1.ds__extract_quarter AS ds__extract_quarter
-            , subq_1.ds__extract_month AS ds__extract_month
-            , subq_1.ds__extract_day AS ds__extract_day
-            , subq_1.ds__extract_dow AS ds__extract_dow
-            , subq_1.ds__extract_doy AS ds__extract_doy
-            , subq_1.ds_partitioned__day AS ds_partitioned__day
-            , subq_1.ds_partitioned__week AS ds_partitioned__week
-            , subq_1.ds_partitioned__month AS ds_partitioned__month
-            , subq_1.ds_partitioned__quarter AS ds_partitioned__quarter
-            , subq_1.ds_partitioned__year AS ds_partitioned__year
-            , subq_1.ds_partitioned__extract_year AS ds_partitioned__extract_year
-            , subq_1.ds_partitioned__extract_quarter AS ds_partitioned__extract_quarter
-            , subq_1.ds_partitioned__extract_month AS ds_partitioned__extract_month
-            , subq_1.ds_partitioned__extract_day AS ds_partitioned__extract_day
-            , subq_1.ds_partitioned__extract_dow AS ds_partitioned__extract_dow
-            , subq_1.ds_partitioned__extract_doy AS ds_partitioned__extract_doy
-            , subq_1.verification__ds__day AS verification__ds__day
-            , subq_1.verification__ds__week AS verification__ds__week
-            , subq_1.verification__ds__month AS verification__ds__month
-            , subq_1.verification__ds__quarter AS verification__ds__quarter
-            , subq_1.verification__ds__year AS verification__ds__year
-            , subq_1.verification__ds__extract_year AS verification__ds__extract_year
-            , subq_1.verification__ds__extract_quarter AS verification__ds__extract_quarter
-            , subq_1.verification__ds__extract_month AS verification__ds__extract_month
-            , subq_1.verification__ds__extract_day AS verification__ds__extract_day
-            , subq_1.verification__ds__extract_dow AS verification__ds__extract_dow
-            , subq_1.verification__ds__extract_doy AS verification__ds__extract_doy
-            , subq_1.verification__ds_partitioned__day AS verification__ds_partitioned__day
-            , subq_1.verification__ds_partitioned__week AS verification__ds_partitioned__week
-            , subq_1.verification__ds_partitioned__month AS verification__ds_partitioned__month
-            , subq_1.verification__ds_partitioned__quarter AS verification__ds_partitioned__quarter
-            , subq_1.verification__ds_partitioned__year AS verification__ds_partitioned__year
-            , subq_1.verification__ds_partitioned__extract_year AS verification__ds_partitioned__extract_year
-            , subq_1.verification__ds_partitioned__extract_quarter AS verification__ds_partitioned__extract_quarter
-            , subq_1.verification__ds_partitioned__extract_month AS verification__ds_partitioned__extract_month
-            , subq_1.verification__ds_partitioned__extract_day AS verification__ds_partitioned__extract_day
-            , subq_1.verification__ds_partitioned__extract_dow AS verification__ds_partitioned__extract_dow
-            , subq_1.verification__ds_partitioned__extract_doy AS verification__ds_partitioned__extract_doy
-            , subq_1.metric_time__day AS metric_time__day
-            , subq_1.metric_time__week AS metric_time__week
-            , subq_1.metric_time__month AS metric_time__month
-            , subq_1.metric_time__quarter AS metric_time__quarter
-            , subq_1.metric_time__year AS metric_time__year
-            , subq_1.metric_time__extract_year AS metric_time__extract_year
-            , subq_1.metric_time__extract_quarter AS metric_time__extract_quarter
-            , subq_1.metric_time__extract_month AS metric_time__extract_month
-            , subq_1.metric_time__extract_day AS metric_time__extract_day
-            , subq_1.metric_time__extract_dow AS metric_time__extract_dow
-            , subq_1.metric_time__extract_doy AS metric_time__extract_doy
-            , subq_1.verification AS verification
-            , subq_1."user" AS "user"
-            , subq_1.verification__user AS verification__user
-            , subq_1.verification_type AS verification_type
-            , subq_1.verification__verification_type AS verification__verification_type
-            , subq_1.__identity_verifications AS __identity_verifications
+            , subq_1.ds__day
+            , subq_1.ds__week
+            , subq_1.ds__month
+            , subq_1.ds__quarter
+            , subq_1.ds__year
+            , subq_1.ds__extract_year
+            , subq_1.ds__extract_quarter
+            , subq_1.ds__extract_month
+            , subq_1.ds__extract_day
+            , subq_1.ds__extract_dow
+            , subq_1.ds__extract_doy
+            , subq_1.ds_partitioned__day
+            , subq_1.ds_partitioned__week
+            , subq_1.ds_partitioned__month
+            , subq_1.ds_partitioned__quarter
+            , subq_1.ds_partitioned__year
+            , subq_1.ds_partitioned__extract_year
+            , subq_1.ds_partitioned__extract_quarter
+            , subq_1.ds_partitioned__extract_month
+            , subq_1.ds_partitioned__extract_day
+            , subq_1.ds_partitioned__extract_dow
+            , subq_1.ds_partitioned__extract_doy
+            , subq_1.verification__ds__day
+            , subq_1.verification__ds__week
+            , subq_1.verification__ds__month
+            , subq_1.verification__ds__quarter
+            , subq_1.verification__ds__year
+            , subq_1.verification__ds__extract_year
+            , subq_1.verification__ds__extract_quarter
+            , subq_1.verification__ds__extract_month
+            , subq_1.verification__ds__extract_day
+            , subq_1.verification__ds__extract_dow
+            , subq_1.verification__ds__extract_doy
+            , subq_1.verification__ds_partitioned__day
+            , subq_1.verification__ds_partitioned__week
+            , subq_1.verification__ds_partitioned__month
+            , subq_1.verification__ds_partitioned__quarter
+            , subq_1.verification__ds_partitioned__year
+            , subq_1.verification__ds_partitioned__extract_year
+            , subq_1.verification__ds_partitioned__extract_quarter
+            , subq_1.verification__ds_partitioned__extract_month
+            , subq_1.verification__ds_partitioned__extract_day
+            , subq_1.verification__ds_partitioned__extract_dow
+            , subq_1.verification__ds_partitioned__extract_doy
+            , subq_1.metric_time__day
+            , subq_1.metric_time__week
+            , subq_1.metric_time__month
+            , subq_1.metric_time__quarter
+            , subq_1.metric_time__year
+            , subq_1.metric_time__extract_year
+            , subq_1.metric_time__extract_quarter
+            , subq_1.metric_time__extract_month
+            , subq_1.metric_time__extract_day
+            , subq_1.metric_time__extract_dow
+            , subq_1.metric_time__extract_doy
+            , subq_1.verification
+            , subq_1."user"
+            , subq_1.verification__user
+            , subq_1.verification_type
+            , subq_1.verification__verification_type
+            , subq_1.__identity_verifications
           FROM (
             -- Metric Time Dimension 'ds'
             SELECT

@@ -26,17 +26,10 @@ WITH filtered_mf_time_spine AS (
   GROUP BY fct_bookings_rows.ds__day
 )
 
-, bookings_5_days_ago_by_day AS (
-  SELECT
-    filtered_mf_time_spine.metric_time__day AS metric_time__day
-    , bookings_by_day.__bookings AS bookings_5_days_ago
-  FROM filtered_mf_time_spine
-  INNER JOIN bookings_by_day
-    ON addDays(filtered_mf_time_spine.metric_time__day, -5) = bookings_by_day.metric_time__day
-)
-
 SELECT
-  metric_time__day
-  , bookings_5_days_ago AS bookings_5_day_lag
-FROM bookings_5_days_ago_by_day
+  filtered_mf_time_spine.metric_time__day AS metric_time__day
+  , bookings_by_day.__bookings AS bookings_5_day_lag
+FROM filtered_mf_time_spine
+INNER JOIN bookings_by_day
+  ON addDays(filtered_mf_time_spine.metric_time__day, -5) = bookings_by_day.metric_time__day
 SETTINGS join_use_nulls = 1

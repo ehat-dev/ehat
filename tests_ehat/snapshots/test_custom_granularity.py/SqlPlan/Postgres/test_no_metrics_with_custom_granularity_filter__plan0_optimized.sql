@@ -5,11 +5,10 @@ docstring:
 sql_engine: Postgres
 ---
 -- Read Elements From Semantic Model 'listings_latest'
--- Join to Custom Granularity Dataset
 SELECT
   DATE_TRUNC('day', dim_listings_latest.created_at) AS listing__ds__day
 FROM ***************************.dim_listings_latest
-LEFT OUTER JOIN ***************************.mf_time_spine
+INNER JOIN ***************************.mf_time_spine
   ON DATE_TRUNC('day', dim_listings_latest.created_at) = mf_time_spine.ds
 WHERE mf_time_spine.alien_day = '2020-01-01'
 GROUP BY DATE_TRUNC('day', dim_listings_latest.created_at)

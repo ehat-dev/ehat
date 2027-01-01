@@ -21,8 +21,8 @@ FROM (
     FROM (
       -- Join to Time Spine Dataset
       SELECT
-        subq_9.metric_time__month AS metric_time__month
-        , subq_4.__bookings AS __bookings
+        subq_9.metric_time__month
+        , subq_4.__bookings
       FROM (
         -- Select: ['metric_time__month']
         SELECT

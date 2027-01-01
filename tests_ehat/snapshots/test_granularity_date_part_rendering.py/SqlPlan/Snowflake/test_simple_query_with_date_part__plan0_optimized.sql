@@ -3,7 +3,6 @@ test_filename: test_granularity_date_part_rendering.py
 sql_engine: Snowflake
 ---
 -- Read Elements From Semantic Model 'bookings_source'
--- Metric Time Dimension 'ds'
 SELECT
   EXTRACT(dayofweekiso FROM ds) AS metric_time__extract_dow
   , SUM(1) AS bookings

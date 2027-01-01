@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Dict, FrozenSet, List, Optional, Sequence, Set, Tuple
 
 from ehat_semantics.dag.ehat_dag import DagId
@@ -41,14 +41,15 @@ logger = logging.getLogger(__name__)
 
 # Supported simple-metric aggregation types for single-pass conditional aggregation (`AGG(CASE WHEN ... THEN x END)`).
 # Note: `COUNT` and `SUM_BOOLEAN` are already transformed to `SUM` during semantic manifest parsing.
-# `COUNT_DISTINCT` and `PERCENTILE` are excluded because `COUNT(DISTINCT CASE ...)` returns 0 instead of NULL
-# for unmatched groups.
+# `_find_branches_to_merge` has extra rules for `COUNT_DISTINCT` and `PERCENTILE`.
 _SUPPORTED_CONDITIONAL_AGG_TYPES: FrozenSet[AggregationType] = frozenset(
     (
         AggregationType.SUM,
         AggregationType.MIN,
         AggregationType.MAX,
         AggregationType.AVERAGE,
+        AggregationType.COUNT_DISTINCT,
+        AggregationType.PERCENTILE,
     )
 )
 
@@ -429,6 +430,48 @@ class ConditionalAggregationOptimizer(
             required_base_specs=required_base_specs,
         )
 
+    def _find_branches_to_merge(self, branches: Sequence[_SimpleFilteredBranch]) -> Sequence[_SimpleFilteredBranch]:
+        """Return the branches that can be calculated in one step, or nothing.
+
+        A distinct count or a percentile is left out if its filters don't apply to all branches. For example, all riders
+        can be next to electric trips, but electric riders can't be next to all trips:
+
+        * `COUNT(DISTINCT CASE ...)` is 0 instead of NULL if a group has no matching rows.
+        * A percentile would be calculated for more groups, and Redshift has a limit for approximate ones.
+
+        Only one of those branches is merged, because Redshift can't calculate percentiles of different values in one
+        SELECT.
+        """
+        filter_key_sets = tuple(
+            frozenset(_filter_spec_dedup_key(filter_spec) for filter_spec in branch.filter_specs) for branch in branches
+        )
+        shared_filter_keys = frozenset.intersection(*filter_key_sets)
+        other_branches = tuple(
+            branch
+            for branch in branches
+            if not any(
+                self._manifest_object_lookup.simple_metric_name_to_input[spec.simple_metric_input_spec.element_name].agg
+                in (AggregationType.COUNT_DISTINCT, AggregationType.PERCENTILE)
+                for spec in branch.conditional_metric_specs
+            )
+        )
+        branch_with_shared_filters = next(
+            (
+                branch
+                for branch, filter_keys in zip(branches, filter_key_sets)
+                if filter_keys == shared_filter_keys and branch not in other_branches
+            ),
+            None,
+        )
+        with_shared_filters = tuple(
+            branch for branch in branches if branch is branch_with_shared_filters or branch in other_branches
+        )
+        # An expression such as `COUNT(DISTINCT LOWER(email))` can't be merged, but the other branches still can.
+        for candidates in (with_shared_filters, other_branches):
+            if self._can_merge_group(candidates):
+                return candidates
+        return ()
+
     def _can_merge_group(self, branches: Sequence[_SimpleFilteredBranch]) -> bool:
         """Verify all safety guards across the candidate merged group before emitting a single-pass node."""
         if len(branches) < 2:
@@ -518,30 +561,20 @@ class ConditionalAggregationOptimizer(
             include_specs=union_required_specs,
         )
 
-        all_cond_specs: List[ConditionalSimpleMetricSpec] = []
-        for branch in branches:
-            all_cond_specs.extend(branch.conditional_metric_specs)
-
-        # If any branch is unfiltered, omit outer `WHERE` (`union_filter_groups = None`).
-        # Otherwise, collect unique branch filter groups deterministically (preserving order).
-        union_filter_groups: Optional[Tuple[Tuple[WhereFilterSpec, ...], ...]]
-        if any(len(branch.filter_specs) == 0 for branch in branches):
-            union_filter_groups = None
-        else:
-            seen_keys: Set[Tuple[Tuple[str, Tuple[Tuple[str, Tuple[object, ...]], ...]], ...]] = set()
-            unique_groups: List[Tuple[WhereFilterSpec, ...]] = []
-            for branch in branches:
-                group_key = tuple(_filter_spec_dedup_key(fs) for fs in branch.filter_specs)
-                if group_key not in seen_keys:
-                    seen_keys.add(group_key)
-                    unique_groups.append(branch.filter_specs)
-            union_filter_groups = tuple(unique_groups)
+        # Filters that all branches have are applied once to all rows, so each metric only needs its other filters.
+        branch_filters = [{_filter_spec_dedup_key(fs): fs for fs in branch.filter_specs} for branch in branches]
+        shared_keys = frozenset.intersection(*(frozenset(filters) for filters in branch_filters))
+        conditional_metric_specs = tuple(
+            replace(spec, filter_specs=tuple(fs for key, fs in filters.items() if key not in shared_keys))
+            for branch, filters in zip(branches, branch_filters)
+            for spec in branch.conditional_metric_specs
+        )
 
         return ComputeConditionalSimpleMetricsNode.create(
             parent_node=union_selector,
-            conditional_metric_specs=tuple(all_cond_specs),
+            conditional_metric_specs=conditional_metric_specs,
             group_by_specs=branches[0].group_by_specs,
-            union_filter_groups=union_filter_groups,
+            shared_filter_specs=tuple(fs for key, fs in branch_filters[0].items() if key in shared_keys),
             aggregated_to_elements=set(branches[0].aggregated_to_elements),
         )
 
@@ -604,10 +637,10 @@ class ConditionalAggregationOptimizer(
                 new_parents.append(passthrough_node)
                 continue
             assert group_branches is not None
-            if len(group_branches) >= 2 and self._can_merge_group(group_branches):
-                new_parents.append(self._build_merged_node(group_branches))
-            else:
-                new_parents.extend(branch.original_node for branch in group_branches)
+            branches_to_merge = self._find_branches_to_merge(group_branches)
+            if branches_to_merge:
+                new_parents.append(self._build_merged_node(branches_to_merge))
+            new_parents.extend(branch.original_node for branch in group_branches if branch not in branches_to_merge)
 
         if len(new_parents) == 1:
             result = new_parents[0]

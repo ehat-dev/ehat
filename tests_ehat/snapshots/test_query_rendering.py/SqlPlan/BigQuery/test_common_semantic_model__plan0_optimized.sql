@@ -3,7 +3,6 @@ test_filename: test_query_rendering.py
 sql_engine: BigQuery
 ---
 -- Read Elements From Semantic Model 'bookings_source'
--- Metric Time Dimension 'ds'
 SELECT
   TIMESTAMP_TRUNC(ds, day) AS metric_time__day
   , SUM(1) AS bookings

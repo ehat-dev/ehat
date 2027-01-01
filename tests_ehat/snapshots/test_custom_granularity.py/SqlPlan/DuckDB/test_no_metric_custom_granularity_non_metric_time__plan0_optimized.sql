@@ -3,7 +3,6 @@ test_filename: test_custom_granularity.py
 sql_engine: DuckDB
 ---
 -- Read Elements From Semantic Model 'bookings_source'
--- Join to Custom Granularity Dataset
 SELECT
   mf_time_spine.alien_day AS booking__ds__alien_day
 FROM ***************************.fct_bookings

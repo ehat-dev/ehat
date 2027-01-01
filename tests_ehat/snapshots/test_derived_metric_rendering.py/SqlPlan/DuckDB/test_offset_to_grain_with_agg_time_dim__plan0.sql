@@ -263,8 +263,8 @@ FROM (
       FROM (
         -- Join to Time Spine Dataset
         SELECT
-          subq_13.booking__ds__day AS booking__ds__day
-          , subq_9.__bookings AS __bookings
+          subq_13.booking__ds__day
+          , subq_9.__bookings
         FROM (
           -- Select: ['booking__ds__day']
           SELECT

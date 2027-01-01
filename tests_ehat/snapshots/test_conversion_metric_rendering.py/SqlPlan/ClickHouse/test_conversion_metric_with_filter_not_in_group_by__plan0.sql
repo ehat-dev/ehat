@@ -33,29 +33,16 @@ FROM (
               , subq_7.__buys_fill_nulls_with_0 AS buys_fill_nulls_with_0
               , subq_7.__visits AS visits
             FROM (
-              SELECT DISTINCT
-                FIRST_VALUE(subq_3.__visits) OVER (
-                  PARTITION BY subq_6.user, subq_6.metric_time__day, subq_6.mf_internal_uuid
-                  ORDER BY subq_3.metric_time__day DESC, subq_3.visit__referrer_id
-                  ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                ) AS __visits
-                , FIRST_VALUE(subq_3.visit__referrer_id) OVER (
-                  PARTITION BY subq_6.user, subq_6.metric_time__day, subq_6.mf_internal_uuid
-                  ORDER BY subq_3.metric_time__day DESC, subq_3.visit__referrer_id
-                  ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                ) AS visit__referrer_id
-                , FIRST_VALUE(subq_3.metric_time__day) OVER (
-                  PARTITION BY subq_6.user, subq_6.metric_time__day, subq_6.mf_internal_uuid
-                  ORDER BY subq_3.metric_time__day DESC, subq_3.visit__referrer_id
-                  ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                ) AS metric_time__day
-                , FIRST_VALUE(subq_3.user) OVER (
-                  PARTITION BY subq_6.user, subq_6.metric_time__day, subq_6.mf_internal_uuid
-                  ORDER BY subq_3.metric_time__day DESC, subq_3.visit__referrer_id
-                  ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                ) AS user
-                , subq_6.mf_internal_uuid AS mf_internal_uuid
+              SELECT
+                subq_3.metric_time__day AS metric_time__day
+                , subq_3.user AS user
+                , subq_3.visit__referrer_id AS visit__referrer_id
+                , subq_3.__visits AS __visits
                 , subq_6.__buys_fill_nulls_with_0 AS __buys_fill_nulls_with_0
+                , ROW_NUMBER() OVER (
+                  PARTITION BY subq_6.mf_internal_uuid
+                  ORDER BY subq_3.metric_time__day DESC, subq_3.visit__referrer_id
+                ) AS mf_internal_uuid__row_number
               FROM (
                 SELECT
                   subq_2.metric_time__day
@@ -309,6 +296,7 @@ FROM (
                   AND subq_3.metric_time__day <= subq_6.metric_time__day
                   AND subq_3.metric_time__day > addDays(subq_6.metric_time__day, -7)
             ) subq_7
+            WHERE subq_7.mf_internal_uuid__row_number = 1
           ) subq_8
           WHERE visit__referrer_id = 'ref_id_01'
         ) subq_9

@@ -3,7 +3,6 @@ test_filename: test_granularity_date_part_rendering.py
 sql_engine: BigQuery
 ---
 -- Read Elements From Semantic Model 'users_ds_source'
--- Metric Time Dimension 'created_at'
 SELECT
   TIMESTAMP_TRUNC(archived_at, hour) AS user__archived_at__hour
   , SUM(1) AS new_users

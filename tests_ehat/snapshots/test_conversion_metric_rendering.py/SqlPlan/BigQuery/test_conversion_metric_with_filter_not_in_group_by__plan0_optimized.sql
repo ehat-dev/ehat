@@ -4,67 +4,18 @@ docstring:
   Test rendering a query against a conversion metric.
 sql_engine: BigQuery
 ---
-WITH fct_visits_rows AS (
-  -- Read Elements From Semantic Model 'visits_source'
-  -- Metric Time Dimension 'ds'
+WITH fct_visits_with_fct_buys AS (
+  -- Number the base events of each conversion, starting with the latest one
   SELECT
-    TIMESTAMP_TRUNC(ds, day) AS metric_time__day
-    , user_id AS user
-    , referrer_id AS visit__referrer_id
-    , 1 AS __visits
-  FROM ***************************.fct_visits
-)
-
-, fct_buys_with_fct_visits AS (
-  -- Dedupe the fanout with mf_internal_uuid in the conversion data set
-  SELECT DISTINCT
-    FIRST_VALUE(fct_visits_rows.__visits) OVER (
-      PARTITION BY
-        fct_buys_rows.user
-        , fct_buys_rows.metric_time__day
-        , fct_buys_rows.mf_internal_uuid
-      ORDER BY
-        fct_visits_rows.metric_time__day DESC
-        , fct_visits_rows.visit__referrer_id
-      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-    ) AS __visits
-    , FIRST_VALUE(fct_visits_rows.visit__referrer_id) OVER (
-      PARTITION BY
-        fct_buys_rows.user
-        , fct_buys_rows.metric_time__day
-        , fct_buys_rows.mf_internal_uuid
-      ORDER BY
-        fct_visits_rows.metric_time__day DESC
-        , fct_visits_rows.visit__referrer_id
-      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-    ) AS visit__referrer_id
-    , FIRST_VALUE(fct_visits_rows.metric_time__day) OVER (
-      PARTITION BY
-        fct_buys_rows.user
-        , fct_buys_rows.metric_time__day
-        , fct_buys_rows.mf_internal_uuid
-      ORDER BY
-        fct_visits_rows.metric_time__day DESC
-        , fct_visits_rows.visit__referrer_id
-      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-    ) AS metric_time__day
-    , FIRST_VALUE(fct_visits_rows.user) OVER (
-      PARTITION BY
-        fct_buys_rows.user
-        , fct_buys_rows.metric_time__day
-        , fct_buys_rows.mf_internal_uuid
-      ORDER BY
-        fct_visits_rows.metric_time__day DESC
-        , fct_visits_rows.visit__referrer_id
-      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-    ) AS user
-    , fct_buys_rows.mf_internal_uuid AS mf_internal_uuid
+    fct_visits.referrer_id AS visit__referrer_id
     , fct_buys_rows.__buys_fill_nulls_with_0 AS __buys_fill_nulls_with_0
-  FROM fct_visits_rows
+    , ROW_NUMBER() OVER (
+      PARTITION BY fct_buys_rows.mf_internal_uuid
+      ORDER BY TIMESTAMP_TRUNC(fct_visits.ds, day) DESC, fct_visits.referrer_id
+    ) AS mf_internal_uuid__row_number
+  FROM ***************************.fct_visits
   INNER JOIN (
     -- Read Elements From Semantic Model 'buys_source'
-    -- Metric Time Dimension 'ds'
-    -- Add column with generated UUID
     SELECT
       TIMESTAMP_TRUNC(ds, day) AS metric_time__day
       , user_id AS user
@@ -72,19 +23,12 @@ WITH fct_visits_rows AS (
       , GENERATE_UUID() AS mf_internal_uuid
     FROM ***************************.fct_buys
   ) fct_buys_rows
-    ON fct_visits_rows.user = fct_buys_rows.user
-      AND fct_visits_rows.metric_time__day <= fct_buys_rows.metric_time__day
-      AND fct_visits_rows.metric_time__day > DATE_SUB(CAST(fct_buys_rows.metric_time__day AS DATETIME), INTERVAL 7 day)
-)
-
-, overall_fct_buys_with_fct_visits AS (
-  -- Find conversions for user within the range of 7 day
-  SELECT
-    SUM(__buys_fill_nulls_with_0) AS __buys_fill_nulls_with_0
-  FROM fct_buys_with_fct_visits
-  WHERE visit__referrer_id = 'ref_id_01'
+    ON fct_visits.user_id = fct_buys_rows.user
+      AND TIMESTAMP_TRUNC(fct_visits.ds, day) <= fct_buys_rows.metric_time__day
+      AND TIMESTAMP_TRUNC(fct_visits.ds, day) > DATE_SUB(CAST(fct_buys_rows.metric_time__day AS DATETIME), INTERVAL 7 day)
 )
 
 SELECT
-  COALESCE(__buys_fill_nulls_with_0, 0) AS visit_buy_conversions
-FROM overall_fct_buys_with_fct_visits
+  COALESCE(SUM(__buys_fill_nulls_with_0), 0) AS visit_buy_conversions
+FROM fct_visits_with_fct_buys
+WHERE visit__referrer_id = 'ref_id_01' AND mf_internal_uuid__row_number = 1

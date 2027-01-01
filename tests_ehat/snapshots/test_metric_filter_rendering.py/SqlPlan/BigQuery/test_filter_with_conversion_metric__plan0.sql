@@ -374,25 +374,16 @@ FROM (
                             , subq_28.__buys
                             , subq_28.__visits
                           FROM (
-                            -- Dedupe the fanout with mf_internal_uuid in the conversion data set
-                            SELECT DISTINCT
-                              FIRST_VALUE(subq_24.__visits) OVER (
-                                PARTITION BY subq_27.user, subq_27.metric_time__day, subq_27.mf_internal_uuid
-                                ORDER BY subq_24.metric_time__day DESC
-                                ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                              ) AS __visits
-                              , FIRST_VALUE(subq_24.metric_time__day) OVER (
-                                PARTITION BY subq_27.user, subq_27.metric_time__day, subq_27.mf_internal_uuid
-                                ORDER BY subq_24.metric_time__day DESC
-                                ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                              ) AS metric_time__day
-                              , FIRST_VALUE(subq_24.user) OVER (
-                                PARTITION BY subq_27.user, subq_27.metric_time__day, subq_27.mf_internal_uuid
-                                ORDER BY subq_24.metric_time__day DESC
-                                ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                              ) AS user
-                              , subq_27.mf_internal_uuid AS mf_internal_uuid
+                            -- Number the base events of each conversion, starting with the latest one
+                            SELECT
+                              subq_24.metric_time__day AS metric_time__day
+                              , subq_24.user AS user
+                              , subq_24.__visits AS __visits
                               , subq_27.__buys AS __buys
+                              , ROW_NUMBER() OVER (
+                                PARTITION BY subq_27.mf_internal_uuid
+                                ORDER BY subq_24.metric_time__day DESC
+                              ) AS mf_internal_uuid__row_number
                             FROM (
                               -- Select: ['__visits', 'metric_time__day', 'user']
                               SELECT
@@ -650,6 +641,7 @@ FROM (
                               ON subq_24.user = subq_27.user
                                 AND subq_24.metric_time__day <= subq_27.metric_time__day
                           ) subq_28
+                          WHERE subq_28.mf_internal_uuid__row_number = 1
                         ) subq_29
                       ) subq_30
                     ) subq_31

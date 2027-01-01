@@ -6,7 +6,6 @@ sql_engine: BigQuery
 ---
 WITH revenue_by_day_and_year AS (
   -- Read Elements From Semantic Model 'revenue'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(created_at, day) AS metric_time__day
     , TIMESTAMP_TRUNC(created_at, year) AS metric_time__year
@@ -28,16 +27,7 @@ WITH revenue_by_day_and_year AS (
   GROUP BY metric_time__day, metric_time__year
 )
 
-, trailing_2_months_revenue_by_year AS (
-  -- Window Function for Metric Re-aggregation
-  SELECT
-    metric_time__year
-    , AVG(__revenue) OVER (PARTITION BY metric_time__year) AS trailing_2_months_revenue
-  FROM revenue_by_day_and_year_2
-)
-
-SELECT
+SELECT DISTINCT
   metric_time__year
-  , trailing_2_months_revenue
-FROM trailing_2_months_revenue_by_year
-GROUP BY metric_time__year, trailing_2_months_revenue
+  , AVG(__revenue) OVER (PARTITION BY metric_time__year) AS trailing_2_months_revenue
+FROM revenue_by_day_and_year_2

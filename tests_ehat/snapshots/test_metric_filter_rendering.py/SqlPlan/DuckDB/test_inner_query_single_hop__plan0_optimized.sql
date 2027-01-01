@@ -9,7 +9,6 @@ SELECT
 FROM ***************************.third_hop_table
 LEFT OUTER JOIN (
   -- Read Elements From Semantic Model 'customer_other_data'
-  -- Metric Time Dimension 'acquired_ds'
   SELECT
     customer_third_hop_id AS customer_id__customer_third_hop_id
     , SUM(1) AS customer_id__customer_third_hop_id__paraguayan_customers
@@ -18,4 +17,4 @@ LEFT OUTER JOIN (
   GROUP BY customer_third_hop_id
 ) paraguayan_customers_by_customer_third_hop_id
   ON third_hop_table.customer_third_hop_id = paraguayan_customers_by_customer_third_hop_id.customer_id__customer_third_hop_id
-WHERE paraguayan_customers_by_customer_third_hop_id.customer_id__customer_third_hop_id__paraguayan_customers > 0
+WHERE COALESCE(paraguayan_customers_by_customer_third_hop_id.customer_id__customer_third_hop_id__paraguayan_customers, CASE WHEN third_hop_table.customer_third_hop_id IS NULL THEN NULL ELSE 0 END) > 0

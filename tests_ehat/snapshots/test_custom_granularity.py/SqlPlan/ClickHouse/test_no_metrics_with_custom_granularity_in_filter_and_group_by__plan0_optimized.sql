@@ -7,7 +7,7 @@ sql_engine: ClickHouse
 SELECT
   mf_time_spine.alien_day AS listing__ds__alien_day
 FROM ***************************.dim_listings_latest
-LEFT OUTER JOIN ***************************.mf_time_spine
+INNER JOIN ***************************.mf_time_spine
   ON toStartOfDay(dim_listings_latest.created_at) = mf_time_spine.ds
 WHERE mf_time_spine.alien_day = '2020-01-01'
 GROUP BY mf_time_spine.alien_day

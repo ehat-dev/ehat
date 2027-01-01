@@ -5,7 +5,7 @@ docstring:
 sql_engine: DuckDB
 ---
 SELECT
-  fct_bookings_rows.listing AS listing
+  fct_bookings_rows.listing
   , dim_listings_latest.country AS listing__country_latest
   , SUM(fct_bookings_rows.__bookings) AS bookings
 FROM (
