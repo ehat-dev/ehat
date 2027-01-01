@@ -176,13 +176,17 @@ def test_different_rows_are_not_shared(it_helpers: IntegrationTestHelpers) -> No
     """Steps with the same source can still have different rows."""
     total = {"total": _aggregate(SqlFunction.SUM)}
     highest = {"highest": _aggregate(SqlFunction.MAX)}
+    is_instant = SqlStringExpression.create("is_instant", used_columns=("is_instant",))
     for first, second in (
-        # A row for each booking, and one row for all of them.
-        (_step(it_helpers, {"total": _column("t", "booking_value")}, False), _step(it_helpers, highest, False)),
+        # A row for each instant booking, and one row for all of them.
+        (
+            _step(it_helpers, {"total": _column("t", "booking_value")}, False, where=is_instant),
+            _step(it_helpers, highest, False, where=is_instant),
+        ),
         (_step(it_helpers, total, False), _step(it_helpers, highest)),
         (
             _step(it_helpers, total),
-            _step(it_helpers, highest, where=SqlStringExpression.create("is_instant", used_columns=("is_instant",))),
+            _step(it_helpers, highest, where=is_instant),
         ),
         # One of the days, and all of them.
         (_step(it_helpers, total, limit=1), _step(it_helpers, highest)),
