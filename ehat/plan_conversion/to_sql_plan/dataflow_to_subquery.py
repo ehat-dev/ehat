@@ -102,7 +102,9 @@ from ehat.dataflow.nodes.where_filter import WhereFilterNode
 from ehat.dataflow.nodes.window_reaggregation_node import WindowReaggregationNode
 from ehat.dataflow.nodes.write_to_data_table import WriteToResultDataTableNode
 from ehat.dataflow.nodes.write_to_table import WriteToResultTableNode
+from ehat.dataset.convert_semantic_model import SemanticModelToDataSetConverter
 from ehat.dataset.dataset_classes import DataSet
+from ehat.dataset.exists_match_sql import ExistsMatchSqlBuilder
 from ehat.dataset.sql_dataset import AnnotatedSqlDataSet, SqlDataSet
 from ehat.plan_conversion.instance_set_transforms.aggregated_simple_metric_input import (
     CreateAggregatedSimpleMetricInputsTransform,
@@ -132,7 +134,6 @@ from ehat.plan_conversion.spec_transforms import (
     CreateSelectCoalescedColumnsForLinkableSpecs,
     SelectOnlyLinkableSpecs,
 )
-from ehat.plan_conversion.to_sql_plan.exists_match_sql import ExistsMatchSqlBuilder
 from ehat.plan_conversion.to_sql_plan.intermediate_metric_column_resolver import IntermediateMetricColumnResolver
 from ehat.plan_conversion.to_sql_plan.output_column_orderer import OutputColumnOrderer
 from ehat.plan_conversion.to_sql_plan.sql_join_builder import ColumnEqualityDescription, SqlPlanJoinBuilder
@@ -1412,7 +1413,9 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         return ExistsMatchSqlBuilder(
             column_association_resolver=self._column_association_resolver,
             semantic_manifest_lookup=self._semantic_manifest_lookup,
-            next_table_alias=self._next_unique_table_alias,
+            data_set_converter=SemanticModelToDataSetConverter(
+                self._column_association_resolver, self._semantic_manifest_lookup
+            ),
         )
 
     def _apply_exists_filters(

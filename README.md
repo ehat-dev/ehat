@@ -89,7 +89,31 @@ To filter by a number of rows, use a metric: `{{ Metric('tag_count', ['order']) 
 
 ## Group by rows in another table
 
-For the revenue of the orders with each tag, use `EACH` in the group-by:
+There are two ways. A dimension such as `is_gift` splits the orders into two groups that add up to the total, and `EACH` has a
+row for each tag, where an order can be in many of them.
+
+### Compare gift orders with the rest
+
+Define a dimension in the model of the orders. `EXISTS` means the same there as in a filter:
+
+```yaml
+semantic_model:
+  name: orders
+  dimensions:
+    - {name: is_gift, type: categorical, expr: "EXISTS(order__tags WHERE tag_name = 'gift')"}
+```
+
+`order__is_gift` is true or false for each order, so it works like any other field, in a group-by and in a filter, and the
+groups add up to the total. `EXISTS` can also be a part of the `expr`, such as
+`CASE WHEN EXISTS(order__tags WHERE tag_name = 'gift') THEN 'gift' ELSE status END`. Outside of the parentheses, the `expr`
+has the columns of the table, as always.
+
+`EXISTS` has to start with an entity of the model. It can't be in the `expr` of entities, time dimensions, measures or
+metrics. For those, use the dimension in a filter. Mistakes are found when the engine is created.
+
+### One row for each tag
+
+For the revenue of the orders with each tag, use `EACH` in the group-by. It needs nothing in the manifest:
 
 ```python
 engine.query(EhatQueryRequest.create(metric_names=["revenue"], group_by_names=["EACH(order__tags.tag_name)"]))

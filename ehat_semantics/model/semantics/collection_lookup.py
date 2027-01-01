@@ -145,11 +145,19 @@ class CollectionLookup:
 
     def get_collections(self, entity: AnnotatedSpec) -> Sequence[Collection]:
         """Return the collections of a resolved entity. e.g. for `buyer`, those of `user`."""
-        joined_entities: dict[EntityReference, None] = {}
-        for model_reference in entity.origin_semantic_model_references:
-            element = SemanticModelElementReference.create_from_references(
-                model_reference, EntityReference(entity.element_name)
+        return self.get_collections_in_models(
+            tuple(
+                SemanticModelElementReference.create_from_references(
+                    model_reference, EntityReference(entity.element_name)
+                )
+                for model_reference in entity.origin_semantic_model_references
             )
+        )
+
+    def get_collections_in_models(self, elements: Sequence[SemanticModelElementReference]) -> Sequence[Collection]:
+        """Similar to `get_collections` for an entity as defined in the given semantic models."""
+        joined_entities: dict[EntityReference, None] = {}
+        for element in elements:
             if self._semantic_model_lookup.get_entity_in_semantic_model(element) is not None:
                 joined_entities[self._semantic_model_lookup.get_joined_entity_reference(element)] = None
         return tuple(

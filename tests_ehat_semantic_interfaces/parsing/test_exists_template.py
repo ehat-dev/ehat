@@ -53,6 +53,8 @@ logger = logging.getLogger(__name__)
         ("exists(tags, tag -> tag = 'gift')", (), None),
         ("EXISTS(ARRAY[1, 2], x -> x = 1) OR EXISTS(tags::INT[], x -> x = 1)", (), None),
         ("EXISTS(CASE WHEN a THEN b ELSE c END, x -> x = 1)", (), None),
+        ("EXISTS(tags || more_tags, x -> x = 1)", (), None),
+        ("utils.exists(tags)", (), None),
         ("EXISTS(SELECT 1 FROM t WHERE c = 2 -- (\n) AND EXISTS(a__b)", (("a__b", None),), None),
         ("EXISTS(SELECT 1 FROM t WHERE EXISTS(SELECT 2)) AND EXISTS(a__b)", (("a__b", None),), None),
         ("not_exists(a__b) = 'it", (), None),

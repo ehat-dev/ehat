@@ -19,7 +19,8 @@ from ehat_semantic_interfaces.call_parameter_sets import (
     InvalidExistsException,
 )
 from ehat_semantic_interfaces.naming.keywords import DUNDER
-from ehat_semantic_interfaces.references import EntityReference
+from ehat_semantic_interfaces.protocols import SemanticModel
+from ehat_semantic_interfaces.references import EntityReference, SemanticModelElementReference
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +32,7 @@ _EACH_IN_FILTER = re.compile(r"\bEACH\s*\(\s*(\w+)\s*\.\s*(\w+)", re.IGNORECASE)
 
 
 class ExistsResolver:
-    """Resolves `EXISTS(order__tags WHERE ...)` in a filter to the model and fields that it needs.
+    """Resolves `EXISTS(order__tags WHERE ...)` to the model and fields that it needs.
 
     Also resolves `EACH(order__tags.tag_name WHERE ...)` in a group-by, which uses the same rows.
     """
@@ -55,19 +56,42 @@ class ExistsResolver:
 
     def resolve(self, call: ExistsCallParameterSet, entity: AnnotatedSpec) -> ExistsMatch:
         """Resolve the call, given the group-by item of the entity that it starts with."""
-        collection = self._find_collection("EXISTS", call, entity)
-        return self._create_match(call.text, "EXISTS", call, entity, collection)
+        collection = self._find_collection("EXISTS", call, self._collection_lookup.get_collections(entity))
+        return self._create_match(call.text, "EXISTS", call, self._create_row_entity(entity), collection)
+
+    def resolve_in_model(self, call: ExistsCallParameterSet, semantic_model: SemanticModel) -> ExistsMatch:
+        """Resolve the call for the rows of a semantic model, which only have the entities in the definition."""
+        entity_names = tuple(entity.reference.element_name for entity in semantic_model.entities)
+        entity_reference = call.entity.entity_reference
+        if len(call.entity.entity_path) > 0 or entity_reference.element_name not in entity_names:
+            raise InvalidExistsException(
+                f"EXISTS({call.path}) has to start with an entity of semantic model `{semantic_model.name}`: "
+                f"{', '.join(f'`{entity_name}`' for entity_name in entity_names)}."
+            )
+        collections = self._collection_lookup.get_collections_in_models(
+            (SemanticModelElementReference.create_from_references(semantic_model.reference, entity_reference),)
+        )
+        return self._create_match(
+            call.text,
+            "EXISTS",
+            call,
+            EntitySpec.create_from_reference(entity_reference),
+            self._find_collection("EXISTS", call, collections),
+        )
 
     def resolve_each(self, call: EachCallParameterSet, entity: AnnotatedSpec) -> EachGroupBy:
         """Resolve the call, given the group-by item of the entity that it starts with."""
-        collection = self._find_collection("EACH", call.rows, entity)
+        collection = self._find_each_collection(call, entity)
         field = self._find_each_field(call, collection)
-        rows = self._create_match(call.text, "EACH", call.rows, entity, collection)
+        rows = self._create_match(call.text, "EACH", call.rows, self._create_row_entity(entity), collection)
         return EachGroupBy(
             spec=DimensionSpec(element_name=call.column_name, entity_links=()),
             field_name=field.name,
             rows=replace(rows, fields=tuple(dict.fromkeys((field, *rows.fields)))),
         )
+
+    def _find_each_collection(self, call: EachCallParameterSet, entity: AnnotatedSpec) -> Collection:
+        return self._find_collection("EACH", call.rows, self._collection_lookup.get_collections(entity))
 
     def _find_each_field(
         self, call: EachCallParameterSet, collection: Collection, allow_date: bool = False
@@ -86,17 +110,24 @@ class ExistsResolver:
 
     def has_one_row(self, call: EachCallParameterSet, entity: AnnotatedSpec) -> bool:
         """See `CollectionLookup.has_one_row`."""
-        return self._collection_lookup.has_one_row(self._find_collection("EACH", call.rows, entity), entity)
+        return self._collection_lookup.has_one_row(self._find_each_collection(call, entity), entity)
 
     def get_normal_name(self, call: EachCallParameterSet, entity: AnnotatedSpec) -> str:
         """Return the name of the field in a group-by without `EACH`, e.g. `tag__tag_name`."""
-        collection = self._find_collection("EACH", call.rows, entity)
+        collection = self._find_each_collection(call, entity)
         field = self._find_each_field(call, collection, allow_date=True)
         return self._collection_lookup.get_group_by_name(collection, field)
 
-    def _find_collection(self, keyword: str, call: ExistsCallParameterSet, entity: AnnotatedSpec) -> Collection:
+    @staticmethod
+    def _create_row_entity(entity: AnnotatedSpec) -> EntitySpec:
+        return EntitySpec(
+            element_name=entity.element_name,
+            entity_links=tuple(EntityReference(name) for name in entity.entity_link_names),
+        )
+
+    @staticmethod
+    def _find_collection(keyword: str, call: ExistsCallParameterSet, collections: Sequence[Collection]) -> Collection:
         path = call.path
-        collections = self._collection_lookup.get_collections(entity)
         matching_collections = tuple(
             collection for collection in collections if collection.name == call.collection_name
         )
@@ -108,7 +139,7 @@ class ExistsResolver:
                 + (
                     f"{keyword} can be used with {names}."
                     if names
-                    else f"`{entity.element_name}` has nothing for {keyword}."
+                    else f"`{call.entity.entity_reference.element_name}` has nothing for {keyword}."
                 )
             )
         if len(matching_collections) > 1:
@@ -144,7 +175,7 @@ class ExistsResolver:
         return fields
 
     def _create_match(
-        self, written: str, keyword: str, call: ExistsCallParameterSet, entity: AnnotatedSpec, collection: Collection
+        self, written: str, keyword: str, call: ExistsCallParameterSet, row_entity: EntitySpec, collection: Collection
     ) -> ExistsMatch:
         condition_sql = None
         fields: Sequence[CollectionField] = ()
@@ -161,10 +192,7 @@ class ExistsResolver:
             fields = self._find_fields(written, collection, condition.field_names)
 
         return ExistsMatch(
-            row_entity=EntitySpec(
-                element_name=entity.element_name,
-                entity_links=tuple(EntityReference(name) for name in entity.entity_link_names),
-            ),
+            row_entity=row_entity,
             model_reference=collection.model_reference,
             entity_reference=collection.entity_reference,
             fields=tuple(fields),
