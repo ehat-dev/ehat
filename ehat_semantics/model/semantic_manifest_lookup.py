@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 from functools import cached_property
 
+from ehat_semantics.model.semantics.collection_lookup import CollectionLookup
 from ehat_semantics.model.semantics.metric_lookup import MetricLookup
 from ehat_semantics.model.semantics.semantic_model_lookup import SemanticModelLookup
 from ehat_semantics.semantic_graph.attribute_resolution.recipe_writer_path import (
@@ -38,6 +39,8 @@ class SemanticManifestLookup:
             semantic_manifest=semantic_manifest, custom_granularities=self.custom_granularities
         )
 
+        self._collection_lookup = CollectionLookup(semantic_manifest.semantic_models, self._semantic_model_lookup)
+
         pathfinder = EhatPathfinder[SemanticGraphNode, SemanticGraphEdge, AttributeRecipeWriterPath]()
         self._manifest_object_lookup = ManifestObjectLookup(semantic_manifest)
         graph_builder = SemanticGraphBuilder(manifest_object_lookup=self._manifest_object_lookup)
@@ -62,6 +65,10 @@ class SemanticManifestLookup:
     @property
     def semantic_model_lookup(self) -> SemanticModelLookup:  # noqa: D102
         return self._semantic_model_lookup
+
+    @property
+    def collection_lookup(self) -> CollectionLookup:  # noqa: D102
+        return self._collection_lookup
 
     @property
     def metric_lookup(self) -> MetricLookup:  # noqa: D102

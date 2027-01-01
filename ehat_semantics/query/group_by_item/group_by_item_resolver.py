@@ -17,6 +17,7 @@ from ehat_semantics.query.group_by_item.resolution_dag.dag import GroupByItemRes
 from ehat_semantics.query.group_by_item.resolution_dag.resolution_nodes.base_node import GroupByItemResolutionNode
 from ehat_semantics.query.group_by_item.resolution_path import EhatQueryResolutionPath
 from ehat_semantics.query.issues.group_by_item_resolver.ambiguous_group_by_item import AmbiguousGroupByItemIssue
+from ehat_semantics.query.issues.group_by_item_resolver.collection_issue import CollectionIssue
 from ehat_semantics.query.issues.issues_base import (
     EhatQueryResolutionIssueSet,
 )
@@ -123,7 +124,7 @@ class GroupByItemResolver:
             return GroupByItemResolution(
                 spec=None,
                 linkable_element_set=GroupByItemSet(),
-                issue_set=push_down_result.issue_set,
+                issue_set=self._explain_collection_field(spec_pattern).merge(push_down_result.issue_set),
             )
 
         for candidate_filter in (
@@ -201,7 +202,7 @@ class GroupByItemResolver:
             return GroupByItemResolution(
                 spec=None,
                 linkable_element_set=GroupByItemSet(),
-                issue_set=push_down_result.issue_set,
+                issue_set=self._explain_collection_field(spec_pattern).merge(push_down_result.issue_set),
             )
 
         if push_down_result.candidate_set.num_candidates > 1:
@@ -220,6 +221,20 @@ class GroupByItemResolver:
             spec=push_down_result.candidate_set.specs[0],
             linkable_element_set=push_down_result.candidate_set.linkable_element_set,
             issue_set=push_down_result.issue_set,
+        )
+
+    def _explain_collection_field(self, spec_pattern: SpecPattern) -> EhatQueryResolutionIssueSet:
+        """If the pattern describes a field of a collection, return an issue that says how to use it."""
+        path_and_field = self._manifest_lookup.collection_lookup.find_field(spec_pattern)
+        if path_and_field is None:
+            return EhatQueryResolutionIssueSet()
+        path, field = path_and_field
+        return EhatQueryResolutionIssueSet.from_issue(
+            CollectionIssue.for_field(
+                path=path,
+                field_name=field.name,
+                query_resolution_path=EhatQueryResolutionPath.from_path_item(self._resolution_dag.sink_node),
+            )
         )
 
     def resolve_available_items(

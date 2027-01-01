@@ -10,6 +10,7 @@ from ehat_semantics.specs.time_dimension_spec import TimeDimensionSpec
 from ehat_semantics.specs.where_filter.where_filter_spec import WhereFilterSpec
 from ehat_semantics.sql.sql_join_type import SqlJoinType
 from ehat_semantics.toolkit.visitor import VisitorOutputT
+from typing_extensions import override
 
 from ehat.dataflow.builder.partitions import (
     PartitionDimensionJoinDescription,
@@ -17,7 +18,7 @@ from ehat.dataflow.builder.partitions import (
 )
 from ehat.dataflow.dataflow_plan import DataflowPlanNode
 from ehat.dataflow.dataflow_plan_visitor import DataflowPlanNodeVisitor
-from ehat_semantic_interfaces.references import EntityReference
+from ehat_semantic_interfaces.references import EntityReference, SemanticModelReference
 
 logger = logging.getLogger(__name__)
 
@@ -84,6 +85,17 @@ class JoinOnEntitiesNode(DataflowPlanNode):
 
     def accept(self, visitor: DataflowPlanNodeVisitor[VisitorOutputT]) -> VisitorOutputT:  # noqa: D102
         return visitor.visit_join_on_entities_node(self)
+
+    @override
+    @property
+    def _input_semantic_models(self) -> Sequence[SemanticModelReference]:
+        return tuple(
+            model_reference
+            for join_target in self.join_targets
+            for filter_spec in join_target.existence_filters
+            for exists_match in filter_spec.exists_matches
+            for model_reference in exists_match.model_references
+        )
 
     @property
     def description(self) -> str:  # noqa: D102

@@ -262,7 +262,13 @@ class CommonSubgraphDeduplicationOptimizer(
 
     @override
     def visit_where_constraint_node(self, node: WhereFilterNode) -> DataflowPlanNode:
-        if not all(_is_deterministic_filter_sql(fs.where_sql) for fs in node.filter_specs):
+        filter_sqls = (
+            sql
+            for filter_spec in node.filter_specs
+            for sql in (filter_spec.where_sql, *(match.condition_sql for match in filter_spec.exists_matches))
+            if sql is not None
+        )
+        if not all(_is_deterministic_filter_sql(filter_sql) for filter_sql in filter_sqls):
             return self._deduplicate_parents_only(node)
         return self._default_handler(node)
 

@@ -37,6 +37,9 @@ Column names in the generated SQL are the same as in MetricFlow, including `mf_i
   ignored
 - Join a semantic model to itself through an entity with a `role`, such as the `manager` of an `employee`. Use
   `manager__full_name` in queries, or `sales_rep__manager__full_name` from another table
+- Filters with `EXISTS(order__tags WHERE tag_name = 'gift')`, for models that have many rows for each row of the metric's
+  model. Each order still counts once. `EhatEngine.list_collections()` lists what can be used, and `related_name` of a
+  foreign entity sets the name. See the README
 
 ### Changed
 

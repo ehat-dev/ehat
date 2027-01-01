@@ -652,6 +652,11 @@ class EhatQueryResolver:
                 for filter_spec_resolution in filter_spec_lookup.spec_resolutions
             )
         )
+        semantic_models_in_filters.update(
+            itertools.chain.from_iterable(
+                exists_resolution.match.model_references for exists_resolution in filter_spec_lookup.exists_resolutions
+            )
+        )
         simple_metric_semantic_models = self._get_models_for_simple_metrics(resolution_dag)
 
         queried_semantic_models = set.union(
