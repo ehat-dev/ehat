@@ -12,7 +12,7 @@ FROM (
     , 1 AS __family_bookings
   FROM ***************************.fct_bookings
 ) fct_bookings_rows
-LEFT OUTER JOIN
+INNER JOIN
   ***************************.dim_listings
 ON
   (

@@ -29,7 +29,7 @@ SELECT
   , dim_listings_latest.capacity AS listing_capacity
   , SUM(fct_bookings_rows.__bookings) AS bookings_alias
 FROM fct_bookings_rows
-LEFT OUTER JOIN
+INNER JOIN
   booking_fees_by_listing
 ON
   fct_bookings_rows.listing = booking_fees_by_listing.listing

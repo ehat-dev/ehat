@@ -26,7 +26,7 @@ WITH dim_listings_latest_rows AS (
 SELECT
   SUM(dim_listings_latest_rows.__listings) AS listings
 FROM dim_listings_latest_rows
-LEFT OUTER JOIN
+INNER JOIN
   average_booking_value_by_user
 ON
   dim_listings_latest_rows.user = average_booking_value_by_user.listing__user

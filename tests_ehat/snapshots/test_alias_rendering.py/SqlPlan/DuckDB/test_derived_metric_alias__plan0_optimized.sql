@@ -8,7 +8,7 @@ SELECT
   DATE_TRUNC('day', fct_bookings.ds) AS metric_time__day
   , SUM(fct_bookings.booking_value) * 0.05 AS bookings_alias
 FROM ***************************.fct_bookings
-LEFT OUTER JOIN (
+INNER JOIN (
   -- Read Elements From Semantic Model 'bookings_source'
   SELECT
     listing_id AS listing

@@ -46,7 +46,7 @@ query_6b2f4c81:
         , CASE WHEN is_instant THEN 1 ELSE 0 END AS __instant_bookings
       FROM default_schema.fct_bookings
     ) fct_bookings_rows
-    LEFT OUTER JOIN
+    INNER JOIN
       default_schema.dim_listings_latest
     ON
       fct_bookings_rows.listing = dim_listings_latest.listing_id
@@ -151,7 +151,7 @@ query_f0a43242:
         dim_listings_latest.capacity AS listing__capacity_latest
         , SUM(fct_bookings_rows.__bookings) AS bookings
       FROM fct_bookings_rows
-      LEFT OUTER JOIN
+      INNER JOIN
         default_schema.dim_listings_latest
       ON
         fct_bookings_rows.listing = dim_listings_latest.listing_id
@@ -178,7 +178,7 @@ query_f0a43242:
         dim_listings_latest.capacity AS listing__capacity_latest
         , SUM(fct_views_rows.__views) AS views
       FROM fct_views_rows
-      LEFT OUTER JOIN
+      INNER JOIN
         default_schema.dim_listings_latest
       ON
         fct_views_rows.listing = dim_listings_latest.listing_id

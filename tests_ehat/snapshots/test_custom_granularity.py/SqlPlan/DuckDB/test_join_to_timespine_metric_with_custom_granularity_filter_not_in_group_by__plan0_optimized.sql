@@ -22,7 +22,7 @@ WITH filtered_mf_time_spine AS (
     fct_bookings_rows.ds__day AS metric_time__day
     , SUM(fct_bookings_rows.__bookings_join_to_time_spine) AS __bookings_join_to_time_spine
   FROM fct_bookings_rows
-  LEFT OUTER JOIN
+  INNER JOIN
     ***************************.mf_time_spine
   ON
     fct_bookings_rows.ds__day = mf_time_spine.ds

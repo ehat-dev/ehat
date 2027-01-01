@@ -85,6 +85,7 @@ Column names in the generated SQL are the same as in MetricFlow, including `mf_i
   Databricks, DuckDB and PostgreSQL
 - Leave out more comments about internal steps, such as `Combine Aggregated Outputs`. Also write `trips.fare` instead of
   `trips.fare AS fare` next to joins, except on BigQuery and ClickHouse, and no double brackets in percentiles
+- Write `INNER JOIN` instead of `LEFT OUTER JOIN` if a filter on the joined table removes the rows without a match anyway
 
 ### Fixed
 

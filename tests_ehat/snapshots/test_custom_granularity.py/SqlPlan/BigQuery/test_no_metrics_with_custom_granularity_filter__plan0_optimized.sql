@@ -8,7 +8,7 @@ sql_engine: BigQuery
 SELECT
   TIMESTAMP_TRUNC(dim_listings_latest.created_at, day) AS listing__ds__day
 FROM ***************************.dim_listings_latest
-LEFT OUTER JOIN
+INNER JOIN
   ***************************.mf_time_spine
 ON
   TIMESTAMP_TRUNC(dim_listings_latest.created_at, day) = mf_time_spine.ds

@@ -18,7 +18,7 @@ WITH fct_bookings_rows AS (
     , AVG(fct_bookings_rows.__average_booking_value) AS average_booking_value
     , SUM(fct_bookings_rows.__bookings) AS bookings
   FROM fct_bookings_rows
-  LEFT OUTER JOIN
+  INNER JOIN
     ***************************.dim_listings_latest
   ON
     fct_bookings_rows.listing = dim_listings_latest.listing_id
