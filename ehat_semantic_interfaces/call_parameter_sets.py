@@ -86,7 +86,7 @@ class ExistsCallParameterSet:
         If it's the same for two conditions that aren't the same, it depends on the SQL and the warehouse if the difference
         matters, e.g. for `Key` in `payload:Key`. So that's an error for an `EACH`, and not a guess.
         """
-        return "".join((self.condition or "").split()).lower()
+        return "".join((self.condition or "").split()).casefold()
 
 
 @dataclass(frozen=True)

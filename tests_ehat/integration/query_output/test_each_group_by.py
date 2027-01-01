@@ -394,6 +394,13 @@ def _create_manifest_yaml() -> str:
             (),
             (("home", "app", "home", 2), ("shop", "web", "shop", 2), (None, None, None, 1)),
         ),
+        # The order has the customer itself.
+        (
+            ("revenue",),
+            ("EACH(customer__visits.page)", "EACH(order__customer__visits.device)"),
+            (),
+            (("home", "app", 30), ("shop", "web", 30), (None, None, 280)),
+        ),
         # Metrics with different filters, and metrics from metrics.
         (
             ("gift_revenue", "sale_revenue", "revenue"),
@@ -773,15 +780,17 @@ _ONE_FORM = "Write EACH\\(order__tags.tag_name\\)"
                 ("tag_name NOT IN ($$men's$$, $$women's$$)", "tag_name NOT IN ($$men's$$,$$women's$$)"),
                 ('"Weight" > 0', '"weight" > 0'),
                 ("tag_name = 'gift'", "tag_name = 'Gift'"),
+                # A lower-case sigma looks different at the end of a word.
+                ("tag_name <> 'εντός ΕΕ'", "tag_name <> 'ΕΝΤΌΣ ΕΕ'"),
             )
         ),
-        (
-            ("views",),
+        *(
             (
-                "EACH(tag__order__customer__visits.page WHERE page <> 'x')",
-                "EACH(order__customer__visits.device WHERE page<>'x')",
-            ),
-            "only differ in spaces, or in upper and lower case",
+                (metric_name,),
+                (f"EACH({path}.page WHERE page <> 'x')", "EACH(order__customer__visits.device WHERE page<>'x')"),
+                "only differ in spaces, or in upper and lower case",
+            )
+            for metric_name, path in (("views", "tag__order__customer__visits"), ("revenue", "customer__visits"))
         ),
         # Each of them is checked.
         (

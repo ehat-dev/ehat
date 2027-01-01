@@ -4,6 +4,7 @@ import logging
 from collections.abc import Sequence
 from dataclasses import replace
 
+from ehat_semantics.model.linkable_element_property import GroupByItemProperty
 from ehat_semantics.model.semantics.collection_lookup import Collection, CollectionField, CollectionLookup
 from ehat_semantics.model.semantics.linkable_element_set_base import AnnotatedSpec
 from ehat_semantics.specs.dimension_spec import DimensionSpec
@@ -61,7 +62,11 @@ class ExistsResolver:
         """Resolve the call, given the column for it and the group-by item of the entity that it starts with."""
         collection = self._find_each_collection(call, entity)
         field = self._find_each_field(call, collection)
-        rows = self._create_match(call.text, "EACH", call.rows, self._create_row_entity(entity), collection)
+        row_entity = self._create_row_entity(entity)
+        # e.g. for a metric of the orders, `order__customer` is the same as `customer`, so both are about the same visits.
+        if GroupByItemProperty.LOCAL in entity.property_set and GroupByItemProperty.JOINED not in entity.property_set:
+            row_entity = EntitySpec.create_from_reference(row_entity.reference)
+        rows = self._create_match(call.text, "EACH", call.rows, row_entity, collection)
         return EachGroupBy(
             specs=(DimensionSpec(element_name=column_name, entity_links=()),),
             field_names=(field.name,),
