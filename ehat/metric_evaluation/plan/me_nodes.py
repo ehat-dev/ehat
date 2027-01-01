@@ -352,11 +352,6 @@ class DerivedMetricsQueryNode(MetricQueryNode):
         if not __debug__:
             return
         assert len(self.computed_metric_specs) > 0
-        for passthrough_metric_spec in self.passthrough_metric_specs:
-            assert passthrough_metric_spec.metric_modifier.alias is None, LazyFormat(
-                "Passthrough metrics with an alias are not supported to simplify alias-collision handling",
-                passthrough_metric_spec=passthrough_metric_spec,
-            )
 
     @staticmethod
     def create(

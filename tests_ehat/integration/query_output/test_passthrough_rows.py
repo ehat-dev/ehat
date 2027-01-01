@@ -55,6 +55,28 @@ _DERIVED_METRICS: Mapping[str, tuple[str, Sequence[Mapping[str, str]]]] = {
         "COALESCE(renamed, 0)",
         [{"name": "twice_filled_bookings", "alias": "renamed"}],
     ),
+    "bookings_change": (
+        "COALESCE(bookings, 0) - COALESCE(last_week, 0)",
+        [{"name": "bookings"}, {"name": "bookings", "offset_window": "7 day", "alias": "last_week"}],
+    ),
+    "bookings_growth": (
+        "change / NULLIF(last_week, 0)",
+        [
+            {"name": "bookings_change", "alias": "change"},
+            {"name": "bookings", "offset_window": "7 day", "alias": "last_week"},
+        ],
+    ),
+    "views_change": (
+        "views - last_week",
+        [{"name": "views"}, {"name": "views", "offset_window": "7 day", "alias": "last_week"}],
+    ),
+    "views_growth": (
+        "change / NULLIF(last_week, 0)",
+        [
+            {"name": "views_change", "alias": "change"},
+            {"name": "views", "offset_window": "7 day", "alias": "last_week"},
+        ],
+    ),
 }
 
 
@@ -86,8 +108,10 @@ class _PassthroughMetricVisitor(DataflowPlanNodeVisitorWithDefaultHandler[Sequen
         (("account_balance", "first_day_balance_or_zero"), "user"),
         # The query for `bookings` also has an input of the other metric. That input should not be in the result.
         (("renamed_twice_filled_bookings", "bookings", "booking_payments"), "metric_time__day"),
+        # Both have an input that is called `last_week`, and one that is called `change`.
+        (("bookings_growth", "views_growth", "bookings"), "metric_time__day"),
     ],
-    ids=["same_model", "derived_input", "different_offsets", "every_date", "first_date", "requested_columns"],
+    ids=["same_model", "derived_input", "different_offsets", "every_date", "first_date", "requested_columns", "growth"],
 )
 def test_shared_query_keeps_missing_values(
     it_helpers: IntegrationTestHelpers,
@@ -178,8 +202,20 @@ def test_shared_query_keeps_metric_variants_apart(
     assert_data_tables_equal(actual=shared, expected=separate)
 
 
+@pytest.mark.parametrize(
+    "metric_names, expected_passthrough_metric_names",
+    [
+        (("bookings_minus_views", "views_minus_bookings", "bookings", "listings"), ["bookings"]),
+        # The bookings of last week are an input of `bookings_change` and of `bookings_growth`.
+        (("bookings_growth",), ["bookings"]),
+    ],
+    ids=["same_inputs", "shifted_input"],
+)
 def test_shared_metric_is_passed_through_once(
-    it_helpers: IntegrationTestHelpers, simple_semantic_manifest: PydanticSemanticManifest
+    it_helpers: IntegrationTestHelpers,
+    simple_semantic_manifest: PydanticSemanticManifest,
+    metric_names: Sequence[str],
+    expected_passthrough_metric_names: Sequence[str],
 ) -> None:
     """Two metrics computed from the same inputs must not both return a shared input, e.g. `bookings`.
 
@@ -187,20 +223,14 @@ def test_shared_metric_is_passed_through_once(
     this checks the plan as well.
     """
     manifest = simple_semantic_manifest.copy(deep=True)
-    derived_metric_names = ("bookings_minus_views", "views_minus_bookings")
-    for name in derived_metric_names:
-        expr, input_metrics = _DERIVED_METRICS[name]
+    for name, (expr, input_metrics) in _DERIVED_METRICS.items():
         manifest.metrics.append(
             PydanticMetric.parse_obj(
                 {"name": name, "type": "derived", "type_params": {"expr": expr, "metrics": list(input_metrics)}}
             )
         )
     engine = EhatEngine(semantic_manifest_lookup=SemanticManifestLookup(manifest), sql_client=it_helpers.sql_client)
-    result = engine.query(
-        EhatQueryRequest.create(
-            metric_names=(*derived_metric_names, "bookings", "listings"), group_by_names=("metric_time__day",)
-        )
-    )
+    result = engine.query(EhatQueryRequest.create(metric_names=metric_names, group_by_names=("metric_time__day",)))
 
     passthrough_visitor = _PassthroughMetricVisitor()
     passthrough_metric_names: list[str] = []
@@ -209,4 +239,5 @@ def test_shared_metric_is_passed_through_once(
         node = nodes_to_check.pop()
         passthrough_metric_names.extend(node.accept(passthrough_visitor))
         nodes_to_check.extend(node.parent_nodes)
-    assert passthrough_metric_names == ["bookings"]
+    if passthrough_metric_names != expected_passthrough_metric_names:
+        pytest.fail(f"Expected {expected_passthrough_metric_names}, got {passthrough_metric_names}")
