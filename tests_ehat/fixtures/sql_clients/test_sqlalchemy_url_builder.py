@@ -101,8 +101,8 @@ def test_clickhouse_url_keeps_warehouse_database() -> None:
     assert url.host == "localhost"
     assert url.port == 8123
     assert url.database == "ehat"
-    assert "join_use_nulls" not in url.query
-    assert url.query["data_type_default_nullable"] == "1"
+    # `join_use_nulls` has to come from the compiled SQL.
+    assert not url.query
 
 
 def test_bigquery_url() -> None:

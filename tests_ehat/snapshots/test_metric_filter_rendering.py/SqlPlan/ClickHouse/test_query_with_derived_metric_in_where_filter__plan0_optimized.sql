@@ -38,7 +38,7 @@ WITH dim_listings_latest_rows AS (
 )
 
 SELECT
-  SUM(dim_listings_latest_rows.__listings) AS listings
+  CASE WHEN COUNT(*) > 0 THEN SUM(dim_listings_latest_rows.__listings) END AS listings
 FROM dim_listings_latest_rows
 INNER JOIN views_times_booking_value_by_listing
   ON dim_listings_latest_rows.listing = views_times_booking_value_by_listing.listing

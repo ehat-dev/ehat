@@ -9,7 +9,7 @@ FROM (
     subq_8.__family_bookings AS family_bookings
   FROM (
     SELECT
-      SUM(subq_7.__family_bookings) AS __family_bookings
+      CASE WHEN COUNT(*) > 0 THEN SUM(subq_7.__family_bookings) END AS __family_bookings
     FROM (
       SELECT
         subq_6.__family_bookings

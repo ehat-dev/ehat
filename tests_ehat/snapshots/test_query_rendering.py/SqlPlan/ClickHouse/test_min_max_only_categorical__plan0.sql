@@ -9,8 +9,8 @@ SELECT
   , subq_3.listing__country_latest__max
 FROM (
   SELECT
-    MIN(subq_2.listing__country_latest) AS listing__country_latest__min
-    , MAX(subq_2.listing__country_latest) AS listing__country_latest__max
+    CASE WHEN COUNT(*) > 0 THEN MIN(subq_2.listing__country_latest) END AS listing__country_latest__min
+    , CASE WHEN COUNT(*) > 0 THEN MAX(subq_2.listing__country_latest) END AS listing__country_latest__max
   FROM (
     SELECT
       subq_1.listing__country_latest

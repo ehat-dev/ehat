@@ -23,7 +23,7 @@ WITH fct_visits_rows AS (
 
 , overall_visits AS (
   SELECT
-    SUM(__visits) AS __visits
+    CASE WHEN COUNT(*) > 0 THEN SUM(__visits) END AS __visits
   FROM fct_visits_with_mf_time_spine
   WHERE metric_time__alien_day = '2020-01-01'
 )
@@ -52,13 +52,13 @@ WITH fct_visits_rows AS (
 
 , overall_buys AS (
   SELECT
-    SUM(__buys) AS __buys
+    CASE WHEN COUNT(*) > 0 THEN SUM(__buys) END AS __buys
   FROM fct_buys_with_fct_visits
   WHERE metric_time__alien_day = '2020-01-01' AND mf_internal_uuid__row_number = 1
 )
 
 SELECT
-  CAST(MAX(overall_buys.__buys) AS Nullable(Float64)) / CAST(NULLIF(MAX(overall_visits.__visits), 0) AS Nullable(Float64)) AS visit_buy_conversion_rate_7days
+  CAST(CASE WHEN COUNT(*) > 0 THEN MAX(overall_buys.__buys) END AS Nullable(Float64)) / CAST(NULLIF(CASE WHEN COUNT(*) > 0 THEN MAX(overall_visits.__visits) END, 0) AS Nullable(Float64)) AS visit_buy_conversion_rate_7days
 FROM overall_visits
 CROSS JOIN overall_buys
 SETTINGS join_use_nulls = 1

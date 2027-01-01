@@ -15,8 +15,8 @@ WITH fct_bookings_rows AS (
 
 , overall_fct_bookings AS (
   SELECT
-    AVG(fct_bookings_rows.__average_booking_value) AS average_booking_value
-    , SUM(fct_bookings_rows.__bookings) AS bookings
+    CASE WHEN COUNT(*) > 0 THEN AVG(fct_bookings_rows.__average_booking_value) END AS average_booking_value
+    , CASE WHEN COUNT(*) > 0 THEN SUM(fct_bookings_rows.__bookings) END AS bookings
   FROM fct_bookings_rows
   INNER JOIN ***************************.dim_listings_latest
     ON fct_bookings_rows.listing = dim_listings_latest.listing_id
@@ -25,13 +25,13 @@ WITH fct_bookings_rows AS (
 
 , overall_booking_value AS (
   SELECT
-    SUM(booking_value) AS booking_value
+    CASE WHEN COUNT(*) > 0 THEN SUM(booking_value) END AS booking_value
   FROM ***************************.fct_bookings
   WHERE is_instant
 )
 
 SELECT
-  (MAX(overall_fct_bookings.average_booking_value) * MAX(overall_fct_bookings.bookings) / NULLIF(MAX(overall_booking_value.booking_value), 0)) AS instant_lux_booking_value_rate
+  (CASE WHEN COUNT(*) > 0 THEN MAX(overall_fct_bookings.average_booking_value) END * CASE WHEN COUNT(*) > 0 THEN MAX(overall_fct_bookings.bookings) END / NULLIF(CASE WHEN COUNT(*) > 0 THEN MAX(overall_booking_value.booking_value) END, 0)) AS instant_lux_booking_value_rate
 FROM overall_fct_bookings
 CROSS JOIN overall_booking_value
 SETTINGS join_use_nulls = 1

@@ -9,14 +9,14 @@ FROM (
     CAST(subq_12.bookings AS Nullable(Float64)) / CAST(NULLIF(subq_12.listings, 0) AS Nullable(Float64)) AS bookings_per_listing
   FROM (
     SELECT
-      MAX(subq_5.bookings) AS bookings
-      , MAX(subq_11.listings) AS listings
+      CASE WHEN COUNT(*) > 0 THEN MAX(subq_5.bookings) END AS bookings
+      , CASE WHEN COUNT(*) > 0 THEN MAX(subq_11.listings) END AS listings
     FROM (
       SELECT
         subq_4.__bookings AS bookings
       FROM (
         SELECT
-          SUM(subq_3.__bookings) AS __bookings
+          CASE WHEN COUNT(*) > 0 THEN SUM(subq_3.__bookings) END AS __bookings
         FROM (
           SELECT
             subq_2.__bookings
@@ -243,7 +243,7 @@ FROM (
         subq_10.__listings AS listings
       FROM (
         SELECT
-          SUM(subq_9.__listings) AS __listings
+          CASE WHEN COUNT(*) > 0 THEN SUM(subq_9.__listings) END AS __listings
         FROM (
           SELECT
             subq_8.__listings

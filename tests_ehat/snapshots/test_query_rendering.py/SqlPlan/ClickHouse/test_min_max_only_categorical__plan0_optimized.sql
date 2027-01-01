@@ -5,8 +5,8 @@ docstring:
 sql_engine: ClickHouse
 ---
 SELECT
-  MIN(listing__country_latest) AS listing__country_latest__min
-  , MAX(listing__country_latest) AS listing__country_latest__max
+  CASE WHEN COUNT(*) > 0 THEN MIN(listing__country_latest) END AS listing__country_latest__min
+  , CASE WHEN COUNT(*) > 0 THEN MAX(listing__country_latest) END AS listing__country_latest__max
 FROM (
   SELECT
     country AS listing__country_latest

@@ -31,6 +31,8 @@ poetry run pytest tests/
 
 ClickHouse support is **experimental**. Compiled SQL carries `SETTINGS join_use_nulls = 1`
 so unmatched outer-join cells are SQL NULL rather than ClickHouse's type defaults (`0`, `''`).
+A total without a group checks `COUNT(*) > 0`, so it is NULL over no rows, as in other engines. To keep such totals fast,
+include `COUNT(*)` in projections.
 `FINAL` for ReplacingMergeTree tables is not emitted, and the engine is not wired into the
 hosted Semantic Layer.
 

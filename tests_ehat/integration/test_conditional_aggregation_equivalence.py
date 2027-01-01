@@ -8,7 +8,8 @@ import pytest
 
 from ehat.dataflow.optimizer.dataflow_optimizer_factory import DataflowPlanOptimization
 from ehat.engine.ehat_engine import EhatQueryRequest
-from ehat.protocols.sql_client import SqlClient, SqlEngine
+from ehat.protocols.sql_client import SqlClient
+from ehat.sql.optimizer.optimization_levels import SqlOptimizationLevel
 from ehat_semantic_interfaces.naming.keywords import METRIC_TIME_ELEMENT_NAME
 from tests_ehat.fixtures.manifest_fixtures import EhatEngineTestFixture, SemanticManifestSetup
 from tests_ehat.sql.compare_data_table import assert_data_tables_equal
@@ -163,25 +164,15 @@ def test_conditional_aggregation_equivalence(
     logged_errors = [rec.getMessage() for rec in caplog.records if rec.levelno >= logging.ERROR]
     assert not logged_errors, f"Unexpected ERROR logs for {case_name}: {logged_errors}"
 
-    is_clickhouse_scalar = sql_client.sql_engine_type is SqlEngine.CLICKHOUSE and len(group_by_names) == 0
     if expect_no_full_outer_join:
         assert (
             "FULL OUTER JOIN" not in ex_opt.sql_statement.sql.upper()
         ), f"Expected FULL OUTER JOIN elimination for {case_name}:\n{ex_opt.sql_statement.sql}"
-        if is_clickhouse_scalar:
-            assert (
-                "CROSS JOIN" in ex_opt.sql_statement.sql.upper()
-            ), f"Expected ClickHouse scalar CROSS JOIN fallback for {case_name}:\n{ex_opt.sql_statement.sql}"
-        else:
-            assert (
-                "CROSS JOIN" not in ex_opt.sql_statement.sql.upper()
-            ), f"Expected CROSS JOIN elimination for {case_name}:\n{ex_opt.sql_statement.sql}"
+        assert (
+            "CROSS JOIN" not in ex_opt.sql_statement.sql.upper()
+        ), f"Expected CROSS JOIN elimination for {case_name}:\n{ex_opt.sql_statement.sql}"
 
-    assert (
-        len(ex_opt.sql_statement.sql) <= len(ex_base.sql_statement.sql)
-        or not expect_no_full_outer_join
-        or is_clickhouse_scalar
-    )
+    assert len(ex_opt.sql_statement.sql) <= len(ex_base.sql_statement.sql) or not expect_no_full_outer_join
 
     assert res_base.result_df is not None
     assert res_opt.result_df is not None
@@ -194,6 +185,36 @@ def test_conditional_aggregation_equivalence(
         compare_names_using_lowercase=True,
         sort_columns=False,
     )
+
+
+@pytest.mark.parametrize("sql_optimization_level", (SqlOptimizationLevel.O0, SqlOptimizationLevel.default_level()))
+def test_totals_over_no_rows(
+    ehat_engine_test_fixture_mapping: Mapping[SemanticManifestSetup, EhatEngineTestFixture],
+    create_source_tables: bool,
+    sql_optimization_level: SqlOptimizationLevel,
+) -> None:
+    """A total over no rows is NULL, except for a count or a metric that fills NULLs."""
+    expected_totals = {
+        "booking_value": None,
+        "instant_booking_value": None,
+        "average_booking_value": None,
+        "max_booking_value": None,
+        "bookings_fill_nulls_with_0_without_time_spine": 0,
+        "bookers": 0,
+    }
+    result = (
+        ehat_engine_test_fixture_mapping[SemanticManifestSetup.SIMPLE_MANIFEST]
+        .ehat_engine.query(
+            EhatQueryRequest.create(
+                metric_names=tuple(expected_totals),
+                where_constraints=("{{ Dimension('listing__country_latest') }} = 'nowhere'",),
+                sql_optimization_level=sql_optimization_level,
+            )
+        )
+        .result_df
+    )
+    assert result is not None
+    assert tuple(dict(zip(result.column_names, row)) for row in result.rows) == (expected_totals,)
 
 
 @pytest.mark.duckdb_only

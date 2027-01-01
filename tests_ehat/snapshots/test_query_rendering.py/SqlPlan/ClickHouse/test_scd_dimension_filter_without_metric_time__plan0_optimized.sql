@@ -3,7 +3,7 @@ test_filename: test_query_rendering.py
 sql_engine: ClickHouse
 ---
 SELECT
-  SUM(fct_bookings_rows.__family_bookings) AS family_bookings
+  CASE WHEN COUNT(*) > 0 THEN SUM(fct_bookings_rows.__family_bookings) END AS family_bookings
 FROM (
   SELECT
     toStartOfDay(ds) AS metric_time__day

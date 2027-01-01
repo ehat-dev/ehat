@@ -11,7 +11,7 @@ FROM (
     subq_6.__bookings AS bookings
   FROM (
     SELECT
-      SUM(subq_5.__bookings) AS __bookings
+      CASE WHEN COUNT(*) > 0 THEN SUM(subq_5.__bookings) END AS __bookings
     FROM (
       SELECT
         subq_4.__bookings

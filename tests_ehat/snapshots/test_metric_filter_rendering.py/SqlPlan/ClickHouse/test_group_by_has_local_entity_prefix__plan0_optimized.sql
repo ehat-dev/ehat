@@ -20,7 +20,7 @@ WITH dim_listings_latest_rows AS (
 )
 
 SELECT
-  SUM(dim_listings_latest_rows.__listings) AS listings
+  CASE WHEN COUNT(*) > 0 THEN SUM(dim_listings_latest_rows.__listings) END AS listings
 FROM dim_listings_latest_rows
 INNER JOIN average_booking_value_by_user
   ON dim_listings_latest_rows.user = average_booking_value_by_user.listing__user

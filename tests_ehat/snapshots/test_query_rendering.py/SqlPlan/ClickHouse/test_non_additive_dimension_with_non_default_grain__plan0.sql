@@ -11,7 +11,7 @@ FROM (
     subq_6.__total_account_balance_first_day_of_month AS total_account_balance_first_day_of_month
   FROM (
     SELECT
-      SUM(subq_5.__total_account_balance_first_day_of_month) AS __total_account_balance_first_day_of_month
+      CASE WHEN COUNT(*) > 0 THEN SUM(subq_5.__total_account_balance_first_day_of_month) END AS __total_account_balance_first_day_of_month
     FROM (
       SELECT
         subq_4.__total_account_balance_first_day_of_month

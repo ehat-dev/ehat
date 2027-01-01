@@ -11,7 +11,7 @@ FROM (
     COALESCE(subq_12.__buys_fill_nulls_with_0, 0) AS visit_buy_conversions
   FROM (
     SELECT
-      SUM(subq_11.__buys_fill_nulls_with_0) AS __buys_fill_nulls_with_0
+      CASE WHEN COUNT(*) > 0 THEN SUM(subq_11.__buys_fill_nulls_with_0) END AS __buys_fill_nulls_with_0
     FROM (
       SELECT
         subq_10.__buys_fill_nulls_with_0

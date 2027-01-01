@@ -37,7 +37,7 @@ from ehat.dataflow.optimizer.conditional_aggregation.conditional_aggregation_opt
 from ehat.dataflow.optimizer.dataflow_optimizer_factory import DataflowPlanOptimization
 from ehat.engine.ehat_engine import EhatQueryRequest
 from ehat.plan_conversion.to_sql_plan.dataflow_to_subquery import DataflowNodeToSqlSubqueryVisitor
-from ehat.protocols.sql_client import SqlClient, SqlEngine
+from ehat.protocols.sql_client import SqlEngine
 from ehat.sql.optimizer.optimization_levels import SqlOptimizationLevel
 from ehat.sql.render.big_query import BigQuerySqlPlanRenderer
 from ehat.sql.render.clickhouse import ClickHouseSqlPlanRenderer
@@ -228,7 +228,6 @@ def test_two_differently_filtered_metrics_emit_union_where_and_idempotency(
 
 def test_scalar_totals_replaces_cross_join(
     ehat_engine_test_fixture_mapping: Mapping[SemanticManifestSetup, EhatEngineTestFixture],
-    sql_client: SqlClient,
 ) -> None:
     """Empty group-by scalar totals collapse `CROSS JOIN` into one ungrouped conditional aggregation."""
     fixture = ehat_engine_test_fixture_mapping[SemanticManifestSetup.SIMPLE_MANIFEST]
@@ -251,12 +250,7 @@ def test_scalar_totals_replaces_cross_join(
     )
 
     assert "CROSS JOIN" in ex_base.sql_statement.sql.upper()
-    if sql_client.sql_engine_type is SqlEngine.CLICKHOUSE:
-        # ClickHouse retains filtered scalar CROSS JOIN subqueries to preserve non-nullable `0` empty semantics.
-        assert "CROSS JOIN" in ex_opt.sql_statement.sql.upper()
-        assert "CASE" not in ex_opt.sql_statement.sql.upper()
-    else:
-        assert "CROSS JOIN" not in ex_opt.sql_statement.sql.upper()
+    assert "CROSS JOIN" not in ex_opt.sql_statement.sql.upper()
     assert "GROUP BY" not in ex_opt.sql_statement.sql.upper()
     assert len(_collect(ex_opt.dataflow_plan.sink_node).conditional_nodes) == 1
 
@@ -361,8 +355,7 @@ def test_clickhouse_and_bigquery_rendering_and_shadowing_guard(
     assert "FULL OUTER JOIN" not in ch_ratio_sql.upper()
     assert "THEN fct_bookings.booking_value" in ch_ratio_sql
 
-    # ClickHouse scalar totals (`group_by=()`): avoids `CASE WHEN` Nullable promotion via `CROSS JOIN` fallback
-    # so empty non-nullable aggregates preserve ClickHouse's `0` empty-input semantics.
+    # Totals without a group-by item also take a single pass on ClickHouse.
     ex_scalar = fixture.ehat_engine.explain(
         EhatQueryRequest.create(
             metric_names=("instant_booking_value", "booking_value"),
@@ -376,8 +369,7 @@ def test_clickhouse_and_bigquery_rendering_and_shadowing_guard(
         optimization_level=SqlOptimizationLevel.O5,
     ).sql_plan
     ch_scalar_sql = ClickHouseSqlPlanRenderer().render_sql_plan(ch_scalar_plan).sql
-    assert "CROSS JOIN" in ch_scalar_sql.upper()
-    assert "CASE" not in ch_scalar_sql.upper()
+    assert ch_scalar_sql.upper().count("SELECT") == 1
 
     # ClickHouse shadowing guard: if an output metric alias collides with a filter column (`booking__is_instant`),
     # the optimizer must refuse to merge!

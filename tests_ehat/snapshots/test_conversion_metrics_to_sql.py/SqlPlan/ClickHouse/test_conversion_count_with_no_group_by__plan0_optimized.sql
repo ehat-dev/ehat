@@ -26,7 +26,7 @@ WITH fct_buys_with_fct_visits AS (
 )
 
 SELECT
-  COALESCE(SUM(__buys_fill_nulls_with_0), 0) AS visit_buy_conversions
+  COALESCE(CASE WHEN COUNT(*) > 0 THEN SUM(__buys_fill_nulls_with_0) END, 0) AS visit_buy_conversions
 FROM fct_buys_with_fct_visits
 WHERE mf_internal_uuid__row_number = 1
 SETTINGS join_use_nulls = 1
