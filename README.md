@@ -133,18 +133,48 @@ A metric that fills missing dates works as in other group-bys: a tag has no row 
 a date without any orders is 0 in the row with NULL.
 
 An order with a gift tag and a sale tag is in both rows, so **the rows can add up to more than the total**. Here, they're
-330 and the total is 310. `overlapping_group_by` in the result is the name of this column, so that an app knows not to show
-the rows as parts of a whole.
+330 and the total is 310. `overlapping_group_bys` in the result has the names of these columns, so that an app knows not to
+show the rows as parts of a whole. It's empty if nothing can overlap.
 
 To use only some of the tags, add a condition: `EACH(order__tags.tag_name WHERE weight > 2)`. It works like the one in
 `EXISTS`. Orders without such a tag are in the row with NULL. A filter of the query is different, as it selects orders: with
 `EXISTS(order__tags WHERE tag_name = 'gift')`, the result still has a row for the other tags of these orders.
 
 `EACH` works together with other group-bys, several metrics and in saved queries. To order by it, repeat it in the order-by,
-such as `-EACH(order__tags.tag_name)`. `list_collections` returns the fields that can be used.
+such as `-EACH(order__tags.tag_name)`.
 
-A query can have one `EACH`, and it can't group by a date of the tags yet. Every metric needs the order, and can't be about
-the tags themselves. Group the number of tags by `tag__tag_name`, in a separate query.
+`list_group_bys(metric_names)` also returns the `EACH(...)` that these metrics can use. The name is the text for the query, and
+`groups_can_overlap` is true for those.
+
+It can't group by a date of the tags yet. Every metric needs the order, and can't be about the tags themselves. Group the
+number of tags by `tag__tag_name`, in a separate query.
+
+### More than one `EACH`
+
+With two tables, there's a row for each combination that an order has, and the order counts once in each:
+
+```
+EACH(order__tags.tag_name), EACH(order__items.product__category)
+```
+
+The row for `gift` and `toys` is the same query with both filters: `EXISTS(order__tags WHERE tag_name = 'gift')` and
+`EXISTS(order__items WHERE product__category = 'toys')`. NULL in one column means that the order has no value there.
+
+Two fields of the same table are about the same tag:
+
+```
+EACH(order__tags.tag_name), EACH(order__tags.color)
+```
+
+The row for `gift` and `red` has the orders with a red gift tag: `EXISTS(order__tags WHERE tag_name = 'gift' AND color = 'red')`.
+An order with a blue gift tag and a red sale tag isn't in it.
+
+This needs the same name before the dot and the same condition. Spaces and upper or lower case don't matter, but
+`weight > 2` and `2 < weight` are different conditions. With different conditions, the tags can be different ones, as with two
+tables.
+
+If a field is used with two conditions, the second column is called `each_order__tags__tag_name__2`. The condition can be left
+out in the order-by if only one of them is possible.
 
 ### Split an amount instead
 

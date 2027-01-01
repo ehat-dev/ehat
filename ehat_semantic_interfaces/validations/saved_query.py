@@ -205,8 +205,12 @@ class SavedQueryRule(SemanticManifestValidationRule[SemanticManifestT], Generic[
         for order_by in saved_query.query_params.order_by:
             # e.g. `-EACH(order__tags.tag_name)`
             order_by_each_call = parse_each(order_by.removeprefix("-"))
-            if order_by_each_call is not None and order_by_each_call.can_order_by(
-                [each_call for each_call in each_calls if each_call is not None]
+            if (
+                order_by_each_call is not None
+                and order_by_each_call.find_for_order_by(
+                    [each_call for each_call in each_calls if each_call is not None]
+                )
+                is not None
             ):
                 continue
             result = SavedQueryRule.parse_query_item(

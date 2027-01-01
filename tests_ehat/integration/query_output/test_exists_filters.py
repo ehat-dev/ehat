@@ -744,12 +744,18 @@ def test_listed_collections(engine: EhatEngine) -> None:
         "customer__reviews": {"reviewed_at", "review"},
     }:
         pytest.fail(f"Unexpected collections: {path_to_fields}")
-    if any("tag" in str(item) for item in engine.list_group_bys(metric_names=["orders"])):
-        pytest.fail("Collections must not be listed as a group-by")
+    group_bys = engine.list_group_bys(metric_names=["orders"])
+    if any("tag" in str(group_by) and not group_by.groups_can_overlap for group_by in group_bys):
+        pytest.fail("Collections must not be listed as a normal group-by")
 
     # Reviews don't have an order.
     common_paths = {collection.dunder_name for collection in engine.list_collections(["orders", "reviews"])}
     if common_paths != {"customer__orders", "customer__reviews"}:
+        pytest.fail(f"Unexpected collections: {common_paths}")
+
+    # Only some of the metrics have `customer`. All of them have `order__customer`.
+    common_paths = {collection.dunder_name for collection in engine.list_collections(["orders", "tag_count"])}
+    if common_paths != {"order__tags", "order__order_notes", "order__customer__orders", "order__customer__reviews"}:
         pytest.fail(f"Unexpected collections: {common_paths}")
 
     for collection in engine.list_collections(["orders"]):

@@ -46,7 +46,7 @@ class EachResolver:
         self._metric_nodes = self._query_node.inclusive_ancestors().simple_metric_nodes
         self._exists_resolver = ExistsResolver(manifest_lookup.collection_lookup)
 
-    def resolve(self, call: EachCallParameterSet, entity_pattern: SpecPattern) -> EachResolution:
+    def resolve(self, call: EachCallParameterSet, column_name: str, entity_pattern: SpecPattern) -> EachResolution:
         """Resolve the call. The pattern describes the entity that has the rows, e.g. `order`."""
         entity_resolution = self._resolve_entity(entity_pattern, GroupByItemResolutionDag(self._query_node))
         issue_set = EhatQueryResolutionIssueSet()
@@ -57,7 +57,7 @@ class EachResolver:
             if entity is None:
                 issue_set = entity_resolution.issue_set
             else:
-                each = self._exists_resolver.resolve_each(call, entity)
+                each = self._exists_resolver.resolve_each(call, column_name, entity)
         except InvalidExistsException as e:
             issue_set = EhatQueryResolutionIssueSet.from_issue(
                 CollectionIssue.create(

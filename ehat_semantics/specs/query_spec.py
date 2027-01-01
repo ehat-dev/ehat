@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import itertools
 from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Optional, Tuple
@@ -60,8 +61,8 @@ class EhatQuerySpec(SerializableDataclass):
     entity_specs: Tuple[EntitySpec, ...] = ()
     time_dimension_specs: Tuple[TimeDimensionSpec, ...] = ()
     group_by_metric_specs: Tuple[GroupByMetricSpec, ...] = ()
-    # Describes the item in `dimension_specs` that is from an `EACH(...)`, if there is one.
-    each: Optional[EachGroupBy] = None
+    # Describes the items in `dimension_specs` that are from an `EACH(...)`.
+    each_group_bys: Tuple[EachGroupBy, ...] = ()
     order_by_specs: Tuple[OrderBySpec, ...] = ()
     time_range_constraint: Optional[TimeRangeConstraint] = None
     limit: Optional[int] = None
@@ -87,12 +88,13 @@ class EhatQuerySpec(SerializableDataclass):
         )
 
     @property
-    def overlapping_group_by(self) -> Optional[str]:
-        """The column of an `EACH(...)` in the result. A row of the source can be in many of its groups.
+    def overlapping_group_bys(self) -> Tuple[str, ...]:
+        """The columns of all `EACH(...)` in the result. A row of the source can be in many of their groups.
 
         The groups don't add up to the total, so don't show them as parts of it, e.g. in a pie chart.
         """
-        return self.each.spec.dunder_name if self.each is not None else None
+        each_specs = set(itertools.chain.from_iterable(each.specs for each in self.each_group_bys))
+        return tuple(spec.dunder_name for spec in self.dimension_specs if spec in each_specs)
 
     def with_time_range_constraint(self, time_range_constraint: Optional[TimeRangeConstraint]) -> EhatQuerySpec:
         """Return a query spec that's the same as self but with a different time_range_constraint."""
@@ -102,7 +104,7 @@ class EhatQuerySpec(SerializableDataclass):
             entity_specs=self.entity_specs,
             time_dimension_specs=self.time_dimension_specs,
             group_by_metric_specs=self.group_by_metric_specs,
-            each=self.each,
+            each_group_bys=self.each_group_bys,
             order_by_specs=self.order_by_specs,
             time_range_constraint=time_range_constraint,
             limit=self.limit,

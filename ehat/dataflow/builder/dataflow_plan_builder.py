@@ -267,7 +267,9 @@ class DataflowPlanBuilder:
             )
         )
 
-        option_set = replace(option_set, query_filter_specs=query_level_filter_specs, each=query_spec.each)
+        option_set = replace(
+            option_set, query_filter_specs=query_level_filter_specs, each_group_bys=query_spec.each_group_bys
+        )
         predicate_pushdown_state = PredicatePushdownState.create(
             time_range_constraint=query_spec.time_range_constraint,
             where_filter_specs=(),
@@ -505,7 +507,7 @@ class DataflowPlanBuilder:
         base_required_linkable_specs = self.__get_required_linkable_specs(
             queried_linkable_specs=queried_linkable_specs,
             filter_specs=base_filters,
-            each=option_set.each,
+            each_group_bys=option_set.each_group_bys,
         )
         base_spec = SimpleMetricInputSpec(
             element_name=base_simple_metric_recipe.simple_metric_input.name,
@@ -1844,16 +1846,18 @@ class DataflowPlanBuilder:
         queried_linkable_specs: LinkableSpecSet,
         filter_specs: Sequence[WhereFilterSpec],
         spec_properties: Optional[SimpleMetricInputSpecProperties] = None,
-        each: Optional[EachGroupBy] = None,
+        each_group_bys: Sequence[EachGroupBy] = (),
     ) -> LinkableSpecSet:
         """Get all required linkable specs for this query, including extraneous linkable specs.
 
         Extraneous linkable specs are specs that are used in this phase that should not show up in the final result
         unless it was already a requested spec in the query, e.g., a linkable spec used in where constraint is extraneous.
         """
-        if each is not None:
+        if len(each_group_bys) > 0:
             queried_linkable_specs = LinkableSpecSet.create_from_specs(
-                each.replace_with_row_entity(queried_linkable_specs.as_instance_spec_set).linkable_specs
+                EachGroupBy.replace_with_row_entities(
+                    each_group_bys, queried_linkable_specs.as_instance_spec_set
+                ).linkable_specs
             )
 
         linkable_spec_sets_to_merge: List[LinkableSpecSet] = []
@@ -2369,7 +2373,7 @@ class DataflowPlanBuilder:
                 *(predicate for offset in input_offsets for predicate in offset.where_filter_specs),
             ),
             spec_properties=spec_properties,
-            each=option_set.each,
+            each_group_bys=option_set.each_group_bys,
         )
 
         if closing_time_spec is not None:
@@ -2595,7 +2599,7 @@ class DataflowPlanBuilder:
                 if filter_spec not in filter_specs_after_snapshot
             ),
             filter_specs_after_snapshot=filter_specs_after_snapshot,
-            each=option_set.each,
+            each_group_bys=option_set.each_group_bys,
         )
 
         aggregate_node = AggregateSimpleMetricInputsNode.create(
@@ -2715,14 +2719,14 @@ class DataflowPlanBuilder:
         filter_specs_after_closing: Sequence[WhereFilterSpec] = (),
         filter_specs_after_snapshot: Sequence[WhereFilterSpec] = (),
         distinct: bool = False,
-        each: Optional[EachGroupBy] = None,
+        each_group_bys: Sequence[EachGroupBy] = (),
     ) -> DataflowPlanNode:
         """Adds standard pre-aggegation steps after building source node and before aggregation.
 
         If `closing_time_spec` is set, only the rows at its latest value remain after `where_filter_specs` are applied.
         `filter_specs_after_closing` run on those rows, so they can't change which time is the latest.
         For a metric with a non-additive dimension, `filter_specs_after_snapshot` run on the selected snapshot rows.
-        If `each` is set, its groups are joined at the end, as this repeats rows.
+        The groups of `each_group_bys` are joined at the end, as this repeats rows.
         """
         output_node = source_node
         non_additive_dimension_spec = spec_properties.non_additive_dimension_spec if spec_properties else None
@@ -2739,9 +2743,9 @@ class DataflowPlanBuilder:
         # conflicts for elements not needed in the query.
         specs_to_keep_before_constraints = self._get_specs_to_keep_before_constraints(
             output_node=output_node,
-            specs_to_keep_for_aggregation=each.replace_with_row_entity(specs_to_keep_for_aggregation)
-            if each is not None
-            else specs_to_keep_for_aggregation,
+            specs_to_keep_for_aggregation=EachGroupBy.replace_with_row_entities(
+                each_group_bys, specs_to_keep_for_aggregation
+            ),
             where_filter_specs=(*where_filter_specs, *filter_specs_after_closing, *filter_specs_after_snapshot),
             time_range_constraint=time_range_constraint,
             spec_properties=spec_properties,
@@ -2785,7 +2789,7 @@ class DataflowPlanBuilder:
             if len(filter_specs_after_snapshot) > 0:
                 output_node = WhereFilterNode.create(parent_node=output_node, filter_specs=filter_specs_after_snapshot)
 
-        if each is not None:
+        for each in each_group_bys:
             output_node = JoinToEachNode.create(parent_node=output_node, each=each)
 
         output_node = SelectorNode.create(

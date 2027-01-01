@@ -74,6 +74,8 @@ from ehat_semantic_interfaces.enum_extension import assert_values_exhausted
 from ehat_semantic_interfaces.implementations.elements.dimension import PydanticDimensionTypeParams
 from ehat_semantic_interfaces.implementations.filters.where_filter import PydanticWhereFilter
 from ehat_semantic_interfaces.naming.keywords import DUNDER, METRIC_TIME_ELEMENT_NAME
+from ehat_semantic_interfaces.protocols.dimension import Dimension as SemanticManifestDimension
+from ehat_semantic_interfaces.protocols.entity import Entity as SemanticManifestEntity
 from ehat_semantic_interfaces.references import (
     DimensionReference,
     EntityReference,
@@ -252,9 +254,9 @@ class EhatQueryResult:
     result_df: Optional[EhatDataTable] = None
 
     @property
-    def overlapping_group_by(self) -> Optional[str]:
-        """See `EhatQuerySpec.overlapping_group_by`."""
-        return self.query_spec.overlapping_group_by
+    def overlapping_group_bys(self) -> tuple[str, ...]:
+        """See `EhatQuerySpec.overlapping_group_bys`."""
+        return self.query_spec.overlapping_group_bys
 
 
 @dataclass(frozen=True)
@@ -268,9 +270,9 @@ class EhatExplainResult:
     sql_statement: SqlPlanRenderResult
 
     @property
-    def overlapping_group_by(self) -> Optional[str]:
-        """See `EhatQuerySpec.overlapping_group_by`."""
-        return self.query_spec.overlapping_group_by
+    def overlapping_group_bys(self) -> tuple[str, ...]:
+        """See `EhatQuerySpec.overlapping_group_bys`."""
+        return self.query_spec.overlapping_group_bys
 
 
 class AbstractEhatEngine(ABC):
@@ -391,15 +393,17 @@ class AbstractEhatEngine(ABC):
         include_derived_time_granularities: bool = False,
         order_by: GroupByOrderByAttribute = GroupByOrderByAttribute.DUNDER_NAME,
     ) -> list[Entity | Dimension]:
-        """List all group bys in the semantic manifest, with optional filters."""
+        """List all group bys in the semantic manifest, with optional filters.
+
+        With metrics, this includes e.g. `EACH(order__tags.tag_name)`, where `groups_can_overlap` is true.
+        """
         pass
 
     @abstractmethod
     def list_collections(self, metric_names: list[str]) -> list[Collection]:
-        """List what can be used with `EXISTS` in a filter of these metrics, and with `EACH` in the group-by.
+        """List what can be used with `EXISTS` in a filter of these metrics.
 
-        e.g. `order__tags` for `EXISTS(order__tags WHERE tag_name = 'gift')` and `EACH(order__tags.tag_name)`. There can be
-        many of those for each order, so their fields can't be used like the ones in `list_group_bys()`.
+        e.g. `order__tags` for `EXISTS(order__tags WHERE tag_name = 'gift')`. To group by the tags, see `list_group_bys()`.
         """
         pass
 
@@ -793,39 +797,81 @@ class EhatEngine(AbstractEhatEngine):
         return sorted(set(entities), key=lambda x: x.default_search_and_sort_attribute)
 
     def list_collections(self, metric_names: list[str]) -> list[Collection]:  # noqa: D102
+        return [
+            Collection(
+                dunder_name=name,
+                field_names=collection.clear_field_names,
+                semantic_model_reference=collection.model_reference,
+            )
+            for name, _, collection in self._find_collections(metric_names)
+        ]
+
+    def _find_collections(self, metric_names: Sequence[str]) -> Sequence[tuple[str, AnnotatedSpec, EntityCollection]]:
+        """Return the names of the collections that all of the metrics have, with the entity that each of them is for."""
         group_by_item_set = self._semantic_manifest_lookup.metric_lookup.get_common_group_by_items(
             metric_references=tuple(MetricReference(element_name=mname) for mname in metric_names),
             set_filter=GroupByItemSetFilter.create(
                 any_properties_allowlist=ENTITY_WITH_ANY_PROPERTIES,
             ),
         )
-        name_to_collections: dict[str, list[EntityCollection]] = defaultdict(list)
-        # Those that have the rows of a metric. They have one value for each row, so `EACH` can't be used.
-        metric_row_names: set[str] = set()
+        short_names = {
+            entity.element_name for entity in group_by_item_set.annotated_specs if len(entity.spec.entity_links) == 0
+        }
+        name_to_matches: dict[str, list[tuple[AnnotatedSpec, EntityCollection]]] = defaultdict(list)
         for entity in group_by_item_set.annotated_specs:
-            # e.g. for a metric of the orders, `order__customer` is the same as `customer`.
-            if GroupByItemProperty.LOCAL in entity.property_set and len(entity.spec.entity_links) > 0:
+            # e.g. for a metric of the orders, `order__customer` is the same as `customer`. Together with a metric of the tags,
+            # only `order__customer` can be used.
+            if (
+                GroupByItemProperty.LOCAL in entity.property_set
+                and len(entity.spec.entity_links) > 0
+                and entity.element_name in short_names
+            ):
                 continue
             for collection in self._semantic_manifest_lookup.collection_lookup.get_collections(entity):
-                name = DUNDER.join((entity.spec.dunder_name, collection.name))
-                name_to_collections[name].append(collection)
-                if self._semantic_manifest_lookup.collection_lookup.has_one_row(collection, entity):
-                    metric_row_names.add(name)
-        return [
-            Collection(
-                dunder_name=name,
-                field_names=collections[0].clear_field_names,
-                each_field_names=tuple(
-                    self._semantic_manifest_lookup.collection_lookup.get_each_field_names(collections[0])
+                name_to_matches[DUNDER.join((entity.spec.dunder_name, collection.name))].append((entity, collection))
+        return tuple(
+            (name, *matches[0])
+            for name, matches in sorted(name_to_matches.items(), key=lambda item: item[0])
+            # The others would be an error in a query.
+            if len(matches) == 1 and matches[0][1].unsupported_reason is None
+        )
+
+    def _create_each_dimensions(self, metric_names: Sequence[str]) -> Sequence[Dimension]:
+        """Return the `EACH(...)` that can be used in a group-by of these metrics."""
+        collection_lookup = self._semantic_manifest_lookup.collection_lookup
+        dimensions: list[Dimension] = []
+        for name, entity, collection in self._find_collections(metric_names):
+            # A metric of the tags has one value for each row, so those are normal group-bys.
+            if collection_lookup.has_one_row(collection, entity):
+                continue
+            for field in collection_lookup.get_each_fields(collection):
+                semantic_model = self._semantic_manifest_lookup.semantic_model_lookup.get_by_reference(
+                    field.model_reference
                 )
-                if name not in metric_row_names
-                else (),
-                semantic_model_reference=collections[0].model_reference,
-            )
-            for name, collections in sorted(name_to_collections.items())
-            # The others would be an error in a filter.
-            if len(collections) == 1 and collections[0].unsupported_reason is None
-        ]
+                assert semantic_model is not None
+                elements: Sequence[SemanticManifestDimension | SemanticManifestEntity] = (
+                    *semantic_model.dimensions,
+                    *semantic_model.entities,
+                )
+                (element,) = (item for item in elements if item.reference.element_name == field.element_name)
+                each_text = f"EACH({name}.{field.name})"
+                dimensions.append(
+                    Dimension(
+                        name=each_text,
+                        dunder_name=each_text,
+                        description=element.description,
+                        type=DimensionType.CATEGORICAL,
+                        entity_links=(),
+                        type_params=None,
+                        metadata=None,
+                        semantic_model_reference=field.model_reference,
+                        config=element.config,
+                        expr=element.expr,
+                        label=element.label,
+                        groups_can_overlap=True,
+                    )
+                )
+        return dimensions
 
     def _filter_linkable_entities(self, group_by_item_set: BaseGroupByItemSet) -> list[Entity]:
         entities: list[Entity] = []
@@ -954,9 +1000,11 @@ class EhatEngine(AbstractEhatEngine):
                     any_properties_denylist=without_any_of,
                 ),
             )
-            group_bys: Sequence = self._filter_linkable_entities(
-                group_by_item_set=group_by_item_set
-            ) + self._filter_simple_linkable_dimensions(group_by_item_set=group_by_item_set)
+            group_bys: Sequence = (
+                *self._filter_linkable_entities(group_by_item_set=group_by_item_set),
+                *self._filter_simple_linkable_dimensions(group_by_item_set=group_by_item_set),
+                *self._create_each_dimensions(metric_names),
+            )
         else:
             # TODO: better support for querying entities without metrics; include entities here at that time
             group_bys = self.list_dimensions()

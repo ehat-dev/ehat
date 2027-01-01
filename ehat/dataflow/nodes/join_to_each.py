@@ -22,7 +22,8 @@ class JoinToEachNode(DataflowPlanNode):
     """Repeat each row for each of its groups in an `EACH(order__tags.tag_name)`, and add the group.
 
     A row without a group is kept, and has NULL. As rows are repeated, this has to be the last step before rows are
-    aggregated. Anything that matches rows, such as a conversion metric, has to see each of them once.
+    aggregated. Anything that matches rows, such as a conversion metric, has to see each of them once. Several of these nodes in
+    a row add a group for each combination, as each of them has a group at most once for a row.
 
     Attributes:
         each: The groups. The parent node has to output the entity `each.rows.row_entity`.

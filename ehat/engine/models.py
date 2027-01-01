@@ -102,6 +102,9 @@ class Dimension(SearchableElement):
     is_partition: bool = False
     expr: Optional[str] = None
     label: Optional[str] = None
+    # Whether a row can be in many of the groups, so that they don't add up to the total. This is for group-bys such as
+    # `EACH(order__tags.tag_name)`, which have this text as the name.
+    groups_can_overlap: bool = False
 
     @classmethod
     def from_pydantic(
@@ -184,23 +187,21 @@ class Entity(SearchableElement):
     def default_search_and_sort_attribute(self) -> str:  # noqa: D102
         return self.name if self.role is None else self.role
 
+    @property
+    def groups_can_overlap(self) -> bool:
+        """See `Dimension.groups_can_overlap`."""
+        return False
+
 
 @dataclass(frozen=True)
 class Collection(SearchableElement):
-    """Rows that an entity can have many of, such as the tags of an order. Used with `EXISTS` and `EACH`."""
+    """Rows that an entity can have many of, such as the tags of an order. They can only be used in a filter."""
 
     # The name in a filter, e.g. `order__tags`.
     dunder_name: str
     # The names of the fields in the condition, e.g. `tag_name`, or `label__color` for a field that's one link further.
     field_names: Tuple[str, ...]
-    # The fields for `EACH`. Without dates, and empty if a metric already has one of these rows for each of its own.
-    each_field_names: Tuple[str, ...]
     semantic_model_reference: SemanticModelReference
-
-    @property
-    def group_by_example(self) -> Optional[str]:
-        """A group-by to start from, e.g. `EACH(order__tags.tag_name)`. `None` if there's no field for it."""
-        return f"EACH({self.dunder_name}.{self.each_field_names[0]})" if len(self.each_field_names) > 0 else None
 
     @property
     def filter_example(self) -> str:

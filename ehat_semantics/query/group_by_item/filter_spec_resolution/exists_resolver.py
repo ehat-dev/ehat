@@ -79,14 +79,14 @@ class ExistsResolver:
             self._find_collection("EXISTS", call, collections),
         )
 
-    def resolve_each(self, call: EachCallParameterSet, entity: AnnotatedSpec) -> EachGroupBy:
-        """Resolve the call, given the group-by item of the entity that it starts with."""
+    def resolve_each(self, call: EachCallParameterSet, column_name: str, entity: AnnotatedSpec) -> EachGroupBy:
+        """Resolve the call, given the column for it and the group-by item of the entity that it starts with."""
         collection = self._find_each_collection(call, entity)
         field = self._find_each_field(call, collection)
         rows = self._create_match(call.text, "EACH", call.rows, self._create_row_entity(entity), collection)
         return EachGroupBy(
-            spec=DimensionSpec(element_name=call.column_name, entity_links=()),
-            field_name=field.name,
+            specs=(DimensionSpec(element_name=column_name, entity_links=()),),
+            field_names=(field.name,),
             rows=replace(rows, fields=tuple(dict.fromkeys((field, *rows.fields)))),
         )
 
@@ -104,7 +104,7 @@ class ExistsResolver:
                 if len(fields) == 0
                 else "EACH can't group by a date yet."
             )
-            names = ", ".join(self._collection_lookup.get_each_field_names(collection))
+            names = ", ".join(field.name for field in self._collection_lookup.get_each_fields(collection))
             raise InvalidExistsException(f"{problem} The fields for EACH({call.rows.path}. ...) are: {names}.")
         return fields[0]
 

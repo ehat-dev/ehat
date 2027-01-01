@@ -7,7 +7,7 @@ from typing import Optional, Sequence, Tuple
 
 import pytest
 
-from ehat_semantic_interfaces.call_parameter_sets import InvalidExistsException
+from ehat_semantic_interfaces.call_parameter_sets import EachCallParameterSet, InvalidExistsException
 from ehat_semantic_interfaces.implementations.filters.where_filter import PydanticWhereFilter
 from ehat_semantic_interfaces.parsing.where_filter.exists_template import ExistsTemplate, parse_each
 
@@ -162,3 +162,40 @@ def test_invalid_each(group_by_item: str, message: str) -> None:  # noqa: D103
     with pytest.raises(InvalidExistsException) as exception_info:
         parse_each(group_by_item)
     assert message in str(exception_info.value)
+
+
+@pytest.mark.parametrize(
+    "condition, other_condition, is_same",
+    (
+        ("weight > 2", " weight>2", True),
+        ("Weight > 2 AND LOWER(a) = 'x'", "weight > 2 and lower( a )='x'", True),
+        ("weight > 2", "weight > 3", False),
+        ("a = 'x y'", "a = 'xy'", False),
+        ("a = 'x'", "a = 'X'", False),
+        ('"a" = 1', '"A" = 1', False),
+        # Keys have upper and lower case in some warehouses.
+        ("payload:Key = 1", "payload:key = 1", False),
+        ("a = 12", "a = 1 2", False),
+        ("a = 1", None, False),
+    ),
+)
+def test_same_each(condition: str, other_condition: Optional[str], is_same: bool) -> None:
+    """Fields with the same condition are about the same row, so the conditions are compared."""
+    calls = []
+    for text in (condition, other_condition):
+        call = parse_each("EACH(a__b.c" + (f" WHERE {text})" if text is not None else ")"))
+        assert call is not None
+        calls.append(call)
+    column_names = tuple(EachCallParameterSet.get_column_names(calls).values())
+    if column_names != (("each_a__b__c",) if is_same else ("each_a__b__c", "each_a__b__c__2")):
+        pytest.fail(f"Unexpected names: {column_names}")
+
+
+def test_each_column_names() -> None:
+    """Two paths and fields can have the same text when they're joined."""
+    calls = tuple(
+        parse_each(text) for text in ("EACH(a__b.c__d)", "EACH(a__b__c.d)", "EACH(a__b.c)", "EACH(a__b.c__d)")
+    )
+    column_names = tuple(EachCallParameterSet.get_column_names([call for call in calls if call is not None]).values())
+    if column_names != ("each_a__b__c__d", "each_a__b__c__d__2", "each_a__b__c"):
+        pytest.fail(f"Unexpected names: {column_names}")

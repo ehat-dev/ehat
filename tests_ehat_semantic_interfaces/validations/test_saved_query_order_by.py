@@ -107,22 +107,29 @@ def test_invalid_order_by_due_to_bare_metric(  # noqa: D103
     )
 
 
+_TWO_CONDITIONS = "EACH(listing__views.source WHERE a = 1); EACH(listing__views.source WHERE a = 2)"
+
+
 @pytest.mark.parametrize(
-    "group_by_item, order_by_item, expected_message",
+    "group_by_items, order_by_item, expected_message",
     (
         ("EACH(listing__views.source)", "EACH(listing__views.source)", None),
         ("EACH(listing__views.source WHERE a = 1)", "-EACH(listing__views.source WHERE a = 1)", None),
         ("EACH(listing__views.source WHERE a = 1)", "-EACH(listing__views.source)", None),
         ("EACH(listing__views.source)", "EACH(listing__views.source WHERE a = 1)", "An error occurred while parsing"),
         ("EACH(listing__views.source)", "EACH(listing__views.country)", "An error occurred while parsing"),
+        ("EACH(listing__views.source)", "EACH(listing__bookings.source)", "An error occurred while parsing"),
         ("EACH(listing__views)", None, "Can't read EACH(listing__views)"),
         ("EXISTS(listing__views)", None, "In a group-by, write EACH(listing__views"),
         ("EACH(listing__views.source)", "EACH(listing__views)", "Can't read EACH(listing__views)"),
+        ("EACH(listing__views.source); EACH(listing__views.country)", "EACH(listing__views.country)", None),
+        (_TWO_CONDITIONS, "EACH(listing__views.source WHERE a=2)", None),
+        (_TWO_CONDITIONS, "EACH(listing__views.source)", "in the order-by isn't clear. Write one of: EACH(listing"),
     ),
 )
 def test_each(
     simple_semantic_manifest__with_primary_transforms: PydanticSemanticManifest,
-    group_by_item: str,
+    group_by_items: str,
     order_by_item: Optional[str],
     expected_message: Optional[str],
 ) -> None:
@@ -134,7 +141,7 @@ def test_each(
             description="Example description.",
             query_params=PydanticSavedQueryQueryParams(
                 metrics=["listings"],
-                group_by=[group_by_item],
+                group_by=group_by_items.split("; "),
                 order_by=[order_by_item] if order_by_item is not None else [],
             ),
         ),

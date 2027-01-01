@@ -124,7 +124,7 @@ class CollectionLookup:
             # A field of the order is the same for all of its tags, so a condition on it belongs outside of the `EXISTS`.
             if link.reference == entity_reference:
                 continue
-            for linked_model in self._semantic_models:
+            for linked_model in self._semantic_model_lookup.entity_index.get(EntityReference(link.name), ()):
                 if (
                     # With a role, a link to the same model is to another row, e.g. to the manager of an employee.
                     (linked_model.reference != model.reference or link.role is not None)
@@ -205,10 +205,10 @@ class CollectionLookup:
             and collection.entity_reference.element_name == entity.element_name
         )
 
-    def get_each_field_names(self, collection: Collection) -> Sequence[str]:
+    def get_each_fields(self, collection: Collection) -> Sequence[CollectionField]:
         """The fields that can be used in `EACH(...)`."""
-        date_names = {field.name for field in collection.fields if self.is_date(field)}
-        return tuple(name for name in collection.clear_field_names if name not in date_names)
+        clear_names = set(collection.clear_field_names)
+        return tuple(field for field in collection.fields if field.name in clear_names and not self.is_date(field))
 
     def get_group_by_name(self, collection: Collection, field: CollectionField) -> str:
         """The normal name of a field, for metrics that have one row of the collection for each of their rows.

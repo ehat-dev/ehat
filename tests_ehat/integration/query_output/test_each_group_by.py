@@ -6,11 +6,14 @@ Uses the tables of `test_exists_filters`, and the items of the orders. Balls and
     1      ball, doll
     2      ball, pen
     3      pen
+
+Order 1 also has a box, which has no category.
 """
 
 from __future__ import annotations
 
 import datetime
+import itertools
 import logging
 import re
 from collections.abc import Iterator, Mapping, Sequence
@@ -32,6 +35,7 @@ from ehat.sql.render.postgres import PostgresSQLSqlPlanRenderer
 from ehat.sql.render.redshift import RedshiftSqlPlanRenderer
 from ehat.sql.render.snowflake import SnowflakeSqlPlanRenderer
 from ehat.sql.render.sql_plan_renderer import DefaultSqlPlanRenderer
+from ehat_semantic_interfaces.references import SemanticModelReference
 from tests_ehat.integration.conftest import IntegrationTestHelpers
 from tests_ehat.integration.query_output.test_exists_dimensions import fail_if_an_optimizer_fails  # noqa: F401
 from tests_ehat.integration.query_output.test_exists_filters import (
@@ -57,6 +61,8 @@ _Row = Tuple[object, ...]
 _TAG = "EACH(order__tags.tag_name)"
 _HEAVY_TAG = "EACH(order__tags.tag_name WHERE weight > 2)"
 _CATEGORY = "EACH(order__items.product__category)"
+_WEIGHT = "EACH(order__tags.weight)"
+_AUTHOR = "EACH(order__order_notes.author)"
 
 _MORE_TABLES_SQL = """
 CREATE TABLE $schema.fo_items AS SELECT * FROM (VALUES
@@ -65,6 +71,9 @@ CREATE TABLE $schema.fo_items AS SELECT * FROM (VALUES
 CREATE TABLE $schema.fo_products AS SELECT * FROM (VALUES
     ('ball', 'toys'), ('doll', 'toys'), ('pen', 'office'), ('box', NULL)
 ) AS t (product_id, category);
+CREATE TABLE $schema.fo_visits AS SELECT * FROM (VALUES
+    (1, 'c1', 'home', 'app'), (2, 'c1', 'shop', 'web')
+) AS t (visit_id, customer_id, page, device);
 CREATE TABLE $schema.fo_tag_views AS SELECT * FROM (VALUES (1, 1), (2, 1), (3, 6)) AS t (view_id, tag_id);
 """
 
@@ -85,6 +94,16 @@ semantic_model:
     - {name: product, type: primary, expr: product_id}
   dimensions:
     - {name: category, type: categorical}
+---
+semantic_model:
+  name: visits
+  node_relation: {schema_name: $schema, alias: fo_visits}
+  entities:
+    - {name: visit, type: primary, expr: visit_id}
+    - {name: customer, type: foreign, expr: customer_id}
+  dimensions:
+    - {name: page, type: categorical}
+    - {name: device, type: categorical}
 ---
 semantic_model:
   name: tag_views
@@ -125,33 +144,49 @@ saved_query:
     group_by: ["EACH(order__tags.tag_name WHERE weight > 2)"]
     order_by: ["-EACH(order__tags.tag_name WHERE weight > 2)"]
     where: ["EXISTS(order__tags WHERE tag_name IS NOT NULL)"]
+---
+saved_query:
+  name: revenue_by_tag_and_category
+  query_params:
+    metrics: [revenue]
+    group_by: ["EACH(order__tags.tag_name WHERE weight > 0)", "EACH(order__items.product__category)"]
+    order_by: ["-EACH(order__items.product__category)", "-EACH(order__tags.tag_name)"]
+    limit: 4
+    where: ["EXISTS(order__tags WHERE tag_name IS NOT NULL)"]
 """
 
 # The orders in each group, as normal dimensions of the orders. Grouping by a tag has to be the same as filtering by these.
-_ORDERS_IN_GROUP: Mapping[str, Mapping[Optional[str], str]] = {
-    _TAG: {
-        "gift": "order_id IN (SELECT t.order_id FROM $schema.fo_order_tags t WHERE t.tag_name = 'gift')",
-        "sale": "order_id IN (SELECT t.order_id FROM $schema.fo_order_tags t WHERE t.tag_name = 'sale')",
-        None: "order_id NOT IN (1, 2, 3)",
+# Fields of the same rows are in one key. All others are independent, so any of them can be combined.
+_ORDERS_IN_GROUP: Mapping[Tuple[str, ...], Mapping[_Row, str]] = {
+    (_TAG,): {
+        ("gift",): "order_id IN (SELECT t.order_id FROM $schema.fo_order_tags t WHERE t.tag_name = 'gift')",
+        ("sale",): "order_id IN (SELECT t.order_id FROM $schema.fo_order_tags t WHERE t.tag_name = 'sale')",
+        (None,): "order_id NOT IN (1, 2, 3)",
     },
-    _HEAVY_TAG: {
-        "gift": "order_id IN (SELECT t.order_id FROM $schema.fo_order_tags t WHERE t.tag_name = 'gift' AND t.weight > 2)",
-        "sale": "order_id IN (SELECT t.order_id FROM $schema.fo_order_tags t WHERE t.tag_name = 'sale' AND t.weight > 2)",
-        None: "order_id NOT IN (1, 2)",
+    (_HEAVY_TAG,): {("gift",): "order_id = 1", ("sale",): "order_id = 2", (None,): "order_id NOT IN (1, 2)"},
+    (_CATEGORY,): {("toys",): "order_id IN (1, 2)", ("office",): "order_id IN (2, 3)", (None,): "order_id IN (4, 5)"},
+    (_AUTHOR,): {("a",): "order_id = 1", ("b",): "order_id = 4", (None,): "order_id NOT IN (1, 4)"},
+    (_TAG, _WEIGHT): {
+        ("gift", 1.0): "order_id IN (1, 2)",
+        ("gift", 3.0): "order_id = 1",
+        ("gift", 5.0): "order_id = 1",
+        ("sale", 1.0): "order_id = 3",
+        ("sale", 5.0): "order_id = 2",
+        (None, 1.0): "order_id = 5",
+        (None, None): "order_id = 4",
     },
-    _CATEGORY: {"toys": "order_id IN (1, 2)", "office": "order_id IN (2, 3)", None: "order_id IN (4, 5)"},
 }
 
 
-def _get_group_dimension_name(each: str, group: Optional[str]) -> str:
-    return f"in_group_{tuple(_ORDERS_IN_GROUP).index(each)}_{group}".lower()
+def _get_group_dimension_name(each_names: Tuple[str, ...], group: _Row) -> str:
+    return f"in_group_{tuple(_ORDERS_IN_GROUP).index(each_names)}_{tuple(_ORDERS_IN_GROUP[each_names]).index(group)}"
 
 
 @pytest.fixture
 def engine(it_helpers: IntegrationTestHelpers, exists_filters_engine: EhatEngine) -> Iterator[EhatEngine]:  # noqa: F811
     """An engine for the tables in the description of this file."""
     schema = it_helpers.source_schema
-    table_names = ("items", "products", "tag_views")
+    table_names = ("items", "products", "visits", "tag_views")
     for table_name in table_names:
         it_helpers.sql_client.execute(f"DROP TABLE IF EXISTS {schema}.fo_{table_name}")
     for statement in Template(_MORE_TABLES_SQL).substitute(schema=schema).strip().split(";")[:-1]:
@@ -164,8 +199,8 @@ def engine(it_helpers: IntegrationTestHelpers, exists_filters_engine: EhatEngine
 def _create_manifest_yaml() -> str:
     status_dimension = "    - {name: status, type: categorical}\n"
     group_dimensions = "".join(
-        f'    - {{name: {_get_group_dimension_name(each, group)}, type: categorical, expr: "{expr}"}}\n'
-        for each, group_to_expr in _ORDERS_IN_GROUP.items()
+        f'    - {{name: {_get_group_dimension_name(each_names, group)}, type: categorical, expr: "{expr}"}}\n'
+        for each_names, group_to_expr in _ORDERS_IN_GROUP.items()
         for group, expr in group_to_expr.items()
     )
     # Counts can be written as `COUNT(x)`. Tag 7 has no name.
@@ -257,6 +292,96 @@ def _create_manifest_yaml() -> str:
             (),
             (("a", 3, 3), (None, 5, 4)),
         ),
+        # Two tables. Order 1 has 3 tags and 3 items, and counts once. Order 2 has 2 tags and 2 categories.
+        (
+            ("revenue", "orders"),
+            (_TAG, _CATEGORY),
+            (),
+            (
+                *(("gift", "toys", 30, 2), ("gift", "office", 20, 1), ("sale", "toys", 20, 1)),
+                *(("sale", "office", 60, 2), (None, None, 240, 2)),
+            ),
+        ),
+        # Order 4 has an author and no tags, and orders 2 and 3 have tags and no author.
+        (
+            ("revenue",),
+            (_AUTHOR, _TAG),
+            (),
+            (("a", "gift", 10), (None, "gift", 20), (None, "sale", 60), ("b", None, 80), (None, None, 160)),
+        ),
+        # Two fields of a tag. Order 2 has a gift tag and a tag with weight 5, but no gift tag with weight 5. The tag of order 5
+        # has no name, and order 4 has no tags.
+        (
+            ("revenue",),
+            (_TAG, _WEIGHT),
+            (),
+            (
+                *(("gift", 1, 30), ("gift", 3, 10), ("gift", 5, 10), ("sale", 1, 40), ("sale", 5, 20)),
+                *((None, 1, 160), (None, None, 80)),
+            ),
+        ),
+        # The same condition. Without the parentheses around it, the light tags would be used too.
+        (
+            ("revenue",),
+            (
+                "EACH(order__tags.weight WHERE weight = 3 OR weight = 5)",
+                "each(order__tags.tag_name where Weight=3 or weight=5)",
+            ),
+            (),
+            ((3, "gift", 10), (5, "gift", 10), (5, "sale", 20), (None, None, 280)),
+        ),
+        # Two fields of an item. The product is known for all of them, and the category isn't for the box.
+        (
+            ("orders",),
+            (_CATEGORY, "EACH(order__items.product)"),
+            (),
+            (("toys", "ball", 2), ("toys", "doll", 1), ("office", "pen", 2), (None, "box", 1), (None, None, 2)),
+        ),
+        # Different conditions, so the tags can be different ones.
+        (
+            ("revenue",),
+            (_TAG, _HEAVY_TAG),
+            (),
+            (("gift", "gift", 10), ("gift", "sale", 20), ("sale", "sale", 20), ("sale", None, 40), (None, None, 240)),
+        ),
+        (
+            ("revenue",),
+            ("EACH(order__tags.label WHERE tag_name = 'gift')", "EACH(order__tags.label WHERE tag_name = 'Gift')"),
+            (),
+            (("gift", None, 30), (None, None, 280)),
+        ),
+        # Three of them, with a normal group-by. The two fields of a tag don't have to be next to each other.
+        (
+            ("revenue",),
+            (_TAG, _CATEGORY, "order__status", _WEIGHT),
+            (_IS_GIFT,),
+            (
+                *(("gift", "toys", "open", 1, 30), ("gift", "toys", "open", 3, 10), ("gift", "toys", "open", 5, 10)),
+                *(
+                    ("gift", "office", "open", 1, 20),
+                    ("sale", "toys", "open", 5, 20),
+                    ("sale", "office", "open", 5, 20),
+                ),
+            ),
+        ),
+        # Tags of the order, and reviews of the customer.
+        (
+            ("revenue",),
+            (_TAG, "EACH(customer__reviews.review)"),
+            (),
+            (("gift", 1, 30), ("sale", 1, 20), ("sale", 2, 40), (None, 2, 80), (None, None, 160)),
+        ),
+        # Two names for the same customer, so this is about one visit. Customer c1 has two, and no visit to the shop in the app.
+        (
+            ("views",),
+            (
+                "EACH(tag__order__customer__visits.page)",
+                "EACH(order__customer__visits.device)",
+                "EACH(order__customer__visits.page)",
+            ),
+            (),
+            (("home", "app", "home", 2), ("shop", "web", "shop", 2), (None, None, None, 1)),
+        ),
         # Metrics with different filters, and metrics from metrics.
         (
             ("gift_revenue", "sale_revenue", "revenue"),
@@ -324,16 +449,16 @@ def check_same_as_filter_on_the_group(
     engine: EhatEngine,
     it_helpers: IntegrationTestHelpers,
     metric_names: Sequence[str],
-    each: str,
+    independent_each: Sequence[Tuple[str, ...]],
     group_by_names: Sequence[str],
     where: Sequence[str],
 ) -> int:
     """Check each row against a query without `EACH` that's filtered by the orders in the group.
 
-    Returns the number of rows.
+    `independent_each` has keys of `_ORDERS_IN_GROUP`. Returns the number of rows.
     """
     expected_rows: list[str] = []
-    each_column_name = ""
+    each_column_names: Sequence[str] = ()
     actual: list[Tuple[str, Sequence[str], Sequence[_Row]]] = []
     for level, optimizations in (
         (SqlOptimizationLevel.O0, frozenset[DataflowPlanOptimization]()),
@@ -343,7 +468,7 @@ def check_same_as_filter_on_the_group(
         result = engine.explain(
             EhatQueryRequest.create(
                 metric_names=metric_names,
-                group_by_names=(*group_by_names, each),
+                group_by_names=(*group_by_names, *itertools.chain.from_iterable(independent_each)),
                 where_constraints=where,
                 time_constraint_start=_DAY_1,
                 time_constraint_end=_DAY_3,
@@ -351,19 +476,22 @@ def check_same_as_filter_on_the_group(
                 dataflow_plan_optimizations=optimizations,
             )
         )
-        each_column_name = result.overlapping_group_by or ""
+        each_column_names = result.overlapping_group_bys
         sql_plan = result.convert_to_sql_plan_result.sql_plan
         for sql in (result.sql_statement.sql, PostgresSQLSqlPlanRenderer().render_sql_plan(sql_plan).sql):
             data_table = it_helpers.sql_client.query(sql)
             actual.append((sql, data_table.column_names, data_table.rows))
 
-    for group in _ORDERS_IN_GROUP[each]:
-        in_group = f"{{{{ Dimension('order__{_get_group_dimension_name(each, group)}') }}}}"
+    for groups in itertools.product(*(_ORDERS_IN_GROUP[each_names] for each_names in independent_each)):
+        in_groups = tuple(
+            f"{{{{ Dimension('order__{_get_group_dimension_name(each_names, group)}') }}}}"
+            for each_names, group in zip(independent_each, groups, strict=True)
+        )
         expected = engine.query(
             EhatQueryRequest.create(
                 metric_names=metric_names,
                 group_by_names=group_by_names,
-                where_constraints=(*where, in_group),
+                where_constraints=(*where, *in_groups),
                 time_constraint_start=_DAY_1,
                 time_constraint_end=_DAY_3,
                 sql_optimization_level=SqlOptimizationLevel.O0,
@@ -371,9 +499,8 @@ def check_same_as_filter_on_the_group(
             )
         ).result_df
         assert expected is not None
-        expected_rows.extend(
-            _get_rows_with_values(expected.column_names, expected.rows, metric_names, {each_column_name: group})
-        )
+        name_to_group = dict(zip(each_column_names, itertools.chain.from_iterable(groups), strict=True))
+        expected_rows.extend(_get_rows_with_values(expected.column_names, expected.rows, metric_names, name_to_group))
     for sql, column_names, rows in actual:
         actual_rows = _get_rows_with_values(column_names, rows, metric_names, {})
         if actual_rows != sorted(expected_rows):
@@ -382,10 +509,18 @@ def check_same_as_filter_on_the_group(
 
 
 @pytest.mark.parametrize(
+    "independent_each",
+    (((_TAG,),), ((_TAG,), (_CATEGORY,)), ((_TAG, _WEIGHT),), ((_TAG,), (_HEAVY_TAG,))),
+    ids=("one", "two_tables", "two_fields", "two_conditions"),
+)
+@pytest.mark.parametrize(
     "metric_names", tuple(zip(_METRIC_NAMES, (*_METRIC_NAMES[1:], _METRIC_NAMES[0]), strict=True)), ids="-".join
 )
 def test_same_as_filter_on_the_group(
-    engine: EhatEngine, it_helpers: IntegrationTestHelpers, metric_names: Sequence[str]
+    engine: EhatEngine,
+    it_helpers: IntegrationTestHelpers,
+    metric_names: Sequence[str],
+    independent_each: Sequence[Tuple[str, ...]],
 ) -> None:
     """Metrics are queried in pairs, as optimizers combine them. The filter has tags, a field and a date in one `OR`."""
     for group_by_names in ((), ("metric_time__day",), ("metric_time__day", "order", "order__status")):
@@ -395,7 +530,12 @@ def test_same_as_filter_on_the_group(
         if len(group_by_names) == 1 and "daily_orders" in metric_names:
             continue
         row_count = check_same_as_filter_on_the_group(
-            engine, it_helpers, metric_names, _TAG, group_by_names, (f"{_IS_GIFT} OR {_IS_DAY_3} OR {_IS_OPEN}",)
+            engine,
+            it_helpers,
+            metric_names,
+            independent_each,
+            group_by_names,
+            (f"{_IS_GIFT} OR {_IS_DAY_3} OR {_IS_OPEN}",),
         )
         if row_count == 0:
             pytest.fail("There are no rows to compare")
@@ -461,38 +601,65 @@ def test_filled_dates(engine: EhatEngine, it_helpers: IntegrationTestHelpers) ->
 
 
 @pytest.mark.parametrize(
-    "each, order_by_names, limit, expected_rows",
+    "group_by_names, order_by_names, limit, expected_rows",
     (
-        (_TAG, (f"-{_TAG}",), None, (("sale", 60), ("gift", 30), (None, 240))),
-        (_TAG, ("-revenue",), 2, ((None, 240), ("sale", 60))),
-        # The condition is optional, as there's one `EACH`.
-        (_HEAVY_TAG, (f"-{_TAG}",), 1, (("sale", 20),)),
-        (_HEAVY_TAG, (f"-{_HEAVY_TAG}",), 1, (("sale", 20),)),
+        ((_TAG,), (f"-{_TAG}",), None, (("sale", 60), ("gift", 30), (None, 240))),
+        ((_TAG,), ("-revenue",), 2, ((None, 240), ("sale", 60))),
+        # The condition is optional if it's clear.
+        ((_HEAVY_TAG,), (f"-{_TAG}",), 1, (("sale", 20),)),
+        ((_HEAVY_TAG,), (f"-{_HEAVY_TAG}",), 1, (("sale", 20),)),
+        ((_HEAVY_TAG,), ("-EACH(order__tags.tag_name where Weight>2)",), 1, (("sale", 20),)),
+        ((_HEAVY_TAG, _CATEGORY), (f"-{_TAG}", _CATEGORY), 2, (("sale", "office", 20), ("sale", "toys", 20))),
+        ((_TAG, _WEIGHT), (f"-{_WEIGHT}", _TAG), 2, (("gift", 5, 10), ("sale", 5, 20))),
+        # The same field with two conditions. Without a condition, it's the one that has none.
+        ((_HEAVY_TAG, _TAG), (_HEAVY_TAG, f"-{_TAG}"), 2, (("gift", "gift", 10), ("sale", "sale", 20))),
+        ((_TAG, _HEAVY_TAG), (f"-{_HEAVY_TAG}", f"-{_TAG}"), 2, (("sale", "sale", 20), ("gift", "sale", 20))),
     ),
 )
 def test_order_by(
     engine: EhatEngine,
-    each: str,
+    group_by_names: Sequence[str],
     order_by_names: Sequence[str],
     limit: Optional[int],
     expected_rows: Sequence[_Row],
 ) -> None:
-    """Checks the order of the rows, and the field that says that an order can be in many rows."""
+    """Checks the order of the rows."""
     result = engine.query(
         EhatQueryRequest.create(
-            metric_names=("revenue",), group_by_names=(each,), order_by_names=order_by_names, limit=limit
+            metric_names=("revenue",), group_by_names=group_by_names, order_by_names=order_by_names, limit=limit
         )
-    )
-    if result.result_df is None or tuple(result.result_df.rows) != tuple(expected_rows):
-        pytest.fail(f"Expected {expected_rows}, got {result.result_df}")
-    if result.overlapping_group_by != "each_order__tags__tag_name":
-        pytest.fail(f"Unexpected column: {result.overlapping_group_by}")
+    ).result_df
+    if result is None or tuple(result.rows) != tuple(expected_rows):
+        pytest.fail(f"Expected {expected_rows}, got {result}")
 
 
-def test_result_without_overlap(engine: EhatEngine) -> None:  # noqa: D103
-    result = engine.explain(EhatQueryRequest.create(metric_names=("revenue",), group_by_names=("order__status",)))
-    if result.overlapping_group_by is not None:
-        pytest.fail(f"Unexpected column: {result.overlapping_group_by}")
+@pytest.mark.parametrize(
+    "group_by_names, expected_names",
+    (
+        (("order__status",), ()),
+        (("order__status", _HEAVY_TAG), ("each_order__tags__tag_name",)),
+        (
+            (_TAG, _CATEGORY, "order__status", _WEIGHT),
+            ("each_order__tags__tag_name", "each_order__items__product__category", "each_order__tags__weight"),
+        ),
+        # A field with more than one condition.
+        (
+            (_TAG, _HEAVY_TAG, "EACH(order__tags.tag_name WHERE weight > 3)"),
+            ("each_order__tags__tag_name", "each_order__tags__tag_name__2", "each_order__tags__tag_name__3"),
+        ),
+    ),
+)
+def test_overlapping_group_bys(
+    engine: EhatEngine, group_by_names: Sequence[str], expected_names: Tuple[str, ...]
+) -> None:
+    """The names are the columns in the result, in the same order."""
+    request = EhatQueryRequest.create(metric_names=("revenue",), group_by_names=group_by_names)
+    result = engine.query(request)
+    assert result.result_df is not None
+    column_names = tuple(name for name in result.result_df.column_names if name.startswith("each_"))
+    for names in (result.overlapping_group_bys, engine.explain(request).overlapping_group_bys, column_names):
+        if names != expected_names:
+            pytest.fail(f"Expected {expected_names}, got {names}")
 
 
 def test_saved_query(engine: EhatEngine) -> None:
@@ -500,6 +667,14 @@ def test_saved_query(engine: EhatEngine) -> None:
     result = engine.query(EhatQueryRequest.create(saved_query_name="revenue_by_tag")).result_df
     if result is None or tuple(result.rows) != (("sale", 20), ("gift", 10), (None, 40)):
         pytest.fail(f"Unexpected result: {result}")
+
+
+def test_saved_query_with_two_each(engine: EhatEngine) -> None:
+    """Orders by the category and then by the tag."""
+    result = engine.query(EhatQueryRequest.create(saved_query_name="revenue_by_tag_and_category")).result_df
+    expected_rows = (("sale", "toys", 20), ("gift", "toys", 30), ("sale", "office", 60), ("gift", "office", 20))
+    if result is None or tuple(result.rows) != expected_rows:
+        pytest.fail(f"Expected {expected_rows}, got {result}")
 
 
 _ONE_FORM = "Write EACH\\(order__tags.tag_name\\)"
@@ -524,8 +699,16 @@ _ONE_FORM = "Write EACH\\(order__tags.tag_name\\)"
         (("revenue",), ("EACH(order__tags.tag_name WHERE COUNT(*) > 1)",), "can't have an aggregation"),
         (("revenue",), ("EACH(order__tags.tag_name WHERE {{ Dimension('x') }})",), "in EACH by their name"),
         (("revenue",), ("EXISTS(order__tags WHERE weight > 2)",), "In a group-by, write EACH\\(order__tags"),
-        (("revenue",), (_TAG, _HEAVY_TAG), "one EACH. Use two queries"),
-        (("revenue",), (_TAG, _CATEGORY), "one EACH. Use two queries"),
+        # As for other group-bys that are listed twice.
+        (("revenue",), (_TAG, _TAG), "duplicate output column(.|\n)*each_order__tags__tag_name"),
+        (("revenue",), (_HEAVY_TAG, "EACH(order__tags.tag_name WHERE Weight>2)"), "duplicate output column"),
+        # Each of them is checked.
+        (
+            ("revenue",),
+            (_TAG, "EACH(customer__orders.status)"),
+            "`revenue` already has one(.|\n)* `order__status`, in a",
+        ),
+        (("revenue",), (_TAG, "EACH(order__tags.tagged_at)"), "can't group by a date yet"),
         # Every metric needs the order.
         (("reviews",), (_TAG,), "`reviews` has no `order`, so it can't be grouped by `order__tags`"),
         (("revenue", "reviews"), (_TAG,), "`reviews` has no `order`, so it can't be grouped by `order__tags`"),
@@ -582,6 +765,18 @@ def test_suggested_group_by(engine: EhatEngine, metric_name: str, name: str) -> 
     engine.query(EhatQueryRequest.create(metric_names=(metric_name,), group_by_names=(name,)))
 
 
+def test_unclear_order_by(engine: EhatEngine) -> None:
+    """Without the condition, it could be both of them."""
+    light_tag = "EACH(order__tags.tag_name WHERE weight < 2)"
+    message = re.escape(f"{_TAG} in the order-by isn't clear. Write one of: {_HEAVY_TAG}, {light_tag}.")
+    with pytest.raises(InvalidQueryException, match=message):
+        engine.explain(
+            EhatQueryRequest.create(
+                metric_names=("revenue",), group_by_names=(_HEAVY_TAG, light_tag), order_by_names=(f"-{_TAG}",)
+            )
+        )
+
+
 def test_longer_path_in_filter(engine: EhatEngine) -> None:  # noqa: D103
     with pytest.raises(InvalidQueryException, match="write EXISTS\\(order__customer__reviews WHERE review = ...\\)"):
         engine.explain(
@@ -592,7 +787,7 @@ def test_longer_path_in_filter(engine: EhatEngine) -> None:  # noqa: D103
 
 
 def test_field_in_two_models(it_helpers: IntegrationTestHelpers) -> None:
-    """A field one link further isn't clear if two models have it."""
+    """A field one link further isn't clear if two models have it. The list leaves it out, and models with partitions."""
     manifest_yaml = (
         _create_manifest_yaml()
         + """---
@@ -602,11 +797,28 @@ semantic_model:
   primary_entity: other_product
   entities: [{name: product, type: unique, expr: product_id}]
   dimensions: [{name: category, type: categorical}]
+---
+semantic_model:
+  name: tag_history
+  node_relation: {schema_name: $schema, alias: fo_order_tags}
+  primary_entity: tag_change
+  entities: [{name: order, type: foreign, expr: order_id}]
+  dimensions:
+    - {name: tag_name, type: categorical}
+    - {name: changed_at, type: time, expr: tagged_at, is_partition: true, type_params: {time_granularity: day}}
 """
     )
     engine = _create_engine(it_helpers, manifest_yaml)
-    with pytest.raises(InvalidQueryException, match="`product__category` isn't clear"):
-        engine.explain(EhatQueryRequest.create(metric_names=("orders",), group_by_names=(_CATEGORY,)))
+    for name, message in (
+        (_CATEGORY, "`product__category` isn't clear"),
+        ("EACH(order__tag_history.tag_name)", "`tag_history` has partitions"),
+    ):
+        with pytest.raises(InvalidQueryException, match=message):
+            engine.explain(EhatQueryRequest.create(metric_names=("orders",), group_by_names=(name,)))
+    listed_names = [group_by.name for group_by in engine.list_group_bys(metric_names=["orders"])]
+    item_names = {name for name in listed_names if "order__items" in name or "tag_history" in name}
+    if item_names != {"EACH(order__items.item)", "EACH(order__items.product)"}:
+        pytest.fail(f"Unexpected names: {item_names}")
 
 
 def test_queried_models(engine: EhatEngine) -> None:
@@ -654,45 +866,84 @@ def test_rendered_groups(engine: EhatEngine, renderer: DefaultSqlPlanRenderer, l
     sql_plan = engine.explain(
         EhatQueryRequest.create(
             metric_names=("revenue",),
-            group_by_names=("EACH(order__order_notes.type WHERE type <> 'internal')",),
+            group_by_names=(
+                "EACH(order__order_notes.type WHERE type <> 'internal')",
+                "EACH(order__order_notes.author WHERE type <> 'internal')",
+            ),
             sql_optimization_level=level,
         )
     ).convert_to_sql_plan_result.sql_plan
     sql = renderer.render_sql_plan(sql_plan).sql
-    # e.g. `("type" <> 'internal') AND "type" IS NOT NULL` and `order_notes."type" AS each_order__order_notes__type`
+    # e.g. `("type" <> 'internal') AND ("type" IS NOT NULL OR author IS NOT NULL)` and `order_notes."type" AS each_order__order_notes__type`
     for pattern in (
-        r"\(([`\"])type\1 <> 'internal'\) AND ([`\"])type\2 IS NOT NULL",
+        r"\(([`\"])type\1 <> 'internal'\) AND \(([`\"])type\2 IS NOT NULL OR author IS NOT NULL\)",
         r"\w+\.([`\"])type\1 AS each_order__order_notes__type",
     ):
         if re.search(pattern, sql, re.IGNORECASE) is None:
             pytest.fail(f"Expected {pattern} in\n{sql}")
 
 
-def test_listed_collections(engine: EhatEngine) -> None:
-    """Fields for `EACH` are the ones that work, and it isn't listed as a normal group-by."""
-    name_to_collection = {collection.dunder_name: collection for collection in engine.list_collections(["orders"])}
-    tag_field_names = name_to_collection["order__tags"].each_field_names
-    if set(tag_field_names) != {
-        "tag_name",
-        "weight",
-        "is_heavy",
-        "tag",
-        "label",
-        "label__label_group",
-        "label__status",
-    }:
-        pytest.fail(f"Unexpected fields: {tag_field_names}")
-    for collection in name_to_collection.values():
-        if collection.group_by_example is not None:
-            engine.explain(
-                EhatQueryRequest.create(metric_names=("orders",), group_by_names=(collection.group_by_example,))
-            )
-    names_without_example = {name for name, item in name_to_collection.items() if item.group_by_example is None}
-    # An order is one of the orders of its customer.
-    if names_without_example != {"customer__orders"}:
-        pytest.fail(f"Unexpected collections: {names_without_example}")
-    if any("each" in str(item).lower() for item in engine.list_group_bys(metric_names=["orders"])):
-        pytest.fail("EACH must not be listed as a group-by")
+@pytest.mark.parametrize(
+    "metric_names",
+    (
+        *(("revenue",), ("daily_orders",), ("review_rate",), ("tag_count",), ("views",), ("reviews",)),
+        *(("revenue", "tag_count"), ("revenue", "reviews"), ("tag_count", "views"), ("revenue", "orders")),
+    ),
+    ids="-".join,
+)
+def test_listed_group_bys(engine: EhatEngine, metric_names: Sequence[str]) -> None:
+    """The list has an `EACH(...)` if the query accepts it, and each of them is marked."""
+    group_bys = engine.list_group_bys(metric_names=list(metric_names))
+    listed_names = {group_by.name for group_by in group_bys if group_by.groups_can_overlap}
+    if listed_names != {group_by.name for group_by in group_bys if "EACH" in str(group_by)}:
+        pytest.fail(f"Not all of these are marked: {group_bys}")
+
+    # All fields, and the longer paths that other metrics have.
+    possible_names = {
+        f"EACH({path}.{field.name})"
+        for path, collections in engine._semantic_manifest_lookup.collection_lookup._path_to_collections.items()
+        for field in collections[0].fields
+    }
+    for metric_name in ("revenue", "tag_count", "views", "reviews"):
+        possible_names.update(
+            group_by.name for group_by in engine.list_group_bys([metric_name]) if group_by.groups_can_overlap
+        )
+    accepted_names = set()
+    for name in possible_names:
+        try:
+            engine._query_parser.parse_and_validate_query(metric_names=metric_names, group_by_names=(name,))
+        except InvalidQueryException:
+            continue
+        accepted_names.add(name)
+    # An entity can have a shorter or longer name too, e.g. `order__customer` for `customer`. The list has one of them.
+    for name, listed_name in itertools.product(accepted_names - listed_names, listed_names):
+        path, listed_path = name.removeprefix("EACH("), listed_name.removeprefix("EACH(")
+        if path.endswith(f"__{listed_path}") or listed_path.endswith(f"__{path}"):
+            accepted_names.discard(name)
+    if listed_names != accepted_names:
+        pytest.fail(
+            f"Listed: {sorted(listed_names - accepted_names)}, accepted: {sorted(accepted_names - listed_names)}"
+        )
+
+
+def test_listed_group_by(engine: EhatEngine) -> None:
+    """Describes the field, and uses names that can be pasted. Without metrics, `EACH` can't be used."""
+    (category,) = (item for item in engine.list_group_bys(metric_names=["revenue"]) if item.name == _CATEGORY)
+    model = category.semantic_model_reference
+    if category.default_search_and_sort_attribute != _CATEGORY or model != SemanticModelReference("products"):
+        pytest.fail(f"Unexpected item: {category}")
+    if any(item.groups_can_overlap for item in engine.list_group_bys()):
+        pytest.fail("EACH needs a metric")
+
+
+def test_field_with_two_names(engine: EhatEngine) -> None:
+    """Some warehouses reject a subquery with two columns of the same name, so the page is only there once."""
+    group_by_names = ("EACH(tag__order__customer__visits.page)", "EACH(order__customer__visits.page)")
+    sql = engine.explain(
+        EhatQueryRequest.create(metric_names=("views",), group_by_names=group_by_names)
+    ).sql_statement.sql
+    if sql.count("page IS NOT NULL") != 1 or "page IS NOT NULL OR" in sql:
+        pytest.fail(f"Expected one column for the page in\n{sql}")
 
 
 def test_dimension_values(engine: EhatEngine) -> None:  # noqa: D103
@@ -723,5 +974,5 @@ def test_time_range_of_a_parsed_query(engine: EhatEngine) -> None:
     query_spec = engine._query_parser.parse_and_validate_query(
         metric_names=("revenue",), group_by_names=(_TAG,)
     ).query_spec
-    if query_spec.each is None or query_spec.with_time_range_constraint(None) != query_spec:
+    if len(query_spec.each_group_bys) == 0 or query_spec.with_time_range_constraint(None) != query_spec:
         pytest.fail(f"Unexpected query: {query_spec}")

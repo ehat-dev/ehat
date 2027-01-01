@@ -236,6 +236,7 @@ class EhatQueryParser:
         group_by_each_calls: Sequence[EachCallParameterSet],
     ) -> Sequence[ResolverInputForOrderByItem]:
         resolver_inputs: List[ResolverInputForOrderByItem] = []
+        each_column_names = EachCallParameterSet.get_column_names(group_by_each_calls)
 
         for order_by_name in order_by_names:
             possible_inputs: List[Union[ResolverInputForMetric, ResolverInputForGroupByItem]] = []
@@ -248,6 +249,10 @@ class EhatQueryParser:
 
             each_call = self._parse_each(order_by_name_without_prefix)
             if each_call is not None:
+                try:
+                    group_by_each_call = each_call.find_for_order_by(group_by_each_calls)
+                except InvalidExistsException as e:
+                    raise InvalidQueryException(str(e)) from e
                 resolver_inputs.append(
                     ResolverInputForOrderByItem(
                         input_obj=order_by_name,
@@ -258,13 +263,15 @@ class EhatQueryParser:
                                 spec_pattern=self._where_filter_pattern_factory.create_for_dimension_call_parameter_set(
                                     DimensionCallParameterSet(
                                         entity_path=(),
-                                        dimension_reference=DimensionReference(each_call.column_name),
+                                        dimension_reference=DimensionReference(
+                                            each_column_names[group_by_each_call.comparison_key]
+                                        ),
                                     )
                                 ),
                                 each_call=each_call,
                             ),
                         )
-                        if each_call.can_order_by(group_by_each_calls)
+                        if group_by_each_call is not None
                         else (),
                         descending=descending,
                     )

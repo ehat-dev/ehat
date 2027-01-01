@@ -2189,23 +2189,26 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         )
 
     def visit_join_to_each_node(self, node: JoinToEachNode) -> SqlDataSet:
-        """Joins the groups of an `EACH(...)`. See `ExistsMatchSqlBuilder.add_each_column` for an example."""
+        """Joins the groups of an `EACH(...)`. See `ExistsMatchSqlBuilder.add_each_columns` for an example."""
         parent_data_set = self.get_output_data_set(node.parent_node)
-        each_instance = DimensionInstance(
-            associated_columns=(self._column_association_resolver.resolve_spec(node.each.spec),),
-            defined_from=(
-                SemanticModelElementReference(
-                    semantic_model_name=node.each.rows.model_reference.semantic_model_name,
-                    element_name=node.each.field_name,
+        each_instances = tuple(
+            DimensionInstance(
+                associated_columns=(self._column_association_resolver.resolve_spec(spec),),
+                defined_from=(
+                    SemanticModelElementReference(
+                        semantic_model_name=node.each.rows.model_reference.semantic_model_name,
+                        element_name=field_name,
+                    ),
                 ),
-            ),
-            spec=node.each.spec,
+                spec=spec,
+            )
+            for spec, field_name in zip(node.each.specs, node.each.field_names, strict=True)
         )
         return SqlDataSet(
             instance_set=InstanceSet.merge(
-                [parent_data_set.instance_set, InstanceSet(dimension_instances=(each_instance,))]
+                [parent_data_set.instance_set, InstanceSet(dimension_instances=each_instances)]
             ),
-            sql_select_node=self._create_exists_match_sql_builder().add_each_column(
+            sql_select_node=self._create_exists_match_sql_builder().add_each_columns(
                 parent_data_set.checked_sql_select_node, node.each
             ),
         )

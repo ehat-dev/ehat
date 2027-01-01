@@ -31,8 +31,8 @@ class DataflowPlanOptionSet:
     output_group_by_metric_instances: bool
     # Keep query predicates distinct from filters inherited from metric definitions.
     query_filter_specs: AnyLengthTuple[WhereFilterSpec] = ()
-    # The `EACH(...)` in the group-by of the query, if there is one.
-    each: Optional[EachGroupBy] = None
+    # The `EACH(...)` in the group-by of the query.
+    each_group_bys: AnyLengthTuple[EachGroupBy] = ()
 
     def with_output_group_by_metric_instances(self, output_group_by_metric_instances: bool) -> DataflowPlanOptionSet:
         """Return a copy with an updated `output_group_by_metric_instances` value."""
@@ -40,7 +40,7 @@ class DataflowPlanOptionSet:
             optimizations=self.optimizations,
             output_group_by_metric_instances=output_group_by_metric_instances,
             query_filter_specs=self.query_filter_specs,
-            each=self.each,
+            each_group_bys=self.each_group_bys,
         )
 
 
