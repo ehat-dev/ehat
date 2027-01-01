@@ -58,20 +58,12 @@ WITH filtered_fct_bookings AS (
     metric_time__day
 )
 
-, every_2_days_bookers_2_days_ago_by_day AS (
-  -- Join to Time Spine Dataset
-  SELECT
-    filtered_mf_time_spine.metric_time__day AS metric_time__day
-    , bookers_by_day.__bookers AS every_2_days_bookers_2_days_ago
-  FROM filtered_mf_time_spine
-  INNER JOIN
-    bookers_by_day
-  ON
-    DATE_SUB(CAST(filtered_mf_time_spine.metric_time__day AS DATETIME), INTERVAL 2 day) = bookers_by_day.metric_time__day
-  WHERE filtered_mf_time_spine.metric_time__day BETWEEN '2019-12-19' AND '2020-01-02'
-)
-
 SELECT
-  metric_time__day
-  , every_2_days_bookers_2_days_ago AS every_2_days_bookers_2_days_ago
-FROM every_2_days_bookers_2_days_ago_by_day
+  filtered_mf_time_spine.metric_time__day AS metric_time__day
+  , bookers_by_day.__bookers AS every_2_days_bookers_2_days_ago
+FROM filtered_mf_time_spine
+INNER JOIN
+  bookers_by_day
+ON
+  DATE_SUB(CAST(filtered_mf_time_spine.metric_time__day AS DATETIME), INTERVAL 2 day) = bookers_by_day.metric_time__day
+WHERE filtered_mf_time_spine.metric_time__day BETWEEN '2019-12-19' AND '2020-01-02'

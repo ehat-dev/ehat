@@ -71,17 +71,17 @@ Query for a derived metric and one of its input metrics.
       SELECT
         metric_time__day
         , booking_value * 0.05 AS booking_fees
-      FROM booking_value_by_day_2
+      FROM booking_value_by_day
     )
 
     SELECT
-      COALESCE(booking_value_by_day.metric_time__day, booking_fees_by_day.metric_time__day) AS metric_time__day
-      , MAX(booking_value_by_day.booking_value) AS booking_value
+      COALESCE(booking_value_by_day_2.metric_time__day, booking_fees_by_day.metric_time__day) AS metric_time__day
+      , MAX(booking_value_by_day_2.booking_value) AS booking_value
       , MAX(booking_fees_by_day.booking_fees) AS booking_fees
-    FROM booking_value_by_day
+    FROM booking_value_by_day_2
     FULL OUTER JOIN
       booking_fees_by_day
     ON
-      booking_value_by_day.metric_time__day = booking_fees_by_day.metric_time__day
+      booking_value_by_day_2.metric_time__day = booking_fees_by_day.metric_time__day
     GROUP BY
-      COALESCE(booking_value_by_day.metric_time__day, booking_fees_by_day.metric_time__day)
+      COALESCE(booking_value_by_day_2.metric_time__day, booking_fees_by_day.metric_time__day)

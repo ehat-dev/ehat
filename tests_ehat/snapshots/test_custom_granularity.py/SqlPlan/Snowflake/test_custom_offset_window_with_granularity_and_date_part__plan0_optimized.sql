@@ -73,32 +73,21 @@ WITH mf_time_spine_rows AS (
   FROM ***************************.fct_bookings
 )
 
-, bookings_by_alien_day_month_and_extract_year AS (
-  -- Join to Time Spine Dataset
-  -- Join to Custom Granularity Dataset
-  SELECT
-    mf_time_spine.alien_day AS metric_time__alien_day
-    , DATE_TRUNC('month', mf_time_spine_with_distinct_alien_day.ds__day__lead) AS booking__ds__month
-    , EXTRACT(year FROM mf_time_spine_with_distinct_alien_day.ds__day__lead) AS metric_time__extract_year
-    , SUM(fct_bookings_rows.__bookings) AS bookings
-  FROM mf_time_spine_with_distinct_alien_day
-  INNER JOIN
-    fct_bookings_rows
-  ON
-    mf_time_spine_with_distinct_alien_day.ds__day = fct_bookings_rows.metric_time__day
-  LEFT OUTER JOIN
-    ***************************.mf_time_spine
-  ON
-    mf_time_spine_with_distinct_alien_day.ds__day__lead = mf_time_spine.ds
-  GROUP BY
-    mf_time_spine.alien_day
-    , DATE_TRUNC('month', mf_time_spine_with_distinct_alien_day.ds__day__lead)
-    , EXTRACT(year FROM mf_time_spine_with_distinct_alien_day.ds__day__lead)
-)
-
 SELECT
-  metric_time__alien_day
-  , booking__ds__month
-  , metric_time__extract_year
-  , bookings AS bookings_offset_one_alien_day
-FROM bookings_by_alien_day_month_and_extract_year
+  mf_time_spine.alien_day AS metric_time__alien_day
+  , DATE_TRUNC('month', mf_time_spine_with_distinct_alien_day.ds__day__lead) AS booking__ds__month
+  , EXTRACT(year FROM mf_time_spine_with_distinct_alien_day.ds__day__lead) AS metric_time__extract_year
+  , SUM(fct_bookings_rows.__bookings) AS bookings_offset_one_alien_day
+FROM mf_time_spine_with_distinct_alien_day
+INNER JOIN
+  fct_bookings_rows
+ON
+  mf_time_spine_with_distinct_alien_day.ds__day = fct_bookings_rows.metric_time__day
+LEFT OUTER JOIN
+  ***************************.mf_time_spine
+ON
+  mf_time_spine_with_distinct_alien_day.ds__day__lead = mf_time_spine.ds
+GROUP BY
+  mf_time_spine.alien_day
+  , DATE_TRUNC('month', mf_time_spine_with_distinct_alien_day.ds__day__lead)
+  , EXTRACT(year FROM mf_time_spine_with_distinct_alien_day.ds__day__lead)
