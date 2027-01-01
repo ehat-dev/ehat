@@ -12,46 +12,24 @@ WITH dim_listings_latest_rows AS (
   FROM ***************************.dim_listings_latest
 )
 
-, fct_bookings_rows AS (
-  SELECT
-    listing_id AS listing
-    , 1 AS __bookings
-  FROM ***************************.fct_bookings
-)
-
 , bookings_by_listing AS (
   SELECT
-    listing
-    , SUM(__bookings) AS listing__bookings
-  FROM fct_bookings_rows
+    listing_id AS listing
+    , SUM(1) AS listing__bookings
+  FROM ***************************.fct_bookings
   GROUP BY
-    listing
-)
-
-, dim_listings_latest_with_bookings_by_listing AS (
-  SELECT
-    dim_listings_latest_rows.metric_time__day AS metric_time__day
-    , bookings_by_listing.listing__bookings AS listing__bookings
-    , dim_listings_latest_rows.__active_listings AS active_listings
-  FROM dim_listings_latest_rows
-  LEFT OUTER JOIN
-    bookings_by_listing
-  ON
-    dim_listings_latest_rows.listing = bookings_by_listing.listing
-)
-
-, filtered_dim_listings_latest AS (
-  SELECT
-    active_listings AS __active_listings
-    , metric_time__day
-  FROM dim_listings_latest_with_bookings_by_listing
-  WHERE listing__bookings > 2
+    listing_id
 )
 
 SELECT
-  metric_time__day
-  , SUM(__active_listings) AS active_listings
-FROM filtered_dim_listings_latest
+  dim_listings_latest_rows.metric_time__day AS metric_time__day
+  , SUM(dim_listings_latest_rows.__active_listings) AS active_listings
+FROM dim_listings_latest_rows
+LEFT OUTER JOIN
+  bookings_by_listing
+ON
+  dim_listings_latest_rows.listing = bookings_by_listing.listing
+WHERE bookings_by_listing.listing__bookings > 2
 GROUP BY
-  metric_time__day
+  dim_listings_latest_rows.metric_time__day
 SETTINGS join_use_nulls = 1

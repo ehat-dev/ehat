@@ -12,36 +12,19 @@ WITH fct_bookings_rows AS (
   FROM ***************************.fct_bookings
 )
 
-, fct_bookings_with_dim_listings_latest AS (
+, fct_bookings_by_day AS (
   SELECT
     fct_bookings_rows.metric_time__day AS metric_time__day
-    , dim_listings_latest.is_lux AS listing__is_lux_latest
-    , fct_bookings_rows.__bookings AS bookings
-    , fct_bookings_rows.__average_booking_value AS average_booking_value
+    , AVG(fct_bookings_rows.__average_booking_value) AS average_booking_value
+    , SUM(fct_bookings_rows.__bookings) AS bookings
   FROM fct_bookings_rows
   LEFT OUTER JOIN
     ***************************.dim_listings_latest
   ON
     fct_bookings_rows.listing = dim_listings_latest.listing_id
-)
-
-, filtered_fct_bookings AS (
-  SELECT
-    bookings AS __bookings
-    , average_booking_value AS __average_booking_value
-    , metric_time__day
-  FROM fct_bookings_with_dim_listings_latest
-  WHERE listing__is_lux_latest
-)
-
-, fct_bookings_by_day AS (
-  SELECT
-    metric_time__day
-    , AVG(__average_booking_value) AS average_booking_value
-    , SUM(__bookings) AS bookings
-  FROM filtered_fct_bookings
+  WHERE dim_listings_latest.is_lux
   GROUP BY
-    metric_time__day
+    fct_bookings_rows.metric_time__day
 )
 
 , booking_value_by_day AS (

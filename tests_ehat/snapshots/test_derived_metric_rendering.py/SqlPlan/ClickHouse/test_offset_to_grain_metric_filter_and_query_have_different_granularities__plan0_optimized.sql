@@ -4,42 +4,22 @@ docstring:
   Test a query where an offset to grain metric is queried with one granularity and filtered by a different one.
 sql_engine: ClickHouse
 ---
-WITH mf_time_spine_rows AS (
-  SELECT
-    ds AS metric_time__day
-    , toStartOfMonth(ds) AS metric_time__month
-  FROM ***************************.mf_time_spine
-)
-
-, filtered_mf_time_spine AS (
-  SELECT
-    metric_time__month
-  FROM mf_time_spine_rows
-  WHERE metric_time__day = '2020-01-01'
-)
-
-, distinct_month AS (
-  SELECT
-    metric_time__month
-  FROM filtered_mf_time_spine
-  GROUP BY
-    metric_time__month
-)
-
-, fct_bookings_rows AS (
+WITH distinct_month AS (
   SELECT
     toStartOfMonth(ds) AS metric_time__month
-    , 1 AS __bookings
-  FROM ***************************.fct_bookings
+  FROM ***************************.mf_time_spine
+  WHERE ds = '2020-01-01'
+  GROUP BY
+    toStartOfMonth(ds)
 )
 
 , bookings_by_month AS (
   SELECT
-    metric_time__month
-    , SUM(__bookings) AS __bookings
-  FROM fct_bookings_rows
+    toStartOfMonth(ds) AS metric_time__month
+    , SUM(1) AS __bookings
+  FROM ***************************.fct_bookings
   GROUP BY
-    metric_time__month
+    toStartOfMonth(ds)
 )
 
 , bookings_start_of_month_by_month AS (

@@ -26,18 +26,11 @@ WITH dim_listings_latest_rows AS (
     user
 )
 
-, dim_listings_latest_with_revenue_all_time_by_user AS (
-  SELECT
-    revenue_all_time_by_user.user__revenue_all_time AS user__revenue_all_time
-    , dim_listings_latest_rows.__listings AS listings
-  FROM dim_listings_latest_rows
-  LEFT OUTER JOIN
-    revenue_all_time_by_user
-  ON
-    dim_listings_latest_rows.user = revenue_all_time_by_user.user
-)
-
 SELECT
-  SUM(listings) AS listings
-FROM dim_listings_latest_with_revenue_all_time_by_user
-WHERE user__revenue_all_time > 1
+  SUM(dim_listings_latest_rows.__listings) AS listings
+FROM dim_listings_latest_rows
+LEFT OUTER JOIN
+  revenue_all_time_by_user
+ON
+  dim_listings_latest_rows.user = revenue_all_time_by_user.user
+WHERE revenue_all_time_by_user.user__revenue_all_time > 1

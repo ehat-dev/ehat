@@ -9,21 +9,14 @@ WITH filtered_mf_time_spine_hour AS (
   WHERE ts BETWEEN '2020-01-01 02:00:00' AND '2020-01-01 05:00:00'
 )
 
-, filtered_dim_users AS (
-  SELECT
-    toStartOfHour(archived_at) AS metric_time__hour
-    , 1 AS __subdaily_join_to_time_spine_metric
-  FROM ***************************.dim_users
-  WHERE toStartOfHour(archived_at) BETWEEN '2020-01-01 02:00:00' AND '2020-01-01 05:00:00'
-)
-
 , subdaily_join_to_time_spine_metric_by_hour AS (
   SELECT
-    metric_time__hour
-    , SUM(__subdaily_join_to_time_spine_metric) AS __subdaily_join_to_time_spine_metric
-  FROM filtered_dim_users
+    toStartOfHour(archived_at) AS metric_time__hour
+    , SUM(1) AS __subdaily_join_to_time_spine_metric
+  FROM ***************************.dim_users
+  WHERE toStartOfHour(archived_at) BETWEEN '2020-01-01 02:00:00' AND '2020-01-01 05:00:00'
   GROUP BY
-    metric_time__hour
+    toStartOfHour(archived_at)
 )
 
 SELECT

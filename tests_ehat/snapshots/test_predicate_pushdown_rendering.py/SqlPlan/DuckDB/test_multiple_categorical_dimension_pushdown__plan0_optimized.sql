@@ -4,7 +4,10 @@ docstring:
   Tests rendering a query where we expect predicate pushdown for more than one categorical dimension.
 sql_engine: DuckDB
 ---
-WITH dim_listings_latest_rows AS (
+SELECT
+  dim_users_latest.home_state_latest AS user__home_state_latest
+  , SUM(dim_listings_latest_rows.__listings) AS listings
+FROM (
   -- Read Elements From Semantic Model 'listings_latest'
   -- Metric Time Dimension 'ds'
   SELECT
@@ -13,25 +16,11 @@ WITH dim_listings_latest_rows AS (
     , capacity AS listing__capacity_latest
     , 1 AS __listings
   FROM ***************************.dim_listings_latest
-)
-
-, dim_listings_latest_with_dim_users_latest AS (
-  SELECT
-    dim_listings_latest_rows.listing__is_lux_latest AS listing__is_lux_latest
-    , dim_listings_latest_rows.listing__capacity_latest AS listing__capacity_latest
-    , dim_users_latest.home_state_latest AS user__home_state_latest
-    , dim_listings_latest_rows.__listings AS listings
-  FROM dim_listings_latest_rows
-  LEFT OUTER JOIN
-    ***************************.dim_users_latest
-  ON
-    dim_listings_latest_rows.user = dim_users_latest.user_id
-)
-
-SELECT
-  user__home_state_latest
-  , SUM(listings) AS listings
-FROM dim_listings_latest_with_dim_users_latest
-WHERE listing__is_lux_latest OR listing__capacity_latest > 4
+) dim_listings_latest_rows
+LEFT OUTER JOIN
+  ***************************.dim_users_latest
+ON
+  dim_listings_latest_rows.user = dim_users_latest.user_id
+WHERE dim_listings_latest_rows.listing__is_lux_latest OR dim_listings_latest_rows.listing__capacity_latest > 4
 GROUP BY
-  user__home_state_latest
+  dim_users_latest.home_state_latest

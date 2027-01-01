@@ -4,19 +4,13 @@ docstring:
   Tests converting a dataflow plan to a SQL query plan where there is a leaf compute metrics node.
 sql_engine: DuckDB
 ---
+-- Read Elements From Semantic Model 'bookings_source'
 SELECT
-  ds__day
+  DATE_TRUNC('day', ds) AS ds__day
   , is_instant
-  , SUM(__bookings) AS bookings
-FROM (
-  -- Read Elements From Semantic Model 'bookings_source'
-  SELECT
-    DATE_TRUNC('day', ds) AS ds__day
-    , is_instant
-    , 1 AS __bookings
-  FROM ***************************.fct_bookings
-) fct_bookings_rows
+  , SUM(1) AS bookings
+FROM ***************************.fct_bookings
 GROUP BY
-  ds__day
+  DATE_TRUNC('day', ds)
   , is_instant
 ORDER BY ds__day, bookings DESC

@@ -6,43 +6,44 @@ docstring:
   TODO: support metric time filters
 sql_engine: DuckDB
 ---
-WITH fct_bookings_with_mf_time_spine AS (
-  -- Join Self Over Time Range
+WITH fct_bookings_with_dim_listings_latest AS (
   SELECT
-    mf_time_spine.ds AS metric_time__day
-    , fct_bookings.listing_id AS listing
-    , fct_bookings.is_instant AS booking__is_instant
-    , fct_bookings.guest_id AS __bookers
-  FROM ***************************.mf_time_spine
-  INNER JOIN
-    ***************************.fct_bookings
-  ON
-    (
-      DATE_TRUNC('day', fct_bookings.ds) <= mf_time_spine.ds
-    ) AND (
-      DATE_TRUNC('day', fct_bookings.ds) > mf_time_spine.ds - INTERVAL 2 day
-    )
-)
-
-, fct_bookings_with_dim_listings_latest AS (
-  SELECT
-    fct_bookings_with_mf_time_spine.metric_time__day AS metric_time__day
-    , fct_bookings_with_mf_time_spine.booking__is_instant AS booking__is_instant
+    fct_bookings.guest_id AS __bookers
     , dim_listings_latest.country AS listing__country_latest
-    , fct_bookings_with_mf_time_spine.__bookers AS bookers
-  FROM fct_bookings_with_mf_time_spine
+    , DATE_TRUNC('day', fct_bookings.ds) AS metric_time__day
+  FROM ***************************.fct_bookings
   LEFT OUTER JOIN
     ***************************.dim_listings_latest
   ON
-    fct_bookings_with_mf_time_spine.listing = dim_listings_latest.listing_id
+    fct_bookings.listing_id = dim_listings_latest.listing_id
+  WHERE fct_bookings.is_instant
+)
+
+, distinct_day AS (
+  SELECT
+    metric_time__day
+  FROM fct_bookings_with_dim_listings_latest
+  GROUP BY
+    metric_time__day
 )
 
 SELECT
-  metric_time__day
-  , listing__country_latest
-  , COUNT(DISTINCT bookers) AS every_two_days_bookers
-FROM fct_bookings_with_dim_listings_latest
-WHERE booking__is_instant
+  mf_time_spine.ds AS metric_time__day
+  , fct_bookings_with_dim_listings_latest.listing__country_latest AS listing__country_latest
+  , COUNT(DISTINCT fct_bookings_with_dim_listings_latest.__bookers) AS every_two_days_bookers
+FROM ***************************.mf_time_spine
+INNER JOIN
+  distinct_day
+ON
+  (
+    distinct_day.metric_time__day <= mf_time_spine.ds
+  ) AND (
+    distinct_day.metric_time__day > mf_time_spine.ds - INTERVAL 2 day
+  )
+INNER JOIN
+  fct_bookings_with_dim_listings_latest
+ON
+  distinct_day.metric_time__day = fct_bookings_with_dim_listings_latest.metric_time__day
 GROUP BY
-  metric_time__day
-  , listing__country_latest
+  mf_time_spine.ds
+  , fct_bookings_with_dim_listings_latest.listing__country_latest

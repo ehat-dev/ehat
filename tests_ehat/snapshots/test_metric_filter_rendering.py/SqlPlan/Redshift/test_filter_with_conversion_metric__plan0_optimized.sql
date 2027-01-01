@@ -106,18 +106,11 @@ WITH fct_visits_rows AS (
     COALESCE(visits_by_user."user", fct_buys_with_fct_visits_by_user."user")
 )
 
-, dim_listings_latest_with_visits_and_more_by_user AS (
-  SELECT
-    CAST(visits_and_more_by_user.__buys AS DOUBLE PRECISION) / CAST(NULLIF(visits_and_more_by_user.__visits, 0) AS DOUBLE PRECISION) AS user__visit_buy_conversion_rate
-    , dim_listings_latest_rows.__listings AS listings
-  FROM dim_listings_latest_rows
-  LEFT OUTER JOIN
-    visits_and_more_by_user
-  ON
-    dim_listings_latest_rows."user" = visits_and_more_by_user."user"
-)
-
 SELECT
-  SUM(listings) AS listings
-FROM dim_listings_latest_with_visits_and_more_by_user
-WHERE user__visit_buy_conversion_rate > 2
+  SUM(dim_listings_latest_rows.__listings) AS listings
+FROM dim_listings_latest_rows
+LEFT OUTER JOIN
+  visits_and_more_by_user
+ON
+  dim_listings_latest_rows."user" = visits_and_more_by_user."user"
+WHERE (CAST(visits_and_more_by_user.__buys AS DOUBLE PRECISION) / CAST(NULLIF(visits_and_more_by_user.__visits, 0) AS DOUBLE PRECISION)) > 2

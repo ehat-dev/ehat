@@ -23,24 +23,11 @@ WITH fct_visits_rows AS (
     fct_visits_rows.ds__day = mf_time_spine.ds
 )
 
-, fct_visits_rows_2 AS (
-  SELECT
-    metric_time__alien_day
-    , __visits AS visits
-  FROM fct_visits_with_mf_time_spine
-)
-
-, filtered_fct_visits AS (
-  SELECT
-    visits AS __visits
-  FROM fct_visits_rows_2
-  WHERE metric_time__alien_day = '2020-01-01'
-)
-
 , overall_visits AS (
   SELECT
     SUM(__visits) AS __visits
-  FROM filtered_fct_visits
+  FROM fct_visits_with_mf_time_spine
+  WHERE metric_time__alien_day = '2020-01-01'
 )
 
 , fct_buys_with_fct_visits AS (
@@ -100,29 +87,16 @@ WITH fct_visits_rows AS (
     )
 )
 
-, fct_buys_rows_2 AS (
+, overall_fct_buys_with_fct_visits AS (
   SELECT
-    metric_time__alien_day
-    , __buys AS buys
+    SUM(__buys) AS __buys
   FROM fct_buys_with_fct_visits
-)
-
-, filtered_fct_buys AS (
-  SELECT
-    buys AS __buys
-  FROM fct_buys_rows_2
   WHERE metric_time__alien_day = '2020-01-01'
 )
 
-, overall_buys AS (
-  SELECT
-    SUM(__buys) AS __buys
-  FROM filtered_fct_buys
-)
-
 SELECT
-  CAST(MAX(overall_buys.__buys) AS Nullable(Float64)) / CAST(NULLIF(MAX(overall_visits.__visits), 0) AS Nullable(Float64)) AS visit_buy_conversion_rate_7days
+  CAST(MAX(overall_fct_buys_with_fct_visits.__buys) AS Nullable(Float64)) / CAST(NULLIF(MAX(overall_visits.__visits), 0) AS Nullable(Float64)) AS visit_buy_conversion_rate_7days
 FROM overall_visits
 CROSS JOIN
-  overall_buys
+  overall_fct_buys_with_fct_visits
 SETTINGS join_use_nulls = 1

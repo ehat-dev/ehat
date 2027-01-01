@@ -13,29 +13,13 @@ WITH fct_visits_rows AS (
   FROM ***************************.fct_visits
 )
 
-, fct_visits_rows_2 AS (
-  SELECT
-    metric_time__day
-    , visit__referrer_id
-    , __visits AS visits
-  FROM fct_visits_rows
-)
-
-, filtered_fct_visits AS (
-  SELECT
-    visits AS __visits
-    , visit__referrer_id
-    , metric_time__day
-  FROM fct_visits_rows_2
-  WHERE visit__referrer_id = 'ref_id_01'
-)
-
 , visits_by_day_and_referrer_id AS (
   SELECT
     metric_time__day
     , visit__referrer_id
     , SUM(__visits) AS __visits
-  FROM filtered_fct_visits
+  FROM fct_visits_rows
+  WHERE visit__referrer_id = 'ref_id_01'
   GROUP BY
     metric_time__day
     , visit__referrer_id
@@ -104,57 +88,41 @@ WITH fct_visits_rows AS (
     )
 )
 
-, fct_buys_rows_2 AS (
-  SELECT
-    metric_time__day
-    , visit__referrer_id
-    , __buys AS buys
-  FROM fct_buys_with_fct_visits
-)
-
-, filtered_fct_buys AS (
-  SELECT
-    buys AS __buys
-    , visit__referrer_id
-    , metric_time__day
-  FROM fct_buys_rows_2
-  WHERE visit__referrer_id = 'ref_id_01'
-)
-
-, buys_by_day_and_referrer_id AS (
+, fct_buys_with_fct_visits_by_day_and_more AS (
   SELECT
     metric_time__day
     , visit__referrer_id
     , SUM(__buys) AS __buys
-  FROM filtered_fct_buys
+  FROM fct_buys_with_fct_visits
+  WHERE visit__referrer_id = 'ref_id_01'
   GROUP BY
     metric_time__day
     , visit__referrer_id
 )
 
-, visits_and_buys_by_day_and_referrer_id AS (
+, visits_and_more_by_day_and_referrer_id AS (
   SELECT
-    COALESCE(visits_by_day_and_referrer_id.metric_time__day, buys_by_day_and_referrer_id.metric_time__day) AS metric_time__day
-    , COALESCE(visits_by_day_and_referrer_id.visit__referrer_id, buys_by_day_and_referrer_id.visit__referrer_id) AS visit__referrer_id
+    COALESCE(visits_by_day_and_referrer_id.metric_time__day, fct_buys_with_fct_visits_by_day_and_more.metric_time__day) AS metric_time__day
+    , COALESCE(visits_by_day_and_referrer_id.visit__referrer_id, fct_buys_with_fct_visits_by_day_and_more.visit__referrer_id) AS visit__referrer_id
     , MAX(visits_by_day_and_referrer_id.__visits) AS __visits
-    , MAX(buys_by_day_and_referrer_id.__buys) AS __buys
+    , MAX(fct_buys_with_fct_visits_by_day_and_more.__buys) AS __buys
   FROM visits_by_day_and_referrer_id
   FULL OUTER JOIN
-    buys_by_day_and_referrer_id
+    fct_buys_with_fct_visits_by_day_and_more
   ON
     (
-      visits_by_day_and_referrer_id.visit__referrer_id = buys_by_day_and_referrer_id.visit__referrer_id
+      visits_by_day_and_referrer_id.visit__referrer_id = fct_buys_with_fct_visits_by_day_and_more.visit__referrer_id
     ) AND (
-      visits_by_day_and_referrer_id.metric_time__day = buys_by_day_and_referrer_id.metric_time__day
+      visits_by_day_and_referrer_id.metric_time__day = fct_buys_with_fct_visits_by_day_and_more.metric_time__day
     )
   GROUP BY
-    COALESCE(visits_by_day_and_referrer_id.metric_time__day, buys_by_day_and_referrer_id.metric_time__day)
-    , COALESCE(visits_by_day_and_referrer_id.visit__referrer_id, buys_by_day_and_referrer_id.visit__referrer_id)
+    COALESCE(visits_by_day_and_referrer_id.metric_time__day, fct_buys_with_fct_visits_by_day_and_more.metric_time__day)
+    , COALESCE(visits_by_day_and_referrer_id.visit__referrer_id, fct_buys_with_fct_visits_by_day_and_more.visit__referrer_id)
 )
 
 SELECT
   metric_time__day
   , visit__referrer_id
   , CAST(__buys AS Nullable(Float64)) / CAST(NULLIF(__visits, 0) AS Nullable(Float64)) AS visit_buy_conversion_rate
-FROM visits_and_buys_by_day_and_referrer_id
+FROM visits_and_more_by_day_and_referrer_id
 SETTINGS join_use_nulls = 1

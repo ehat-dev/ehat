@@ -2,38 +2,24 @@ test_name: test_id_enumeration
 test_filename: test_rendered_query.py
 sql_engine: BigQuery
 ---
-WITH fct_bookings_rows AS (
+WITH bookings_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
-    , 1 AS __bookings
+    , SUM(1) AS bookings
   FROM ***************************.fct_bookings
-)
-
-, bookings_by_day AS (
-  SELECT
-    metric_time__day
-    , SUM(__bookings) AS bookings
-  FROM fct_bookings_rows
   GROUP BY
     metric_time__day
 )
 
-, dim_listings_latest_rows AS (
+, listings_by_day AS (
   -- Read Elements From Semantic Model 'listings_latest'
   -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(created_at, day) AS metric_time__day
-    , 1 AS __listings
+    , SUM(1) AS listings
   FROM ***************************.dim_listings_latest
-)
-
-, listings_by_day AS (
-  SELECT
-    metric_time__day
-    , SUM(__listings) AS listings
-  FROM dim_listings_latest_rows
   GROUP BY
     metric_time__day
 )

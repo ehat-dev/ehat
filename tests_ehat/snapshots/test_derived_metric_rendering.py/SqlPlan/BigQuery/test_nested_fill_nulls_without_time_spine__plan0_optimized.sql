@@ -2,20 +2,13 @@ test_name: test_nested_fill_nulls_without_time_spine
 test_filename: test_derived_metric_rendering.py
 sql_engine: BigQuery
 ---
-WITH fct_bookings_rows AS (
+WITH bookings_fill_nulls_with_0_without_time_spine_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
-    , 1 AS __bookings_fill_nulls_with_0_without_time_spine
+    , SUM(1) AS __bookings_fill_nulls_with_0_without_time_spine
   FROM ***************************.fct_bookings
-)
-
-, bookings_fill_nulls_with_0_without_time_spine_by_day AS (
-  SELECT
-    metric_time__day
-    , SUM(__bookings_fill_nulls_with_0_without_time_spine) AS __bookings_fill_nulls_with_0_without_time_spine
-  FROM fct_bookings_rows
   GROUP BY
     metric_time__day
 )

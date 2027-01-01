@@ -52,7 +52,7 @@ WITH mf_time_spine_rows AS (
   SELECT
     mf_time_spine_rows.ds__day AS ds__day
     , CASE
-      WHEN distinct_alien_day_and_lead.ds__alien_day__first_value__lead + MAKE_INTERVAL(days => CAST ((mf_time_spine_rows.ds__day__row_number - 1) AS INTEGER)) <= distinct_alien_day_and_lead.ds__alien_day__last_value__lead
+      WHEN (distinct_alien_day_and_lead.ds__alien_day__first_value__lead + MAKE_INTERVAL(days => CAST ((mf_time_spine_rows.ds__day__row_number - 1) AS INTEGER))) <= distinct_alien_day_and_lead.ds__alien_day__last_value__lead
         THEN distinct_alien_day_and_lead.ds__alien_day__first_value__lead + MAKE_INTERVAL(days => CAST ((mf_time_spine_rows.ds__day__row_number - 1) AS INTEGER))
       ELSE NULL
     END AS ds__day__lead

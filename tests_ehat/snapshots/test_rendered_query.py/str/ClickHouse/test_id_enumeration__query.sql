@@ -2,36 +2,22 @@ test_name: test_id_enumeration
 test_filename: test_rendered_query.py
 sql_engine: ClickHouse
 ---
-WITH fct_bookings_rows AS (
+WITH bookings_by_day AS (
   SELECT
     toStartOfDay(ds) AS metric_time__day
-    , 1 AS __bookings
+    , SUM(1) AS bookings
   FROM ***************************.fct_bookings
-)
-
-, bookings_by_day AS (
-  SELECT
-    metric_time__day
-    , SUM(__bookings) AS bookings
-  FROM fct_bookings_rows
   GROUP BY
-    metric_time__day
-)
-
-, dim_listings_latest_rows AS (
-  SELECT
-    toStartOfDay(created_at) AS metric_time__day
-    , 1 AS __listings
-  FROM ***************************.dim_listings_latest
+    toStartOfDay(ds)
 )
 
 , listings_by_day AS (
   SELECT
-    metric_time__day
-    , SUM(__listings) AS listings
-  FROM dim_listings_latest_rows
+    toStartOfDay(created_at) AS metric_time__day
+    , SUM(1) AS listings
+  FROM ***************************.dim_listings_latest
   GROUP BY
-    metric_time__day
+    toStartOfDay(created_at)
 )
 
 SELECT

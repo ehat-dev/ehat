@@ -24,20 +24,13 @@ WITH dim_listings_latest_rows AS (
     listing
 )
 
-, fct_views_rows AS (
+, views_by_listing AS (
   -- Read Elements From Semantic Model 'views_source'
   -- Metric Time Dimension 'ds'
   SELECT
     listing_id AS listing
-    , 1 AS __views
+    , SUM(1) AS views
   FROM ***************************.fct_views
-)
-
-, views_by_listing AS (
-  SELECT
-    listing
-    , SUM(__views) AS views
-  FROM fct_views_rows
   GROUP BY
     listing
 )
@@ -64,18 +57,11 @@ WITH dim_listings_latest_rows AS (
   FROM booking_value_and_views_by_listing
 )
 
-, dim_listings_latest_with_views_times_booking_value_by_list AS (
-  SELECT
-    views_times_booking_value_by_listing.listing__views_times_booking_value AS listing__views_times_booking_value
-    , dim_listings_latest_rows.__listings AS listings
-  FROM dim_listings_latest_rows
-  LEFT OUTER JOIN
-    views_times_booking_value_by_listing
-  ON
-    dim_listings_latest_rows.listing = views_times_booking_value_by_listing.listing
-)
-
 SELECT
-  SUM(listings) AS listings
-FROM dim_listings_latest_with_views_times_booking_value_by_list
-WHERE listing__views_times_booking_value > 1
+  SUM(dim_listings_latest_rows.__listings) AS listings
+FROM dim_listings_latest_rows
+LEFT OUTER JOIN
+  views_times_booking_value_by_listing
+ON
+  dim_listings_latest_rows.listing = views_times_booking_value_by_listing.listing
+WHERE views_times_booking_value_by_listing.listing__views_times_booking_value > 1

@@ -14,40 +14,25 @@ WITH dim_listings_latest_rows AS (
   FROM ***************************.dim_listings_latest
 )
 
-, fct_bookings_rows AS (
+, bookings_by_listing AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     listing_id AS listing
-    , 1 AS __bookings
+    , SUM(1) AS listing__bookings
   FROM ***************************.fct_bookings
-)
-
-, bookings_by_listing AS (
-  SELECT
-    listing
-    , SUM(__bookings) AS listing__bookings
-  FROM fct_bookings_rows
   GROUP BY
     listing
 )
 
-, dim_listings_latest_with_bookings_by_listing AS (
-  SELECT
-    dim_listings_latest_rows.metric_time__day AS metric_time__day
-    , bookings_by_listing.listing__bookings AS listing__bookings
-    , dim_listings_latest_rows.__active_listings AS active_listings
-  FROM dim_listings_latest_rows
-  LEFT OUTER JOIN
-    bookings_by_listing
-  ON
-    dim_listings_latest_rows.listing = bookings_by_listing.listing
-)
-
 SELECT
-  metric_time__day
-  , SUM(active_listings) AS active_listings
-FROM dim_listings_latest_with_bookings_by_listing
-WHERE listing__bookings > 2
+  dim_listings_latest_rows.metric_time__day AS metric_time__day
+  , SUM(dim_listings_latest_rows.__active_listings) AS active_listings
+FROM dim_listings_latest_rows
+LEFT OUTER JOIN
+  bookings_by_listing
+ON
+  dim_listings_latest_rows.listing = bookings_by_listing.listing
+WHERE bookings_by_listing.listing__bookings > 2
 GROUP BY
   metric_time__day

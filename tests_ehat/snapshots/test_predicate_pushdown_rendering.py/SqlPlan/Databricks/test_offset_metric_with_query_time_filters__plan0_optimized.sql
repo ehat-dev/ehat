@@ -17,29 +17,20 @@ WITH fct_bookings_rows AS (
   FROM ***************************.fct_bookings
 )
 
-, fct_bookings_with_dim_listings_latest AS (
+, bookings_by_day_and_country_latest AS (
   SELECT
     fct_bookings_rows.metric_time__day AS metric_time__day
-    , fct_bookings_rows.booking__is_instant AS booking__is_instant
     , dim_listings_latest.country AS listing__country_latest
-    , fct_bookings_rows.__bookings AS bookings
+    , SUM(fct_bookings_rows.__bookings) AS __bookings
   FROM fct_bookings_rows
   LEFT OUTER JOIN
     ***************************.dim_listings_latest
   ON
     fct_bookings_rows.listing = dim_listings_latest.listing_id
-)
-
-, bookings_by_day_and_country_latest AS (
-  SELECT
-    metric_time__day
-    , listing__country_latest
-    , SUM(bookings) AS __bookings
-  FROM fct_bookings_with_dim_listings_latest
-  WHERE booking__is_instant
+  WHERE fct_bookings_rows.booking__is_instant
   GROUP BY
-    metric_time__day
-    , listing__country_latest
+    fct_bookings_rows.metric_time__day
+    , dim_listings_latest.country
 )
 
 , bookings_2_weeks_ago_by_day_and_more AS (

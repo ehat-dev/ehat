@@ -43,7 +43,7 @@ WITH fct_bookings_rows AS (
   INNER JOIN
     fct_bookings_rows
   ON
-    mf_time_spine_rows.metric_time__day = DATEADD(month, 1, fct_bookings_rows.metric_time__day)
+    mf_time_spine_rows.metric_time__day = (DATEADD(month, 1, fct_bookings_rows.metric_time__day))
   GROUP BY
     mf_time_spine_rows.metric_time__year
 )

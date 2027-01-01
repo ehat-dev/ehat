@@ -14,18 +14,11 @@ WITH fct_visits_rows AS (
   FROM ***************************.fct_visits
 )
 
-, fct_visits_rows_2 AS (
-  SELECT
-    metric_time__day
-    , __visits AS visits
-  FROM fct_visits_rows
-)
-
 , visits_by_day AS (
   SELECT
     metric_time__day
-    , SUM(visits) AS __visits
-  FROM fct_visits_rows_2
+    , SUM(__visits) AS __visits
+  FROM fct_visits_rows
   WHERE metric_time__day = '2020-01-01'
   GROUP BY
     metric_time__day
@@ -84,40 +77,33 @@ WITH fct_visits_rows AS (
     )
 )
 
-, fct_buys_rows_2 AS (
+, fct_buys_with_fct_visits_by_day AS (
   -- Find conversions for user within the range of 7 day
   SELECT
     metric_time__day
-    , __buys AS buys
+    , SUM(__buys) AS __buys
   FROM fct_buys_with_fct_visits
-)
-
-, buys_by_day AS (
-  SELECT
-    metric_time__day
-    , SUM(buys) AS __buys
-  FROM fct_buys_rows_2
   WHERE metric_time__day = '2020-01-01'
   GROUP BY
     metric_time__day
 )
 
-, visits_and_buys_by_day AS (
+, visits_and_more_by_day AS (
   -- Combine Aggregated Outputs
   SELECT
-    COALESCE(visits_by_day.metric_time__day, buys_by_day.metric_time__day) AS metric_time__day
+    COALESCE(visits_by_day.metric_time__day, fct_buys_with_fct_visits_by_day.metric_time__day) AS metric_time__day
     , MAX(visits_by_day.__visits) AS __visits
-    , MAX(buys_by_day.__buys) AS __buys
+    , MAX(fct_buys_with_fct_visits_by_day.__buys) AS __buys
   FROM visits_by_day
   FULL OUTER JOIN
-    buys_by_day
+    fct_buys_with_fct_visits_by_day
   ON
-    visits_by_day.metric_time__day = buys_by_day.metric_time__day
+    visits_by_day.metric_time__day = fct_buys_with_fct_visits_by_day.metric_time__day
   GROUP BY
-    COALESCE(visits_by_day.metric_time__day, buys_by_day.metric_time__day)
+    COALESCE(visits_by_day.metric_time__day, fct_buys_with_fct_visits_by_day.metric_time__day)
 )
 
 SELECT
   metric_time__day
   , CAST(__buys AS DOUBLE PRECISION) / CAST(NULLIF(__visits, 0) AS DOUBLE PRECISION) AS visit_buy_conversion_rate_7days
-FROM visits_and_buys_by_day
+FROM visits_and_more_by_day

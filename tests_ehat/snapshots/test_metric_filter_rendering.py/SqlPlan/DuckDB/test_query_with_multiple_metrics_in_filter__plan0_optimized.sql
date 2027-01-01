@@ -41,23 +41,15 @@ WITH fct_bookings_rows AS (
     listing
 )
 
-, dim_listings_latest_with_bookings_by_listing_and_more AS (
-  SELECT
-    bookings_by_listing.listing__bookings AS listing__bookings
-    , bookers_by_listing.listing__bookers AS listing__bookers
-    , dim_listings_latest_rows.__listings AS listings
-  FROM dim_listings_latest_rows
-  LEFT OUTER JOIN
-    bookings_by_listing
-  ON
-    dim_listings_latest_rows.listing = bookings_by_listing.listing
-  LEFT OUTER JOIN
-    bookers_by_listing
-  ON
-    dim_listings_latest_rows.listing = bookers_by_listing.listing
-)
-
 SELECT
-  SUM(listings) AS listings
-FROM dim_listings_latest_with_bookings_by_listing_and_more
-WHERE listing__bookings > 2 AND listing__bookers > 1
+  SUM(dim_listings_latest_rows.__listings) AS listings
+FROM dim_listings_latest_rows
+LEFT OUTER JOIN
+  bookings_by_listing
+ON
+  dim_listings_latest_rows.listing = bookings_by_listing.listing
+LEFT OUTER JOIN
+  bookers_by_listing
+ON
+  dim_listings_latest_rows.listing = bookers_by_listing.listing
+WHERE bookings_by_listing.listing__bookings > 2 AND bookers_by_listing.listing__bookers > 1

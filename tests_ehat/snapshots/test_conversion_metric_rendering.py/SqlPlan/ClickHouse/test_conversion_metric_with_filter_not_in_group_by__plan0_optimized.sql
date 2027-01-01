@@ -78,27 +78,14 @@ WITH fct_visits_rows AS (
     )
 )
 
-, fct_buys_rows_2 AS (
-  SELECT
-    visit__referrer_id
-    , __buys_fill_nulls_with_0 AS buys_fill_nulls_with_0
-  FROM fct_buys_with_fct_visits
-)
-
-, filtered_fct_buys AS (
-  SELECT
-    buys_fill_nulls_with_0 AS __buys_fill_nulls_with_0
-  FROM fct_buys_rows_2
-  WHERE visit__referrer_id = 'ref_id_01'
-)
-
-, overall_buys_fill_nulls_with_0 AS (
+, overall_fct_buys_with_fct_visits AS (
   SELECT
     SUM(__buys_fill_nulls_with_0) AS __buys_fill_nulls_with_0
-  FROM filtered_fct_buys
+  FROM fct_buys_with_fct_visits
+  WHERE visit__referrer_id = 'ref_id_01'
 )
 
 SELECT
   COALESCE(__buys_fill_nulls_with_0, 0) AS visit_buy_conversions
-FROM overall_buys_fill_nulls_with_0
+FROM overall_fct_buys_with_fct_visits
 SETTINGS join_use_nulls = 1

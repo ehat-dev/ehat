@@ -2,19 +2,12 @@ test_name: test_join_to_timespine_metric_with_custom_granularity_filter_not_in_g
 test_filename: test_custom_granularity.py
 sql_engine: Postgres
 ---
-WITH mf_time_spine_rows AS (
+WITH filtered_mf_time_spine AS (
   -- Read From Time Spine 'mf_time_spine'
   SELECT
     ds AS metric_time__day
-    , alien_day AS metric_time__alien_day
   FROM ***************************.mf_time_spine
-)
-
-, filtered_mf_time_spine AS (
-  SELECT
-    metric_time__day
-  FROM mf_time_spine_rows
-  WHERE metric_time__alien_day = '2020-01-02'
+  WHERE alien_day = '2020-01-02'
 )
 
 , fct_bookings_rows AS (
@@ -25,28 +18,20 @@ WITH mf_time_spine_rows AS (
   FROM ***************************.fct_bookings
 )
 
-, fct_bookings_with_mf_time_spine AS (
+, bookings_join_to_time_spine_by_day AS (
   -- Metric Time Dimension 'ds'
   -- Join to Custom Granularity Dataset
   SELECT
-    mf_time_spine.alien_day AS metric_time__alien_day
-    , fct_bookings_rows.ds__day AS metric_time__day
-    , fct_bookings_rows.__bookings_join_to_time_spine AS bookings_join_to_time_spine
+    fct_bookings_rows.ds__day AS metric_time__day
+    , SUM(fct_bookings_rows.__bookings_join_to_time_spine) AS __bookings_join_to_time_spine
   FROM fct_bookings_rows
   LEFT OUTER JOIN
     ***************************.mf_time_spine
   ON
     fct_bookings_rows.ds__day = mf_time_spine.ds
-)
-
-, bookings_join_to_time_spine_by_day AS (
-  SELECT
-    metric_time__day
-    , SUM(bookings_join_to_time_spine) AS __bookings_join_to_time_spine
-  FROM fct_bookings_with_mf_time_spine
-  WHERE metric_time__alien_day = '2020-01-02'
+  WHERE mf_time_spine.alien_day = '2020-01-02'
   GROUP BY
-    metric_time__day
+    fct_bookings_rows.ds__day
 )
 
 SELECT

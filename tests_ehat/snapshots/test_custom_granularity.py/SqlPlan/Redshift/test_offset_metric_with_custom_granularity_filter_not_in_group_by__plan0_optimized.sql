@@ -2,19 +2,12 @@ test_name: test_offset_metric_with_custom_granularity_filter_not_in_group_by
 test_filename: test_custom_granularity.py
 sql_engine: Redshift
 ---
-WITH mf_time_spine_rows AS (
+WITH filtered_mf_time_spine AS (
   -- Read From Time Spine 'mf_time_spine'
   SELECT
     ds AS metric_time__day
-    , alien_day AS metric_time__alien_day
   FROM ***************************.mf_time_spine
-)
-
-, filtered_mf_time_spine AS (
-  SELECT
-    metric_time__day
-  FROM mf_time_spine_rows
-  WHERE metric_time__alien_day = '2020-01-01'
+  WHERE alien_day = '2020-01-01'
 )
 
 , fct_bookings_rows AS (

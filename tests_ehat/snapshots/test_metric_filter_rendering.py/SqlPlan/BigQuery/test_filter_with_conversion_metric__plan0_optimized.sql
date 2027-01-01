@@ -106,18 +106,11 @@ WITH fct_visits_rows AS (
     user
 )
 
-, dim_listings_latest_with_visits_and_more_by_user AS (
-  SELECT
-    CAST(visits_and_more_by_user.__buys AS FLOAT64) / CAST(NULLIF(visits_and_more_by_user.__visits, 0) AS FLOAT64) AS user__visit_buy_conversion_rate
-    , dim_listings_latest_rows.__listings AS listings
-  FROM dim_listings_latest_rows
-  LEFT OUTER JOIN
-    visits_and_more_by_user
-  ON
-    dim_listings_latest_rows.user = visits_and_more_by_user.user
-)
-
 SELECT
-  SUM(listings) AS listings
-FROM dim_listings_latest_with_visits_and_more_by_user
-WHERE user__visit_buy_conversion_rate > 2
+  SUM(dim_listings_latest_rows.__listings) AS listings
+FROM dim_listings_latest_rows
+LEFT OUTER JOIN
+  visits_and_more_by_user
+ON
+  dim_listings_latest_rows.user = visits_and_more_by_user.user
+WHERE (CAST(visits_and_more_by_user.__buys AS FLOAT64) / CAST(NULLIF(visits_and_more_by_user.__visits, 0) AS FLOAT64)) > 2

@@ -10,20 +10,13 @@ WITH distinct_month AS (
     toStartOfMonth(ds)
 )
 
-, fct_bookings_rows AS (
-  SELECT
-    toStartOfMonth(ds) AS metric_time__month
-    , 1 AS __bookings_fill_nulls_with_0
-  FROM ***************************.fct_bookings
-)
-
 , bookings_fill_nulls_with_0_by_month AS (
   SELECT
-    metric_time__month
-    , SUM(__bookings_fill_nulls_with_0) AS __bookings_fill_nulls_with_0
-  FROM fct_bookings_rows
+    toStartOfMonth(ds) AS metric_time__month
+    , SUM(1) AS __bookings_fill_nulls_with_0
+  FROM ***************************.fct_bookings
   GROUP BY
-    metric_time__month
+    toStartOfMonth(ds)
 )
 
 , bookings_fill_nulls_with_0_by_month_2 AS (

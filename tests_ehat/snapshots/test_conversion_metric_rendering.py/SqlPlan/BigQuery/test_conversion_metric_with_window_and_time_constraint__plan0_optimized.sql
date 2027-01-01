@@ -15,28 +15,23 @@ WITH fct_visits_rows AS (
   FROM ***************************.fct_visits
 )
 
-, filtered_fct_visits AS (
-  SELECT
-    metric_time__day
-    , visit__referrer_id
-    , __visits AS visits
-  FROM fct_visits_rows
-  WHERE metric_time__day BETWEEN '2020-01-01' AND '2020-01-02'
-)
-
 , visits_by_day_and_referrer_id AS (
   SELECT
     metric_time__day
     , visit__referrer_id
-    , SUM(visits) AS __visits
-  FROM filtered_fct_visits
-  WHERE visit__referrer_id = 'ref_id_01'
+    , SUM(__visits) AS __visits
+  FROM fct_visits_rows
+  WHERE (
+    visit__referrer_id = 'ref_id_01'
+  ) AND (
+    metric_time__day BETWEEN '2020-01-01' AND '2020-01-02'
+  )
   GROUP BY
     metric_time__day
     , visit__referrer_id
 )
 
-, filtered_fct_visits_2 AS (
+, filtered_fct_visits AS (
   SELECT
     metric_time__day
     , fct_visits_rows.user
@@ -49,49 +44,49 @@ WITH fct_visits_rows AS (
 , fct_buys_with_fct_visits AS (
   -- Dedupe the fanout with mf_internal_uuid in the conversion data set
   SELECT DISTINCT
-    FIRST_VALUE(filtered_fct_visits_2.__visits) OVER (
+    FIRST_VALUE(filtered_fct_visits.__visits) OVER (
       PARTITION BY
         fct_buys_rows.user
         , fct_buys_rows.metric_time__day
         , fct_buys_rows.mf_internal_uuid
       ORDER BY
-        filtered_fct_visits_2.metric_time__day DESC
-        , filtered_fct_visits_2.visit__referrer_id
+        filtered_fct_visits.metric_time__day DESC
+        , filtered_fct_visits.visit__referrer_id
       ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
     ) AS __visits
-    , FIRST_VALUE(filtered_fct_visits_2.visit__referrer_id) OVER (
+    , FIRST_VALUE(filtered_fct_visits.visit__referrer_id) OVER (
       PARTITION BY
         fct_buys_rows.user
         , fct_buys_rows.metric_time__day
         , fct_buys_rows.mf_internal_uuid
       ORDER BY
-        filtered_fct_visits_2.metric_time__day DESC
-        , filtered_fct_visits_2.visit__referrer_id
+        filtered_fct_visits.metric_time__day DESC
+        , filtered_fct_visits.visit__referrer_id
       ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
     ) AS visit__referrer_id
-    , FIRST_VALUE(filtered_fct_visits_2.metric_time__day) OVER (
+    , FIRST_VALUE(filtered_fct_visits.metric_time__day) OVER (
       PARTITION BY
         fct_buys_rows.user
         , fct_buys_rows.metric_time__day
         , fct_buys_rows.mf_internal_uuid
       ORDER BY
-        filtered_fct_visits_2.metric_time__day DESC
-        , filtered_fct_visits_2.visit__referrer_id
+        filtered_fct_visits.metric_time__day DESC
+        , filtered_fct_visits.visit__referrer_id
       ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
     ) AS metric_time__day
-    , FIRST_VALUE(filtered_fct_visits_2.user) OVER (
+    , FIRST_VALUE(filtered_fct_visits.user) OVER (
       PARTITION BY
         fct_buys_rows.user
         , fct_buys_rows.metric_time__day
         , fct_buys_rows.mf_internal_uuid
       ORDER BY
-        filtered_fct_visits_2.metric_time__day DESC
-        , filtered_fct_visits_2.visit__referrer_id
+        filtered_fct_visits.metric_time__day DESC
+        , filtered_fct_visits.visit__referrer_id
       ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
     ) AS user
     , fct_buys_rows.mf_internal_uuid AS mf_internal_uuid
     , fct_buys_rows.__buys AS __buys
-  FROM filtered_fct_visits_2
+  FROM filtered_fct_visits
   INNER JOIN (
     -- Read Elements From Semantic Model 'buys_source'
     -- Metric Time Dimension 'ds'
@@ -105,31 +100,23 @@ WITH fct_visits_rows AS (
   ) fct_buys_rows
   ON
     (
-      filtered_fct_visits_2.user = fct_buys_rows.user
+      filtered_fct_visits.user = fct_buys_rows.user
     ) AND (
       (
-        filtered_fct_visits_2.metric_time__day <= fct_buys_rows.metric_time__day
+        filtered_fct_visits.metric_time__day <= fct_buys_rows.metric_time__day
       ) AND (
-        filtered_fct_visits_2.metric_time__day > DATE_SUB(CAST(fct_buys_rows.metric_time__day AS DATETIME), INTERVAL 7 day)
+        filtered_fct_visits.metric_time__day > DATE_SUB(CAST(fct_buys_rows.metric_time__day AS DATETIME), INTERVAL 7 day)
       )
     )
 )
 
-, fct_buys_rows_2 AS (
+, fct_buys_with_fct_visits_by_day_and_more AS (
   -- Find conversions for user within the range of 7 day
   SELECT
     metric_time__day
     , visit__referrer_id
-    , __buys AS buys
+    , SUM(__buys) AS __buys
   FROM fct_buys_with_fct_visits
-)
-
-, buys_by_day_and_referrer_id AS (
-  SELECT
-    metric_time__day
-    , visit__referrer_id
-    , SUM(buys) AS __buys
-  FROM fct_buys_rows_2
   WHERE (
     metric_time__day BETWEEN '2020-01-01' AND '2020-01-02'
   ) AND (
@@ -140,21 +127,21 @@ WITH fct_visits_rows AS (
     , visit__referrer_id
 )
 
-, visits_and_buys_by_day_and_referrer_id AS (
+, visits_and_more_by_day_and_referrer_id AS (
   -- Combine Aggregated Outputs
   SELECT
-    COALESCE(visits_by_day_and_referrer_id.metric_time__day, buys_by_day_and_referrer_id.metric_time__day) AS metric_time__day
-    , COALESCE(visits_by_day_and_referrer_id.visit__referrer_id, buys_by_day_and_referrer_id.visit__referrer_id) AS visit__referrer_id
+    COALESCE(visits_by_day_and_referrer_id.metric_time__day, fct_buys_with_fct_visits_by_day_and_more.metric_time__day) AS metric_time__day
+    , COALESCE(visits_by_day_and_referrer_id.visit__referrer_id, fct_buys_with_fct_visits_by_day_and_more.visit__referrer_id) AS visit__referrer_id
     , MAX(visits_by_day_and_referrer_id.__visits) AS __visits
-    , MAX(buys_by_day_and_referrer_id.__buys) AS __buys
+    , MAX(fct_buys_with_fct_visits_by_day_and_more.__buys) AS __buys
   FROM visits_by_day_and_referrer_id
   FULL OUTER JOIN
-    buys_by_day_and_referrer_id
+    fct_buys_with_fct_visits_by_day_and_more
   ON
     (
-      visits_by_day_and_referrer_id.visit__referrer_id = buys_by_day_and_referrer_id.visit__referrer_id
+      visits_by_day_and_referrer_id.visit__referrer_id = fct_buys_with_fct_visits_by_day_and_more.visit__referrer_id
     ) AND (
-      visits_by_day_and_referrer_id.metric_time__day = buys_by_day_and_referrer_id.metric_time__day
+      visits_by_day_and_referrer_id.metric_time__day = fct_buys_with_fct_visits_by_day_and_more.metric_time__day
     )
   GROUP BY
     metric_time__day
@@ -165,4 +152,4 @@ SELECT
   metric_time__day
   , visit__referrer_id
   , CAST(__buys AS FLOAT64) / CAST(NULLIF(__visits, 0) AS FLOAT64) AS visit_buy_conversion_rate_7days
-FROM visits_and_buys_by_day_and_referrer_id
+FROM visits_and_more_by_day_and_referrer_id

@@ -33,18 +33,11 @@ WITH bridge_table_with_customer_other_data AS (
     account_id__customer_id__customer_third_hop_id
 )
 
-, txn_count_by_third_hop_count AS (
-  SELECT
-    txn_count_by_customer_third_hop_id.account_id__customer_id__customer_third_hop_id__txn_count AS customer_third_hop_id__account_id__customer_id__customer_third_hop_id__txn_count
-    , third_hop_table.customer_third_hop_id AS third_hop_count
-  FROM ***************************.third_hop_table
-  LEFT OUTER JOIN
-    txn_count_by_customer_third_hop_id
-  ON
-    third_hop_table.customer_third_hop_id = txn_count_by_customer_third_hop_id.account_id__customer_id__customer_third_hop_id
-)
-
 SELECT
-  COUNT(DISTINCT third_hop_count) AS third_hop_count
-FROM txn_count_by_third_hop_count
-WHERE customer_third_hop_id__account_id__customer_id__customer_third_hop_id__txn_count > 2
+  COUNT(DISTINCT third_hop_table.customer_third_hop_id) AS third_hop_count
+FROM ***************************.third_hop_table
+LEFT OUTER JOIN
+  txn_count_by_customer_third_hop_id
+ON
+  third_hop_table.customer_third_hop_id = txn_count_by_customer_third_hop_id.account_id__customer_id__customer_third_hop_id
+WHERE txn_count_by_customer_third_hop_id.account_id__customer_id__customer_third_hop_id__txn_count > 2

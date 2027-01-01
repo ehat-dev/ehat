@@ -12,21 +12,14 @@ WITH filtered_mf_time_spine AS (
   WHERE ds BETWEEN '2020-01-03' AND '2020-01-05'
 )
 
-, filtered_fct_bookings AS (
+, bookings_fill_nulls_with_0_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
-    , 1 AS __bookings_fill_nulls_with_0
+    , SUM(1) AS __bookings_fill_nulls_with_0
   FROM ***************************.fct_bookings
   WHERE TIMESTAMP_TRUNC(ds, day) BETWEEN '2020-01-03' AND '2020-01-05'
-)
-
-, bookings_fill_nulls_with_0_by_day AS (
-  SELECT
-    metric_time__day
-    , SUM(__bookings_fill_nulls_with_0) AS __bookings_fill_nulls_with_0
-  FROM filtered_fct_bookings
   GROUP BY
     metric_time__day
 )

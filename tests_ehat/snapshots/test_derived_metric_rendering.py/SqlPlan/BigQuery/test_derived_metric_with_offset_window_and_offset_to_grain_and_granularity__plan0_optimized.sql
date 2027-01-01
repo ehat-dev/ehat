@@ -43,7 +43,7 @@ WITH fct_bookings_rows AS (
   INNER JOIN
     fct_bookings_rows
   ON
-    mf_time_spine_rows.metric_time__day = DATE_ADD(CAST(fct_bookings_rows.metric_time__day AS DATETIME), INTERVAL 1 month)
+    mf_time_spine_rows.metric_time__day = (DATE_ADD(CAST(fct_bookings_rows.metric_time__day AS DATETIME), INTERVAL 1 month))
   GROUP BY
     metric_time__year
 )

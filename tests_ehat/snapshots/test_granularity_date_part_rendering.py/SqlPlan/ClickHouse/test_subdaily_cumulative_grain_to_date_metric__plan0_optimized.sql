@@ -2,28 +2,18 @@ test_name: test_subdaily_cumulative_grain_to_date_metric
 test_filename: test_granularity_date_part_rendering.py
 sql_engine: ClickHouse
 ---
-WITH dim_users_rows AS (
-  SELECT
-    toStartOfHour(archived_at) AS metric_time__hour
-    , 1 AS __simple_subdaily_metric_default_day
-  FROM ***************************.dim_users
-)
-
-, simple_subdaily_metric_default_day_by_hour AS (
-  SELECT
-    metric_time__hour
-    , SUM(__simple_subdaily_metric_default_day) AS __simple_subdaily_metric_default_day
-  FROM dim_users_rows
-  GROUP BY
-    metric_time__hour
-)
-
 SELECT
   mf_time_spine_hour.ts AS metric_time__hour
   , SUM(simple_subdaily_metric_default_day_by_hour.__simple_subdaily_metric_default_day) AS subdaily_cumulative_grain_to_date_metric
 FROM ***************************.mf_time_spine_hour
-INNER JOIN
-  simple_subdaily_metric_default_day_by_hour
+INNER JOIN (
+  SELECT
+    toStartOfHour(archived_at) AS metric_time__hour
+    , SUM(1) AS __simple_subdaily_metric_default_day
+  FROM ***************************.dim_users
+  GROUP BY
+    toStartOfHour(archived_at)
+) simple_subdaily_metric_default_day_by_hour
 ON
   (
     simple_subdaily_metric_default_day_by_hour.metric_time__hour <= mf_time_spine_hour.ts

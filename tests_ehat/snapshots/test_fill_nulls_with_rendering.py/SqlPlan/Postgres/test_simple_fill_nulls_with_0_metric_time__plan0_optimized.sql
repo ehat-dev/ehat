@@ -2,22 +2,15 @@ test_name: test_simple_fill_nulls_with_0_metric_time
 test_filename: test_fill_nulls_with_rendering.py
 sql_engine: Postgres
 ---
-WITH fct_bookings_rows AS (
+WITH bookings_fill_nulls_with_0_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
-    , 1 AS __bookings_fill_nulls_with_0
+    , SUM(1) AS __bookings_fill_nulls_with_0
   FROM ***************************.fct_bookings
-)
-
-, bookings_fill_nulls_with_0_by_day AS (
-  SELECT
-    metric_time__day
-    , SUM(__bookings_fill_nulls_with_0) AS __bookings_fill_nulls_with_0
-  FROM fct_bookings_rows
   GROUP BY
-    metric_time__day
+    DATE_TRUNC('day', ds)
 )
 
 , bookings_fill_nulls_with_0_by_day_2 AS (

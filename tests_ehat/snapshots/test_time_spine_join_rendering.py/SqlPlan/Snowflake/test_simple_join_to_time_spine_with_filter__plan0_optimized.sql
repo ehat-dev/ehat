@@ -4,24 +4,16 @@ docstring:
   Test case where metric fills nulls and filter is not in group by. Should apply constraint once.
 sql_engine: Snowflake
 ---
-WITH fct_bookings_rows AS (
+WITH bookings_fill_nulls_with_0_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
-    , is_instant AS booking__is_instant
-    , 1 AS bookings_fill_nulls_with_0
+    , SUM(1) AS __bookings_fill_nulls_with_0
   FROM ***************************.fct_bookings
-)
-
-, bookings_fill_nulls_with_0_by_day AS (
-  SELECT
-    metric_time__day
-    , SUM(bookings_fill_nulls_with_0) AS __bookings_fill_nulls_with_0
-  FROM fct_bookings_rows
-  WHERE booking__is_instant
+  WHERE is_instant
   GROUP BY
-    metric_time__day
+    DATE_TRUNC('day', ds)
 )
 
 , bookings_fill_nulls_with_0_by_day_2 AS (

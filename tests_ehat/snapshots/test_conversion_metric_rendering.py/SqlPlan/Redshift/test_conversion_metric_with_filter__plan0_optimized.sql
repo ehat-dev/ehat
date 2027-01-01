@@ -14,17 +14,10 @@ WITH fct_visits_rows AS (
   FROM ***************************.fct_visits
 )
 
-, fct_visits_rows_2 AS (
-  SELECT
-    metric_time__day
-    , __visits AS visits
-  FROM fct_visits_rows
-)
-
 , overall_visits AS (
   SELECT
-    SUM(visits) AS __visits
-  FROM fct_visits_rows_2
+    SUM(__visits) AS __visits
+  FROM fct_visits_rows
   WHERE metric_time__day = '2020-01-01'
 )
 
@@ -79,23 +72,16 @@ WITH fct_visits_rows AS (
     )
 )
 
-, fct_buys_rows_2 AS (
+, overall_fct_buys_with_fct_visits AS (
   -- Find conversions for user within the range of INF
   SELECT
-    metric_time__day
-    , __buys AS buys
+    SUM(__buys) AS __buys
   FROM fct_buys_with_fct_visits
-)
-
-, overall_buys AS (
-  SELECT
-    SUM(buys) AS __buys
-  FROM fct_buys_rows_2
   WHERE metric_time__day = '2020-01-01'
 )
 
 SELECT
-  CAST(MAX(overall_buys.__buys) AS DOUBLE PRECISION) / CAST(NULLIF(MAX(overall_visits.__visits), 0) AS DOUBLE PRECISION) AS visit_buy_conversion_rate
+  CAST(MAX(overall_fct_buys_with_fct_visits.__buys) AS DOUBLE PRECISION) / CAST(NULLIF(MAX(overall_visits.__visits), 0) AS DOUBLE PRECISION) AS visit_buy_conversion_rate
 FROM overall_visits
 CROSS JOIN
-  overall_buys
+  overall_fct_buys_with_fct_visits

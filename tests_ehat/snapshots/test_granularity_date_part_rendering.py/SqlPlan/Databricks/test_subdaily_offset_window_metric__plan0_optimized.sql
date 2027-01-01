@@ -2,22 +2,15 @@ test_name: test_subdaily_offset_window_metric
 test_filename: test_granularity_date_part_rendering.py
 sql_engine: Databricks
 ---
-WITH dim_users_rows AS (
+WITH archived_users_by_hour AS (
   -- Read Elements From Semantic Model 'users_ds_source'
   -- Metric Time Dimension 'archived_at'
   SELECT
     DATE_TRUNC('hour', archived_at) AS metric_time__hour
-    , 1 AS __archived_users
+    , SUM(1) AS __archived_users
   FROM ***************************.dim_users
-)
-
-, archived_users_by_hour AS (
-  SELECT
-    metric_time__hour
-    , SUM(__archived_users) AS __archived_users
-  FROM dim_users_rows
   GROUP BY
-    metric_time__hour
+    DATE_TRUNC('hour', archived_at)
 )
 
 , archived_users_by_hour_2 AS (

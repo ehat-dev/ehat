@@ -11,41 +11,21 @@ WITH dim_listings_latest_rows AS (
   FROM ***************************.dim_listings_latest
 )
 
-, fct_bookings_rows AS (
-  SELECT
-    listing_id AS listing
-    , 1 AS __bookings
-  FROM ***************************.fct_bookings
-)
-
 , bookings_by_listing AS (
   SELECT
-    listing
-    , SUM(__bookings) AS listing__bookings
-  FROM fct_bookings_rows
+    listing_id AS listing
+    , SUM(1) AS listing__bookings
+  FROM ***************************.fct_bookings
   GROUP BY
-    listing
-)
-
-, dim_listings_latest_with_bookings_by_listing AS (
-  SELECT
-    bookings_by_listing.listing__bookings AS listing__bookings
-    , dim_listings_latest_rows.__listings AS listings
-  FROM dim_listings_latest_rows
-  LEFT OUTER JOIN
-    bookings_by_listing
-  ON
-    dim_listings_latest_rows.listing = bookings_by_listing.listing
-)
-
-, filtered_dim_listings_latest AS (
-  SELECT
-    listings AS __listings
-  FROM dim_listings_latest_with_bookings_by_listing
-  WHERE listing__bookings > 2
+    listing_id
 )
 
 SELECT
-  SUM(__listings) AS listings
-FROM filtered_dim_listings_latest
+  SUM(dim_listings_latest_rows.__listings) AS listings
+FROM dim_listings_latest_rows
+LEFT OUTER JOIN
+  bookings_by_listing
+ON
+  dim_listings_latest_rows.listing = bookings_by_listing.listing
+WHERE bookings_by_listing.listing__bookings > 2
 SETTINGS join_use_nulls = 1

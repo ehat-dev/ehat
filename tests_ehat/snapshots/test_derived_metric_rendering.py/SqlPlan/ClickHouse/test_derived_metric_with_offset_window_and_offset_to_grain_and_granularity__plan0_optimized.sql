@@ -38,7 +38,7 @@ WITH fct_bookings_rows AS (
   INNER JOIN
     fct_bookings_rows
   ON
-    mf_time_spine_rows.metric_time__day = addMonths(fct_bookings_rows.metric_time__day, 1)
+    mf_time_spine_rows.metric_time__day = (addMonths(fct_bookings_rows.metric_time__day, 1))
   GROUP BY
     mf_time_spine_rows.metric_time__year
 )

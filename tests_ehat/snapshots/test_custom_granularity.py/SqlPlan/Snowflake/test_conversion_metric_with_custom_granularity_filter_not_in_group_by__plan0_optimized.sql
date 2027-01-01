@@ -26,17 +26,10 @@ WITH fct_visits_rows AS (
     fct_visits_rows.ds__day = mf_time_spine.ds
 )
 
-, fct_visits_rows_2 AS (
-  SELECT
-    metric_time__alien_day
-    , __visits AS visits
-  FROM fct_visits_with_mf_time_spine
-)
-
 , overall_visits AS (
   SELECT
-    SUM(visits) AS __visits
-  FROM fct_visits_rows_2
+    SUM(__visits) AS __visits
+  FROM fct_visits_with_mf_time_spine
   WHERE metric_time__alien_day = '2020-01-01'
 )
 
@@ -101,23 +94,16 @@ WITH fct_visits_rows AS (
     )
 )
 
-, fct_buys_rows_2 AS (
+, overall_fct_buys_with_fct_visits AS (
   -- Find conversions for user within the range of 7 day
   SELECT
-    metric_time__alien_day
-    , __buys AS buys
+    SUM(__buys) AS __buys
   FROM fct_buys_with_fct_visits
-)
-
-, overall_buys AS (
-  SELECT
-    SUM(buys) AS __buys
-  FROM fct_buys_rows_2
   WHERE metric_time__alien_day = '2020-01-01'
 )
 
 SELECT
-  CAST(MAX(overall_buys.__buys) AS DOUBLE) / CAST(NULLIF(MAX(overall_visits.__visits), 0) AS DOUBLE) AS visit_buy_conversion_rate_7days
+  CAST(MAX(overall_fct_buys_with_fct_visits.__buys) AS DOUBLE) / CAST(NULLIF(MAX(overall_visits.__visits), 0) AS DOUBLE) AS visit_buy_conversion_rate_7days
 FROM overall_visits
 CROSS JOIN
-  overall_buys
+  overall_fct_buys_with_fct_visits

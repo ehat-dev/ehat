@@ -30,26 +30,18 @@ WITH fct_bookings_rows AS (
   FROM booking_value_by_listing
 )
 
-, fct_bookings_with_booking_fees_by_listing AS (
+, booking_value_by_day AS (
   SELECT
     fct_bookings_rows.metric_time__day AS metric_time__day
-    , booking_fees_by_listing.listing__booking_fees AS listing__booking_fees
-    , fct_bookings_rows.__booking_value AS booking_value
+    , SUM(fct_bookings_rows.__booking_value) AS booking_value
   FROM fct_bookings_rows
   LEFT OUTER JOIN
     booking_fees_by_listing
   ON
     fct_bookings_rows.listing = booking_fees_by_listing.listing
-)
-
-, booking_value_by_day AS (
-  SELECT
-    metric_time__day
-    , SUM(booking_value) AS booking_value
-  FROM fct_bookings_with_booking_fees_by_listing
-  WHERE listing__booking_fees > 2
+  WHERE booking_fees_by_listing.listing__booking_fees > 2
   GROUP BY
-    metric_time__day
+    fct_bookings_rows.metric_time__day
 )
 
 SELECT

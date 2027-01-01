@@ -8,20 +8,13 @@ WITH mf_time_spine_rows AS (
   FROM ***************************.mf_time_spine
 )
 
-, fct_bookings_rows AS (
-  SELECT
-    toStartOfDay(ds) AS metric_time__day
-    , 1 AS __bookings
-  FROM ***************************.fct_bookings
-)
-
 , bookings_by_day AS (
   SELECT
-    metric_time__day
-    , SUM(__bookings) AS __bookings
-  FROM fct_bookings_rows
+    toStartOfDay(ds) AS metric_time__day
+    , SUM(1) AS __bookings
+  FROM ***************************.fct_bookings
   GROUP BY
-    metric_time__day
+    toStartOfDay(ds)
 )
 
 , bookings_by_day_2 AS (

@@ -20,20 +20,13 @@ WITH dim_listings_latest_rows AS (
     listing_id
 )
 
-, fct_views_rows AS (
-  SELECT
-    listing_id AS listing
-    , 1 AS __views
-  FROM ***************************.fct_views
-)
-
 , views_by_listing AS (
   SELECT
-    listing
-    , SUM(__views) AS views
-  FROM fct_views_rows
+    listing_id AS listing
+    , SUM(1) AS views
+  FROM ***************************.fct_views
   GROUP BY
-    listing
+    listing_id
 )
 
 , booking_value_and_views_by_listing AS (
@@ -57,25 +50,12 @@ WITH dim_listings_latest_rows AS (
   FROM booking_value_and_views_by_listing
 )
 
-, dim_listings_latest_with_views_times_booking_value_by_list AS (
-  SELECT
-    views_times_booking_value_by_listing.listing__views_times_booking_value AS listing__views_times_booking_value
-    , dim_listings_latest_rows.__listings AS listings
-  FROM dim_listings_latest_rows
-  LEFT OUTER JOIN
-    views_times_booking_value_by_listing
-  ON
-    dim_listings_latest_rows.listing = views_times_booking_value_by_listing.listing
-)
-
-, filtered_dim_listings_latest AS (
-  SELECT
-    listings AS __listings
-  FROM dim_listings_latest_with_views_times_booking_value_by_list
-  WHERE listing__views_times_booking_value > 1
-)
-
 SELECT
-  SUM(__listings) AS listings
-FROM filtered_dim_listings_latest
+  SUM(dim_listings_latest_rows.__listings) AS listings
+FROM dim_listings_latest_rows
+LEFT OUTER JOIN
+  views_times_booking_value_by_listing
+ON
+  dim_listings_latest_rows.listing = views_times_booking_value_by_listing.listing
+WHERE views_times_booking_value_by_listing.listing__views_times_booking_value > 1
 SETTINGS join_use_nulls = 1

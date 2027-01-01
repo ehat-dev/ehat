@@ -11,20 +11,13 @@ WITH distinct_month AS (
     metric_time__month
 )
 
-, fct_bookings_rows AS (
+, bookings_fill_nulls_with_0_by_month AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, month) AS metric_time__month
-    , 1 AS __bookings_fill_nulls_with_0
+    , SUM(1) AS __bookings_fill_nulls_with_0
   FROM ***************************.fct_bookings
-)
-
-, bookings_fill_nulls_with_0_by_month AS (
-  SELECT
-    metric_time__month
-    , SUM(__bookings_fill_nulls_with_0) AS __bookings_fill_nulls_with_0
-  FROM fct_bookings_rows
   GROUP BY
     metric_time__month
 )

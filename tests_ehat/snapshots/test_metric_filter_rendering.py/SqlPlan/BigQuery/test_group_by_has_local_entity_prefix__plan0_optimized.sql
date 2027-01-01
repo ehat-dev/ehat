@@ -25,18 +25,11 @@ WITH dim_listings_latest_rows AS (
     listing__user
 )
 
-, dim_listings_latest_with_average_booking_value_by_user AS (
-  SELECT
-    average_booking_value_by_user.listing__user__average_booking_value AS user__listing__user__average_booking_value
-    , dim_listings_latest_rows.__listings AS listings
-  FROM dim_listings_latest_rows
-  LEFT OUTER JOIN
-    average_booking_value_by_user
-  ON
-    dim_listings_latest_rows.user = average_booking_value_by_user.listing__user
-)
-
 SELECT
-  SUM(listings) AS listings
-FROM dim_listings_latest_with_average_booking_value_by_user
-WHERE user__listing__user__average_booking_value > 1
+  SUM(dim_listings_latest_rows.__listings) AS listings
+FROM dim_listings_latest_rows
+LEFT OUTER JOIN
+  average_booking_value_by_user
+ON
+  dim_listings_latest_rows.user = average_booking_value_by_user.listing__user
+WHERE average_booking_value_by_user.listing__user__average_booking_value > 1

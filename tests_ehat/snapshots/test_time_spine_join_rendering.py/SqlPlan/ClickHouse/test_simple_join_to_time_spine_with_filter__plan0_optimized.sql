@@ -4,29 +4,14 @@ docstring:
   Test case where metric fills nulls and filter is not in group by. Should apply constraint once.
 sql_engine: ClickHouse
 ---
-WITH fct_bookings_rows AS (
+WITH bookings_fill_nulls_with_0_by_day AS (
   SELECT
     toStartOfDay(ds) AS metric_time__day
-    , is_instant AS booking__is_instant
-    , 1 AS bookings_fill_nulls_with_0
+    , SUM(1) AS __bookings_fill_nulls_with_0
   FROM ***************************.fct_bookings
-)
-
-, filtered_fct_bookings AS (
-  SELECT
-    bookings_fill_nulls_with_0 AS __bookings_fill_nulls_with_0
-    , metric_time__day
-  FROM fct_bookings_rows
-  WHERE booking__is_instant
-)
-
-, bookings_fill_nulls_with_0_by_day AS (
-  SELECT
-    metric_time__day
-    , SUM(__bookings_fill_nulls_with_0) AS __bookings_fill_nulls_with_0
-  FROM filtered_fct_bookings
+  WHERE is_instant
   GROUP BY
-    metric_time__day
+    toStartOfDay(ds)
 )
 
 , bookings_fill_nulls_with_0_by_day_2 AS (

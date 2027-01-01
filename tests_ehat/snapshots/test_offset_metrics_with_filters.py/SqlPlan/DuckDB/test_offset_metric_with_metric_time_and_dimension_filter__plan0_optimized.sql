@@ -27,27 +27,19 @@ WITH fct_bookings_rows AS (
     fct_bookings_rows.listing = dim_listings_latest.listing_id
 )
 
-, fct_bookings_with_mf_time_spine AS (
+, bookings_by_day AS (
   -- Join to Time Spine Dataset
   SELECT
     mf_time_spine.ds AS metric_time__day
-    , fct_bookings_with_dim_listings_latest.listing__country_latest AS listing__country_latest
-    , fct_bookings_with_dim_listings_latest.__bookings AS bookings
+    , SUM(fct_bookings_with_dim_listings_latest.__bookings) AS bookings
   FROM ***************************.mf_time_spine
   INNER JOIN
     fct_bookings_with_dim_listings_latest
   ON
     mf_time_spine.ds - INTERVAL 5 day = fct_bookings_with_dim_listings_latest.metric_time__day
-)
-
-, bookings_by_day AS (
-  SELECT
-    metric_time__day
-    , SUM(bookings) AS bookings
-  FROM fct_bookings_with_mf_time_spine
-  WHERE metric_time__day = '2020-01-01' AND listing__country_latest == 'us'
+  WHERE mf_time_spine.ds = '2020-01-01' AND fct_bookings_with_dim_listings_latest.listing__country_latest == 'us'
   GROUP BY
-    metric_time__day
+    mf_time_spine.ds
 )
 
 SELECT

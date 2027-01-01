@@ -11,35 +11,22 @@ WITH fct_bookings_rows AS (
   FROM ***************************.fct_bookings
 )
 
-, fct_bookings_rows_2 AS (
-  SELECT
-    metric_time__day
-    , __bookings AS bookings
-  FROM fct_bookings_rows
-)
-
 , bookings_by_day AS (
   SELECT
     metric_time__day
-    , SUM(bookings) AS bookings
-  FROM fct_bookings_rows_2
+    , SUM(__bookings) AS bookings
+  FROM fct_bookings_rows
   WHERE metric_time__day = '2020-01-01' or metric_time__day = '2020-01-14'
   GROUP BY
     metric_time__day
 )
 
-, mf_time_spine_rows AS (
+, filtered_mf_time_spine AS (
   -- Read From Time Spine 'mf_time_spine'
   SELECT
     ds AS metric_time__day
   FROM ***************************.mf_time_spine
-)
-
-, filtered_mf_time_spine AS (
-  SELECT
-    metric_time__day
-  FROM mf_time_spine_rows
-  WHERE metric_time__day = '2020-01-01' or metric_time__day = '2020-01-14'
+  WHERE ds = '2020-01-01' or ds = '2020-01-14'
 )
 
 , bookings_by_day_2 AS (

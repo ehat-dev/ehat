@@ -10,18 +10,12 @@ expectation_description:
   dimension portion (`{{ Dimension('listing__country_latest') }} == 'us'`) should
   stay on the pre-offset metric input.
 ---
-WITH mf_time_spine_rows AS (
+WITH filtered_mf_time_spine AS (
   -- Read From Time Spine 'mf_time_spine'
   SELECT
     ds AS metric_time__day
   FROM ***************************.mf_time_spine
-)
-
-, filtered_mf_time_spine AS (
-  SELECT
-    metric_time__day
-  FROM mf_time_spine_rows
-  WHERE metric_time__day = '2020-01-01'
+  WHERE ds = '2020-01-01'
 )
 
 , fct_bookings_rows AS (
@@ -34,26 +28,18 @@ WITH mf_time_spine_rows AS (
   FROM ***************************.fct_bookings
 )
 
-, fct_bookings_with_dim_listings_latest AS (
+, bookings_by_day AS (
   SELECT
     fct_bookings_rows.metric_time__day AS metric_time__day
-    , dim_listings_latest.country AS listing__country_latest
-    , fct_bookings_rows.__bookings AS bookings
+    , SUM(fct_bookings_rows.__bookings) AS __bookings
   FROM fct_bookings_rows
   LEFT OUTER JOIN
     ***************************.dim_listings_latest
   ON
     fct_bookings_rows.listing = dim_listings_latest.listing_id
-)
-
-, bookings_by_day AS (
-  SELECT
-    metric_time__day
-    , SUM(bookings) AS __bookings
-  FROM fct_bookings_with_dim_listings_latest
-  WHERE listing__country_latest == 'us'
+  WHERE dim_listings_latest.country == 'us'
   GROUP BY
-    metric_time__day
+    fct_bookings_rows.metric_time__day
 )
 
 , bookings_by_day_2 AS (

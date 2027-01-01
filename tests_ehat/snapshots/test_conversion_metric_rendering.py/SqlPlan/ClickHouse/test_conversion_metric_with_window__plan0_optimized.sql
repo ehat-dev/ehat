@@ -12,26 +12,12 @@ WITH fct_visits_rows AS (
   FROM ***************************.fct_visits
 )
 
-, fct_visits_rows_2 AS (
-  SELECT
-    metric_time__day
-    , __visits AS visits
-  FROM fct_visits_rows
-)
-
-, filtered_fct_visits AS (
-  SELECT
-    visits AS __visits
-    , metric_time__day
-  FROM fct_visits_rows_2
-  WHERE metric_time__day = '2020-01-01'
-)
-
 , visits_by_day AS (
   SELECT
     metric_time__day
     , SUM(__visits) AS __visits
-  FROM filtered_fct_visits
+  FROM fct_visits_rows
+  WHERE metric_time__day = '2020-01-01'
   GROUP BY
     metric_time__day
 )
@@ -85,46 +71,32 @@ WITH fct_visits_rows AS (
     )
 )
 
-, fct_buys_rows_2 AS (
-  SELECT
-    metric_time__day
-    , __buys AS buys
-  FROM fct_buys_with_fct_visits
-)
-
-, filtered_fct_buys AS (
-  SELECT
-    buys AS __buys
-    , metric_time__day
-  FROM fct_buys_rows_2
-  WHERE metric_time__day = '2020-01-01'
-)
-
-, buys_by_day AS (
+, fct_buys_with_fct_visits_by_day AS (
   SELECT
     metric_time__day
     , SUM(__buys) AS __buys
-  FROM filtered_fct_buys
+  FROM fct_buys_with_fct_visits
+  WHERE metric_time__day = '2020-01-01'
   GROUP BY
     metric_time__day
 )
 
-, visits_and_buys_by_day AS (
+, visits_and_more_by_day AS (
   SELECT
-    COALESCE(visits_by_day.metric_time__day, buys_by_day.metric_time__day) AS metric_time__day
+    COALESCE(visits_by_day.metric_time__day, fct_buys_with_fct_visits_by_day.metric_time__day) AS metric_time__day
     , MAX(visits_by_day.__visits) AS __visits
-    , MAX(buys_by_day.__buys) AS __buys
+    , MAX(fct_buys_with_fct_visits_by_day.__buys) AS __buys
   FROM visits_by_day
   FULL OUTER JOIN
-    buys_by_day
+    fct_buys_with_fct_visits_by_day
   ON
-    visits_by_day.metric_time__day = buys_by_day.metric_time__day
+    visits_by_day.metric_time__day = fct_buys_with_fct_visits_by_day.metric_time__day
   GROUP BY
-    COALESCE(visits_by_day.metric_time__day, buys_by_day.metric_time__day)
+    COALESCE(visits_by_day.metric_time__day, fct_buys_with_fct_visits_by_day.metric_time__day)
 )
 
 SELECT
   metric_time__day
   , CAST(__buys AS Nullable(Float64)) / CAST(NULLIF(__visits, 0) AS Nullable(Float64)) AS visit_buy_conversion_rate_7days
-FROM visits_and_buys_by_day
+FROM visits_and_more_by_day
 SETTINGS join_use_nulls = 1

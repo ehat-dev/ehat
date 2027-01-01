@@ -11,21 +11,14 @@ WITH filtered_mf_time_spine AS (
   WHERE ds BETWEEN '2020-01-03' AND '2020-01-05'
 )
 
-, filtered_fct_bookings AS (
-  SELECT
-    toStartOfDay(ds) AS metric_time__day
-    , 1 AS __bookings_fill_nulls_with_0
-  FROM ***************************.fct_bookings
-  WHERE toStartOfDay(ds) BETWEEN '2020-01-03' AND '2020-01-05'
-)
-
 , bookings_fill_nulls_with_0_by_day AS (
   SELECT
-    metric_time__day
-    , SUM(__bookings_fill_nulls_with_0) AS __bookings_fill_nulls_with_0
-  FROM filtered_fct_bookings
+    toStartOfDay(ds) AS metric_time__day
+    , SUM(1) AS __bookings_fill_nulls_with_0
+  FROM ***************************.fct_bookings
+  WHERE toStartOfDay(ds) BETWEEN '2020-01-03' AND '2020-01-05'
   GROUP BY
-    metric_time__day
+    toStartOfDay(ds)
 )
 
 , filtered_bookings_fill_nulls_with_0_by_day AS (

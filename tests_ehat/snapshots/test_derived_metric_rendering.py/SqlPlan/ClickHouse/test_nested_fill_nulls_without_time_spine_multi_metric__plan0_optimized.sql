@@ -2,20 +2,13 @@ test_name: test_nested_fill_nulls_without_time_spine_multi_metric
 test_filename: test_derived_metric_rendering.py
 sql_engine: ClickHouse
 ---
-WITH fct_bookings_rows AS (
+WITH bookings_fill_nulls_with_0_without_time_spine_by_day AS (
   SELECT
     toStartOfDay(ds) AS metric_time__day
-    , 1 AS __bookings_fill_nulls_with_0_without_time_spine
+    , SUM(1) AS __bookings_fill_nulls_with_0_without_time_spine
   FROM ***************************.fct_bookings
-)
-
-, bookings_fill_nulls_with_0_without_time_spine_by_day AS (
-  SELECT
-    metric_time__day
-    , SUM(__bookings_fill_nulls_with_0_without_time_spine) AS __bookings_fill_nulls_with_0_without_time_spine
-  FROM fct_bookings_rows
   GROUP BY
-    metric_time__day
+    toStartOfDay(ds)
 )
 
 , bookings_fill_nulls_with_0_without_time_spine_by_day_2 AS (
@@ -39,20 +32,13 @@ WITH fct_bookings_rows AS (
   FROM twice_bookings_fill_nulls_with_0_without_time_spine_by_day
 )
 
-, dim_listings_latest_rows AS (
-  SELECT
-    toStartOfDay(created_at) AS metric_time__day
-    , 1 AS __listings
-  FROM ***************************.dim_listings_latest
-)
-
 , listings_by_day AS (
   SELECT
-    metric_time__day
-    , SUM(__listings) AS listings
-  FROM dim_listings_latest_rows
+    toStartOfDay(created_at) AS metric_time__day
+    , SUM(1) AS listings
+  FROM ***************************.dim_listings_latest
   GROUP BY
-    metric_time__day
+    toStartOfDay(created_at)
 )
 
 SELECT

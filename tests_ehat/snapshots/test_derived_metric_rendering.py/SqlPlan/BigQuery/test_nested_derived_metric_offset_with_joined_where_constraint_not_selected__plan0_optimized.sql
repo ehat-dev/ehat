@@ -9,22 +9,14 @@ WITH mf_time_spine_rows AS (
   FROM ***************************.mf_time_spine
 )
 
-, fct_bookings_rows AS (
+, bookings_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
-    , is_instant AS booking__is_instant
-    , 1 AS bookings
+    , SUM(1) AS __bookings
   FROM ***************************.fct_bookings
-)
-
-, bookings_by_day AS (
-  SELECT
-    metric_time__day
-    , SUM(bookings) AS __bookings
-  FROM fct_bookings_rows
-  WHERE booking__is_instant
+  WHERE is_instant
   GROUP BY
     metric_time__day
 )

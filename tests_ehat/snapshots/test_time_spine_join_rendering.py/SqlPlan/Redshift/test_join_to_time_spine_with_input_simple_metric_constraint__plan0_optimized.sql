@@ -6,47 +6,32 @@ docstring:
   Ensure that the measure filter 'booking__is_instant' doesn't get applied again post-aggregation.
 sql_engine: Redshift
 ---
-WITH mf_time_spine_rows AS (
+WITH filtered_mf_time_spine AS (
   -- Read From Time Spine 'mf_time_spine'
   SELECT
     ds AS metric_time__day
   FROM ***************************.mf_time_spine
+  WHERE ds > '2020-01-01'
 )
 
-, filtered_mf_time_spine AS (
-  SELECT
-    metric_time__day
-  FROM mf_time_spine_rows
-  WHERE metric_time__day > '2020-01-01'
-)
-
-, fct_bookings_rows AS (
+, instant_bookings_with_measure_filter_by_day_and_more AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
-    , listing_id AS listing
     , is_instant AS booking__is_instant
-    , 1 AS instant_bookings_with_measure_filter
+    , SUM(1) AS __instant_bookings_with_measure_filter
   FROM ***************************.fct_bookings
-)
-
-, instant_bookings_with_measure_filter_by_day_and_more AS (
-  SELECT
-    metric_time__day
-    , booking__is_instant
-    , SUM(instant_bookings_with_measure_filter) AS __instant_bookings_with_measure_filter
-  FROM fct_bookings_rows
   WHERE (
-    booking__is_instant
+    is_instant
   ) AND (
-    listing IS NOT NULL
+    listing_id IS NOT NULL
   ) AND (
-    metric_time__day > '2020-01-01'
+    DATE_TRUNC('day', ds) > '2020-01-01'
   )
   GROUP BY
-    metric_time__day
-    , booking__is_instant
+    DATE_TRUNC('day', ds)
+    , is_instant
 )
 
 SELECT

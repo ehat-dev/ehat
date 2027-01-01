@@ -13,19 +13,12 @@ WITH fct_bookings_rows AS (
   FROM ***************************.fct_bookings
 )
 
-, mf_time_spine_rows AS (
+, filtered_mf_time_spine AS (
   SELECT
     ds AS metric_time__day
     , toStartOfMonth(ds) AS metric_time__month
   FROM ***************************.mf_time_spine
-)
-
-, filtered_mf_time_spine AS (
-  SELECT
-    metric_time__day
-    , metric_time__month
-  FROM mf_time_spine_rows
-  WHERE metric_time__day = '2020-01-01'
+  WHERE ds = '2020-01-01'
 )
 
 , booking_value_by_month AS (
@@ -41,27 +34,12 @@ WITH fct_bookings_rows AS (
     filtered_mf_time_spine.metric_time__month
 )
 
-, fct_bookings_rows_2 AS (
-  SELECT
-    metric_time__day
-    , metric_time__month
-    , __bookers AS bookers
-  FROM fct_bookings_rows
-)
-
-, filtered_fct_bookings AS (
-  SELECT
-    bookers AS __bookers
-    , metric_time__month
-  FROM fct_bookings_rows_2
-  WHERE metric_time__day = '2020-01-01'
-)
-
 , bookers_by_month AS (
   SELECT
     metric_time__month
     , COUNT(DISTINCT __bookers) AS bookers
-  FROM filtered_fct_bookings
+  FROM fct_bookings_rows
+  WHERE metric_time__day = '2020-01-01'
   GROUP BY
     metric_time__month
 )

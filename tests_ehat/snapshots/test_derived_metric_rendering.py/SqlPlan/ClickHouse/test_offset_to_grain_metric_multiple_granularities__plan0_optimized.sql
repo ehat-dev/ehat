@@ -4,26 +4,17 @@ docstring:
   Test a query where an offset to grain metric is queried with multiple granularities.
 sql_engine: ClickHouse
 ---
-WITH fct_bookings_rows AS (
+WITH bookings_by_day_month_and_year AS (
   SELECT
     toStartOfDay(ds) AS metric_time__day
     , toStartOfMonth(ds) AS metric_time__month
     , toStartOfYear(ds) AS metric_time__year
-    , 1 AS __bookings
+    , SUM(1) AS __bookings
   FROM ***************************.fct_bookings
-)
-
-, bookings_by_day_month_and_year AS (
-  SELECT
-    metric_time__day
-    , metric_time__month
-    , metric_time__year
-    , SUM(__bookings) AS __bookings
-  FROM fct_bookings_rows
   GROUP BY
-    metric_time__day
-    , metric_time__month
-    , metric_time__year
+    toStartOfDay(ds)
+    , toStartOfMonth(ds)
+    , toStartOfYear(ds)
 )
 
 , bookings_start_of_month_by_day_month_and_year AS (

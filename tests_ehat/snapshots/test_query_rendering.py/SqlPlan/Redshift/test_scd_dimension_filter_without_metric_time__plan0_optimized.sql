@@ -2,7 +2,9 @@ test_name: test_scd_dimension_filter_without_metric_time
 test_filename: test_query_rendering.py
 sql_engine: Redshift
 ---
-WITH fct_bookings_rows AS (
+SELECT
+  SUM(fct_bookings_rows.__family_bookings) AS family_bookings
+FROM (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
@@ -10,32 +12,21 @@ WITH fct_bookings_rows AS (
     , listing_id AS listing
     , 1 AS __family_bookings
   FROM ***************************.fct_bookings
-)
-
-, fct_bookings_with_dim_listings AS (
-  SELECT
-    dim_listings.capacity AS listing__capacity
-    , fct_bookings_rows.__family_bookings AS family_bookings
-  FROM fct_bookings_rows
-  LEFT OUTER JOIN
-    ***************************.dim_listings
-  ON
+) fct_bookings_rows
+LEFT OUTER JOIN
+  ***************************.dim_listings
+ON
+  (
+    fct_bookings_rows.listing = dim_listings.listing_id
+  ) AND (
     (
-      fct_bookings_rows.listing = dim_listings.listing_id
+      fct_bookings_rows.metric_time__day >= dim_listings.active_from
     ) AND (
       (
-        fct_bookings_rows.metric_time__day >= dim_listings.active_from
-      ) AND (
-        (
-          fct_bookings_rows.metric_time__day < dim_listings.active_to
-        ) OR (
-          dim_listings.active_to IS NULL
-        )
+        fct_bookings_rows.metric_time__day < dim_listings.active_to
+      ) OR (
+        dim_listings.active_to IS NULL
       )
     )
-)
-
-SELECT
-  SUM(family_bookings) AS family_bookings
-FROM fct_bookings_with_dim_listings
-WHERE listing__capacity > 2
+  )
+WHERE dim_listings.capacity > 2

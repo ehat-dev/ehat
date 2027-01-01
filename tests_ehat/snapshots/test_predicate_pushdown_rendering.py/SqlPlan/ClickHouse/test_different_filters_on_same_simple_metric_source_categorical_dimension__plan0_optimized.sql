@@ -12,30 +12,19 @@ docstring:
   the source input for the latter input must NOT have the filter applied to it.
 sql_engine: ClickHouse
 ---
-WITH fct_bookings_rows AS (
-  SELECT
-    toStartOfDay(ds) AS metric_time__day
-    , is_instant AS booking__is_instant
-    , booking_value AS __average_booking_value
-    , booking_value AS __max_booking_value
-  FROM ***************************.fct_bookings
-)
-
-, fct_bookings_by_day AS (
-  SELECT
-    metric_time__day
-    , AVG(CASE
-      WHEN booking__is_instant
-        THEN __average_booking_value
-    END) AS average_booking_value
-    , MAX(__max_booking_value) AS max_booking_value
-  FROM fct_bookings_rows
-  GROUP BY
-    metric_time__day
-)
-
 SELECT
   metric_time__day
   , CAST(average_booking_value AS Nullable(Float64)) / CAST(NULLIF(max_booking_value, 0) AS Nullable(Float64)) AS instant_booking_fraction_of_max_value
-FROM fct_bookings_by_day
+FROM (
+  SELECT
+    toStartOfDay(ds) AS metric_time__day
+    , AVG(CASE
+      WHEN is_instant
+        THEN booking_value
+    END) AS average_booking_value
+    , MAX(booking_value) AS max_booking_value
+  FROM ***************************.fct_bookings
+  GROUP BY
+    toStartOfDay(ds)
+) fct_bookings_by_day
 SETTINGS join_use_nulls = 1

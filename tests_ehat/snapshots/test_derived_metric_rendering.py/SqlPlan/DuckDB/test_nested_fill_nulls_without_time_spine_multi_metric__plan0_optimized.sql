@@ -2,22 +2,15 @@ test_name: test_nested_fill_nulls_without_time_spine_multi_metric
 test_filename: test_derived_metric_rendering.py
 sql_engine: DuckDB
 ---
-WITH fct_bookings_rows AS (
+WITH bookings_fill_nulls_with_0_without_time_spine_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
-    , 1 AS __bookings_fill_nulls_with_0_without_time_spine
+    , SUM(1) AS __bookings_fill_nulls_with_0_without_time_spine
   FROM ***************************.fct_bookings
-)
-
-, bookings_fill_nulls_with_0_without_time_spine_by_day AS (
-  SELECT
-    metric_time__day
-    , SUM(__bookings_fill_nulls_with_0_without_time_spine) AS __bookings_fill_nulls_with_0_without_time_spine
-  FROM fct_bookings_rows
   GROUP BY
-    metric_time__day
+    DATE_TRUNC('day', ds)
 )
 
 , bookings_fill_nulls_with_0_without_time_spine_by_day_2 AS (
@@ -41,22 +34,15 @@ WITH fct_bookings_rows AS (
   FROM twice_bookings_fill_nulls_with_0_without_time_spine_by_day
 )
 
-, dim_listings_latest_rows AS (
+, listings_by_day AS (
   -- Read Elements From Semantic Model 'listings_latest'
   -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', created_at) AS metric_time__day
-    , 1 AS __listings
+    , SUM(1) AS listings
   FROM ***************************.dim_listings_latest
-)
-
-, listings_by_day AS (
-  SELECT
-    metric_time__day
-    , SUM(__listings) AS listings
-  FROM dim_listings_latest_rows
   GROUP BY
-    metric_time__day
+    DATE_TRUNC('day', created_at)
 )
 
 SELECT

@@ -4,39 +4,25 @@ docstring:
   Test a query where an offset to grain metric is queried with one granularity and filtered by a different one.
 sql_engine: DuckDB
 ---
-WITH mf_time_spine_rows AS (
+WITH distinct_month AS (
   -- Read From Time Spine 'mf_time_spine'
   SELECT
-    ds AS metric_time__day
-    , DATE_TRUNC('month', ds) AS metric_time__month
+    DATE_TRUNC('month', ds) AS metric_time__month
   FROM ***************************.mf_time_spine
-)
-
-, distinct_month AS (
-  SELECT
-    metric_time__month
-  FROM mf_time_spine_rows
-  WHERE metric_time__day = '2020-01-01'
+  WHERE ds = '2020-01-01'
   GROUP BY
-    metric_time__month
+    DATE_TRUNC('month', ds)
 )
 
-, fct_bookings_rows AS (
+, bookings_by_month AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('month', ds) AS metric_time__month
-    , 1 AS __bookings
+    , SUM(1) AS __bookings
   FROM ***************************.fct_bookings
-)
-
-, bookings_by_month AS (
-  SELECT
-    metric_time__month
-    , SUM(__bookings) AS __bookings
-  FROM fct_bookings_rows
   GROUP BY
-    metric_time__month
+    DATE_TRUNC('month', ds)
 )
 
 , bookings_start_of_month_by_month AS (

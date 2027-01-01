@@ -63,36 +63,22 @@ Query for a derived metric and input metrics that are from different models
     │       │                                                 │ )                                           │
     └───────┴─────────────────────────────────────────────────┴─────────────────────────────────────────────┘
   SQL:
-    WITH fct_bookings_rows AS (
+    WITH bookings_by_day AS (
       SELECT
         DATE_TRUNC('day', ds) AS metric_time__day
-        , 1 AS __bookings
+        , SUM(1) AS bookings
       FROM ***************************.fct_bookings
-    )
-
-    , bookings_by_day AS (
-      SELECT
-        metric_time__day
-        , SUM(__bookings) AS bookings
-      FROM fct_bookings_rows
       GROUP BY
-        metric_time__day
-    )
-
-    , dim_listings_latest_rows AS (
-      SELECT
-        DATE_TRUNC('day', created_at) AS metric_time__day
-        , 1 AS __listings
-      FROM ***************************.dim_listings_latest
+        DATE_TRUNC('day', ds)
     )
 
     , listings_by_day AS (
       SELECT
-        metric_time__day
-        , SUM(__listings) AS listings
-      FROM dim_listings_latest_rows
+        DATE_TRUNC('day', created_at) AS metric_time__day
+        , SUM(1) AS listings
+      FROM ***************************.dim_listings_latest
       GROUP BY
-        metric_time__day
+        DATE_TRUNC('day', created_at)
     )
 
     , bookings_and_listings_by_day AS (

@@ -8,29 +8,14 @@ WITH mf_time_spine_rows AS (
   FROM ***************************.mf_time_spine
 )
 
-, fct_bookings_rows AS (
-  SELECT
-    toStartOfDay(ds) AS metric_time__day
-    , is_instant AS booking__is_instant
-    , 1 AS bookings
-  FROM ***************************.fct_bookings
-)
-
-, filtered_fct_bookings AS (
-  SELECT
-    bookings AS __bookings
-    , metric_time__day
-  FROM fct_bookings_rows
-  WHERE booking__is_instant
-)
-
 , bookings_by_day AS (
   SELECT
-    metric_time__day
-    , SUM(__bookings) AS __bookings
-  FROM filtered_fct_bookings
+    toStartOfDay(ds) AS metric_time__day
+    , SUM(1) AS __bookings
+  FROM ***************************.fct_bookings
+  WHERE is_instant
   GROUP BY
-    metric_time__day
+    toStartOfDay(ds)
 )
 
 , bookings_by_day_2 AS (

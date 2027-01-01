@@ -69,20 +69,13 @@ Query for a simple metric and a derived metric that time-offsets the same simple
     │       │                                                         │ )                                           │
     └───────┴─────────────────────────────────────────────────────────┴─────────────────────────────────────────────┘
   SQL:
-    WITH fct_bookings_rows AS (
+    WITH bookings_by_day AS (
       SELECT
         DATE_TRUNC('day', ds) AS metric_time__day
-        , 1 AS __bookings
+        , SUM(1) AS __bookings
       FROM ***************************.fct_bookings
-    )
-
-    , bookings_by_day AS (
-      SELECT
-        metric_time__day
-        , SUM(__bookings) AS __bookings
-      FROM fct_bookings_rows
       GROUP BY
-        metric_time__day
+        DATE_TRUNC('day', ds)
     )
 
     , mf_time_spine_rows AS (

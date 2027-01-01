@@ -15,40 +15,23 @@ WITH fct_visits_rows AS (
   FROM ***************************.fct_visits
 )
 
-, fct_visits_rows_2 AS (
-  SELECT
-    metric_time__day
-    , visit__referrer_id
-    , __visits AS visits
-  FROM fct_visits_rows
-)
-
 , visits_by_day AS (
   SELECT
     metric_time__day
-    , SUM(visits) AS __visits
-  FROM fct_visits_rows_2
+    , SUM(__visits) AS __visits
+  FROM fct_visits_rows
   WHERE visit__referrer_id = 'fb_ad_1'
   GROUP BY
     metric_time__day
 )
 
-, fct_visits_rows_3 AS (
+, filtered_fct_visits AS (
   SELECT
     metric_time__day
     , fct_visits_rows.user
     , visit__referrer_id
-    , __visits AS visits
+    , __visits
   FROM fct_visits_rows
-)
-
-, filtered_fct_visits AS (
-  SELECT
-    metric_time__day
-    , fct_visits_rows_3.user
-    , visit__referrer_id
-    , visits AS __visits
-  FROM fct_visits_rows_3
   WHERE visit__referrer_id = 'fb_ad_1'
 )
 

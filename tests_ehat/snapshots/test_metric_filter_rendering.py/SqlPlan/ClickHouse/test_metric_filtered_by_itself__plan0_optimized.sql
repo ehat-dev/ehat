@@ -11,13 +11,6 @@ WITH fct_bookings_rows AS (
   FROM ***************************.fct_bookings
 )
 
-, fct_bookings_rows_2 AS (
-  SELECT
-    listing
-    , __bookers
-  FROM fct_bookings_rows
-)
-
 , bookers_by_listing AS (
   SELECT
     listing
@@ -27,25 +20,12 @@ WITH fct_bookings_rows AS (
     listing
 )
 
-, fct_bookings_with_bookers_by_listing AS (
-  SELECT
-    bookers_by_listing.listing__bookers AS listing__bookers
-    , fct_bookings_rows_2.__bookers AS bookers
-  FROM fct_bookings_rows_2
-  LEFT OUTER JOIN
-    bookers_by_listing
-  ON
-    fct_bookings_rows_2.listing = bookers_by_listing.listing
-)
-
-, filtered_fct_bookings AS (
-  SELECT
-    bookers AS __bookers
-  FROM fct_bookings_with_bookers_by_listing
-  WHERE listing__bookers > 1.00
-)
-
 SELECT
-  COUNT(DISTINCT __bookers) AS bookers
-FROM filtered_fct_bookings
+  COUNT(DISTINCT fct_bookings_rows.__bookers) AS bookers
+FROM fct_bookings_rows
+LEFT OUTER JOIN
+  bookers_by_listing
+ON
+  fct_bookings_rows.listing = bookers_by_listing.listing
+WHERE bookers_by_listing.listing__bookers > 1.00
 SETTINGS join_use_nulls = 1

@@ -4,24 +4,15 @@ docstring:
   Test a query where an offset to grain metric is queried with multiple granularities.
 sql_engine: BigQuery
 ---
-WITH fct_bookings_rows AS (
+WITH bookings_by_day_month_and_year AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , TIMESTAMP_TRUNC(ds, month) AS metric_time__month
     , TIMESTAMP_TRUNC(ds, year) AS metric_time__year
-    , 1 AS __bookings
+    , SUM(1) AS __bookings
   FROM ***************************.fct_bookings
-)
-
-, bookings_by_day_month_and_year AS (
-  SELECT
-    metric_time__day
-    , metric_time__month
-    , metric_time__year
-    , SUM(__bookings) AS __bookings
-  FROM fct_bookings_rows
   GROUP BY
     metric_time__day
     , metric_time__month

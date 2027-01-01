@@ -48,24 +48,15 @@ Query for 2 derived metrics that can use the same source query.
     │       │                                               │ )                                           │
     └───────┴───────────────────────────────────────────────┴─────────────────────────────────────────────┘
   SQL:
-    WITH fct_bookings_rows AS (
-      SELECT
-        DATE_TRUNC('day', ds) AS metric_time__day
-        , 1 AS __bookings
-      FROM ***************************.fct_bookings
-    )
-
-    , bookings_by_day AS (
-      SELECT
-        metric_time__day
-        , SUM(__bookings) AS bookings
-      FROM fct_bookings_rows
-      GROUP BY
-        metric_time__day
-    )
-
     SELECT
       metric_time__day
       , bookings AS derived_bookings_0
       , bookings AS derived_bookings_1
-    FROM bookings_by_day
+    FROM (
+      SELECT
+        DATE_TRUNC('day', ds) AS metric_time__day
+        , SUM(1) AS bookings
+      FROM ***************************.fct_bookings
+      GROUP BY
+        DATE_TRUNC('day', ds)
+    ) bookings_by_day

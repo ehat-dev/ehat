@@ -2,7 +2,15 @@ test_name: test_cumulative_time_offset_metric_with_time_constraint
 test_filename: test_derived_metric_rendering.py
 sql_engine: ClickHouse
 ---
-WITH filtered_mf_time_spine AS (
+WITH filtered_fct_bookings AS (
+  SELECT
+    toStartOfDay(ds) AS metric_time__day
+    , guest_id AS __bookers
+  FROM ***************************.fct_bookings
+  WHERE toStartOfDay(ds) BETWEEN '2019-12-15' AND '2020-01-02'
+)
+
+, filtered_mf_time_spine AS (
   SELECT
     ds AS metric_time__day
   FROM ***************************.mf_time_spine
@@ -16,12 +24,12 @@ WITH filtered_mf_time_spine AS (
   WHERE ds BETWEEN '2019-12-17' AND '2020-01-02'
 )
 
-, filtered_fct_bookings AS (
+, distinct_day AS (
   SELECT
-    toStartOfDay(ds) AS metric_time__day
-    , guest_id AS __bookers
-  FROM ***************************.fct_bookings
-  WHERE toStartOfDay(ds) BETWEEN '2019-12-15' AND '2020-01-02'
+    metric_time__day
+  FROM filtered_fct_bookings
+  GROUP BY
+    metric_time__day
 )
 
 , bookers_by_day AS (
@@ -30,13 +38,17 @@ WITH filtered_mf_time_spine AS (
     , COUNT(DISTINCT filtered_fct_bookings.__bookers) AS __bookers
   FROM filtered_mf_time_spine_2
   INNER JOIN
-    filtered_fct_bookings
+    distinct_day
   ON
     (
-      filtered_fct_bookings.metric_time__day <= filtered_mf_time_spine_2.metric_time__day
+      distinct_day.metric_time__day <= filtered_mf_time_spine_2.metric_time__day
     ) AND (
-      filtered_fct_bookings.metric_time__day > addDays(filtered_mf_time_spine_2.metric_time__day, -2)
+      distinct_day.metric_time__day > addDays(filtered_mf_time_spine_2.metric_time__day, -2)
     )
+  INNER JOIN
+    filtered_fct_bookings
+  ON
+    distinct_day.metric_time__day = filtered_fct_bookings.metric_time__day
   GROUP BY
     filtered_mf_time_spine_2.metric_time__day
 )

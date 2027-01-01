@@ -2,20 +2,13 @@ test_name: test_offset_window_with_agg_time_dim
 test_filename: test_derived_metric_rendering.py
 sql_engine: ClickHouse
 ---
-WITH fct_bookings_rows AS (
+WITH bookings_by_day AS (
   SELECT
     toStartOfDay(ds) AS booking__ds__day
-    , 1 AS __bookings
+    , SUM(1) AS __bookings
   FROM ***************************.fct_bookings
-)
-
-, bookings_by_day AS (
-  SELECT
-    booking__ds__day
-    , SUM(__bookings) AS __bookings
-  FROM fct_bookings_rows
   GROUP BY
-    booking__ds__day
+    toStartOfDay(ds)
 )
 
 , bookings_2_weeks_ago_by_day AS (

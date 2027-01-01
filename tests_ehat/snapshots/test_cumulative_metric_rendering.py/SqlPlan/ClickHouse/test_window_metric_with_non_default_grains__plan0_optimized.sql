@@ -6,21 +6,40 @@ docstring:
   Uses both metric_time and agg_time_dimension. Excludes default grain.
 sql_engine: ClickHouse
 ---
-WITH bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m AS (
+WITH fct_bookings_rows AS (
+  SELECT
+    toStartOfDay(ds) AS metric_time__day
+    , guest_id AS __bookers_fill_nulls_with_0_join_to_timespine
+  FROM ***************************.fct_bookings
+)
+
+, distinct_day AS (
+  SELECT
+    metric_time__day
+  FROM fct_bookings_rows
+  GROUP BY
+    metric_time__day
+)
+
+, bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m AS (
   SELECT
     toStartOfMonth(mf_time_spine.ds) AS booking__ds__month
     , mf_time_spine.ds AS metric_time__day
     , toStartOfWeek(mf_time_spine.ds, 1) AS metric_time__week
-    , COUNT(DISTINCT fct_bookings.guest_id) AS __bookers_fill_nulls_with_0_join_to_timespine
+    , COUNT(DISTINCT fct_bookings_rows.__bookers_fill_nulls_with_0_join_to_timespine) AS __bookers_fill_nulls_with_0_join_to_timespine
   FROM ***************************.mf_time_spine
   INNER JOIN
-    ***************************.fct_bookings
+    distinct_day
   ON
     (
-      toStartOfDay(fct_bookings.ds) <= mf_time_spine.ds
+      distinct_day.metric_time__day <= mf_time_spine.ds
     ) AND (
-      toStartOfDay(fct_bookings.ds) > addDays(mf_time_spine.ds, -2)
+      distinct_day.metric_time__day > addDays(mf_time_spine.ds, -2)
     )
+  INNER JOIN
+    fct_bookings_rows
+  ON
+    distinct_day.metric_time__day = fct_bookings_rows.metric_time__day
   GROUP BY
     toStartOfMonth(mf_time_spine.ds)
     , mf_time_spine.ds

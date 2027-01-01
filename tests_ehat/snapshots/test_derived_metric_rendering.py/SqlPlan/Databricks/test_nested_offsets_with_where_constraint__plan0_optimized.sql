@@ -9,22 +9,15 @@ WITH mf_time_spine_rows AS (
   FROM ***************************.mf_time_spine
 )
 
-, fct_bookings_rows AS (
+, bookings_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
-    , 1 AS __bookings
+    , SUM(1) AS __bookings
   FROM ***************************.fct_bookings
-)
-
-, bookings_by_day AS (
-  SELECT
-    metric_time__day
-    , SUM(__bookings) AS __bookings
-  FROM fct_bookings_rows
   GROUP BY
-    metric_time__day
+    DATE_TRUNC('day', ds)
 )
 
 , bookings_by_day_2 AS (
@@ -46,7 +39,7 @@ WITH mf_time_spine_rows AS (
   FROM bookings_by_day_2
 )
 
-, bookings_offset_once_by_day_2 AS (
+, filtered_bookings_offset_once_by_day AS (
   -- Join to Time Spine Dataset
   SELECT
     mf_time_spine_rows.metric_time__day AS metric_time__day
@@ -56,14 +49,7 @@ WITH mf_time_spine_rows AS (
     bookings_offset_once_by_day
   ON
     DATEADD(day, -2, mf_time_spine_rows.metric_time__day) = bookings_offset_once_by_day.metric_time__day
-)
-
-, filtered_bookings_offset_once_by_day AS (
-  SELECT
-    metric_time__day
-    , bookings_offset_once
-  FROM bookings_offset_once_by_day_2
-  WHERE metric_time__day = '2020-01-12' or metric_time__day = '2020-01-13'
+  WHERE mf_time_spine_rows.metric_time__day = '2020-01-12' or mf_time_spine_rows.metric_time__day = '2020-01-13'
 )
 
 SELECT

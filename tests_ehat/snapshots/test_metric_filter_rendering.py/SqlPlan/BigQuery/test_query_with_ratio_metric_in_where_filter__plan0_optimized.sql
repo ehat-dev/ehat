@@ -13,38 +13,23 @@ WITH dim_listings_latest_rows AS (
   FROM ***************************.dim_listings_latest
 )
 
-, fct_bookings_rows AS (
+, fct_bookings_by_listing AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     listing_id AS listing
-    , 1 AS __bookings
-    , guest_id AS __bookers
+    , SUM(1) AS bookings
+    , COUNT(DISTINCT guest_id) AS bookers
   FROM ***************************.fct_bookings
-)
-
-, fct_bookings_by_listing AS (
-  SELECT
-    listing
-    , SUM(__bookings) AS bookings
-    , COUNT(DISTINCT __bookers) AS bookers
-  FROM fct_bookings_rows
   GROUP BY
     listing
 )
 
-, dim_listings_latest_with_fct_bookings_by_listing AS (
-  SELECT
-    CAST(fct_bookings_by_listing.bookings AS FLOAT64) / CAST(NULLIF(fct_bookings_by_listing.bookers, 0) AS FLOAT64) AS listing__bookings_per_booker
-    , dim_listings_latest_rows.__listings AS listings
-  FROM dim_listings_latest_rows
-  LEFT OUTER JOIN
-    fct_bookings_by_listing
-  ON
-    dim_listings_latest_rows.listing = fct_bookings_by_listing.listing
-)
-
 SELECT
-  SUM(listings) AS listings
-FROM dim_listings_latest_with_fct_bookings_by_listing
-WHERE listing__bookings_per_booker > 1
+  SUM(dim_listings_latest_rows.__listings) AS listings
+FROM dim_listings_latest_rows
+LEFT OUTER JOIN
+  fct_bookings_by_listing
+ON
+  dim_listings_latest_rows.listing = fct_bookings_by_listing.listing
+WHERE (CAST(fct_bookings_by_listing.bookings AS FLOAT64) / CAST(NULLIF(fct_bookings_by_listing.bookers, 0) AS FLOAT64)) > 1

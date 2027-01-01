@@ -43,7 +43,7 @@ WITH fct_bookings_rows AS (
   INNER JOIN
     fct_bookings_rows
   ON
-    mf_time_spine_rows.metric_time__day = fct_bookings_rows.metric_time__day + MAKE_INTERVAL(months => CAST (1 AS INTEGER))
+    mf_time_spine_rows.metric_time__day = (fct_bookings_rows.metric_time__day + MAKE_INTERVAL(months => CAST (1 AS INTEGER)))
   GROUP BY
     mf_time_spine_rows.metric_time__year
 )

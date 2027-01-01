@@ -8,22 +8,15 @@ docstring:
   `metric_level_0_index_1`. In addition, a CTE can be generated for `bookings` since it's an input metric to both.
 ---
 sql_without_cte:
-  WITH bookings_source_rows AS (
+  WITH bookings_by_day AS (
     -- Read Elements From Semantic Model 'bookings_source'
     -- Metric Time Dimension 'ds'
     SELECT
       DATE_TRUNC('day', ds) AS metric_time__day
-      , 1 AS __bookings
+      , SUM(1) AS bookings
     FROM ***************************.bookings_source
-  )
-
-  , bookings_by_day AS (
-    SELECT
-      metric_time__day
-      , SUM(__bookings) AS bookings
-    FROM bookings_source_rows
     GROUP BY
-      metric_time__day
+      DATE_TRUNC('day', ds)
   )
 
   , metric_level_0_index_0_by_day AS (
@@ -33,22 +26,15 @@ sql_without_cte:
     FROM bookings_by_day
   )
 
-  , bookings_source_rows_2 AS (
+  , bookings_by_day_2 AS (
     -- Read Elements From Semantic Model 'bookings_source'
     -- Metric Time Dimension 'ds'
     SELECT
       DATE_TRUNC('day', ds) AS metric_time__day
-      , 1 AS __bookings
+      , SUM(1) AS bookings
     FROM ***************************.bookings_source
-  )
-
-  , bookings_by_day_2 AS (
-    SELECT
-      metric_time__day
-      , SUM(__bookings) AS bookings
-    FROM bookings_source_rows_2
     GROUP BY
-      metric_time__day
+      DATE_TRUNC('day', ds)
   )
 
   , metric_level_0_index_1_by_day AS (
@@ -80,22 +66,15 @@ sql_without_cte:
     FROM metric_level_0_index_0_and_more_by_day
   )
 
-  , bookings_source_rows_3 AS (
+  , bookings_by_day_3 AS (
     -- Read Elements From Semantic Model 'bookings_source'
     -- Metric Time Dimension 'ds'
     SELECT
       DATE_TRUNC('day', ds) AS metric_time__day
-      , 1 AS __bookings
+      , SUM(1) AS bookings
     FROM ***************************.bookings_source
-  )
-
-  , bookings_by_day_3 AS (
-    SELECT
-      metric_time__day
-      , SUM(__bookings) AS bookings
-    FROM bookings_source_rows_3
     GROUP BY
-      metric_time__day
+      DATE_TRUNC('day', ds)
   )
 
   , metric_level_0_index_0_by_day_2 AS (
@@ -105,22 +84,15 @@ sql_without_cte:
     FROM bookings_by_day_3
   )
 
-  , bookings_source_rows_4 AS (
+  , bookings_by_day_4 AS (
     -- Read Elements From Semantic Model 'bookings_source'
     -- Metric Time Dimension 'ds'
     SELECT
       DATE_TRUNC('day', ds) AS metric_time__day
-      , 1 AS __bookings
+      , SUM(1) AS bookings
     FROM ***************************.bookings_source
-  )
-
-  , bookings_by_day_4 AS (
-    SELECT
-      metric_time__day
-      , SUM(__bookings) AS bookings
-    FROM bookings_source_rows_4
     GROUP BY
-      metric_time__day
+      DATE_TRUNC('day', ds)
   )
 
   , metric_level_0_index_1_by_day_2 AS (
@@ -166,22 +138,15 @@ sql_without_cte:
 
 
 sql_with_cte:
-  WITH bookings_source_rows AS (
+  WITH bookings_by_day AS (
     -- Read Elements From Semantic Model 'bookings_source'
     -- Metric Time Dimension 'ds'
     SELECT
       DATE_TRUNC('day', ds) AS metric_time__day
-      , 1 AS __bookings
+      , SUM(1) AS bookings
     FROM ***************************.bookings_source
-  )
-
-  , bookings_by_day AS (
-    SELECT
-      metric_time__day
-      , SUM(__bookings) AS bookings
-    FROM bookings_source_rows
     GROUP BY
-      metric_time__day
+      DATE_TRUNC('day', ds)
   )
 
   , bookings_by_day_2 AS (

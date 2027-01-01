@@ -52,19 +52,12 @@ Query for a simple metric and a derived metric that is defined using the same me
     └───────┴──────────────────────────────────────────────────┴─────────────────────────────────────────────┘
   SQL:
     SELECT
-      metric_time__day
-      , SUM(__booking_value) AS booking_value
+      DATE_TRUNC('day', ds) AS metric_time__day
+      , SUM(booking_value) AS booking_value
       , SUM(CASE
-        WHEN booking__is_instant
-          THEN __instant_booking_value
+        WHEN is_instant
+          THEN booking_value
       END) AS instant_booking_value
-    FROM (
-      SELECT
-        DATE_TRUNC('day', ds) AS metric_time__day
-        , is_instant AS booking__is_instant
-        , booking_value AS __booking_value
-        , booking_value AS __instant_booking_value
-      FROM ***************************.fct_bookings
-    ) fct_bookings_rows
+    FROM ***************************.fct_bookings
     GROUP BY
-      metric_time__day
+      DATE_TRUNC('day', ds)

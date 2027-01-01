@@ -10,21 +10,14 @@ WITH filtered_mf_time_spine_hour AS (
   WHERE ts BETWEEN '2020-01-01 02:00:00' AND '2020-01-01 05:00:00'
 )
 
-, filtered_dim_users AS (
+, subdaily_join_to_time_spine_metric_by_hour AS (
   -- Read Elements From Semantic Model 'users_ds_source'
   -- Metric Time Dimension 'archived_at'
   SELECT
     TIMESTAMP_TRUNC(archived_at, hour) AS metric_time__hour
-    , 1 AS __subdaily_join_to_time_spine_metric
+    , SUM(1) AS __subdaily_join_to_time_spine_metric
   FROM ***************************.dim_users
   WHERE TIMESTAMP_TRUNC(archived_at, hour) BETWEEN '2020-01-01 02:00:00' AND '2020-01-01 05:00:00'
-)
-
-, subdaily_join_to_time_spine_metric_by_hour AS (
-  SELECT
-    metric_time__hour
-    , SUM(__subdaily_join_to_time_spine_metric) AS __subdaily_join_to_time_spine_metric
-  FROM filtered_dim_users
   GROUP BY
     metric_time__hour
 )

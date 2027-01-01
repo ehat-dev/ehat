@@ -2,49 +2,34 @@ test_name: test_join_to_time_spine_with_filter_smaller_than_group_by
 test_filename: test_fill_nulls_with_rendering.py
 sql_engine: Snowflake
 ---
-WITH mf_time_spine_hour_rows AS (
+WITH distinct_day AS (
   -- Read From Time Spine 'mf_time_spine_hour'
   SELECT
-    ts AS metric_time__hour
-    , DATE_TRUNC('day', ts) AS metric_time__day
+    DATE_TRUNC('day', ts) AS metric_time__day
   FROM ***************************.mf_time_spine_hour
-)
-
-, distinct_day AS (
-  SELECT
-    metric_time__day
-  FROM mf_time_spine_hour_rows
   WHERE (
-    metric_time__hour > '2020-01-01 00:09:00'
+    ts > '2020-01-01 00:09:00'
   ) AND (
-    metric_time__day = '2020-01-01'
+    DATE_TRUNC('day', ts) = '2020-01-01'
   )
   GROUP BY
-    metric_time__day
-)
-
-, dim_users_rows AS (
-  -- Read Elements From Semantic Model 'users_ds_source'
-  -- Metric Time Dimension 'archived_at'
-  SELECT
-    DATE_TRUNC('hour', archived_at) AS metric_time__hour
-    , DATE_TRUNC('day', archived_at) AS metric_time__day
-    , 1 AS archived_users_join_to_time_spine
-  FROM ***************************.dim_users
+    DATE_TRUNC('day', ts)
 )
 
 , archived_users_join_to_time_spine_by_day AS (
+  -- Read Elements From Semantic Model 'users_ds_source'
+  -- Metric Time Dimension 'archived_at'
   SELECT
-    metric_time__day
-    , SUM(archived_users_join_to_time_spine) AS __archived_users_join_to_time_spine
-  FROM dim_users_rows
+    DATE_TRUNC('day', archived_at) AS metric_time__day
+    , SUM(1) AS __archived_users_join_to_time_spine
+  FROM ***************************.dim_users
   WHERE (
-    metric_time__hour > '2020-01-01 00:09:00'
+    DATE_TRUNC('hour', archived_at) > '2020-01-01 00:09:00'
   ) AND (
-    metric_time__day = '2020-01-01'
+    DATE_TRUNC('day', archived_at) = '2020-01-01'
   )
   GROUP BY
-    metric_time__day
+    DATE_TRUNC('day', archived_at)
 )
 
 SELECT

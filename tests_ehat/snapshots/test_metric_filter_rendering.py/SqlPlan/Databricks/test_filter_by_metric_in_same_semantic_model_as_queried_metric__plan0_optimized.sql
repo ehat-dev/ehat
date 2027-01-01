@@ -14,13 +14,6 @@ WITH fct_bookings_rows AS (
   FROM ***************************.fct_bookings
 )
 
-, fct_bookings_rows_2 AS (
-  SELECT
-    guest
-    , __bookers
-  FROM fct_bookings_rows
-)
-
 , booking_value_by_guest AS (
   SELECT
     guest
@@ -30,18 +23,11 @@ WITH fct_bookings_rows AS (
     guest
 )
 
-, fct_bookings_with_booking_value_by_guest AS (
-  SELECT
-    booking_value_by_guest.guest__booking_value AS guest__booking_value
-    , fct_bookings_rows_2.__bookers AS bookers
-  FROM fct_bookings_rows_2
-  LEFT OUTER JOIN
-    booking_value_by_guest
-  ON
-    fct_bookings_rows_2.guest = booking_value_by_guest.guest
-)
-
 SELECT
-  COUNT(DISTINCT bookers) AS bookers
-FROM fct_bookings_with_booking_value_by_guest
-WHERE guest__booking_value > 1.00
+  COUNT(DISTINCT fct_bookings_rows.__bookers) AS bookers
+FROM fct_bookings_rows
+LEFT OUTER JOIN
+  booking_value_by_guest
+ON
+  fct_bookings_rows.guest = booking_value_by_guest.guest
+WHERE booking_value_by_guest.guest__booking_value > 1.00

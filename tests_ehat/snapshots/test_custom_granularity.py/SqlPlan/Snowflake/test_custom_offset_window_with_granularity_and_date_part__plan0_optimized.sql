@@ -52,7 +52,7 @@ WITH mf_time_spine_rows AS (
   SELECT
     mf_time_spine_rows.ds__day AS ds__day
     , CASE
-      WHEN DATEADD(day, (mf_time_spine_rows.ds__day__row_number - 1), distinct_alien_day_and_lead.ds__alien_day__first_value__lead) <= distinct_alien_day_and_lead.ds__alien_day__last_value__lead
+      WHEN (DATEADD(day, (mf_time_spine_rows.ds__day__row_number - 1), distinct_alien_day_and_lead.ds__alien_day__first_value__lead)) <= distinct_alien_day_and_lead.ds__alien_day__last_value__lead
         THEN DATEADD(day, (mf_time_spine_rows.ds__day__row_number - 1), distinct_alien_day_and_lead.ds__alien_day__first_value__lead)
       ELSE NULL
     END AS ds__day__lead

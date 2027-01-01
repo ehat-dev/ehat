@@ -6,52 +6,29 @@ docstring:
   Ensure that the measure filter 'booking__is_instant' doesn't get applied again post-aggregation.
 sql_engine: ClickHouse
 ---
-WITH mf_time_spine_rows AS (
+WITH filtered_mf_time_spine AS (
   SELECT
     ds AS metric_time__day
   FROM ***************************.mf_time_spine
-)
-
-, filtered_mf_time_spine AS (
-  SELECT
-    metric_time__day
-  FROM mf_time_spine_rows
-  WHERE metric_time__day > '2020-01-01'
-)
-
-, fct_bookings_rows AS (
-  SELECT
-    toStartOfDay(ds) AS metric_time__day
-    , listing_id AS listing
-    , is_instant AS booking__is_instant
-    , 1 AS instant_bookings_with_measure_filter
-  FROM ***************************.fct_bookings
-)
-
-, filtered_fct_bookings AS (
-  SELECT
-    instant_bookings_with_measure_filter AS __instant_bookings_with_measure_filter
-    , booking__is_instant
-    , metric_time__day
-  FROM fct_bookings_rows
-  WHERE (
-    booking__is_instant
-  ) AND (
-    listing IS NOT NULL
-  ) AND (
-    metric_time__day > '2020-01-01'
-  )
+  WHERE ds > '2020-01-01'
 )
 
 , instant_bookings_with_measure_filter_by_day_and_more AS (
   SELECT
-    metric_time__day
-    , booking__is_instant
-    , SUM(__instant_bookings_with_measure_filter) AS __instant_bookings_with_measure_filter
-  FROM filtered_fct_bookings
+    toStartOfDay(ds) AS metric_time__day
+    , is_instant AS booking__is_instant
+    , SUM(1) AS __instant_bookings_with_measure_filter
+  FROM ***************************.fct_bookings
+  WHERE (
+    is_instant
+  ) AND (
+    listing_id IS NOT NULL
+  ) AND (
+    toStartOfDay(ds) > '2020-01-01'
+  )
   GROUP BY
-    metric_time__day
-    , booking__is_instant
+    toStartOfDay(ds)
+    , is_instant
 )
 
 SELECT

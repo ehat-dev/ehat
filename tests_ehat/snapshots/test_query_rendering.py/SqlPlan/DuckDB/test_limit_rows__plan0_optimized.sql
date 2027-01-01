@@ -4,17 +4,12 @@ docstring:
   Tests a plan with a limit to the number of rows returned.
 sql_engine: DuckDB
 ---
+-- Read Elements From Semantic Model 'bookings_source'
+-- Metric Time Dimension 'ds'
 SELECT
-  ds__day
-  , SUM(__bookings) AS bookings
-FROM (
-  -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
-  SELECT
-    DATE_TRUNC('day', ds) AS ds__day
-    , 1 AS __bookings
-  FROM ***************************.fct_bookings
-) fct_bookings_rows
+  DATE_TRUNC('day', ds) AS ds__day
+  , SUM(1) AS bookings
+FROM ***************************.fct_bookings
 GROUP BY
-  ds__day
+  DATE_TRUNC('day', ds)
 LIMIT 1

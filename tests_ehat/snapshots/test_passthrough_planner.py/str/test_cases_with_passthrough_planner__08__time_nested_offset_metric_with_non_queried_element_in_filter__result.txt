@@ -147,22 +147,14 @@ Query for a nested time offset metric filtered by listing, grouped only by metri
       FROM ***************************.mf_time_spine
     )
 
-    , fct_bookings_rows AS (
-      SELECT
-        DATE_TRUNC('day', ds) AS metric_time__day
-        , listing_id AS listing
-        , 1 AS bookings
-      FROM ***************************.fct_bookings
-    )
-
     , bookings_by_day AS (
       SELECT
-        metric_time__day
-        , SUM(bookings) AS __bookings
-      FROM fct_bookings_rows
-      WHERE listing = '1'
+        DATE_TRUNC('day', ds) AS metric_time__day
+        , SUM(1) AS __bookings
+      FROM ***************************.fct_bookings
+      WHERE listing_id = '1'
       GROUP BY
-        metric_time__day
+        DATE_TRUNC('day', ds)
     )
 
     , bookings_by_day_2 AS (

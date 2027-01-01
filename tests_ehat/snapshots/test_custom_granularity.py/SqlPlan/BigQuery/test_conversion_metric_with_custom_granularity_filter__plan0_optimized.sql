@@ -26,18 +26,11 @@ WITH fct_visits_rows AS (
     fct_visits_rows.ds__day = mf_time_spine.ds
 )
 
-, fct_visits_rows_2 AS (
-  SELECT
-    metric_time__alien_day
-    , __visits AS visits
-  FROM fct_visits_with_mf_time_spine
-)
-
 , visits_by_alien_day AS (
   SELECT
     metric_time__alien_day
-    , SUM(visits) AS __visits
-  FROM fct_visits_rows_2
+    , SUM(__visits) AS __visits
+  FROM fct_visits_with_mf_time_spine
   WHERE metric_time__alien_day = '2020-01-01'
   GROUP BY
     metric_time__alien_day
@@ -104,35 +97,28 @@ WITH fct_visits_rows AS (
     )
 )
 
-, fct_buys_rows_2 AS (
+, fct_buys_with_fct_visits_by_alien_day AS (
   -- Find conversions for user within the range of 7 day
   SELECT
     metric_time__alien_day
-    , __buys AS buys
+    , SUM(__buys) AS __buys
   FROM fct_buys_with_fct_visits
-)
-
-, buys_by_alien_day AS (
-  SELECT
-    metric_time__alien_day
-    , SUM(buys) AS __buys
-  FROM fct_buys_rows_2
   WHERE metric_time__alien_day = '2020-01-01'
   GROUP BY
     metric_time__alien_day
 )
 
-, visits_and_buys_by_alien_day AS (
+, visits_and_more_by_alien_day AS (
   -- Combine Aggregated Outputs
   SELECT
-    COALESCE(visits_by_alien_day.metric_time__alien_day, buys_by_alien_day.metric_time__alien_day) AS metric_time__alien_day
+    COALESCE(visits_by_alien_day.metric_time__alien_day, fct_buys_with_fct_visits_by_alien_day.metric_time__alien_day) AS metric_time__alien_day
     , MAX(visits_by_alien_day.__visits) AS __visits
-    , MAX(buys_by_alien_day.__buys) AS __buys
+    , MAX(fct_buys_with_fct_visits_by_alien_day.__buys) AS __buys
   FROM visits_by_alien_day
   FULL OUTER JOIN
-    buys_by_alien_day
+    fct_buys_with_fct_visits_by_alien_day
   ON
-    visits_by_alien_day.metric_time__alien_day = buys_by_alien_day.metric_time__alien_day
+    visits_by_alien_day.metric_time__alien_day = fct_buys_with_fct_visits_by_alien_day.metric_time__alien_day
   GROUP BY
     metric_time__alien_day
 )
@@ -140,4 +126,4 @@ WITH fct_visits_rows AS (
 SELECT
   metric_time__alien_day
   , CAST(__buys AS FLOAT64) / CAST(NULLIF(__visits, 0) AS FLOAT64) AS visit_buy_conversion_rate_7days
-FROM visits_and_buys_by_alien_day
+FROM visits_and_more_by_alien_day

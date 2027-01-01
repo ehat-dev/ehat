@@ -119,33 +119,20 @@ Query for a time offset metric with a `metric_time` filter
     │       │ )                                                       │                                             │
     └───────┴─────────────────────────────────────────────────────────┴─────────────────────────────────────────────┘
   SQL:
-    WITH mf_time_spine_rows AS (
+    WITH filtered_mf_time_spine AS (
       SELECT
         ds AS metric_time__day
       FROM ***************************.mf_time_spine
-    )
-
-    , filtered_mf_time_spine AS (
-      SELECT
-        metric_time__day
-      FROM mf_time_spine_rows
-      WHERE metric_time__day = '2020-01-01' 
-    )
-
-    , fct_bookings_rows AS (
-      SELECT
-        DATE_TRUNC('day', ds) AS metric_time__day
-        , 1 AS __bookings
-      FROM ***************************.fct_bookings
+      WHERE ds = '2020-01-01' 
     )
 
     , bookings_by_day AS (
       SELECT
-        metric_time__day
-        , SUM(__bookings) AS __bookings
-      FROM fct_bookings_rows
+        DATE_TRUNC('day', ds) AS metric_time__day
+        , SUM(1) AS __bookings
+      FROM ***************************.fct_bookings
       GROUP BY
-        metric_time__day
+        DATE_TRUNC('day', ds)
     )
 
     , bookings_by_day_2 AS (
