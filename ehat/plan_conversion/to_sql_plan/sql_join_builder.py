@@ -474,8 +474,7 @@ class SqlPlanJoinBuilder:
             )
             comparison_expressions.append(start_of_range_comparison_expr)
         elif grain_to_date:
-            # Databases can use a hash join for an equality, but have to compare all pairs of rows for
-            # `a.ds >= DATE_TRUNC('month', b.ds)`.
+            # Databases can use a hash join for an equality, but not for `a.ds >= DATE_TRUNC('month', b.ds)`.
             same_period_expr = SqlComparisonExpression.create(
                 left_expr=SqlDateTruncExpression.create(arg=base_column_expr, time_granularity=grain_to_date),
                 comparison=SqlComparison.EQUALS,
