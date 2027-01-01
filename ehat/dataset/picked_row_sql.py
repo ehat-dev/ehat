@@ -68,8 +68,8 @@ def create_picked_row_node(
     Args:
         picked_model: Describes which row to pick.
         rows_data_set: Has the entity and the fields for all rows.
-        order_by_exprs: `PickedModel.order_by_exprs` for the source of `rows_data_set`. Those have the full time, while a
-        time dimension is truncated.
+        order_by_exprs: The field for the order and the keys, for the source of `rows_data_set`. This field has the full
+        time, while a time dimension is truncated.
     """
     rows_node = rows_data_set.checked_sql_select_node
     alias_to_expr = {column.column_alias: column.expr for column in rows_node.select_columns}
@@ -94,6 +94,7 @@ def create_picked_row_node(
         ),
         from_source=rows_node.from_source,
         from_source_alias=rows_node.from_source_alias,
+        join_descs=rows_node.join_descs,
     )
 
     is_pickable: SqlExpressionNode = SqlStringExpression.create(

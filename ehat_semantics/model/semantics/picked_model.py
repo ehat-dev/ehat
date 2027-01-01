@@ -37,8 +37,9 @@ class PickedModel:
     # e.g. `order` and `latest_shipment`. In queries, those are before the name of the field.
     joined_entity: EntityReference
     pick_reference: EntityReference
-    # The row that is first in this order is picked. The ones after the first one break ties.
-    order_by_exprs: Tuple[str, ...]
+    # The row that is first by this field is picked. The columns in `key_exprs` break ties.
+    order_field_name: str
+    key_exprs: Tuple[str, ...]
     descending: bool
     # Only rows that meet this condition can be picked.
     condition: Optional[FieldCondition]
@@ -47,6 +48,11 @@ class PickedModel:
     def dunder_name(self) -> str:
         """e.g. `order__latest_shipment`."""
         return DUNDER.join((self.joined_entity.element_name, self.pick_reference.element_name))
+
+    @property
+    def used_field_names(self) -> Sequence[str]:
+        """The fields that decide which row is picked."""
+        return (self.order_field_name, *(self.condition.field_names if self.condition is not None else ()))
 
     @staticmethod
     def create_for_models(semantic_models: Sequence[SemanticModel]) -> Sequence[PickedModel]:
@@ -80,8 +86,7 @@ class PickedModel:
             # `user__latest_referral__user`.
             if dimension.name != entity.name
         )
-        field_name_to_expr = {dimension.name: dimension.expr or dimension.name for dimension in dimensions}
-        field_names = tuple(field_name_to_expr)
+        field_names = tuple(dimension.name for dimension in dimensions)
 
         condition = None
         if row_pick.where is not None:
@@ -94,7 +99,7 @@ class PickedModel:
                 ) from e
 
         order_field_name = row_pick.max_by or row_pick.min_by
-        if order_field_name not in field_name_to_expr:
+        if order_field_name is None or order_field_name not in field_names:
             raise InvalidSemanticModelError(
                 f"`{row_pick.name}` in semantic model `{source_model.name}` needs a field of it in `max_by` or `min_by`."
             )
@@ -111,7 +116,8 @@ class PickedModel:
             source_entity_reference=entity.reference,
             joined_entity=EntityReference(entity.name),
             pick_reference=EntityReference(row_pick.name),
-            order_by_exprs=(field_name_to_expr[order_field_name], *PickedModel._find_key_exprs(other_entities)),
+            order_field_name=order_field_name,
+            key_exprs=tuple(PickedModel._find_key_exprs(other_entities)),
             descending=row_pick.max_by is not None,
             condition=condition,
         )

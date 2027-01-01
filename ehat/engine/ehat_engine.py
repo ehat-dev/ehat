@@ -251,6 +251,11 @@ class EhatQueryResult:
     sql: str
     result_df: Optional[EhatDataTable] = None
 
+    @property
+    def overlapping_group_by(self) -> Optional[str]:
+        """See `EhatQuerySpec.overlapping_group_by`."""
+        return self.query_spec.overlapping_group_by
+
 
 @dataclass(frozen=True)
 class EhatExplainResult:
@@ -261,6 +266,11 @@ class EhatExplainResult:
     convert_to_sql_plan_result: ConvertToSqlPlanResult
     # The rendered SQL and the bind parameters to run it with.
     sql_statement: SqlPlanRenderResult
+
+    @property
+    def overlapping_group_by(self) -> Optional[str]:
+        """See `EhatQuerySpec.overlapping_group_by`."""
+        return self.query_spec.overlapping_group_by
 
 
 class AbstractEhatEngine(ABC):
@@ -386,10 +396,10 @@ class AbstractEhatEngine(ABC):
 
     @abstractmethod
     def list_collections(self, metric_names: list[str]) -> list[Collection]:
-        """List what can be used with `EXISTS` in a filter of these metrics.
+        """List what can be used with `EXISTS` in a filter of these metrics, and with `EACH` in the group-by.
 
-        e.g. `order__tags` for `EXISTS(order__tags WHERE tag_name = 'gift')`. There can be many of those for each order, so
-        their fields can't be used in a group-by.
+        e.g. `order__tags` for `EXISTS(order__tags WHERE tag_name = 'gift')` and `EACH(order__tags.tag_name)`. There can be
+        many of those for each order, so their fields can't be used like the ones in `list_group_bys()`.
         """
         pass
 
@@ -796,16 +806,26 @@ class EhatEngine(AbstractEhatEngine):
             ),
         )
         name_to_collections: dict[str, list[EntityCollection]] = defaultdict(list)
+        # Those that have the rows of a metric. They have one value for each row, so `EACH` can't be used.
+        metric_row_names: set[str] = set()
         for entity in group_by_item_set.annotated_specs:
             # e.g. for a metric of the orders, `order__customer` is the same as `customer`.
             if GroupByItemProperty.LOCAL in entity.property_set and len(entity.spec.entity_links) > 0:
                 continue
             for collection in self._semantic_manifest_lookup.collection_lookup.get_collections(entity):
-                name_to_collections[DUNDER.join((entity.spec.dunder_name, collection.name))].append(collection)
+                name = DUNDER.join((entity.spec.dunder_name, collection.name))
+                name_to_collections[name].append(collection)
+                if self._semantic_manifest_lookup.collection_lookup.has_one_row(collection, entity):
+                    metric_row_names.add(name)
         return [
             Collection(
                 dunder_name=name,
                 field_names=collections[0].clear_field_names,
+                each_field_names=tuple(
+                    self._semantic_manifest_lookup.collection_lookup.get_each_field_names(collections[0])
+                )
+                if name not in metric_row_names
+                else (),
                 semantic_model_reference=collections[0].model_reference,
             )
             for name, collections in sorted(name_to_collections.items())

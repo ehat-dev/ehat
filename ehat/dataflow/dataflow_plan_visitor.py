@@ -21,6 +21,7 @@ if typing.TYPE_CHECKING:
     from ehat.dataflow.nodes.join_over_time import JoinOverTimeRangeNode
     from ehat.dataflow.nodes.join_to_base import JoinOnEntitiesNode
     from ehat.dataflow.nodes.join_to_custom_granularity import JoinToCustomGranularityNode
+    from ehat.dataflow.nodes.join_to_each import JoinToEachNode
     from ehat.dataflow.nodes.join_to_time_spine import JoinToTimeSpineNode
     from ehat.dataflow.nodes.metric_time_transform import MetricTimeDimensionTransformNode
     from ehat.dataflow.nodes.min_max import MinMaxNode
@@ -131,6 +132,10 @@ class DataflowPlanNodeVisitor(Generic[VisitorOutputT], ABC):
 
     @abstractmethod
     def visit_join_to_custom_granularity_node(self, node: JoinToCustomGranularityNode) -> VisitorOutputT:  # noqa: D102
+        raise NotImplementedError
+
+    @abstractmethod
+    def visit_join_to_each_node(self, node: JoinToEachNode) -> VisitorOutputT:  # noqa: D102
         raise NotImplementedError
 
     @abstractmethod
@@ -246,6 +251,10 @@ class DataflowPlanNodeVisitorWithDefaultHandler(DataflowPlanNodeVisitor[VisitorO
 
     @override
     def visit_join_to_custom_granularity_node(self, node: JoinToCustomGranularityNode) -> VisitorOutputT:  # noqa: D102
+        return self._default_handler(node)
+
+    @override
+    def visit_join_to_each_node(self, node: JoinToEachNode) -> VisitorOutputT:  # noqa: D102
         return self._default_handler(node)
 
     @override

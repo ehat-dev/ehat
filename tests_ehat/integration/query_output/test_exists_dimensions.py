@@ -1,0 +1,494 @@
+"""Tests categorical dimensions that are defined with `EXISTS(order__tags WHERE ...)`.
+
+The orders and tags are the ones in `test_exists_filters.py`. Items 1 and 2 are from order 1, item 3 is from order 4, and item
+4 has no order:
+
+    item  order  amount
+    1     1      5
+    2     1      7
+    3     4      11
+    4     NULL   13
+"""
+
+from __future__ import annotations
+
+import datetime
+import logging
+import re
+from collections.abc import Iterator, Sequence
+from typing import Optional
+
+import pytest
+from ehat_semantics.errors.error_classes import SemanticManifestConfigurationError, UnableToSatisfyQueryError
+from ehat_semantics.test_helpers.config_helpers import EhatTestConfiguration
+
+from ehat.engine.ehat_engine import EhatEngine, EhatQueryRequest
+from ehat.protocols.sql_client import SqlClient
+from ehat.sql.optimizer.optimization_levels import SqlOptimizationLevel
+from ehat.sql.render.big_query import BigQuerySqlPlanRenderer
+from ehat.sql.render.clickhouse import ClickHouseSqlPlanRenderer
+from ehat.sql.render.databricks import DatabricksSqlPlanRenderer
+from ehat.sql.render.duckdb_renderer import DuckDbSqlPlanRenderer
+from ehat.sql.render.postgres import PostgresSQLSqlPlanRenderer
+from ehat.sql.render.redshift import RedshiftSqlPlanRenderer
+from ehat.sql.render.snowflake import SnowflakeSqlPlanRenderer
+from ehat.sql.render.sql_plan_renderer import DefaultSqlPlanRenderer
+from tests_ehat.integration.conftest import IntegrationTestHelpers
+from tests_ehat.integration.query_output.test_exists_filters import (
+    _DAY_1,
+    _DAY_2,
+    _DAY_3,
+    _MANIFEST_YAML,
+    _UNTIL_DAY_4,
+    _check_rows,
+    _create_engine,
+    _Row,
+)
+from tests_ehat.integration.query_output.test_exists_filters import (  # noqa: F401
+    engine as engine_without_exists_dimensions,
+)
+from tests_ehat.integration.query_output.test_exists_filters_with_roles import _YAML as ROLES_YAML
+from tests_ehat.integration.query_output.test_exists_filters_with_roles import (
+    _create_engine as create_engine_with_roles,
+)
+from tests_ehat.integration.query_output.test_exists_filters_with_roles import engine as engine_with_roles  # noqa: F401
+
+logger = logging.getLogger(__name__)
+
+pytestmark = pytest.mark.duckdb_only
+
+_ORDER_STATUS = "    - {name: status, type: categorical}\n---\nsemantic_model:\n  name: order_tags\n"
+_CUSTOMER_REGION = "    - {name: region, type: categorical}\n"
+_LABEL_GROUP = "    - {name: label_group, type: categorical}\n"
+_ORDER_DIMENSIONS = """    - {name: is_gift, type: categorical, expr: "EXISTS(order__tags WHERE tag_name = 'gift')"}
+    # The same without an `EXISTS`, to compare.
+    - {name: is_order_1_or_2, type: categorical, expr: "order_id IN (1, 2)"}
+    - name: kind
+      type: categorical
+      expr: >
+        CASE
+          WHEN EXISTS(order__tags WHERE tag_name = 'gift') AND exists (ORDER__TAGS where weight = 5) THEN 'large gift'
+          WHEN NOT EXISTS(order__tags) THEN 'no tags (EXISTS(order__tags))'
+          ELSE status
+        END
+    - {name: is_gift_or_closed, type: categorical, expr: "EXISTS(order__tags WHERE tag_name = 'gift') OR status = 'closed'"}
+    - {name: has_public_note, type: categorical, expr: "EXISTS(order__order_notes WHERE type = 'public')"}
+    - {name: has_popular_label, type: categorical, expr: "EXISTS(order__tags WHERE label__is_popular)"}
+    - {name: customer_has_review, type: categorical, expr: "EXISTS(customer__reviews)"}
+    # Reads the orders of the customer to find the rows of the same model.
+    - {name: customer_has_gift, type: categorical, expr: "EXISTS(customer__orders WHERE is_gift)"}
+    # For the warehouse. The `amount` is a column of the orders.
+    - {name: sql_of_the_warehouse, type: categorical, expr: "EXISTS (SELECT 1 FROM $schema.fo_order_tags WHERE tag_id * 40 = amount)"}
+"""
+_MANIFEST_WITH_DIMENSIONS_YAML = (
+    _MANIFEST_YAML.replace(_ORDER_STATUS, _ORDER_DIMENSIONS + _ORDER_STATUS)
+    .replace(
+        _CUSTOMER_REGION,
+        _CUSTOMER_REGION
+        + '    - {name: has_gift, type: categorical, expr: "EXISTS(customer__orders WHERE is_gift)"}\n',
+    )
+    .replace(
+        _LABEL_GROUP,
+        _LABEL_GROUP
+        + "    - {name: is_popular, type: categorical, "
+        + "expr: \"EXISTS(label__order_tags WHERE tagged_at >= '2020-03-01')\"}\n",
+    )
+    + """---
+semantic_model:
+  name: items
+  node_relation: {schema_name: $schema, alias: fo_items}
+  defaults: {agg_time_dimension: sold_at}
+  entities:
+    - {name: item, type: primary, expr: item_id}
+    - {name: order, type: foreign, expr: order_id}
+  measures:
+    - {name: item_amount, expr: amount, agg: sum, create_metric: true}
+  dimensions:
+    - {name: sold_at, type: time, expr: "TIMESTAMP '2020-01-01'", type_params: {time_granularity: day}}
+---
+metric:
+  name: gift_dimension_revenue
+  type: simple
+  type_params: {measure: revenue}
+  filter: "{{ Dimension('order__is_gift') }}"
+---
+metric:
+  name: gift_dimension_share
+  type: ratio
+  type_params:
+    numerator: {name: revenue, alias: gift_part, filter: "{{ Dimension('order__is_gift') }}"}
+    denominator: {name: revenue}
+"""
+)
+
+_IS_GIFT = "{{ Dimension('order__is_gift') }}"
+_TAG = "EACH(order__tags.tag_name)"
+_IS_ORDER_1_OR_2 = "{{ Dimension('order__is_order_1_or_2') }}"
+
+
+@pytest.fixture(autouse=True)
+def fail_if_an_optimizer_fails(caplog: pytest.LogCaptureFixture) -> Iterator[None]:
+    """If an optimizer raises an exception, the engine logs it and uses SQL with fewer optimizations instead."""
+    yield
+    if any("Got an exception" in x.getMessage() for x in caplog.get_records("call")):
+        pytest.fail("An optimizer failed")
+
+
+@pytest.fixture
+def engine(
+    engine_without_exists_dimensions: EhatEngine, it_helpers: IntegrationTestHelpers  # noqa: F811
+) -> Iterator[EhatEngine]:
+    """An engine for the tables in the description of this file."""
+    table = f"{it_helpers.source_schema}.fo_items"
+    it_helpers.sql_client.execute(f"DROP TABLE IF EXISTS {table}")
+    it_helpers.sql_client.execute(
+        f"CREATE TABLE {table} AS SELECT * FROM (VALUES (1, 1, 5), (2, 1, 7), (3, 4, 11), (4, NULL, 13)) "
+        "AS t (item_id, order_id, amount)"
+    )
+    yield _create_engine(it_helpers, _MANIFEST_WITH_DIMENSIONS_YAML)
+    it_helpers.sql_client.execute(f"DROP TABLE {table}")
+
+
+@pytest.mark.parametrize(
+    "metric_names, group_by_names, where, expected_rows",
+    (
+        # Order 1 has three gift tags. The groups add up to 5 orders and 310.
+        (("orders", "revenue"), ("order__is_gift",), (), ((True, 2, 30), (False, 3, 280))),
+        (("average_amount", "buyers"), ("order__is_gift",), (), ((True, 15, 1), (False, 280 / 3, 2))),
+        (
+            ("revenue",),
+            ("order__kind",),
+            (),
+            (("large gift", 30), ("no tags (EXISTS(order__tags))", 80), ("closed", 200)),
+        ),
+        (("revenue",), ("order__has_public_note",), (), ((True, 80), (False, 230))),
+        (("revenue",), ("order__customer_has_review",), (), ((True, 150), (False, 160))),
+        # Only `sale` was tagged in March.
+        (("revenue",), ("order__has_popular_label",), (), ((True, 60), (False, 250))),
+        (("revenue",), ("customer__has_gift",), (), ((True, 30), (False, 280))),
+        (("revenue",), ("order__customer_has_gift", "order__is_gift"), (), ((True, True, 30), (False, False, 280))),
+        (("revenue",), ("order__sql_of_the_warehouse",), (), ((True, 280), (False, 30))),
+        (("revenue",), (), (_IS_GIFT,), ((30,),)),
+        (("revenue",), (), (f"NOT {_IS_GIFT}",), ((280,),)),
+        (("revenue",), (), (f"{_IS_GIFT} OR {{{{ Dimension('order__status') }}}} = 'closed'",), ((230,),)),
+        # The `OR` in the `expr` has to stay together.
+        (("revenue",), (), ("NOT {{ Dimension('order__is_gift_or_closed') }}",), ((80,),)),
+        # With filters that have an `EXISTS`, for the same tags and for a field with an `EXISTS`.
+        (("revenue",), ("order__is_gift",), ("EXISTS(order__tags WHERE tag_name = 'gift')",), ((True, 30),)),
+        (("revenue",), ("order__is_gift",), ("EXISTS(customer__orders WHERE is_gift)",), ((True, 30),)),
+        (
+            ("gift_revenue", "gift_dimension_revenue", "sale_revenue", "revenue"),
+            ("order__is_gift",),
+            (),
+            ((True, 30, 30, 20, 30), (False, None, None, 40, 280)),
+        ),
+        (("gift_dimension_share",), (), (), ((30 / 310,),)),
+        # Orders 4 and 5 are from the latest day.
+        (("latest_revenue",), ("order__is_gift",), (), ((False, 240),)),
+        (("revenue_to_date",), ("order__is_gift",), (), ((True, 30), (False, 280))),
+        (
+            ("revenue_last_2_days",),
+            ("metric_time__day", "order__is_gift"),
+            (_UNTIL_DAY_4,),
+            (
+                *((_DAY_1, True, 10), (_DAY_2, True, 30), (_DAY_3, True, 20)),
+                *((_DAY_2, False, 40), (_DAY_3, False, 280), (datetime.datetime(2020, 1, 4), False, 240)),
+            ),
+        ),
+        # The review of c1 follows order 2, and the review of c2 follows order 4.
+        (("review_rate",), ("order__is_gift",), (), ((True, 1 / 2), (False, 1 / 3))),
+        # An item without an order has no value, as for other fields of the order.
+        (("item_amount",), ("order__is_gift",), (), ((True, 12), (False, 11), (None, 13))),
+        (("item_amount",), (), (f"NOT {_IS_GIFT}",), ((11,),)),
+        (
+            ("item_amount",),
+            ("order__kind",),
+            (),
+            (("large gift", 12), ("no tags (EXISTS(order__tags))", 11), (None, 13)),
+        ),
+        (("item_amount",), (), ("COALESCE({{ Dimension('order__kind') }}, 'no order') = 'no order'",), ((13,),)),
+        (("item_amount",), (), ("NOT {{ Dimension('order__is_gift_or_closed') }}",), ((11,),)),
+        (("item_amount", "revenue"), ("order__is_gift",), (), ((True, 12, 30), (False, 11, 280), (None, 13, None))),
+        # `EACH` with a field that is defined with an `EXISTS`. The review of c2 is for both of its orders.
+        (("reviews",), ("EACH(customer__orders.is_gift)",), (), ((True, 1), (False, 1))),
+        (
+            ("reviews",),
+            ("EACH(customer__orders.kind)",),
+            (),
+            (("large gift", 1), ("closed", 1), ("no tags (EXISTS(order__tags))", 1)),
+        ),
+        (("revenue",), ("EACH(order__tags.label__is_popular)",), (), ((False, 30), (True, 60), (None, 240))),
+        # The same in the condition. c1 only has gift orders, and c2 has none.
+        (("reviews",), ("EACH(customer__orders.status WHERE is_gift)",), (), (("open", 1), (None, 1))),
+        (
+            ("reviews",),
+            ("EACH(customer__orders.status WHERE NOT is_gift)",),
+            (),
+            (("closed", 1), ("open", 1), (None, 1)),
+        ),
+        # Both ways to group by tags. Only the groups of `EACH` overlap.
+        (
+            ("gift_dimension_revenue", "revenue", "orders"),
+            ("order__is_gift", _TAG),
+            (),
+            (
+                *((True, "gift", 30, 30, 2), (True, "sale", 20, 20, 1)),
+                *((False, "sale", None, 40, 1), (False, None, None, 240, 2)),
+            ),
+        ),
+        (("revenue",), (_TAG,), (_IS_GIFT,), (("gift", 30), ("sale", 20))),
+        (
+            ("review_rate",),
+            ("order__is_gift", _TAG),
+            (),
+            ((True, "gift", 1 / 2), (True, "sale", 1), (False, "sale", None), (False, None, 1 / 2)),
+        ),
+        (
+            ("item_amount",),
+            ("order__is_gift", _TAG),
+            (),
+            ((True, "gift", 12), (False, None, 11), (None, None, 13)),
+        ),
+        # Without metrics.
+        ((), ("order__is_gift", "order__status"), (), ((True, "open"), (False, "open"), (False, "closed"))),
+    ),
+)
+def test_results(  # noqa: D103
+    engine: EhatEngine,
+    it_helpers: IntegrationTestHelpers,
+    metric_names: Sequence[str],
+    group_by_names: Sequence[str],
+    where: Sequence[str],
+    expected_rows: Sequence[_Row],
+) -> None:
+    _check_rows(engine, it_helpers.sql_client, metric_names, where, expected_rows, group_by_names)
+
+
+@pytest.mark.parametrize(
+    "metric_names",
+    (
+        ("daily_orders",),
+        ("previous_daily_orders",),
+        ("revenue_change",),
+        ("review_rate",),
+        ("previous_daily_orders", "gift_revenue"),
+    ),
+    ids=lambda metric_names: "_and_".join(metric_names),
+)
+@pytest.mark.parametrize(
+    "where",
+    (
+        "$is_gift",
+        "NOT $is_gift",
+        "$is_gift OR {{ TimeDimension('metric_time', 'day') }} = '2020-01-03'",
+        "$is_gift OR EXISTS(order__tags WHERE weight = 1) OR {{ TimeDimension('metric_time', 'day') }} = '2020-01-03'",
+    ),
+    ids=("gift", "no_gift", "gift_or_day_3", "gift_or_exists_or_day_3"),
+)
+@pytest.mark.parametrize("is_grouped", (True, False))
+def test_same_as_dimension_without_exists(
+    engine: EhatEngine, it_helpers: IntegrationTestHelpers, metric_names: Sequence[str], where: str, is_grouped: bool
+) -> None:
+    """The result has to be the same as for a dimension that lists the orders, also for dates without orders."""
+    exists_where = (where.replace("$is_gift", _IS_GIFT), _UNTIL_DAY_4)
+    exists_group_by_names = ("metric_time__day", *(("order__is_gift",) if is_grouped else ()))
+    try:
+        expected = engine.query(
+            EhatQueryRequest.create(
+                metric_names=metric_names,
+                group_by_names=("metric_time__day", *(("order__is_order_1_or_2",) if is_grouped else ())),
+                where_constraints=(where.replace("$is_gift", _IS_ORDER_1_OR_2), _UNTIL_DAY_4),
+            )
+        ).result_df
+    except UnableToSatisfyQueryError:
+        # A date and a field that isn't in the group-by can't be in one filter for a metric that fills missing dates.
+        with pytest.raises(UnableToSatisfyQueryError):
+            engine.explain(
+                EhatQueryRequest.create(
+                    metric_names=metric_names, group_by_names=exists_group_by_names, where_constraints=exists_where
+                )
+            )
+        return
+    if expected is None or len(expected.rows) == 0:
+        pytest.fail("There are no rows to compare")
+    _check_rows(engine, it_helpers.sql_client, metric_names, exists_where, expected.rows, exists_group_by_names)
+
+
+def test_tags_are_only_read_for_queries_that_need_them(engine: EhatEngine) -> None:
+    """Otherwise, each query for orders would read all the tags. Without optimizers, the join stays."""
+    for group_by_name, level, expected_count in (
+        ("order__status", SqlOptimizationLevel.O5, 0),
+        ("order__status", SqlOptimizationLevel.O2, 0),
+        ("order__is_gift", SqlOptimizationLevel.O5, 1),
+        # Two different conditions, and one without.
+        ("order__kind", SqlOptimizationLevel.O5, 3),
+        ("order__is_gift", SqlOptimizationLevel.O2, 1),
+    ):
+        sql = engine.explain(
+            EhatQueryRequest.create(
+                metric_names=("revenue",), group_by_names=(group_by_name,), sql_optimization_level=level
+            )
+        ).sql_statement.sql
+        if sql.count(".fo_order_tags") != expected_count or sql.count("JOIN") != expected_count:
+            pytest.fail(f"Expected to read the tags {expected_count} times for {group_by_name} with {level} in\n{sql}")
+
+
+@pytest.mark.parametrize(
+    "old, new, message",
+    (
+        ("EXISTS(order__tags WHERE tag_name = 'gift')", "EXISTS(tags)", "needs the entity(.|\n)*`order__tags`"),
+        (
+            "EXISTS(order__tags WHERE tag_name = 'gift')",
+            "EXISTS(order__tag)",
+            "Dimension `is_gift` in semantic model `orders`(.|\n)*no `order__tag`(.|\n)*`order__tags`, `order__order_",
+        ),
+        (
+            "EXISTS(order__tags WHERE tag_name = 'gift')",
+            "EXISTS(order__tags WHERE status = 1)",
+            "fields(.|\n)*tag_name",
+        ),
+        (
+            "EXISTS(order__tags WHERE tag_name = 'gift')",
+            "EXISTS (SELECT 1 FROM order__tags WHERE tag_name = 'gift')",
+            "Dimension `is_gift`(.|\n)*EXISTS\\(order__tags WHERE ...\\), without SELECT",
+        ),
+        (
+            "EXISTS(customer__reviews)",
+            "EXISTS(order__customer__reviews)",
+            "has to start with an entity(.|\n)*`customer`",
+        ),
+        (
+            "EXISTS(customer__reviews)",
+            "EXISTS(review__review_votes)",
+            "of semantic model `orders`: `order`, `customer`",
+        ),
+        (
+            "EXISTS(label__order_tags WHERE tagged_at >= '2020-03-01')",
+            "EXISTS(label__order_tags WHERE order__has_popular_label)",
+            "use each other(.|\n)*`orders.has_popular_label` -> `labels.is_popular` -> `orders.has_popular_label`",
+        ),
+        (
+            "EXISTS(customer__orders WHERE is_gift)",
+            "EXISTS(customer__orders WHERE customer_has_gift)",
+            "use each other",
+        ),
+        ("expr: amount, agg: average", 'expr: "EXISTS(order__tags)", agg: sum_boolean', "`average_amount`"),
+        ("expr: customer_id}\n  measures", 'expr: "EXISTS(order__tags)"}\n  measures', "Entity `customer`"),
+        (
+            "{name: ordered_at, type: time,",
+            '{name: ordered_at, type: time, expr: "CASE WHEN EXISTS(order__tags) THEN ordered_at END",',
+            "Time dimension `ordered_at`",
+        ),
+    ),
+)
+def test_invalid_definitions(it_helpers: IntegrationTestHelpers, old: str, new: str, message: str) -> None:
+    """These are found when the engine is created, and not with the first query that uses the dimension."""
+    manifest_yaml = _MANIFEST_WITH_DIMENSIONS_YAML.replace(old, new)
+    if manifest_yaml == _MANIFEST_WITH_DIMENSIONS_YAML:
+        pytest.fail(f"{old} isn't in the manifest")
+    with pytest.raises(SemanticManifestConfigurationError, match=message):
+        _create_engine(it_helpers, manifest_yaml)
+
+
+@pytest.mark.parametrize(
+    "metric_names, group_by_names, where, expected_models",
+    (
+        (("revenue",), ("order__is_gift",), (), {"orders", "order_tags"}),
+        (("revenue",), (), (_IS_GIFT,), {"orders", "order_tags"}),
+        (("revenue",), ("order__has_popular_label",), (), {"orders", "order_tags", "labels"}),
+        (("revenue",), ("customer__has_gift",), (), {"orders", "order_tags", "customers"}),
+        (("revenue",), (), ("EXISTS(customer__orders WHERE is_gift)",), {"orders", "order_tags"}),
+        (("gift_dimension_revenue",), (), (), {"orders", "order_tags"}),
+        (("reviews",), ("EACH(customer__orders.is_gift)",), (), {"reviews", "orders", "order_tags"}),
+        (("reviews",), ("EACH(customer__orders.status WHERE is_gift)",), (), {"reviews", "orders", "order_tags"}),
+        (("reviews",), ("EACH(customer__orders.status)",), (), {"reviews", "orders"}),
+        (("revenue",), ("order__status",), (), {"orders"}),
+    ),
+)
+def test_queried_models(
+    engine: EhatEngine,
+    metric_names: Sequence[str],
+    group_by_names: Sequence[str],
+    where: Sequence[str],
+    expected_models: set[str],
+) -> None:
+    """The models that are read for the definition are included."""
+    models = engine._query_parser.parse_and_validate_query(
+        metric_names=metric_names, group_by_names=group_by_names, where_constraint_strs=where
+    ).queried_semantic_models
+    if {model.semantic_model_name for model in models} != expected_models:
+        pytest.fail(f"Expected {expected_models}, got {models}")
+
+
+def test_listed_dimension(engine: EhatEngine) -> None:
+    """It's listed like other dimensions, with the definition."""
+    dimensions = {dimension.dunder_name: dimension.expr for dimension in engine.list_dimensions(["revenue"])}
+    if dimensions.get("order__is_gift") != "EXISTS(order__tags WHERE tag_name = 'gift')":
+        pytest.fail(f"Unexpected dimensions: {dimensions}")
+    values = engine.get_dimension_values(metric_names=["revenue"], get_group_by_values="order__is_gift")
+    if sorted(values) != ["False", "True"]:
+        pytest.fail(f"Unexpected values: {values}")
+
+
+@pytest.mark.parametrize(
+    "renderer",
+    (
+        BigQuerySqlPlanRenderer(),
+        ClickHouseSqlPlanRenderer(),
+        DatabricksSqlPlanRenderer(),
+        DuckDbSqlPlanRenderer(),
+        PostgresSQLSqlPlanRenderer(),
+        RedshiftSqlPlanRenderer(),
+        SnowflakeSqlPlanRenderer(),
+    ),
+    ids=lambda renderer: renderer.__class__.__name__,
+)
+@pytest.mark.parametrize("level", (SqlOptimizationLevel.O0, SqlOptimizationLevel.O5))
+def test_rendered_match(engine: EhatEngine, renderer: DefaultSqlPlanRenderer, level: SqlOptimizationLevel) -> None:
+    """The names that are SQL words have quotes, and the `expr` uses the joined column. Only DuckDB can run here."""
+    sql_plan = engine.explain(
+        EhatQueryRequest.create(
+            metric_names=("revenue",), group_by_names=("order__has_public_note",), sql_optimization_level=level
+        )
+    ).convert_to_sql_plan_result.sql_plan
+    sql = renderer.render_sql_plan(sql_plan).sql
+    if re.search(r"([`\"])type\1 = 'public'", sql, re.IGNORECASE) is None:
+        pytest.fail(f"Expected a quoted name in the condition in\n{sql}")
+    match: Optional[re.Match[str]] = re.search(r"\((exists_\w+) IS NOT NULL\) AS order__has_public_note", sql)
+    if match is None or re.search(rf"\.order_id = \w+\.{match[1]}\b", sql) is None:
+        pytest.fail(f"Expected a join for the dimension in\n{sql}")
+
+
+def test_model_that_links_to_itself(
+    engine_with_roles: EhatEngine, sql_client: SqlClient, ehat_test_configuration: EhatTestConfiguration  # noqa: F811
+) -> None:
+    """User 1 has a balance of 10 and invited the users 2 and 3, with a balance of 60."""
+    dimensions = {
+        "has_invited": ("EXISTS(user__invited_users)", {(True, 10), (False, 60)}),
+        "inviter_has_red_note": ("EXISTS(inviter__notes WHERE color = 'red')", {(True, 60), (False, 10)}),
+        # Nobody was invited by someone that was invited. The field is from the invited user, and then from the inviter.
+        "has_invited_inviter": ("EXISTS(user__invited_users WHERE has_invited)", {(False, 70)}),
+        # User 2 bought from user 1, who has invited users. User 3 bought from user 2, who hasn't.
+        "bought_from_inviter": ("EXISTS(user__purchases WHERE seller__has_invited)", {(True, 20), (False, 50)}),
+    }
+    first_dimension = "    - {name: balance_group,"
+    engine = create_engine_with_roles(
+        ROLES_YAML.replace(
+            first_dimension,
+            "".join(
+                f'    - {{name: {name}, type: categorical, expr: "{expr}"}}\n' for name, (expr, _) in dimensions.items()
+            )
+            + first_dimension,
+        ),
+        sql_client,
+        ehat_test_configuration.ehat_source_schema,
+    )
+    for name, (_, expected_rows) in dimensions.items():
+        for level in (SqlOptimizationLevel.O0, SqlOptimizationLevel.O5):
+            result = engine.query(
+                EhatQueryRequest.create(
+                    metric_names=("balance",), group_by_names=(f"user__{name}",), sql_optimization_level=level
+                )
+            ).result_df
+            if result is None or set(result.rows) != expected_rows:
+                pytest.fail(f"Expected {expected_rows} for {name} with {level}, got {result}")

@@ -124,7 +124,9 @@ class GroupByItemResolver:
             return GroupByItemResolution(
                 spec=None,
                 linkable_element_set=GroupByItemSet(),
-                issue_set=self._explain_collection_field(spec_pattern).merge(push_down_result.issue_set),
+                issue_set=self._explain_collection_field(spec_pattern, in_group_by=True).merge(
+                    push_down_result.issue_set
+                ),
             )
 
         for candidate_filter in (
@@ -202,7 +204,9 @@ class GroupByItemResolver:
             return GroupByItemResolution(
                 spec=None,
                 linkable_element_set=GroupByItemSet(),
-                issue_set=self._explain_collection_field(spec_pattern).merge(push_down_result.issue_set),
+                issue_set=self._explain_collection_field(spec_pattern, in_group_by=False).merge(
+                    push_down_result.issue_set
+                ),
             )
 
         if push_down_result.candidate_set.num_candidates > 1:
@@ -223,9 +227,10 @@ class GroupByItemResolver:
             issue_set=push_down_result.issue_set,
         )
 
-    def _explain_collection_field(self, spec_pattern: SpecPattern) -> EhatQueryResolutionIssueSet:
+    def _explain_collection_field(self, spec_pattern: SpecPattern, in_group_by: bool) -> EhatQueryResolutionIssueSet:
         """If the pattern describes a picked row or a field of a collection, return an issue that says how to use it."""
         collection_lookup = self._manifest_lookup.collection_lookup
+        query_resolution_path = EhatQueryResolutionPath.from_path_item(self._resolution_dag.sink_node)
         path_and_picked_model = collection_lookup.find_picked_row(spec_pattern)
         if path_and_picked_model is not None:
             path, picked_model = path_and_picked_model
@@ -233,22 +238,25 @@ class GroupByItemResolver:
                 CollectionIssue.for_picked_row(
                     path=path,
                     field_names=tuple(dimension.name for dimension in picked_model.semantic_model.dimensions),
-                    query_resolution_path=EhatQueryResolutionPath.from_path_item(self._resolution_dag.sink_node),
+                    query_resolution_path=query_resolution_path,
                 )
             )
         path_and_field = collection_lookup.find_field(spec_pattern)
         if path_and_field is None:
             return EhatQueryResolutionIssueSet()
         path, field = path_and_field
+        # `EACH` can't group by a date, so a filter is all there is for those.
+        use_each = in_group_by and not collection_lookup.is_date(field)
+        create_issue = CollectionIssue.for_group_by if use_each else CollectionIssue.for_field
         return EhatQueryResolutionIssueSet.from_issue(
-            CollectionIssue.for_field(
-                path=path,
-                field_name=field.name,
-                picked_row_names=tuple(
+            create_issue(
+                path,
+                field.name,
+                tuple(
                     picked_model.pick_reference.element_name
                     for picked_model in collection_lookup.get_picked_models_for_field(path, field.name)
                 ),
-                query_resolution_path=EhatQueryResolutionPath.from_path_item(self._resolution_dag.sink_node),
+                query_resolution_path,
             )
         )
 

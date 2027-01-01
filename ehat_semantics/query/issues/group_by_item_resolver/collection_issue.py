@@ -44,20 +44,21 @@ class CollectionIssue(EhatQueryResolutionIssue):
         )
 
     @staticmethod
-    def for_field(
-        path: str,
-        field_name: str,
-        picked_row_names: Sequence[str],
-        query_resolution_path: EhatQueryResolutionPath,
-    ) -> CollectionIssue:
-        """A field of a collection was used like a normal one.
-
-        If there are rows of the collection with a name in `pick_one`, their fields can be used instead.
-        """
+    def _describe_picked_fields(path: str, field_name: str, picked_row_names: Sequence[str]) -> str:
+        """If there are rows of the collection with a name in `pick_one`, their fields can be used instead."""
+        if len(picked_row_names) == 0:
+            return ""
         entity_name = path.rpartition(DUNDER)[0]
-        picked_field_names = ", ".join(
+        return "\n\nOr use the value of one row: " + ", ".join(
             f"`{entity_name}{DUNDER}{name}{DUNDER}{field_name}`" for name in picked_row_names
         )
+
+    @staticmethod
+    def for_field(
+        path: str, field_name: str, picked_row_names: Sequence[str], query_resolution_path: EhatQueryResolutionPath
+    ) -> CollectionIssue:
+        """A field of a collection was used like a normal one in a filter."""
+        entity_name = path.rpartition(DUNDER)[0]
         return CollectionIssue.create(
             description=(
                 f"`{field_name}` is a field of `{path}`. There can be many of those for each `{entity_name}`, so it can "
@@ -65,7 +66,23 @@ class CollectionIssue(EhatQueryResolutionIssue):
                 f"  EXISTS({path} WHERE {field_name} = ...)       at least one has this value\n"
                 f"  NOT EXISTS({path} WHERE {field_name} = ...)   none has this value\n"
                 f"  EXISTS({path} WHERE {field_name} <> ...)      at least one has another value"
-                + (f"\n\nOr use the value of one row: {picked_field_names}" if picked_field_names else "")
+                + CollectionIssue._describe_picked_fields(path, field_name, picked_row_names)
+            ),
+            query_resolution_path=query_resolution_path,
+        )
+
+    @staticmethod
+    def for_group_by(
+        path: str, field_name: str, picked_row_names: Sequence[str], query_resolution_path: EhatQueryResolutionPath
+    ) -> CollectionIssue:
+        """A field of a collection was used like a normal one in a group-by."""
+        entity_name = path.rpartition(DUNDER)[0]
+        return CollectionIssue.create(
+            description=(
+                f"`{field_name}` is a field of `{path}`. There can be many of those for each `{entity_name}`. To count "
+                f"the `{entity_name}` under each of them, group by:\n\n"
+                f"  EACH({path}.{field_name})"
+                + CollectionIssue._describe_picked_fields(path, field_name, picked_row_names)
             ),
             query_resolution_path=query_resolution_path,
         )

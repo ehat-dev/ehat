@@ -47,6 +47,7 @@ from ehat_semantic_interfaces.parsing.dir_to_model import parse_yaml_files_to_va
 from ehat_semantic_interfaces.parsing.objects import YamlConfigFile
 from ehat_semantic_interfaces.validations.semantic_manifest_validator import SemanticManifestValidator
 from tests_ehat.fixtures.manifest_fixtures import EhatEngineTestFixture
+from tests_ehat.integration.query_output.test_exists_dimensions import fail_if_an_optimizer_fails  # noqa: F401
 
 logger = logging.getLogger(__name__)
 
@@ -711,7 +712,7 @@ def test_queries_without_picked_rows(
         (
             (),
             ("EXISTS(order__latest_shipment WHERE status = 'lost')",),
-            "`order__latest_shipment` is one row, so its fields can be used without EXISTS, such as "
+            "`order__latest_shipment` is one row, so its fields can be used in a query without EXISTS, such as "
             "{{ Dimension('order__latest_shipment__status') }}",
         ),
         (
@@ -752,15 +753,17 @@ def test_invalid_condition(sql_client: SqlClient, schema: str, condition: str, m
 
 def test_suggested_picks(engine: EhatEngine) -> None:
     """An error about a field of many rows only suggests picks of the same entity that have the field."""
-    for group_by_name, expected_picks in (
-        ("user__purchases__sold_at", ["`user__latest_purchase__sold_at`"]),
-        ("user__sales__sold_at", ["`user__latest_sale__sold_at`"]),
-        ("user__users__user", []),
+    for group_by_name, expected_use, expected_picks in (
+        # `EACH` can't group by a date.
+        ("user__purchases__sold_at", "EXISTS(user__purchases WHERE", ["`user__latest_purchase__sold_at`"]),
+        ("user__sales__sold_at", "EXISTS(user__sales WHERE", ["`user__latest_sale__sold_at`"]),
+        ("user__sales__sale", "EACH(user__sales.sale)", ["`user__latest_sale__sale`"]),
+        ("user__users__user", "EACH(user__users.user)", []),
     ):
         with pytest.raises(InvalidQueryException) as exception_info:
             engine.explain(EhatQueryRequest.create(metric_names=("signups",), group_by_names=(group_by_name,)))
         message = str(exception_info.value)
-        if "with EXISTS" not in message or re.findall(r"`user__latest_\w+`", message) != expected_picks:
+        if expected_use not in message or re.findall(r"`user__latest_\w+`", message) != expected_picks:
             pytest.fail(f"Expected {expected_picks} in\n{message}")
 
 

@@ -4,6 +4,7 @@ import logging
 from functools import cached_property
 
 from ehat_semantics.model.semantics.collection_lookup import CollectionLookup
+from ehat_semantics.model.semantics.exists_dimension_lookup import ExistsDimensionLookup
 from ehat_semantics.model.semantics.metric_lookup import MetricLookup
 from ehat_semantics.model.semantics.picked_model import PickedModel
 from ehat_semantics.model.semantics.semantic_model_lookup import SemanticModelLookup
@@ -46,6 +47,7 @@ class SemanticManifestLookup:
         self._collection_lookup = CollectionLookup(
             semantic_manifest.semantic_models, self._semantic_model_lookup, picked_models
         )
+        self._exists_dimension_lookup = ExistsDimensionLookup(semantic_manifest, self._collection_lookup, picked_models)
 
         pathfinder = EhatPathfinder[SemanticGraphNode, SemanticGraphEdge, AttributeRecipeWriterPath]()
         self._manifest_object_lookup = ManifestObjectLookup(semantic_manifest, picked_models)
@@ -75,6 +77,10 @@ class SemanticManifestLookup:
     @property
     def collection_lookup(self) -> CollectionLookup:  # noqa: D102
         return self._collection_lookup
+
+    @property
+    def exists_dimension_lookup(self) -> ExistsDimensionLookup:  # noqa: D102
+        return self._exists_dimension_lookup
 
     @property
     def metric_lookup(self) -> MetricLookup:  # noqa: D102
