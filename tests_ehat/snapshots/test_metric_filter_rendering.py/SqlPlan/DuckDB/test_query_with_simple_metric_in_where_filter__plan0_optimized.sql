@@ -31,4 +31,8 @@ LEFT OUTER JOIN
   bookings_by_listing
 ON
   dim_listings_latest_rows.listing = bookings_by_listing.listing
-WHERE bookings_by_listing.listing__bookings > 2
+WHERE COALESCE(bookings_by_listing.listing__bookings, CASE
+  WHEN dim_listings_latest_rows.listing IS NULL
+    THEN NULL
+  ELSE 0
+END) > 2

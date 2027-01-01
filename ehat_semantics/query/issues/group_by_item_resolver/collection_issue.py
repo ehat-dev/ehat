@@ -31,7 +31,7 @@ class CollectionIssue(EhatQueryResolutionIssue):
 
     @staticmethod
     def for_field(path: str, field_name: str, query_resolution_path: EhatQueryResolutionPath) -> CollectionIssue:
-        """A field of a collection was used like a normal one."""
+        """A field of a collection was used like a normal one in a filter."""
         entity_name = path.rpartition("__")[0]
         return CollectionIssue.create(
             description=(
@@ -40,6 +40,19 @@ class CollectionIssue(EhatQueryResolutionIssue):
                 f"  EXISTS({path} WHERE {field_name} = ...)       at least one has this value\n"
                 f"  NOT EXISTS({path} WHERE {field_name} = ...)   none has this value\n"
                 f"  EXISTS({path} WHERE {field_name} <> ...)      at least one has another value"
+            ),
+            query_resolution_path=query_resolution_path,
+        )
+
+    @staticmethod
+    def for_group_by(path: str, field_name: str, query_resolution_path: EhatQueryResolutionPath) -> CollectionIssue:
+        """A field of a collection was used like a normal one in a group-by."""
+        entity_name = path.rpartition("__")[0]
+        return CollectionIssue.create(
+            description=(
+                f"`{field_name}` is a field of `{path}`. There can be many of those for each `{entity_name}`. To count "
+                f"the `{entity_name}` under each of them, group by:\n\n"
+                f"  EACH({path}.{field_name})"
             ),
             query_resolution_path=query_resolution_path,
         )

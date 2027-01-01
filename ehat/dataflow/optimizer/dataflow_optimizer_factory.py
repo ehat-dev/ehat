@@ -20,6 +20,7 @@ from ehat.dataflow.optimizer.cumulative_pre_aggregation.cumulative_pre_aggregati
 from ehat.dataflow.optimizer.dataflow_plan_optimizer import DataflowPlanOptimizer
 from ehat.dataflow.optimizer.source_scan.source_scan_optimizer import SourceScanOptimizer
 from ehat.plan_conversion.to_sql_plan.dataflow_to_subquery import DataflowNodeToSqlSubqueryVisitor
+from ehat.protocols.sql_engine_features import SqlEngineFeatures
 from ehat_semantic_interfaces.enum_extension import assert_values_exhausted
 
 logger = logging.getLogger(__name__)
@@ -41,16 +42,16 @@ class DataflowPlanOptimization(Enum):
 
     @staticmethod
     def all_optimizations() -> FrozenSet[DataflowPlanOptimization]:
-        """All available optimizations. These are applied to a query by default."""
-        return frozenset(
-            (
-                DataflowPlanOptimization.PASSTHROUGH_METRIC_EVALUATION,
-                DataflowPlanOptimization.SOURCE_SCAN,
-                DataflowPlanOptimization.CUMULATIVE_PRE_AGGREGATION,
-                DataflowPlanOptimization.COMMON_SUBGRAPH_DEDUPLICATION,
-                DataflowPlanOptimization.CONDITIONAL_AGGREGATION,
-            )
-        )
+        """All available optimizations."""
+        return frozenset(DataflowPlanOptimization)
+
+    @staticmethod
+    def default_optimizations(engine_features: SqlEngineFeatures) -> FrozenSet[DataflowPlanOptimization]:
+        """The optimizations that are applied to a query on an engine unless the query asks for other ones."""
+        if engine_features.has_tested_optimizers:
+            return DataflowPlanOptimization.all_optimizations()
+        # The only one that MetricFlow uses by default.
+        return frozenset((DataflowPlanOptimization.SOURCE_SCAN,))
 
 
 class DataflowPlanOptimizerFactory:

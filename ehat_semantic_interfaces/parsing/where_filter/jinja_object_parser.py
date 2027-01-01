@@ -7,6 +7,7 @@ from ehat_semantic_interfaces.call_parameter_sets import (
     ParseJinjaObjectException,
 )
 from ehat_semantic_interfaces.enum_extension import assert_values_exhausted
+from ehat_semantic_interfaces.naming.dundered import StructuredDunderedName
 from ehat_semantic_interfaces.parsing.text_input.ti_description import (
     ObjectBuilderItemDescription,
     QueryItemType,
@@ -64,8 +65,8 @@ class JinjaObjectParser:
         )
 
         """
-        Dimensions that are created with a grain or date_part parameter, for instance Dimension(...).grain(...), are
-        added to time_dimension_call_parameter_sets otherwise they are add to dimension_call_parameter_sets
+        Dimensions with a grain or date_part, for instance Dimension(...).grain(...) or Dimension('metric_time__month'),
+        are added to time_dimension_call_parameter_sets. Otherwise, they are added to dimension_call_parameter_sets.
         """
         dimension_call_parameter_sets = []
         time_dimension_call_parameter_sets = []
@@ -76,7 +77,10 @@ class JinjaObjectParser:
             item_type = description.item_type
 
             if item_type is QueryItemType.DIMENSION:
-                if description.time_granularity_name or description.date_part_name:
+                grain_in_name = StructuredDunderedName.parse_name(
+                    name=description.item_name, custom_granularity_names=custom_granularity_names
+                ).time_granularity
+                if grain_in_name or description.time_granularity_name or description.date_part_name:
                     time_dimension_call_parameter_sets.append(
                         ParameterSetFactory.create_time_dimension(
                             time_dimension_name=description.item_name,

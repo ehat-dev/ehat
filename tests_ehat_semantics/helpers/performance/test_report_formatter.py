@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import re
 
+import pytest
 from _pytest.fixtures import FixtureRequest
 from ehat_semantics.test_helpers.config_helpers import EhatTestConfiguration
 from ehat_semantics.test_helpers.performance.profiling import PerformanceTracker
@@ -40,7 +41,7 @@ def test_format_report_to_text_table(
                 request=request, snapshot_configuration=ehat_test_configuration, snapshot_str=text_table
             )
             return
-        except Exception as e:
+        except pytest.fail.Exception as e:
             if attempt_index == _TEST_MAX_ATTEMPT_COUNT - 1:
                 raise
             logger.warning(

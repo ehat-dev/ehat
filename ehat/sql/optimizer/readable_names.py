@@ -19,7 +19,6 @@ from ehat_semantics.sql.sql_table import SqlTable
 from typing_extensions import override
 
 from ehat.sql.optimizer.sql_query_plan_optimizer import SqlPlanOptimizer
-from ehat.sql.sql_ctas_node import SqlCreateTableAsNode
 from ehat.sql.sql_cte_node import SqlCteNode
 from ehat.sql.sql_plan import SqlPlanNode, SqlPlanNodeVisitor
 from ehat.sql.sql_select_node import SqlJoinDescription, SqlSelectStatementNode
@@ -287,11 +286,6 @@ class _ReadableNameVisitor(SqlPlanNodeVisitor[_NamedNode]):
     @override
     def visit_query_from_clause_node(self, node: SqlSelectTextNode) -> _NamedNode:
         return _NamedNode(node, _SourceContents(name="source_rows", table_name="source"))
-
-    @override
-    def visit_create_table_as_node(self, node: SqlCreateTableAsNode) -> _NamedNode:
-        select = node.parent_node.accept(self)
-        return _NamedNode(SqlCreateTableAsNode.create(node.sql_table, parent_node=select.node), select.contents)
 
     @override
     def visit_select_statement_node(self, node: SqlSelectStatementNode) -> _NamedNode:
