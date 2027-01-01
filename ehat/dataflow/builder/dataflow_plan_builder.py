@@ -47,7 +47,6 @@ from ehat_semantics.specs.time_window import TimeWindow
 from ehat_semantics.specs.where_filter.where_filter_spec import WhereFilterSpec
 from ehat_semantics.specs.where_filter.where_filter_spec_factory import WhereFilterSpecFactory
 from ehat_semantics.sql.sql_join_type import SqlJoinType
-from ehat_semantics.sql.sql_table import SqlTable
 from ehat_semantics.time.dateutil_adjuster import DateutilTimePeriodAdjuster
 from ehat_semantics.time.granularity import ExpandedTimeGranularity
 from ehat_semantics.time.time_spine_source import TimeSpineSource
@@ -107,7 +106,6 @@ from ehat.dataflow.nodes.semi_additive_join import SemiAdditiveJoinNode
 from ehat.dataflow.nodes.where_filter import WhereFilterNode
 from ehat.dataflow.nodes.window_reaggregation_node import WindowReaggregationNode
 from ehat.dataflow.nodes.write_to_data_table import WriteToResultDataTableNode
-from ehat.dataflow.nodes.write_to_table import WriteToResultTableNode
 from ehat.dataflow.optimizer.dataflow_optimizer_factory import (
     DataflowPlanOptimization,
     DataflowPlanOptimizerFactory,
@@ -184,12 +182,11 @@ class DataflowPlanBuilder:
     def build_plan(
         self,
         query_spec: EhatQuerySpec,
-        output_sql_table: Optional[SqlTable] = None,
         output_selection_specs: Optional[InstanceSpecSet] = None,
         optimizations: FrozenSet[DataflowPlanOptimization] = DataflowPlanOptimization.all_optimizations(),
         me_plan_override: Optional[MetricEvaluationPlan] = None,
     ) -> DataflowPlan:
-        """Generate a plan for reading the results of a query with the given spec into a data_table or table.
+        """Generate a plan for reading the results of a query with the given spec into a data_table.
 
         All optimizations are applied by default. Pass an empty set to get the plan as built, e.g. to trace which source
         rows feed an output row.
@@ -216,7 +213,6 @@ class DataflowPlanBuilder:
                 query_spec.dimension_specs + query_spec.time_dimension_specs + query_spec.entity_specs
             ),
             order_by_specs=query_spec.order_by_specs,
-            output_sql_table=output_sql_table,
             limit=query_spec.limit,
         )
 
@@ -1102,7 +1098,6 @@ class DataflowPlanBuilder:
         desired_output_metric_specs: Sequence[MetricSpec],
         desired_output_group_by_item_specs: Sequence[LinkableInstanceSpec],
         order_by_specs: Sequence[OrderBySpec],
-        output_sql_table: Optional[SqlTable] = None,
         limit: Optional[int] = None,
     ) -> DataflowPlanNode:
         """Adds order by / limit / alias / write nodes.
@@ -1113,7 +1108,6 @@ class DataflowPlanBuilder:
             of the parent node contains the non-aliased versions of these specs.
             desired_output_group_by_item_specs: Similar to `desired_output_metric_specs` but for group-by-item specs.
             order_by_specs: If specified, add an order-by node using these specs.
-            output_sql_table: If specified, add a node that writes the output to the given table.
             limit: If specified, add a node that limits the number of rows.
 
         Returns: A dataflow branch that represents the parent node with the added operations to produce a sink node.
@@ -1130,13 +1124,7 @@ class DataflowPlanBuilder:
                 sink_node, desired_output_metric_specs, desired_output_group_by_item_specs
             )
 
-        write_result_node: DataflowPlanNode
-        if not output_sql_table:
-            write_result_node = WriteToResultDataTableNode.create(parent_node=sink_node)
-        else:
-            write_result_node = WriteToResultTableNode.create(parent_node=sink_node, output_sql_table=output_sql_table)
-
-        return write_result_node
+        return WriteToResultDataTableNode.create(parent_node=sink_node)
 
     @staticmethod
     def _add_alias_node(

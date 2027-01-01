@@ -33,7 +33,6 @@ if typing.TYPE_CHECKING:
     from ehat.dataflow.nodes.where_filter import WhereFilterNode
     from ehat.dataflow.nodes.window_reaggregation_node import WindowReaggregationNode
     from ehat.dataflow.nodes.write_to_data_table import WriteToResultDataTableNode
-    from ehat.dataflow.nodes.write_to_table import WriteToResultTableNode
 
 
 class DataflowPlanNodeVisitor(Generic[VisitorOutputT], ABC):
@@ -82,10 +81,6 @@ class DataflowPlanNodeVisitor(Generic[VisitorOutputT], ABC):
 
     @abstractmethod
     def visit_write_to_result_data_table_node(self, node: WriteToResultDataTableNode) -> VisitorOutputT:  # noqa: D102
-        raise NotImplementedError
-
-    @abstractmethod
-    def visit_write_to_result_table_node(self, node: WriteToResultTableNode) -> VisitorOutputT:  # noqa: D102
         raise NotImplementedError
 
     @abstractmethod
@@ -201,10 +196,6 @@ class DataflowPlanNodeVisitorWithDefaultHandler(DataflowPlanNodeVisitor[VisitorO
 
     @override
     def visit_write_to_result_data_table_node(self, node: WriteToResultDataTableNode) -> VisitorOutputT:  # noqa: D102
-        return self._default_handler(node)
-
-    @override
-    def visit_write_to_result_table_node(self, node: WriteToResultTableNode) -> VisitorOutputT:  # noqa: D102
         return self._default_handler(node)
 
     @override

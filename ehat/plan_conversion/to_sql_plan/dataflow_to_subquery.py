@@ -104,7 +104,6 @@ from ehat.dataflow.nodes.semi_additive_join import SemiAdditiveJoinNode
 from ehat.dataflow.nodes.where_filter import WhereFilterNode
 from ehat.dataflow.nodes.window_reaggregation_node import WindowReaggregationNode
 from ehat.dataflow.nodes.write_to_data_table import WriteToResultDataTableNode
-from ehat.dataflow.nodes.write_to_table import WriteToResultTableNode
 from ehat.dataset.convert_semantic_model import SemanticModelToDataSetConverter
 from ehat.dataset.dataset_classes import DataSet
 from ehat.dataset.exists_match_sql import ExistsMatchSqlBuilder, create_joined_column
@@ -141,7 +140,6 @@ from ehat.plan_conversion.to_sql_plan.intermediate_metric_column_resolver import
 from ehat.plan_conversion.to_sql_plan.output_column_orderer import OutputColumnOrderer
 from ehat.plan_conversion.to_sql_plan.sql_join_builder import ColumnEqualityDescription, SqlPlanJoinBuilder
 from ehat.sql.column_alias_renamer import ColumnAliasRenamer
-from ehat.sql.sql_ctas_node import SqlCreateTableAsNode
 from ehat.sql.sql_cte_node import SqlCteNode
 from ehat.sql.sql_plan import (
     SqlSelectColumn,
@@ -1377,30 +1375,6 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 description=node.description,
                 select_columns=transform_result.get_columns(self._output_column_orderer),
                 source_alias=input_data_set_alias,
-            ),
-        )
-
-    def visit_write_to_result_table_node(self, node: WriteToResultTableNode) -> SqlDataSet:  # noqa: D102
-        input_data_set: SqlDataSet = self.get_output_data_set(node.parent_node)
-        input_data_set_alias = self._next_unique_table_alias()
-
-        transform_result = input_data_set.instance_set.transform(
-            CreateSelectColumnsForInstances(
-                table_alias=input_data_set_alias,
-                column_resolver=self._column_association_resolver,
-            )
-        )
-
-        return SqlDataSet(
-            instance_set=input_data_set.instance_set,
-            sql_node=SqlCreateTableAsNode.create(
-                sql_table=node.output_sql_table,
-                parent_node=SqlSelectStatementNode.create(
-                    description=node.description,
-                    select_columns=transform_result.get_columns(self._output_column_orderer),
-                    from_source=input_data_set.checked_sql_select_node,
-                    from_source_alias=input_data_set_alias,
-                ),
             ),
         )
 

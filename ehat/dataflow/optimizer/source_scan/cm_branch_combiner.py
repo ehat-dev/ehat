@@ -38,7 +38,6 @@ from ehat.dataflow.nodes.semi_additive_join import SemiAdditiveJoinNode
 from ehat.dataflow.nodes.where_filter import WhereFilterNode
 from ehat.dataflow.nodes.window_reaggregation_node import WindowReaggregationNode
 from ehat.dataflow.nodes.write_to_data_table import WriteToResultDataTableNode
-from ehat.dataflow.nodes.write_to_table import WriteToResultTableNode
 from ehat.dataflow.optimizer.source_scan.matching_linkable_specs import MatchingLinkableSpecsTransform
 
 logger = logging.getLogger(__name__)
@@ -440,11 +439,6 @@ class ComputeMetricsBranchCombiner(DataflowPlanNodeVisitor[ComputeMetricsBranchC
     def visit_write_to_result_data_table_node(
         self, node: WriteToResultDataTableNode
     ) -> ComputeMetricsBranchCombinerResult:
-        self._log_visit_node_type(node)
-        return self._handle_unsupported_node(node)
-
-    @override
-    def visit_write_to_result_table_node(self, node: WriteToResultTableNode) -> ComputeMetricsBranchCombinerResult:
         self._log_visit_node_type(node)
         return self._handle_unsupported_node(node)
 

@@ -37,7 +37,6 @@ from ehat.dataflow.nodes.semi_additive_join import SemiAdditiveJoinNode
 from ehat.dataflow.nodes.where_filter import WhereFilterNode
 from ehat.dataflow.nodes.window_reaggregation_node import WindowReaggregationNode
 from ehat.dataflow.nodes.write_to_data_table import WriteToResultDataTableNode
-from ehat.dataflow.nodes.write_to_table import WriteToResultTableNode
 from ehat.dataflow.optimizer.source_scan.source_scan_optimizer import SourceScanOptimizer
 from tests_ehat.dataflow_plan_to_svg import display_graph_if_requested
 
@@ -138,9 +137,6 @@ class _ReadSqlSourceNodeCounter(DataflowPlanNodeVisitor[int]):
         return self._sum_parents(node)
 
     def visit_write_to_result_data_table_node(self, node: WriteToResultDataTableNode) -> int:  # noqa: D102
-        return self._sum_parents(node)
-
-    def visit_write_to_result_table_node(self, node: WriteToResultTableNode) -> int:  # noqa: D102
         return self._sum_parents(node)
 
     def visit_selector_node(self, node: SelectorNode) -> int:  # noqa: D102

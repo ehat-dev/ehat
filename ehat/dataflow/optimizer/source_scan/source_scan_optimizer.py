@@ -38,7 +38,6 @@ from ehat.dataflow.nodes.semi_additive_join import SemiAdditiveJoinNode
 from ehat.dataflow.nodes.where_filter import WhereFilterNode
 from ehat.dataflow.nodes.window_reaggregation_node import WindowReaggregationNode
 from ehat.dataflow.nodes.write_to_data_table import WriteToResultDataTableNode
-from ehat.dataflow.nodes.write_to_table import WriteToResultTableNode
 from ehat.dataflow.optimizer.dataflow_plan_optimizer import DataflowPlanOptimizer
 from ehat.dataflow.optimizer.source_scan.cm_branch_combiner import (
     ComputeMetricsBranchCombiner,
@@ -206,10 +205,6 @@ class SourceScanOptimizer(
     def visit_write_to_result_data_table_node(  # noqa: D102
         self, node: WriteToResultDataTableNode
     ) -> OptimizeBranchResult:  # noqa: D102
-        self._log_visit_node_type(node)
-        return self._default_base_output_handler(node)
-
-    def visit_write_to_result_table_node(self, node: WriteToResultTableNode) -> OptimizeBranchResult:  # noqa: D102
         self._log_visit_node_type(node)
         return self._default_base_output_handler(node)
 

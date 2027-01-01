@@ -35,15 +35,9 @@ class ParameterSetFactory:
     This class does the following:
       1. Parses element references (e.g., "{{ Dimension('listing__is_lux') }}") out of where filter expressions
       2. Extracts reference attributes (e.g., grain for "{{ TimeDimension('metric_time', grain='martian_year') }}")
-      3. Allows use of standard time granularities in name strings, (e.g., "{{ Dimension('metric_time__year') }}")
+      3. Allows use of time granularities in name strings, (e.g., "{{ TimeDimension('metric_time__martian_year') }}")
 
-    This class does not do direct validation of any custom granularity values, nor does it allow for use of custom
-    granularities as parts of element reference names. So we can parse "{{ Dimension('shuttle__launch_time__year') }}"
-    into a valid TimeDimension object with yearly granularity, but we will not correctly parse something like
-    "{{Dimension('shuttle__launch_time__martian_year')}}" - this will return a dimension named `martian_year` with the
-    entity link path of ['shuttle', 'launch_time']. Since custom granularity names will not be allowed to be re-used
-    as dimension names this will fail to match anything defined in the semantic manifest, but the error management
-    experience will not be as clean and direct as it was for standard granularities.
+    This class does not do direct validation of any custom granularity values.
     """
 
     @staticmethod
@@ -69,9 +63,8 @@ class ParameterSetFactory:
         in this interface. We have not yet fully deprecated this, and it's unclear if we ever will.
 
         Key points to note:
-          1. The time dimension name parsing only accepts standard time granularities. This will not change.
-          2. The time granularity parameter is what we want everybody to use because it's more explicit.
-          3. The time granularity parameter will support custom granularities, so that's nice
+          1. The time granularity parameter is what we want everybody to use because it's more explicit.
+          2. Both the name and the time granularity parameter support custom granularities.
 
         While this all may seem pretty bad it's not as terrible as all that - this class is only used
         for parsing where filters. When we solve the problems with our current where filter spec this will
@@ -115,7 +108,10 @@ class ParameterSetFactory:
     def create_dimension(
         dimension_name: str, entity_path: Sequence[str] = (), descending: Optional[bool] = None
     ) -> DimensionCallParameterSet:
-        """Gets called by Jinja when rendering {{ Dimension(...) }}."""
+        """Gets called by Jinja when rendering {{ Dimension(...) }}.
+
+        A name with a time granularity, e.g. `metric_time__month`, has to go to `create_time_dimension()` instead.
+        """
         group_by_item_name = StructuredDunderedName.parse_name(name=dimension_name, custom_granularity_names=())
 
         if len(group_by_item_name.entity_links) != 1 and not is_metric_time_name(group_by_item_name.element_name):

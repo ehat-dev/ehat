@@ -35,8 +35,21 @@ ehat needs Python 3.15 and isn't on PyPI yet. Install it from a commit:
 pip install "ehat @ git+https://github.com/ehat-dev/ehat.git@<commit>"
 ```
 
-To see how a query is compiled, start with [`EhatEngine.explain`](ehat/engine/ehat_engine.py). It needs a
-[`SqlClient`](ehat/protocols/sql_client.py) to choose the SQL dialect. Only `EhatEngine.query` runs SQL.
+Compile a query to SQL. This doesn't need a connection to a warehouse:
+
+```python
+from pathlib import Path
+
+from ehat import EhatCompiler
+
+compiler = EhatCompiler.from_manifest_json(Path("target/semantic_manifest.json").read_text(), "duckdb")
+result = compiler.compile(["revenue"], group_by=["metric_time__month"], where=["{{ Dimension('user__country') }} = 'US'"])
+print(result.sql)
+```
+
+[`EhatCompiler`](ehat/compiler.py) also validates a manifest, lists its names and saved queries, and returns the tables
+that a query reads. To run the SQL too, use [`EhatEngine.query`](ehat/engine/ehat_engine.py) with a
+[`SqlClient`](ehat/protocols/sql_client.py) for your warehouse.
 
 ## Filter by rows in another table
 
