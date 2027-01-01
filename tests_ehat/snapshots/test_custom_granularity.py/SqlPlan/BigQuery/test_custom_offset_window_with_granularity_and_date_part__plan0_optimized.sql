@@ -38,7 +38,7 @@ WITH mf_time_spine_rows AS (
     , ds__alien_day__last_value
 )
 
-, distinct_alien_day_and_lead AS (
+, distinct_alien_day AS (
   -- Offset Custom Granularity Bounds
   SELECT
     ds__alien_day
@@ -47,20 +47,20 @@ WITH mf_time_spine_rows AS (
   FROM distinct_alien_day_first_value_and_last_value
 )
 
-, mf_time_spine_with_distinct_alien_day_and_lead AS (
+, mf_time_spine_with_distinct_alien_day AS (
   -- Offset Base Granularity By Custom Granularity Period(s)
   SELECT
     mf_time_spine_rows.ds__day AS ds__day
     , CASE
-      WHEN (DATE_ADD(CAST(distinct_alien_day_and_lead.ds__alien_day__first_value__lead AS DATETIME), INTERVAL mf_time_spine_rows.ds__day__row_number - 1 day)) <= distinct_alien_day_and_lead.ds__alien_day__last_value__lead
-        THEN DATE_ADD(CAST(distinct_alien_day_and_lead.ds__alien_day__first_value__lead AS DATETIME), INTERVAL mf_time_spine_rows.ds__day__row_number - 1 day)
+      WHEN (DATE_ADD(CAST(distinct_alien_day.ds__alien_day__first_value__lead AS DATETIME), INTERVAL mf_time_spine_rows.ds__day__row_number - 1 day)) <= distinct_alien_day.ds__alien_day__last_value__lead
+        THEN DATE_ADD(CAST(distinct_alien_day.ds__alien_day__first_value__lead AS DATETIME), INTERVAL mf_time_spine_rows.ds__day__row_number - 1 day)
       ELSE NULL
     END AS ds__day__lead
   FROM mf_time_spine_rows
   INNER JOIN
-    distinct_alien_day_and_lead
+    distinct_alien_day
   ON
-    mf_time_spine_rows.ds__alien_day = distinct_alien_day_and_lead.ds__alien_day
+    mf_time_spine_rows.ds__alien_day = distinct_alien_day.ds__alien_day
   WHERE ds__alien_day__first_value__lead IS NOT NULL
 )
 
@@ -75,18 +75,18 @@ WITH mf_time_spine_rows AS (
 
 SELECT
   mf_time_spine.alien_day AS metric_time__alien_day
-  , TIMESTAMP_TRUNC(mf_time_spine_with_distinct_alien_day_and_lead.ds__day__lead, month) AS booking__ds__month
-  , EXTRACT(year FROM mf_time_spine_with_distinct_alien_day_and_lead.ds__day__lead) AS metric_time__extract_year
+  , TIMESTAMP_TRUNC(mf_time_spine_with_distinct_alien_day.ds__day__lead, month) AS booking__ds__month
+  , EXTRACT(year FROM mf_time_spine_with_distinct_alien_day.ds__day__lead) AS metric_time__extract_year
   , SUM(fct_bookings_rows.__bookings) AS bookings_offset_one_alien_day
-FROM mf_time_spine_with_distinct_alien_day_and_lead
+FROM mf_time_spine_with_distinct_alien_day
 INNER JOIN
   fct_bookings_rows
 ON
-  mf_time_spine_with_distinct_alien_day_and_lead.ds__day = fct_bookings_rows.metric_time__day
+  mf_time_spine_with_distinct_alien_day.ds__day = fct_bookings_rows.metric_time__day
 LEFT OUTER JOIN
   ***************************.mf_time_spine
 ON
-  mf_time_spine_with_distinct_alien_day_and_lead.ds__day__lead = mf_time_spine.ds
+  mf_time_spine_with_distinct_alien_day.ds__day__lead = mf_time_spine.ds
 GROUP BY
   metric_time__alien_day
   , booking__ds__month

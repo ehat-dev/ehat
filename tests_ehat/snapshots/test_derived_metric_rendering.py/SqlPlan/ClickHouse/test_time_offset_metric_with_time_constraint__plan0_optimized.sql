@@ -14,6 +14,7 @@ WITH filtered_mf_time_spine AS (
     toStartOfDay(ds) AS metric_time__day
     , SUM(1) AS __bookings
   FROM ***************************.fct_bookings
+  WHERE toStartOfDay(ds) BETWEEN '2019-12-14' AND '2019-12-28'
   GROUP BY
     toStartOfDay(ds)
 )

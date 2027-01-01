@@ -26,6 +26,7 @@ from ehat_semantics.query.group_by_item.filter_spec_resolution.filter_spec_looku
 )
 from ehat_semantics.specs.column_assoc import ColumnAssociationResolver
 from ehat_semantics.specs.constant_property_spec import ConstantPropertySpec
+from ehat_semantics.specs.each_group_by import EachGroupBy
 from ehat_semantics.specs.entity_spec import EntitySpec
 from ehat_semantics.specs.instance_spec import InstanceSpec, LinkableInstanceSpec
 from ehat_semantics.specs.linkable_spec_set import LinkableSpecSet
@@ -46,7 +47,6 @@ from ehat_semantics.specs.time_window import TimeWindow
 from ehat_semantics.specs.where_filter.where_filter_spec import WhereFilterSpec
 from ehat_semantics.specs.where_filter.where_filter_spec_factory import WhereFilterSpecFactory
 from ehat_semantics.sql.sql_join_type import SqlJoinType
-from ehat_semantics.sql.sql_table import SqlTable
 from ehat_semantics.time.dateutil_adjuster import DateutilTimePeriodAdjuster
 from ehat_semantics.time.granularity import ExpandedTimeGranularity
 from ehat_semantics.time.time_spine_source import TimeSpineSource
@@ -74,7 +74,7 @@ from ehat.dataflow.builder.node_evaluator import (
     LinkableInstanceSatisfiabilityEvaluation,
     NodeEvaluatorForLinkableInstances,
 )
-from ehat.dataflow.builder.offset_input_plan import ShiftedInput, input_offset_stages, offset_window_constraint
+from ehat.dataflow.builder.offset_input_plan import ShiftedInput, input_offset_stages, offset_input_constraint
 from ehat.dataflow.builder.offset_spine_filter import OffsetSpineFilter
 from ehat.dataflow.builder.simple_metric_input_spec_properties import SimpleMetricInputSpecProperties
 from ehat.dataflow.builder.source_node import SourceNodeBuilder, SourceNodeSet
@@ -95,6 +95,7 @@ from ehat.dataflow.nodes.join_conversion_events import JoinConversionEventsNode
 from ehat.dataflow.nodes.join_over_time import JoinOverTimeRangeNode
 from ehat.dataflow.nodes.join_to_base import JoinDescription, JoinOnEntitiesNode
 from ehat.dataflow.nodes.join_to_custom_granularity import JoinToCustomGranularityNode
+from ehat.dataflow.nodes.join_to_each import JoinToEachNode
 from ehat.dataflow.nodes.join_to_time_spine import JoinToTimeSpineNode
 from ehat.dataflow.nodes.metric_time_transform import MetricTimeDimensionTransformNode
 from ehat.dataflow.nodes.min_max import MinMaxNode
@@ -105,7 +106,6 @@ from ehat.dataflow.nodes.semi_additive_join import SemiAdditiveJoinNode
 from ehat.dataflow.nodes.where_filter import WhereFilterNode
 from ehat.dataflow.nodes.window_reaggregation_node import WindowReaggregationNode
 from ehat.dataflow.nodes.write_to_data_table import WriteToResultDataTableNode
-from ehat.dataflow.nodes.write_to_table import WriteToResultTableNode
 from ehat.dataflow.optimizer.dataflow_optimizer_factory import (
     DataflowPlanOptimization,
     DataflowPlanOptimizerFactory,
@@ -182,12 +182,11 @@ class DataflowPlanBuilder:
     def build_plan(
         self,
         query_spec: EhatQuerySpec,
-        output_sql_table: Optional[SqlTable] = None,
         output_selection_specs: Optional[InstanceSpecSet] = None,
         optimizations: FrozenSet[DataflowPlanOptimization] = DataflowPlanOptimization.all_optimizations(),
         me_plan_override: Optional[MetricEvaluationPlan] = None,
     ) -> DataflowPlan:
-        """Generate a plan for reading the results of a query with the given spec into a data_table or table.
+        """Generate a plan for reading the results of a query with the given spec into a data_table.
 
         All optimizations are applied by default. Pass an empty set to get the plan as built, e.g. to trace which source
         rows feed an output row.
@@ -214,7 +213,6 @@ class DataflowPlanBuilder:
                 query_spec.dimension_specs + query_spec.time_dimension_specs + query_spec.entity_specs
             ),
             order_by_specs=query_spec.order_by_specs,
-            output_sql_table=output_sql_table,
             limit=query_spec.limit,
         )
 
@@ -265,7 +263,9 @@ class DataflowPlanBuilder:
             )
         )
 
-        option_set = replace(option_set, query_filter_specs=query_level_filter_specs)
+        option_set = replace(
+            option_set, query_filter_specs=query_level_filter_specs, each_group_bys=query_spec.each_group_bys
+        )
         predicate_pushdown_state = PredicatePushdownState.create(
             time_range_constraint=query_spec.time_range_constraint,
             where_filter_specs=(),
@@ -499,9 +499,11 @@ class DataflowPlanBuilder:
             query_helper=self._query_helper,
         )
 
+        # The groups of an `EACH(...)` are joined when matched events are aggregated, so that an event is matched once.
         base_required_linkable_specs = self.__get_required_linkable_specs(
             queried_linkable_specs=queried_linkable_specs,
             filter_specs=base_filters,
+            each_group_bys=option_set.each_group_bys,
         )
         base_spec = SimpleMetricInputSpec(
             element_name=base_simple_metric_recipe.simple_metric_input.name,
@@ -1096,7 +1098,6 @@ class DataflowPlanBuilder:
         desired_output_metric_specs: Sequence[MetricSpec],
         desired_output_group_by_item_specs: Sequence[LinkableInstanceSpec],
         order_by_specs: Sequence[OrderBySpec],
-        output_sql_table: Optional[SqlTable] = None,
         limit: Optional[int] = None,
     ) -> DataflowPlanNode:
         """Adds order by / limit / alias / write nodes.
@@ -1107,7 +1108,6 @@ class DataflowPlanBuilder:
             of the parent node contains the non-aliased versions of these specs.
             desired_output_group_by_item_specs: Similar to `desired_output_metric_specs` but for group-by-item specs.
             order_by_specs: If specified, add an order-by node using these specs.
-            output_sql_table: If specified, add a node that writes the output to the given table.
             limit: If specified, add a node that limits the number of rows.
 
         Returns: A dataflow branch that represents the parent node with the added operations to produce a sink node.
@@ -1124,13 +1124,7 @@ class DataflowPlanBuilder:
                 sink_node, desired_output_metric_specs, desired_output_group_by_item_specs
             )
 
-        write_result_node: DataflowPlanNode
-        if not output_sql_table:
-            write_result_node = WriteToResultDataTableNode.create(parent_node=sink_node)
-        else:
-            write_result_node = WriteToResultTableNode.create(parent_node=sink_node, output_sql_table=output_sql_table)
-
-        return write_result_node
+        return WriteToResultDataTableNode.create(parent_node=sink_node)
 
     @staticmethod
     def _add_alias_node(
@@ -1685,6 +1679,10 @@ class DataflowPlanBuilder:
                 # Custom offset windows have special logic handled later.
                 and not offset_grain.is_custom_granularity
                 and join_grain is not None
+                # A custom period needs the day, e.g. for two fiscal periods in the same month.
+                and (
+                    child_metric_offset_window is None or join_grain is smallest_queried_agg_time_grain.base_granularity
+                )
                 # Special case: WEEK does not roll up to the larger granularities cleanly, so we can't apply WEEK
                 # aggregation before offset_to_grain join.
                 and not (
@@ -1840,12 +1838,20 @@ class DataflowPlanBuilder:
         queried_linkable_specs: LinkableSpecSet,
         filter_specs: Sequence[WhereFilterSpec],
         spec_properties: Optional[SimpleMetricInputSpecProperties] = None,
+        each_group_bys: Sequence[EachGroupBy] = (),
     ) -> LinkableSpecSet:
         """Get all required linkable specs for this query, including extraneous linkable specs.
 
         Extraneous linkable specs are specs that are used in this phase that should not show up in the final result
         unless it was already a requested spec in the query, e.g., a linkable spec used in where constraint is extraneous.
         """
+        if len(each_group_bys) > 0:
+            queried_linkable_specs = LinkableSpecSet.create_from_specs(
+                EachGroupBy.replace_with_row_entities(
+                    each_group_bys, queried_linkable_specs.as_instance_spec_set
+                ).linkable_specs
+            )
+
         linkable_spec_sets_to_merge: List[LinkableSpecSet] = []
         for filter_spec in filter_specs:
             linkable_spec_sets_to_merge.append(LinkableSpecSet.create_from_specs(filter_spec.linkable_specs))
@@ -2332,9 +2338,9 @@ class DataflowPlanBuilder:
         output_constraint = predicate_pushdown_state.time_range_constraint
         window_constraint = None if uses_offset else output_constraint
         if uses_offset and output_constraint and not input_offsets:
-            window_constraint = offset_window_constraint(
+            window_constraint = offset_input_constraint(
                 simple_metric_recipe,
-                spec_properties.agg_time_dimension_grain,
+                spec_properties,
                 output_constraint,
                 self._time_period_adjuster,
             )
@@ -2359,6 +2365,7 @@ class DataflowPlanBuilder:
                 *(predicate for offset in input_offsets for predicate in offset.where_filter_specs),
             ),
             spec_properties=spec_properties,
+            each_group_bys=option_set.each_group_bys,
         )
 
         if closing_time_spec is not None:
@@ -2584,6 +2591,7 @@ class DataflowPlanBuilder:
                 if filter_spec not in filter_specs_after_snapshot
             ),
             filter_specs_after_snapshot=filter_specs_after_snapshot,
+            each_group_bys=option_set.each_group_bys,
         )
 
         aggregate_node = AggregateSimpleMetricInputsNode.create(
@@ -2703,12 +2711,14 @@ class DataflowPlanBuilder:
         filter_specs_after_closing: Sequence[WhereFilterSpec] = (),
         filter_specs_after_snapshot: Sequence[WhereFilterSpec] = (),
         distinct: bool = False,
+        each_group_bys: Sequence[EachGroupBy] = (),
     ) -> DataflowPlanNode:
         """Adds standard pre-aggegation steps after building source node and before aggregation.
 
         If `closing_time_spec` is set, only the rows at its latest value remain after `where_filter_specs` are applied.
         `filter_specs_after_closing` run on those rows, so they can't change which time is the latest.
         For a metric with a non-additive dimension, `filter_specs_after_snapshot` run on the selected snapshot rows.
+        The groups of `each_group_bys` are joined at the end, as this repeats rows.
         """
         output_node = source_node
         non_additive_dimension_spec = spec_properties.non_additive_dimension_spec if spec_properties else None
@@ -2725,7 +2735,9 @@ class DataflowPlanBuilder:
         # conflicts for elements not needed in the query.
         specs_to_keep_before_constraints = self._get_specs_to_keep_before_constraints(
             output_node=output_node,
-            specs_to_keep_for_aggregation=specs_to_keep_for_aggregation,
+            specs_to_keep_for_aggregation=EachGroupBy.replace_with_row_entities(
+                each_group_bys, specs_to_keep_for_aggregation
+            ),
             where_filter_specs=(*where_filter_specs, *filter_specs_after_closing, *filter_specs_after_snapshot),
             time_range_constraint=time_range_constraint,
             spec_properties=spec_properties,
@@ -2768,6 +2780,17 @@ class DataflowPlanBuilder:
             )
             if len(filter_specs_after_snapshot) > 0:
                 output_node = WhereFilterNode.create(parent_node=output_node, filter_specs=filter_specs_after_snapshot)
+
+        for each in each_group_bys:
+            exists_dimension_lookup = self._semantic_manifest_lookup.exists_dimension_lookup
+            read_models = (
+                *each.rows.model_references,
+                *itertools.chain.from_iterable(
+                    exists_dimension_lookup.get_read_models(field.model_reference, field.element_name)
+                    for field in each.rows.fields
+                ),
+            )
+            output_node = JoinToEachNode.create(parent_node=output_node, each=each, read_models=read_models)
 
         output_node = SelectorNode.create(
             parent_node=output_node, include_specs=specs_to_keep_for_aggregation, distinct=distinct
