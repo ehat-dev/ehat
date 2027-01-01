@@ -264,13 +264,13 @@ class DefaultSqlPlanRenderer(SqlPlanRenderer):
             else:
                 join_section_lines.append(f"{join_description.join_type.value} (")
                 join_section_lines.append(
-                    textwrap.indent(right_source_rendered.sql, prefix=SqlRenderingConstants.INDENT)
+                    ehat_indent(right_source_rendered.sql, indent_prefix=SqlRenderingConstants.INDENT)
                 )
                 join_section_lines.append(f") {join_description.right_source_alias}")
 
             if on_condition_rendered:
                 join_section_lines.append(
-                    textwrap.indent(f"ON {on_condition_rendered.sql}", prefix=SqlRenderingConstants.INDENT)
+                    ehat_indent(f"ON {on_condition_rendered.sql}", indent_prefix=SqlRenderingConstants.INDENT)
                 )
 
         return SqlPlanRenderResult("\n".join(join_section_lines), params)

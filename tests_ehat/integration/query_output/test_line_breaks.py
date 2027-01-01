@@ -25,6 +25,9 @@ _COUNTRY = "{{ Dimension('listing__country_latest') }}"
         f"{_COUNTRY} || CHR(39) || CHR(10) || CHR(39) = $$us'\n'$$",
         f"{_COUNTRY} = 'us' -- don't look\nAND {_COUNTRY} || CHR(10) = 'us\n'",
         f"{_COUNTRY} = 'us' -- the last line",
+        f"\n-- the first line\n{_COUNTRY} = 'us'",
+        # Python also sees this character as the end of a line.
+        f"{_COUNTRY} || CHR(8232) || '!' = 'us\u2028!'",
     ),
 )
 def test_filter_with_line_break(

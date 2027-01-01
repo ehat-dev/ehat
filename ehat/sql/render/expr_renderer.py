@@ -58,31 +58,30 @@ logger = logging.getLogger(__name__)
 MAX_ONE_LINE_LENGTH = 80
 
 
+# Stands for a line break in text from a user until the whole query is rendered, as indenting the text could change it.
+_KEPT_LINE_BREAK = "\x00"
+
+
 def _needs_own_lines(sql: str) -> bool:
     """Whether the SQL has several lines, or a comment (`--`, `#` or `//`) that would hide what follows on its line."""
-    return any(text in sql for text in ("\n", "--", "#", "//"))
+    return any(text in sql for text in ("\n", _KEPT_LINE_BREAK, "--", "#", "//"))
 
 
-# Follows a line break in text from a user that must not be indented, since it might be in quotes.
-_KEEP_LINE_MARK = "\x00"
-
-
-def _mark_line_breaks(text: str) -> str:
-    """Mark the line breaks in text from a user, unless they're surely outside of quotes.
+def _keep_line_breaks(text: str) -> str:
+    """Protect the line breaks in text from a user from indentation, unless they're surely outside of quotes.
 
     Indenting `note = 'a<line break>b'` would change the value. Databases have many kinds of quotes and comments, so this
     only trusts text that has nothing but plain `'...'` quotes.
     """
-    lines = text.split("\n")
     other_syntax = ('"', "`", "$", "\\", "'''", "--", "#", "//", "/*")
-    if not any(syntax in text for syntax in other_syntax) and not any(line.count("'") % 2 for line in lines):
+    if not any(syntax in text for syntax in other_syntax) and not any(line.count("'") % 2 for line in text.split("\n")):
         return text
-    return f"\n{_KEEP_LINE_MARK}".join(lines)
+    return text.replace("\n", _KEPT_LINE_BREAK)
 
 
 def restore_line_breaks(sql: str) -> str:
-    """Remove the marks, along with any indentation before them."""
-    return re.sub(f"\n *{_KEEP_LINE_MARK}+", "\n", sql)
+    """Put back the line breaks that were kept from being indented."""
+    return sql.replace(_KEPT_LINE_BREAK, "\n")
 
 
 def _fits_on_one_line(sql: str) -> bool:
@@ -203,7 +202,7 @@ class DefaultSqlExpressionRenderer(SqlExpressionRenderer):
                 rendered = self.render_sql_expr(column)
                 sql += (f"({rendered.sql})" if column.requires_parenthesis else rendered.sql) + text
                 bind_parameter_set = bind_parameter_set.merge(rendered.bind_parameter_set)
-            return SqlExpressionRenderResult(sql=_mark_line_breaks(sql), bind_parameter_set=bind_parameter_set)
+            return SqlExpressionRenderResult(sql=_keep_line_breaks(sql), bind_parameter_set=bind_parameter_set)
 
         sql = node.sql_expr
         for column_name in node.used_columns or ():
@@ -217,7 +216,7 @@ class DefaultSqlExpressionRenderer(SqlExpressionRenderer):
                     sql,
                     flags=re.IGNORECASE,
                 )
-        return SqlExpressionRenderResult(sql=_mark_line_breaks(sql), bind_parameter_set=node.bind_parameter_set)
+        return SqlExpressionRenderResult(sql=_keep_line_breaks(sql), bind_parameter_set=node.bind_parameter_set)
 
     def visit_column_reference_expr(self, node: SqlColumnReferenceExpression) -> SqlExpressionRenderResult:
         """Render a reference to a column in a table like my_table.my_col."""
