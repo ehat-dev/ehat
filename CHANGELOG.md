@@ -50,6 +50,8 @@ Column names in the generated SQL are the same as in MetricFlow, including `mf_i
 - Name tables and subqueries in the SQL by what they hold, e.g. `trips_by_day` instead of `subq_5`, and leave out comments
   about internal steps. The SQL for a query no longer depends on earlier queries, so warehouses can reuse its results
 - Write queries with several subqueries as a `WITH` list, with one step after the other
+- Write a filter that all metrics share once in the `WHERE`, instead of also in a `CASE` for each metric, and don't repeat a
+  date range that the calendar already has
 
 ### Fixed
 

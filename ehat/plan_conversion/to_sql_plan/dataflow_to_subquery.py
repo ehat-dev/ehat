@@ -1004,10 +1004,8 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 description=node.description,
                 inner_query_alias=inner_alias,
             )
-            branch_where = (
-                self._render_where_constraint_expr(specs_in_group[0].filter_specs, inner_alias)
-                if len(specs_in_group[0].filter_specs) > 0
-                else None
+            branch_where = self._render_where_constraint_expr(
+                node.shared_filter_specs + specs_in_group[0].filter_specs, inner_alias
             )
             branch_select_cols: List[SqlSelectColumn] = []
             for cond_spec in specs_in_group:
@@ -1188,28 +1186,27 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         ).select_column_set
         group_by_columns = group_by_select_column_set.columns_in_default_order
 
-        # Build optional outer `WHERE (group_1) OR (group_2) ...` when every branch is filtered.
-        where_expr: Optional[SqlExpressionNode] = None
-        single_shared_filter_group = False
-        if node.union_filter_groups is not None:
-            seen_group_keys: set[tuple[tuple[str, tuple[tuple[str, object], ...]], ...]] = set()
-            rendered_group_exprs: List[SqlExpressionNode] = []
-            for filter_group in node.union_filter_groups:
-                group_key = tuple(self._filter_spec_dedup_key(fs) for fs in filter_group)
-                if group_key in seen_group_keys:
-                    continue
-                seen_group_keys.add(group_key)
-                rendered_group = self._render_where_constraint_expr(filter_group, inner_query_alias)
-                if rendered_group is not None:
-                    rendered_group_exprs.append(rendered_group)
-            if len(rendered_group_exprs) == 1:
-                where_expr = rendered_group_exprs[0]
-                single_shared_filter_group = True
-            elif len(rendered_group_exprs) > 1:
-                where_expr = SqlLogicalExpression.create(
-                    operator=SqlLogicalOperator.OR,
-                    args=tuple(rendered_group_exprs),
-                )
+        # Apply the shared filters to all rows. If each metric has other filters as well, leave out rows that no metric uses:
+        # `WHERE (shared) AND ((filters_1) OR (filters_2) ...)`.
+        where_expr = self._render_where_constraint_expr(node.shared_filter_specs, inner_query_alias)
+        if all(cond_spec.filter_specs for cond_spec in node.conditional_metric_specs):
+            filter_groups = {
+                tuple(self._filter_spec_dedup_key(fs) for fs in cond_spec.filter_specs): cond_spec.filter_specs
+                for cond_spec in node.conditional_metric_specs
+            }
+            any_metric_expr = SqlLogicalExpression.create(
+                operator=SqlLogicalOperator.OR,
+                args=tuple(
+                    group_expr
+                    for filter_group in filter_groups.values()
+                    if (group_expr := self._render_where_constraint_expr(filter_group, inner_query_alias))
+                ),
+            )
+            where_expr = (
+                SqlLogicalExpression.create(operator=SqlLogicalOperator.AND, args=(where_expr, any_metric_expr))
+                if where_expr
+                else any_metric_expr
+            )
 
         # Build conditional aggregate select columns and output `MetricInstance`s.
         metric_select_columns: List[SqlSelectColumn] = []
@@ -1227,7 +1224,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                     column_name=intermediate_measure_col,
                 )
             )
-            if len(cond_spec.filter_specs) > 0 and not single_shared_filter_group:
+            if len(cond_spec.filter_specs) > 0:
                 cond_expr = self._render_where_constraint_expr(cond_spec.filter_specs, inner_query_alias)
                 assert cond_expr is not None, LazyFormat(
                     "Expected non-empty rendered filter expression for conditional metric",
