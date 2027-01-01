@@ -41,17 +41,16 @@ WITH fct_bookings_rows AS (
 , fct_bookings_and_booking_value_by_day AS (
   -- Combine Aggregated Outputs
   SELECT
-    COALESCE(fct_bookings_by_day.metric_time__day, booking_value_by_day.metric_time__day) AS metric_time__day
+    metric_time__day
     , MAX(fct_bookings_by_day.average_booking_value) AS average_booking_value
     , MAX(fct_bookings_by_day.bookings) AS bookings
     , MAX(booking_value_by_day.booking_value) AS booking_value
   FROM fct_bookings_by_day
   FULL OUTER JOIN
     booking_value_by_day
-  ON
-    fct_bookings_by_day.metric_time__day = booking_value_by_day.metric_time__day
+  USING (metric_time__day)
   GROUP BY
-    COALESCE(fct_bookings_by_day.metric_time__day, booking_value_by_day.metric_time__day)
+    metric_time__day
 )
 
 SELECT

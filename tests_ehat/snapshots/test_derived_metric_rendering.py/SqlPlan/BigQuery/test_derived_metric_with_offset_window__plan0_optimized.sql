@@ -28,14 +28,13 @@ WITH bookings_by_day AS (
 , bookings_and_more_by_day AS (
   -- Combine Aggregated Outputs
   SELECT
-    COALESCE(bookings_by_day.metric_time__day, bookings_2_weeks_ago_by_day.metric_time__day) AS metric_time__day
+    metric_time__day
     , MAX(bookings_by_day.__bookings) AS bookings
     , MAX(bookings_2_weeks_ago_by_day.bookings_2_weeks_ago) AS bookings_2_weeks_ago
   FROM bookings_by_day
   FULL OUTER JOIN
     bookings_2_weeks_ago_by_day
-  ON
-    bookings_by_day.metric_time__day = bookings_2_weeks_ago_by_day.metric_time__day
+  USING (metric_time__day)
   GROUP BY
     metric_time__day
 )

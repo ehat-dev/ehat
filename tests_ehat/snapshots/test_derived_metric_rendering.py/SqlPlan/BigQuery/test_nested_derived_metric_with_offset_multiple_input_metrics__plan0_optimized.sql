@@ -56,14 +56,13 @@ WITH booking_value_by_day AS (
 , booking_fees_and_more_by_day AS (
   -- Combine Aggregated Outputs
   SELECT
-    COALESCE(booking_fees_by_day.metric_time__day, booking_fees_start_of_month_by_day_2.metric_time__day) AS metric_time__day
+    metric_time__day
     , MAX(booking_fees_by_day.booking_fees) AS booking_fees
     , MAX(booking_fees_start_of_month_by_day_2.booking_fees_start_of_month) AS booking_fees_start_of_month
   FROM booking_fees_by_day
   FULL OUTER JOIN
     booking_fees_start_of_month_by_day_2
-  ON
-    booking_fees_by_day.metric_time__day = booking_fees_start_of_month_by_day_2.metric_time__day
+  USING (metric_time__day)
   GROUP BY
     metric_time__day
 )

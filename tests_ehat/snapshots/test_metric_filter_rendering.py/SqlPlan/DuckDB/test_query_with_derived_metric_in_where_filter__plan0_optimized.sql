@@ -38,16 +38,15 @@ WITH dim_listings_latest_rows AS (
 , booking_value_and_views_by_listing AS (
   -- Combine Aggregated Outputs
   SELECT
-    COALESCE(booking_value_by_listing.listing, views_by_listing.listing) AS listing
+    listing
     , MAX(booking_value_by_listing.booking_value) AS booking_value
     , MAX(views_by_listing.views) AS views
   FROM booking_value_by_listing
   FULL OUTER JOIN
     views_by_listing
-  ON
-    booking_value_by_listing.listing = views_by_listing.listing
+  USING (listing)
   GROUP BY
-    COALESCE(booking_value_by_listing.listing, views_by_listing.listing)
+    listing
 )
 
 , views_times_booking_value_by_listing AS (

@@ -117,16 +117,15 @@ WITH fct_visits_rows AS (
 , visits_and_more_by_day AS (
   -- Combine Aggregated Outputs
   SELECT
-    COALESCE(visits_by_day.metric_time__day, fct_buys_with_fct_visits_by_day.metric_time__day) AS metric_time__day
+    metric_time__day
     , MAX(visits_by_day.__visits) AS __visits
     , MAX(fct_buys_with_fct_visits_by_day.__buys) AS __buys
   FROM visits_by_day
   FULL OUTER JOIN
     fct_buys_with_fct_visits_by_day
-  ON
-    visits_by_day.metric_time__day = fct_buys_with_fct_visits_by_day.metric_time__day
+  USING (metric_time__day)
   GROUP BY
-    COALESCE(visits_by_day.metric_time__day, fct_buys_with_fct_visits_by_day.metric_time__day)
+    metric_time__day
 )
 
 SELECT

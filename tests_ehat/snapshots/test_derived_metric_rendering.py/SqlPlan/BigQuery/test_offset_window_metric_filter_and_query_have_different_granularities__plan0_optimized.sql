@@ -51,14 +51,13 @@ WITH fct_bookings_rows AS (
 , booking_value_and_bookers_by_month AS (
   -- Combine Aggregated Outputs
   SELECT
-    COALESCE(booking_value_by_month.metric_time__month, bookers_by_month.metric_time__month) AS metric_time__month
+    metric_time__month
     , MAX(booking_value_by_month.booking_value) AS booking_value
     , MAX(bookers_by_month.bookers) AS bookers
   FROM booking_value_by_month
   FULL OUTER JOIN
     bookers_by_month
-  ON
-    booking_value_by_month.metric_time__month = bookers_by_month.metric_time__month
+  USING (metric_time__month)
   GROUP BY
     metric_time__month
 )

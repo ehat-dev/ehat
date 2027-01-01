@@ -130,19 +130,14 @@ WITH fct_visits_rows AS (
 , visits_and_more_by_day_and_referrer_id AS (
   -- Combine Aggregated Outputs
   SELECT
-    COALESCE(visits_by_day_and_referrer_id.metric_time__day, fct_buys_with_fct_visits_by_day_and_more.metric_time__day) AS metric_time__day
-    , COALESCE(visits_by_day_and_referrer_id.visit__referrer_id, fct_buys_with_fct_visits_by_day_and_more.visit__referrer_id) AS visit__referrer_id
+    metric_time__day
+    , visit__referrer_id
     , MAX(visits_by_day_and_referrer_id.__visits) AS __visits
     , MAX(fct_buys_with_fct_visits_by_day_and_more.__buys) AS __buys
   FROM visits_by_day_and_referrer_id
   FULL OUTER JOIN
     fct_buys_with_fct_visits_by_day_and_more
-  ON
-    (
-      visits_by_day_and_referrer_id.visit__referrer_id = fct_buys_with_fct_visits_by_day_and_more.visit__referrer_id
-    ) AND (
-      visits_by_day_and_referrer_id.metric_time__day = fct_buys_with_fct_visits_by_day_and_more.metric_time__day
-    )
+  USING (visit__referrer_id, metric_time__day)
   GROUP BY
     metric_time__day
     , visit__referrer_id
