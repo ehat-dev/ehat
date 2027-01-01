@@ -33,7 +33,7 @@ from ehat_semantics.sql.sql_exprs import (
     SqlExpressionNode,
     SqlFunction,
     SqlFunctionExpression,
-    SqlStringExpression,
+    SqlIntegerExpression,
 )
 from ehat_semantics.toolkit.assert_one_arg import assert_exactly_one_arg_set
 from ehat_semantics.toolkit.ehat_logging.lazy_formattable import LazyFormat
@@ -564,7 +564,7 @@ class CreateSelectColumnForCombineOutputNode(InstanceSetTransform[SelectColumnSe
                 sql_function=SqlFunction.COALESCE,
                 sql_function_args=[
                     select_expression,
-                    SqlStringExpression.create(str(fill_nulls_with)),
+                    SqlIntegerExpression.create(fill_nulls_with),
                 ],
             )
         return SqlSelectColumn(

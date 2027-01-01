@@ -114,18 +114,14 @@ class ComputeMetricsNode(DataflowPlanNode):
 
         if other_node.output_group_by_metric_instances != self.output_group_by_metric_instances:
             return False, "one node is a group by metric source node"
-        metric_specs = self.computed_metric_specs + self.passthrough_metric_specs
-        alias_to_metric_spec = {spec.alias: spec for spec in metric_specs if spec.alias is not None}
-
-        for spec in other_node.computed_metric_specs:
-            if (
-                spec.alias is not None
-                and spec.alias in alias_to_metric_spec
-                and alias_to_metric_spec[spec.alias] != spec
-            ):
+        # SQL engines may ignore case, so `BOOKINGS` is the same column as `bookings`.
+        column_name_to_metric_spec = {(spec.alias or spec.element_name).casefold(): spec for spec in self.metric_specs}
+        for spec in other_node.metric_specs:
+            column_name = spec.alias or spec.element_name
+            if column_name_to_metric_spec.get(column_name.casefold(), spec) != spec:
                 return (
                     False,
-                    f"Alias '{spec.alias}' is defined in both nodes but it refers to different things in each of them",
+                    f"Column '{column_name}' is defined in both nodes but it refers to different things in each of them",
                 )
 
         return True, ""
