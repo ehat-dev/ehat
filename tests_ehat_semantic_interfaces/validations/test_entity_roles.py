@@ -157,6 +157,18 @@ def test_role_of_entity_that_cannot_be_joined(name: str) -> None:  # noqa: D103
     )
 
 
+def test_swapped_name_and_role() -> None:  # noqa: D103
+    swapped = "{name: buyer, role: user, type: foreign, expr: buyer_id}"
+    _check_has_error(
+        _load(orders_entities=(swapped,)),
+        "Entity `buyer` in semantic model `orders`",
+        "The name and the role look swapped. To join to `user`, use `name: user` and `role: buyer`.",
+    )
+    # Neither of them is an entity of another semantic model here.
+    if any("swapped" in error for error in _find_errors(_load(orders_entities=(swapped.replace("user", "guest"),)))):
+        pytest.fail("Expected the hint only if the role is an entity of another semantic model")
+
+
 @pytest.mark.parametrize(
     "orders_entities, expected_text",
     (
