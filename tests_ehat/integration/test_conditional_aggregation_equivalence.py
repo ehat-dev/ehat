@@ -99,11 +99,11 @@ logger = logging.getLogger(__name__)
             True,
         ),
         (
-            "partial_merge_with_count_distinct",
+            "count_distinct_without_filter",
             ("instant_booking_value", "booking_value", "bookers"),
             (METRIC_TIME_ELEMENT_NAME,),
             (),
-            False,
+            True,
         ),
         (
             "filtered_metrics_with_query_level_where",

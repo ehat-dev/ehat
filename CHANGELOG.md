@@ -66,6 +66,7 @@ Column names in the generated SQL are the same as in MetricFlow, including `mf_i
   of to every row, and by reading only the last day when an all-time total has a date range but no date column
 - Make running averages, medians and distinct counts by week, month, quarter or year faster by calculating only the days
   that can have the first value of a period, instead of every day
+- Read a table once if a distinct count or a median is next to metrics with other filters, e.g. riders and electric trips
 - Write simple queries without subqueries, e.g. a filter on a joined column is part of the join, and a grouped count is
   `COUNT(x)` instead of the sum of a `CASE`. On DuckDB, such a count is now a `BIGINT` instead of a `HUGEINT`
 - Name tables and subqueries in the SQL by what they hold, e.g. `trips_by_day` instead of `subq_5`, and leave out comments

@@ -5,12 +5,14 @@ from typing import List, Tuple
 
 from ehat_semantics.errors.error_classes import InvalidManifestException
 from ehat_semantics.instances import InstanceSet, InstanceSetTransform, SimpleMetricInputInstance
+from ehat_semantics.model.semantics.simple_metric_input import SimpleMetricInput
 from ehat_semantics.semantic_graph.lookups.manifest_object_lookup import ManifestObjectLookup
 from ehat_semantics.specs.column_assoc import ColumnAssociationResolver
 from ehat_semantics.specs.simple_metric_input_spec import SimpleMetricInputSpec
 from ehat_semantics.sql.sql_exprs import (
     SqlColumnReference,
     SqlColumnReferenceExpression,
+    SqlExpressionNode,
     SqlFunctionExpression,
     SqlPercentileExpressionArgument,
 )
@@ -20,6 +22,36 @@ from ehat.plan_conversion.instance_set_transforms.select_columns import CreateSe
 from ehat.plan_conversion.select_column_gen import SelectColumnSet
 from ehat.sql.sql_plan import SqlSelectColumn
 from ehat_semantic_interfaces.type_enums import AggregationType
+
+
+def create_aggregation_expression(
+    simple_metric_input: SimpleMetricInput, argument: SqlExpressionNode
+) -> SqlFunctionExpression:
+    """Return the expression that aggregates the argument as the simple metric says, e.g. `SUM(argument)`."""
+    aggregation_type = simple_metric_input.agg
+    if aggregation_type is not AggregationType.PERCENTILE:
+        return SqlFunctionExpression.build_expression_for_non_percentile_aggregation(
+            aggregation_type=aggregation_type,
+            sql_column_expression=argument,
+        )
+
+    agg_params = simple_metric_input.agg_params
+    if agg_params is None or agg_params.percentile is None:
+        raise InvalidManifestException(
+            LazyFormat(
+                "Percentile value not set for a simple metric configured with a percentile aggregation."
+                " This indicates an error in the manifest and should have been caught in validation.",
+                simple_metric_name=simple_metric_input.name,
+            )
+        )
+    return SqlFunctionExpression.build_expression_for_percentile_aggregation(
+        percentile_args=SqlPercentileExpressionArgument.create(
+            percentile=agg_params.percentile,
+            approximate=agg_params.use_approximate_percentile,
+            discrete=agg_params.use_discrete_percentile,
+        ),
+        sql_column_expression=argument,
+    )
 
 
 @dataclass(frozen=True)
@@ -80,41 +112,13 @@ class CreateAggregatedSimpleMetricInputsTransform(InstanceSetTransform[CreateAgg
             SqlColumnReference(self._table_alias, column_name_in_table)
         )
 
-        # Figure out the aggregation function for the simple metric.
-        aggregation_type = simple_metric_input.agg
-
-        if aggregation_type is AggregationType.PERCENTILE:
-            agg_params = simple_metric_input.agg_params
-            if agg_params is None or agg_params.percentile is None:
-                raise InvalidManifestException(
-                    LazyFormat(
-                        "Percentile value not set for a simple metric configured with a percentile aggregation."
-                        " This indicates an error in the manifest and should have been caught in validation.",
-                        simple_metric_name=simple_metric_input.name,
-                    )
-                )
-
-            aggregation_expression = SqlFunctionExpression.build_expression_for_percentile_aggregation(
-                percentile_args=SqlPercentileExpressionArgument.create(
-                    percentile=agg_params.percentile,
-                    approximate=agg_params.use_approximate_percentile,
-                    discrete=agg_params.use_discrete_percentile,
-                ),
-                sql_column_expression=read_expression,
-            )
-        else:
-            aggregation_expression = SqlFunctionExpression.build_expression_for_non_percentile_aggregation(
-                aggregation_type=aggregation_type,
-                sql_column_expression=read_expression,
-            )
-
         # Get the output column name for the simple-metric input.
 
         aggregated_column_association = self._column_resolver.resolve_spec(output_spec)
         aggregated_column_name = aggregated_column_association.column_name
 
         return SqlSelectColumn(
-            expr=aggregation_expression,
+            expr=create_aggregation_expression(simple_metric_input, read_expression),
             column_alias=aggregated_column_name,
         )
 
