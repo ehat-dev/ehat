@@ -113,7 +113,6 @@ from ehat.plan_conversion.instance_set_transforms.instance_converters import (
     ChangeSimpleMetricInputAggregationState,
     ConvertToMetadata,
     CreateSelectColumnForCombineOutputNode,
-    CreateSqlColumnReferencesForInstances,
     FilterLinkableInstancesWithLeadingLink,
     RemoveMetrics,
     RemoveSimpleMetricInputTransform,
@@ -2185,9 +2184,8 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         """Builds a resulting data set with all valid conversion events.
 
         This node takes the conversion and base data set and joins them against an entity and
-        a valid time range to get successful conversions. It then deduplicates opportunities
-        via the window function `first_value` to take the closest opportunity to the
-        corresponding conversion. Then it returns a data set with each row representing a
+        a valid time range to get successful conversions. It then numbers the opportunities of each
+        conversion, and keeps the first one, which is the closest to the conversion. Then it returns a data set with each row representing a
         successful conversion. Duplication may exist in the result due to a single base event
         being able to link to multiple conversion events.
         """
@@ -2240,22 +2238,9 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             ),
         )
 
-        # Builds the first_value window function columns
-        base_sql_column_references = base_data_set.instance_set.transform(
-            CreateSqlColumnReferencesForInstances(base_data_set_alias, self._column_association_resolver)
-        )
-
         unique_conversion_col_names = tuple(
             self._column_association_resolver.resolve_spec(spec).column_name for spec in node.unique_identifier_keys
         )
-        partition_by_columns: Tuple[str, ...] = (
-            entity_column_name,
-            conversion_time_dimension_column_name,
-        ) + unique_conversion_col_names
-        if node.constant_properties:
-            partition_by_columns += tuple(
-                conversion_column_name for _, conversion_column_name in constant_property_column_names
-            )
         # Use the finest available time to find the latest opportunity. Opportunities can still have the same time, e.g. two
         # visits on the day of a purchase. Order them by the other columns so that queries with the same columns always use
         # the same one. Dates based on the opportunity time are the same for all of them.
@@ -2294,32 +2279,20 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 *((column_name, None) for column_name in tie_breaker_column_names),
             )
         )
-        base_sql_select_columns = tuple(
-            SqlSelectColumn(
-                expr=SqlWindowFunctionExpression.create(
-                    sql_function=SqlWindowFunction.FIRST_VALUE,
-                    sql_function_args=[
-                        SqlColumnReferenceExpression.create(
-                            SqlColumnReference(
-                                table_alias=base_data_set_alias,
-                                column_name=base_sql_column_reference.col_ref.column_name,
-                            ),
-                        )
-                    ],
-                    partition_by_args=[
-                        SqlColumnReferenceExpression.create(
-                            SqlColumnReference(
-                                table_alias=conversion_data_set_alias,
-                                column_name=column,
-                            ),
-                        )
-                        for column in partition_by_columns
-                    ],
-                    order_by_args=base_order_by_args,
+        # e.g. ROW_NUMBER() OVER (PARTITION BY mf_internal_uuid ORDER BY visit_time DESC) AS mf_internal_uuid__row_number
+        row_number_column_name = f"{'__'.join(unique_conversion_col_names)}__row_number"
+        row_number_column = SqlSelectColumn(
+            expr=SqlWindowFunctionExpression.create(
+                sql_function=SqlWindowFunction.ROW_NUMBER,
+                partition_by_args=tuple(
+                    SqlColumnReferenceExpression.create(
+                        SqlColumnReference(table_alias=conversion_data_set_alias, column_name=column_name)
+                    )
+                    for column_name in unique_conversion_col_names
                 ),
-                column_alias=base_sql_column_reference.col_ref.column_name,
-            )
-            for base_sql_column_reference in base_sql_column_references
+                order_by_args=base_order_by_args,
+            ),
+            column_alias=row_number_column_name,
         )
 
         conversion_data_set_output_instance_set = conversion_data_set.instance_set.transform(
@@ -2328,31 +2301,18 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             )
         )
 
-        # Deduplicate the fanout results
-        conversion_unique_key_select_columns = tuple(
-            SqlSelectColumn(
-                expr=SqlColumnReferenceExpression.create(
-                    SqlColumnReference(
-                        table_alias=conversion_data_set_alias,
-                        column_name=column_name,
-                    ),
-                ),
-                column_alias=column_name,
-            )
-            for column_name in unique_conversion_col_names
-        )
-        additional_conversion_select_columns = conversion_data_set_output_instance_set.transform(
-            CreateSelectColumnsForInstances(conversion_data_set_alias, self._column_association_resolver)
-        ).get_columns()
-        deduped_sql_select_node = SqlSelectStatementNode.create(
-            description=f"Dedupe the fanout with {','.join(spec.dunder_name for spec in node.unique_identifier_keys)} in the conversion data set",
-            select_columns=base_sql_select_columns
-            + conversion_unique_key_select_columns
-            + additional_conversion_select_columns,
+        numbered_sql_select_node = SqlSelectStatementNode.create(
+            description="Number the base events of each conversion, starting with the latest one",
+            select_columns=base_data_set.instance_set.transform(
+                CreateSelectColumnsForInstances(base_data_set_alias, self._column_association_resolver)
+            ).get_columns()
+            + conversion_data_set_output_instance_set.transform(
+                CreateSelectColumnsForInstances(conversion_data_set_alias, self._column_association_resolver)
+            ).get_columns()
+            + (row_number_column,),
             from_source=base_data_set.checked_sql_select_node,
             from_source_alias=base_data_set_alias,
             join_descs=(sql_join_description,),
-            distinct=True,
         )
 
         # Returns the original dataset with all the successful conversion
@@ -2367,8 +2327,15 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 select_columns=output_instance_set.transform(
                     CreateSelectColumnsForInstances(output_data_set_alias, self._column_association_resolver)
                 ).get_columns(),
-                from_source=deduped_sql_select_node,
+                from_source=numbered_sql_select_node,
                 from_source_alias=output_data_set_alias,
+                where=SqlComparisonExpression.create(
+                    left_expr=SqlColumnReferenceExpression.create(
+                        SqlColumnReference(table_alias=output_data_set_alias, column_name=row_number_column_name)
+                    ),
+                    comparison=SqlComparison.EQUALS,
+                    right_expr=SqlIntegerExpression.create(1),
+                ),
             ),
         )
 
