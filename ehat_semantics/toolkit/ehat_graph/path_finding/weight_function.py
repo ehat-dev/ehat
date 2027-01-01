@@ -19,6 +19,10 @@ class WeightFunction(Generic[NodeT, EdgeT, MutablePathT], ABC):
         """Return the incremental weight added by adding the given edge to the path."""
         raise NotImplementedError()
 
+    def allows_repeated_node(self, next_edge: EdgeT) -> bool:
+        """Return whether the edge can lead to a node that is already in the path. By default, cycles are blocked."""
+        return False
+
 
 class EdgeCountWeightFunction(Generic[NodeT, EdgeT, MutablePathT], WeightFunction[NodeT, EdgeT, MutablePathT]):
     """Translates the number of edges in the path to the weight."""

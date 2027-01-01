@@ -80,25 +80,22 @@ class EntityRoleRule(SemanticManifestValidationRule[SemanticManifestT], Generic[
     """
 
     @staticmethod
-    def _find_problem(
-        entity: Entity, semantic_model: SemanticModel, semantic_models: Sequence[SemanticModel]
-    ) -> Optional[str]:
+    def _find_problem(entity: Entity, semantic_models: Sequence[SemanticModel]) -> Optional[str]:
         if entity.role is None:
             return None
         if entity.type is not EntityType.FOREIGN:
             return f"has the type `{entity.type.value}`, but only a foreign entity can have a role."
         # A `primary_entity` of a semantic model doesn't count since there is no column to join on.
-        names_in_other_models = {
+        names_to_join_to = {
             other_entity.name
             for other_model in semantic_models
-            if other_model.name != semantic_model.name
             for other_entity in other_model.entities
             if other_entity.is_linkable_entity_type
         }
-        if entity.name not in names_in_other_models:
-            problem = "has a role, but no other semantic model has a primary, unique or natural entity with that name."
+        if entity.name not in names_to_join_to:
+            problem = "has a role, but no semantic model has a primary, unique or natural entity with that name."
             # e.g. `{name: buyer, role: user}` instead of `{name: user, role: buyer}`.
-            if entity.role in names_in_other_models:
+            if entity.role in names_to_join_to:
                 problem += (
                     f" The name and the role look swapped. To join to `{entity.role}`, use `name: {entity.role}` and "
                     f"`role: {entity.name}`."
@@ -127,9 +124,7 @@ class EntityRoleRule(SemanticManifestValidationRule[SemanticManifestT], Generic[
         issues: List[ValidationIssue] = []
         for semantic_model in semantic_manifest.semantic_models:
             for entity in semantic_model.entities:
-                problem = EntityRoleRule._find_problem(
-                    entity=entity, semantic_model=semantic_model, semantic_models=semantic_manifest.semantic_models
-                )
+                problem = EntityRoleRule._find_problem(entity=entity, semantic_models=semantic_manifest.semantic_models)
                 if problem is not None:
                     issues.append(
                         ValidationError(

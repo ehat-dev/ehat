@@ -35,6 +35,8 @@ Names in the generated SQL are the same as in MetricFlow, including `mf_internal
 - Join multiple foreign entities of a semantic model to the same entity, such as the buyer and seller of an order to
   `user`. Give each of them a `role`, and use `buyer__country` and `seller__country` in queries. Previously, `role` was
   ignored
+- Join a semantic model to itself through an entity with a `role`, such as the `manager` of an `employee`. Use
+  `manager__full_name` in queries, or `sales_rep__manager__full_name` from another table
 
 ### Changed
 

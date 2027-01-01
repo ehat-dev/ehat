@@ -59,7 +59,7 @@ class EhatPathfinder(Generic[NodeT, EdgeT, MutablePathT], ABC):
         node_deny_set: Optional[Set[NodeT]] = None,
         traversal_description: Optional[str] = None,
     ) -> Iterator[MutablePathT]:
-        """Find paths (no cycles) to the target nodes via DFS.
+        """Find paths (no cycles, unless the weight function allows them) to the target nodes via DFS.
 
         Args:
             graph: The graph to traverse.
@@ -379,7 +379,10 @@ class _DfsTraversal(Generic[NodeT, EdgeT, MutablePathT]):
                 continue
 
             # Block cycles.
-            if candidate_edge.head_node in self._current_path.node_set:
+            if (
+                candidate_edge.head_node in self._current_path.node_set
+                and not self._weight_function.allows_repeated_node(candidate_edge)
+            ):
                 continue
 
             weight_added_by_candidate_edge = self._weight_function.incremental_weight(

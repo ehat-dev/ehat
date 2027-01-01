@@ -44,7 +44,11 @@ from ehat.dataset.sql_dataset import SqlDataSet
 from ehat.plan_conversion.instance_set_transforms.instance_converters import CreateValidityWindowJoinDescription
 from ehat.plan_conversion.to_sql_plan.dataflow_to_subquery import DataflowNodeToSqlSubqueryVisitor
 from ehat_semantic_interfaces.naming.keywords import METRIC_TIME_ELEMENT_NAME
-from ehat_semantic_interfaces.references import EntityReference
+from ehat_semantic_interfaces.references import (
+    EntityReference,
+    SemanticModelElementReference,
+    SemanticModelReference,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -201,6 +205,12 @@ class NodeEvaluatorForLinkableInstances:
         assert len(entity_instance.defined_from) == 1, f"Did not get exactly 1 defined_from in {entity_instance}"
         return self._semantic_model_lookup.get_joined_entity_reference(entity_instance.defined_from[0])
 
+    def _has_role(self, semantic_model_reference: SemanticModelReference, entity_reference: EntityReference) -> bool:
+        entity = self._semantic_model_lookup.get_entity_in_semantic_model(
+            SemanticModelElementReference.create_from_references(semantic_model_reference, entity_reference)
+        )
+        return entity is not None and entity.name != entity.reference.element_name
+
     def _find_entity_pairs(
         self, left_node_instance_set: InstanceSet, right_node_instance_set: InstanceSet, right_node: DataflowPlanNode
     ) -> Sequence[Tuple[EntityInstance, EntityInstance, bool]]:
@@ -308,8 +318,12 @@ class NodeEvaluatorForLinkableInstances:
                 if not entity_spec_matches_aggregated_specs and (
                     # The entity is from a table that was joined to this one, so it doesn't identify a row of this one.
                     len(entity_spec_in_right_node.entity_links) > 0
-                    # An element that is reached through an entity is in another table.
-                    or left_model_reference == right_model_reference
+                    # Joining the same entity in the same table leads to the same row. With a role, it's another row. e.g.
+                    # the `manager` of an `employee`.
+                    or (
+                        left_model_reference == right_model_reference
+                        and entity_instance_in_left_node.spec.reference == entity_spec_in_right_node.reference
+                    )
                     or not self._join_evaluator.is_valid_semantic_model_join(
                         left_semantic_model_reference=left_model_reference,
                         right_semantic_model_reference=right_model_reference,
@@ -346,6 +360,8 @@ class NodeEvaluatorForLinkableInstances:
                         len(needed_linkable_spec.entity_links) > 1
                         and not entity_spec_matches_aggregated_specs
                         and needed_linkable_spec.without_first_entity_link not in specs_from_other_models
+                        # A role is never used for elements of the same row, so it's from the joined table.
+                        and not self._has_role(right_model_reference, needed_linkable_spec.entity_links[1])
                     ):
                         continue
 
