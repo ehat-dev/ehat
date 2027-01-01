@@ -10,6 +10,7 @@ from ehat_semantics.query.group_by_item.path_prefixable import PathPrefixable
 from ehat_semantics.query.group_by_item.resolution_path import EhatQueryResolutionPath
 from ehat_semantics.query.issues.issues_base import EhatQueryResolutionIssueSet
 from ehat_semantics.specs.patterns.spec_pattern import SpecPattern
+from ehat_semantics.specs.where_filter.exists_match import ExistsMatch
 from ehat_semantics.toolkit.ehat_logging.pretty_print import ehat_pformat
 from ehat_semantics.toolkit.merger import Mergeable
 from ehat_semantics.toolkit.string_helpers import ehat_indent
@@ -18,6 +19,7 @@ from typing_extensions import override
 from ehat_semantic_interfaces.call_parameter_sets import (
     DimensionCallParameterSet,
     EntityCallParameterSet,
+    ExistsCallParameterSet,
     MetricCallParameterSet,
     TimeDimensionCallParameterSet,
 )
@@ -36,6 +38,7 @@ class FilterSpecResolutionLookUp(Mergeable):
 
     spec_resolutions: Tuple[FilterSpecResolution, ...]
     non_parsable_resolutions: Tuple[NonParsableFilterResolution, ...]
+    exists_resolutions: Tuple[ExistsResolution, ...] = ()
 
     @property
     def has_errors(self) -> bool:  # noqa: D102
@@ -98,11 +101,24 @@ class FilterSpecResolutionLookUp(Mergeable):
         ), f"Typechecker hint. Expected a resolution with a resolved spec, but got:\n{ehat_pformat(resolution)}"
         return resolved_spec
 
+    def checked_exists_match(
+        self, filter_location: WhereFilterLocation, call_parameter_set: ExistsCallParameterSet
+    ) -> ExistsMatch:
+        """Returns the match for an `EXISTS` in the filter at the given location."""
+        for resolution in self.exists_resolutions:
+            if resolution.filter_location == filter_location and resolution.call_parameter_set == call_parameter_set:
+                return resolution.match
+        raise RuntimeError(
+            f"Unable to find {ehat_pformat(call_parameter_set)} for {ehat_pformat(filter_location)}. All resolutions "
+            f"are:\n{ehat_indent(ehat_pformat(self.exists_resolutions))}"
+        )
+
     @override
     def merge(self, other: FilterSpecResolutionLookUp) -> FilterSpecResolutionLookUp:
         return FilterSpecResolutionLookUp(
             spec_resolutions=self.spec_resolutions + other.spec_resolutions,
             non_parsable_resolutions=self.non_parsable_resolutions + other.non_parsable_resolutions,
+            exists_resolutions=self.exists_resolutions + other.exists_resolutions,
         )
 
     @override
@@ -115,8 +131,17 @@ class FilterSpecResolutionLookUp(Mergeable):
 
 
 @dataclass(frozen=True)
+class ExistsResolution:
+    """Associates an `EXISTS` in a filter with the model and fields that it needs."""
+
+    filter_location: WhereFilterLocation
+    call_parameter_set: ExistsCallParameterSet
+    match: ExistsMatch
+
+
+@dataclass(frozen=True)
 class NonParsableFilterResolution(PathPrefixable):
-    """A where filter intersection that couldn't be parsed e.g. Jinja error."""
+    """A where filter intersection that can't be used, e.g. due to a Jinja error or an unknown name in an `EXISTS`."""
 
     filter_location_path: EhatQueryResolutionPath
     where_filter_intersection: WhereFilterIntersection

@@ -46,24 +46,14 @@ WITH fct_bookings_rows AS (
     mf_time_spine.ds - INTERVAL 14 day = bookings_by_day_and_country_latest.metric_time__day
 )
 
-, bookings_and_more_by_day_and_country_latest AS (
-  -- Combine Aggregated Outputs
-  SELECT
-    metric_time__day
-    , listing__country_latest
-    , MAX(bookings_by_day_and_country_latest.__bookings) AS bookings
-    , MAX(bookings_2_weeks_ago_by_day_and_more.bookings_2_weeks_ago) AS bookings_2_weeks_ago
-  FROM bookings_by_day_and_country_latest
-  FULL OUTER JOIN
-    bookings_2_weeks_ago_by_day_and_more
-  USING (listing__country_latest, metric_time__day)
-  GROUP BY
-    metric_time__day
-    , listing__country_latest
-)
-
 SELECT
   metric_time__day
   , listing__country_latest
-  , bookings - bookings_2_weeks_ago AS bookings_growth_2_weeks
-FROM bookings_and_more_by_day_and_country_latest
+  , MAX(bookings_by_day_and_country_latest.__bookings) - MAX(bookings_2_weeks_ago_by_day_and_more.bookings_2_weeks_ago) AS bookings_growth_2_weeks
+FROM bookings_by_day_and_country_latest
+FULL OUTER JOIN
+  bookings_2_weeks_ago_by_day_and_more
+USING (listing__country_latest, metric_time__day)
+GROUP BY
+  metric_time__day
+  , listing__country_latest

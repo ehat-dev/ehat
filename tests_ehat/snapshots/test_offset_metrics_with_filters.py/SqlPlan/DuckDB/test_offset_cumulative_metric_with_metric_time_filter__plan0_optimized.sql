@@ -45,19 +45,11 @@ WITH filtered_mf_time_spine AS (
     mf_time_spine.ds
 )
 
-, trailing_7_days_bookings_1_week_ago_by_day AS (
-  -- Join to Time Spine Dataset
-  SELECT
-    filtered_mf_time_spine.metric_time__day AS metric_time__day
-    , bookings_by_day_2.__bookings AS trailing_7_days_bookings_1_week_ago
-  FROM filtered_mf_time_spine
-  INNER JOIN
-    bookings_by_day_2
-  ON
-    filtered_mf_time_spine.metric_time__day - INTERVAL 1 week = bookings_by_day_2.metric_time__day
-)
-
 SELECT
-  metric_time__day
-  , trailing_7_days_bookings_1_week_ago AS trailing_7_days_bookings_offset_1_week
-FROM trailing_7_days_bookings_1_week_ago_by_day
+  filtered_mf_time_spine.metric_time__day AS metric_time__day
+  , bookings_by_day_2.__bookings AS trailing_7_days_bookings_offset_1_week
+FROM filtered_mf_time_spine
+INNER JOIN
+  bookings_by_day_2
+ON
+  filtered_mf_time_spine.metric_time__day - INTERVAL 1 week = bookings_by_day_2.metric_time__day

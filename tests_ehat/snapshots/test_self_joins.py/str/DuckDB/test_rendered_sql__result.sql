@@ -10,33 +10,27 @@ WITH self_join_employees_rows AS (
   SELECT
     employee_id AS employee
     , manager_id AS manager
-    , full_name
   FROM ***************************.self_join_employees
 )
 
 , self_join_employees_rows_2 AS (
+  -- Read Elements From Semantic Model 'employees'
+  -- Metric Time Dimension 'hired'
   SELECT
-    employee
-    , manager
-  FROM self_join_employees_rows
-)
-
-, self_join_employees_rows_3 AS (
-  SELECT
-    employee
+    employee_id AS employee
     , full_name
-  FROM self_join_employees_rows
+  FROM ***************************.self_join_employees
 )
 
 , self_join_employees_with_self_join_employees AS (
   SELECT
-    self_join_employees_rows_2.employee AS employee
-    , self_join_employees_rows_3.full_name AS manager__full_name
-  FROM self_join_employees_rows_2
+    self_join_employees_rows.employee AS employee
+    , self_join_employees_rows_2.full_name AS manager__full_name
+  FROM self_join_employees_rows
   LEFT OUTER JOIN
-    self_join_employees_rows_3
+    self_join_employees_rows_2
   ON
-    self_join_employees_rows_2.manager = self_join_employees_rows_3.employee
+    self_join_employees_rows.manager = self_join_employees_rows_2.employee
 )
 
 SELECT

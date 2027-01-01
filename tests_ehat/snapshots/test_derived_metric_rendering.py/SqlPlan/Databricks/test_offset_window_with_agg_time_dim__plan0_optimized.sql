@@ -25,21 +25,12 @@ WITH bookings_by_day AS (
     DATEADD(day, -14, mf_time_spine.ds) = bookings_by_day.booking__ds__day
 )
 
-, bookings_and_more_by_day AS (
-  -- Combine Aggregated Outputs
-  SELECT
-    booking__ds__day
-    , MAX(bookings_by_day.__bookings) AS bookings
-    , MAX(bookings_2_weeks_ago_by_day.bookings_2_weeks_ago) AS bookings_2_weeks_ago
-  FROM bookings_by_day
-  FULL OUTER JOIN
-    bookings_2_weeks_ago_by_day
-  USING (booking__ds__day)
-  GROUP BY
-    booking__ds__day
-)
-
 SELECT
   booking__ds__day
-  , bookings - bookings_2_weeks_ago AS bookings_growth_2_weeks
-FROM bookings_and_more_by_day
+  , MAX(bookings_by_day.__bookings) - MAX(bookings_2_weeks_ago_by_day.bookings_2_weeks_ago) AS bookings_growth_2_weeks
+FROM bookings_by_day
+FULL OUTER JOIN
+  bookings_2_weeks_ago_by_day
+USING (booking__ds__day)
+GROUP BY
+  booking__ds__day

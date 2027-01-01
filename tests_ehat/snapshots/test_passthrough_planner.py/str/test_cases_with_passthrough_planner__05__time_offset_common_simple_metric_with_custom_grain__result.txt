@@ -16,28 +16,20 @@ Query for a simple metric and a derived metric that time-offsets the same simple
     ┌───────┬───────────┬───────────────────────┬───────────────────────┬───────────────────────┬──────────────────┐
     │ id    │ src_ids   │ computed_outputs      │ passthrough_outputs   │ source_metrics        │ semantic_model   │
     ├───────┼───────────┼───────────────────────┼───────────────────────┼───────────────────────┼──────────────────┤
-    │ smp_0 │           │ bookings              │                       │                       │ bookings_source  │
-    ├───────┼───────────┼───────────────────────┼───────────────────────┼───────────────────────┼──────────────────┤
     │ smp_1 │           │ bookings              │                       │                       │ bookings_source  │
     ├───────┼───────────┼───────────────────────┼───────────────────────┼───────────────────────┼──────────────────┤
     │ drv_0 │ smp_1     │ bookings_offset_once  │                       │ bookings              │                  │
     ├───────┼───────────┼───────────────────────┼───────────────────────┼───────────────────────┼──────────────────┤
-    │ drv_1 │ drv_0     │ bookings_offset_twice │                       │ bookings_offset_once  │                  │
+    │ drv_2 │ drv_0     │ bookings_offset_twice │                       │ bookings_offset_once  │                  │
     ├───────┼───────────┼───────────────────────┼───────────────────────┼───────────────────────┼──────────────────┤
-    │ tpl_0 │ smp_0     │                       │ bookings              │ bookings              │                  │
-    │       │ drv_1     │                       │ bookings_offset_twice │ bookings_offset_twice │                  │
+    │ smp_0 │           │ bookings              │                       │                       │ bookings_source  │
+    ├───────┼───────────┼───────────────────────┼───────────────────────┼───────────────────────┼──────────────────┤
+    │ tpl_0 │ drv_2     │                       │ bookings              │ bookings_offset_twice │                  │
+    │       │ smp_0     │                       │ bookings_offset_twice │ bookings              │                  │
     └───────┴───────────┴───────────────────────┴───────────────────────┴───────────────────────┴──────────────────┘
   Metric Query Output:
     ┌───────┬─────────────────────────────────────────────────────────┬─────────────────────────────────────────────┐
     │ id    │ output_specs                                            │ output_properties                           │
-    ├───────┼─────────────────────────────────────────────────────────┼─────────────────────────────────────────────┤
-    │ smp_0 │ MetricSpec(element_name='bookings')                     │ MetricQueryPropertySet(                     │
-    │       │                                                         │   group_by_item_specs=['metric_time__day'], │
-    │       │                                                         │   pushdown_enabled_types={                  │
-    │       │                                                         │     TIME_RANGE_CONSTRAINT,                  │
-    │       │                                                         │     CATEGORICAL_DIMENSION,                  │
-    │       │                                                         │   },                                        │
-    │       │                                                         │ )                                           │
     ├───────┼─────────────────────────────────────────────────────────┼─────────────────────────────────────────────┤
     │ smp_1 │ MetricSpec(                                             │ MetricQueryPropertySet(                     │
     │       │   element_name='bookings',                              │   group_by_item_specs=['metric_time__day'], │
@@ -52,7 +44,15 @@ Query for a simple metric and a derived metric that time-offsets the same simple
     │       │                                                         │   },                                        │
     │       │                                                         │ )                                           │
     ├───────┼─────────────────────────────────────────────────────────┼─────────────────────────────────────────────┤
-    │ drv_1 │ MetricSpec(element_name='bookings_offset_twice')        │ MetricQueryPropertySet(                     │
+    │ drv_2 │ MetricSpec(element_name='bookings_offset_twice')        │ MetricQueryPropertySet(                     │
+    │       │                                                         │   group_by_item_specs=['metric_time__day'], │
+    │       │                                                         │   pushdown_enabled_types={                  │
+    │       │                                                         │     TIME_RANGE_CONSTRAINT,                  │
+    │       │                                                         │     CATEGORICAL_DIMENSION,                  │
+    │       │                                                         │   },                                        │
+    │       │                                                         │ )                                           │
+    ├───────┼─────────────────────────────────────────────────────────┼─────────────────────────────────────────────┤
+    │ smp_0 │ MetricSpec(element_name='bookings')                     │ MetricQueryPropertySet(                     │
     │       │                                                         │   group_by_item_specs=['metric_time__day'], │
     │       │                                                         │   pushdown_enabled_types={                  │
     │       │                                                         │     TIME_RANGE_CONSTRAINT,                  │
@@ -84,28 +84,21 @@ Query for a simple metric and a derived metric that time-offsets the same simple
       FROM ***************************.mf_time_spine
     )
 
-    , bookings_by_day_2 AS (
+    , bookings_offset_once_by_day AS (
       SELECT
-        mf_time_spine_rows.metric_time__day AS metric_time__day
-        , bookings_by_day.__bookings AS bookings
-      FROM mf_time_spine_rows
+        mf_time_spine.ds AS metric_time__day
+        , 2 * bookings_by_day.__bookings AS bookings_offset_once
+      FROM ***************************.mf_time_spine
       INNER JOIN
         bookings_by_day
       ON
-        mf_time_spine_rows.metric_time__day - INTERVAL 5 day = bookings_by_day.metric_time__day
+        mf_time_spine.ds - INTERVAL 5 day = bookings_by_day.metric_time__day
     )
 
-    , bookings_offset_once_by_day AS (
-      SELECT
-        metric_time__day
-        , 2 * bookings AS bookings_offset_once
-      FROM bookings_by_day_2
-    )
-
-    , bookings_offset_once_by_day_2 AS (
+    , bookings_offset_twice_by_day AS (
       SELECT
         mf_time_spine_rows.metric_time__day AS metric_time__day
-        , bookings_offset_once_by_day.bookings_offset_once AS bookings_offset_once
+        , 2 * bookings_offset_once_by_day.bookings_offset_once AS bookings_offset_twice
       FROM mf_time_spine_rows
       INNER JOIN
         bookings_offset_once_by_day
@@ -113,20 +106,13 @@ Query for a simple metric and a derived metric that time-offsets the same simple
         mf_time_spine_rows.metric_time__day - INTERVAL 2 day = bookings_offset_once_by_day.metric_time__day
     )
 
-    , bookings_offset_twice_by_day AS (
-      SELECT
-        metric_time__day
-        , 2 * bookings_offset_once AS bookings_offset_twice
-      FROM bookings_offset_once_by_day_2
-    )
-
     SELECT
       metric_time__day
-      , MAX(bookings_by_day.__bookings) AS bookings
       , MAX(bookings_offset_twice_by_day.bookings_offset_twice) AS bookings_offset_twice
-    FROM bookings_by_day
+      , MAX(bookings_by_day.__bookings) AS bookings
+    FROM bookings_offset_twice_by_day
     FULL OUTER JOIN
-      bookings_offset_twice_by_day
+      bookings_by_day
     USING (metric_time__day)
     GROUP BY
       metric_time__day

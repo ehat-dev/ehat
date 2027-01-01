@@ -6,17 +6,7 @@ docstring:
   This should produce a SQL query that applies the filter outside of the time spine join.
 sql_engine: BigQuery
 ---
-WITH dim_listings_latest_rows AS (
-  -- Read Elements From Semantic Model 'listings_latest'
-  -- Metric Time Dimension 'ds'
-  SELECT
-    listing_id AS listing
-    , is_lux AS is_lux_latest
-    , capacity AS capacity_latest
-  FROM ***************************.dim_listings_latest
-)
-
-, fct_bookings_rows AS (
+WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
@@ -28,15 +18,15 @@ WITH dim_listings_latest_rows AS (
 
 , bookings_by_capacity_latest AS (
   SELECT
-    dim_listings_latest_rows.capacity_latest AS listing__capacity_latest
+    dim_listings_latest.capacity AS listing__capacity_latest
     , SUM(fct_bookings_rows.__bookings) AS bookings
   FROM fct_bookings_rows
   LEFT OUTER JOIN
-    dim_listings_latest_rows
+    ***************************.dim_listings_latest
   ON
-    fct_bookings_rows.listing = dim_listings_latest_rows.listing
+    fct_bookings_rows.listing = dim_listings_latest.listing_id
   WHERE (
-    dim_listings_latest_rows.is_lux_latest
+    dim_listings_latest.is_lux
   ) AND (
     fct_bookings_rows.metric_time__day >= '2020-01-02'
   )
@@ -56,15 +46,15 @@ WITH dim_listings_latest_rows AS (
 
 , views_by_capacity_latest AS (
   SELECT
-    dim_listings_latest_rows.capacity_latest AS listing__capacity_latest
+    dim_listings_latest.capacity AS listing__capacity_latest
     , SUM(fct_views_rows.__views) AS views
   FROM fct_views_rows
   LEFT OUTER JOIN
-    dim_listings_latest_rows
+    ***************************.dim_listings_latest
   ON
-    fct_views_rows.listing = dim_listings_latest_rows.listing
+    fct_views_rows.listing = dim_listings_latest.listing_id
   WHERE (
-    dim_listings_latest_rows.is_lux_latest
+    dim_listings_latest.is_lux
   ) AND (
     fct_views_rows.metric_time__day >= '2020-01-02'
   )

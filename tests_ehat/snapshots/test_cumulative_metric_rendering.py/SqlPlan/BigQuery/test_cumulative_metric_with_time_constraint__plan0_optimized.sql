@@ -23,7 +23,7 @@ WITH filtered_mf_time_spine AS (
     TIMESTAMP_TRUNC(created_at, day) AS metric_time__day
     , SUM(revenue) AS __revenue
   FROM ***************************.fct_revenue
-  WHERE TIMESTAMP_TRUNC(created_at, day) BETWEEN '2019-11-01' AND '2020-01-01'
+  WHERE created_at >= '2019-11-01' AND created_at < '2020-01-02'
   GROUP BY
     metric_time__day
 )

@@ -22,6 +22,8 @@ class PydanticEntity(HashableBaseModel, ModelWithMetadataParsing):
     type: EntityType
     # Another name for a foreign entity in queries. e.g. `buyer` and `seller` for two entities with the name `user`.
     role: Optional[str]
+    # What the other model calls the rows of this one. e.g. `tags` for the rows of `order_tags` that belong to an order.
+    related_name: Optional[str] = None
     expr: Optional[str] = None
     metadata: Optional[PydanticMetadata] = None
     label: Optional[str] = None

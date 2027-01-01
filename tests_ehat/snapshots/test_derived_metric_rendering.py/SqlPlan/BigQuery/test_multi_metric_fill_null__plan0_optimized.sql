@@ -2,29 +2,15 @@ test_name: test_multi_metric_fill_null
 test_filename: test_derived_metric_rendering.py
 sql_engine: BigQuery
 ---
-WITH bookings_fill_nulls_with_0_without_time_spine_by_day AS (
+WITH twice_bookings_fill_nulls_with_0_without_time_spine_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
-    , SUM(1) AS __bookings_fill_nulls_with_0_without_time_spine
+    , 2 * COALESCE(SUM(1), 0) AS twice_bookings_fill_nulls_with_0_without_time_spine
   FROM ***************************.fct_bookings
   GROUP BY
     metric_time__day
-)
-
-, bookings_fill_nulls_with_0_without_time_spine_by_day_2 AS (
-  SELECT
-    metric_time__day
-    , COALESCE(__bookings_fill_nulls_with_0_without_time_spine, 0) AS bookings_fill_nulls_with_0_without_time_spine
-  FROM bookings_fill_nulls_with_0_without_time_spine_by_day
-)
-
-, twice_bookings_fill_nulls_with_0_without_time_spine_by_day AS (
-  SELECT
-    metric_time__day
-    , 2 * bookings_fill_nulls_with_0_without_time_spine AS twice_bookings_fill_nulls_with_0_without_time_spine
-  FROM bookings_fill_nulls_with_0_without_time_spine_by_day_2
 )
 
 , listings_by_day AS (

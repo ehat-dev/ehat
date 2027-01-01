@@ -10,7 +10,6 @@ WITH fct_bookings_rows AS (
     , listing_id AS listing
     , 1 AS __bookings
     , booking_value AS __average_booking_value
-    , booking_value AS __booking_value
   FROM ***************************.fct_bookings
 )
 
@@ -30,30 +29,22 @@ WITH fct_bookings_rows AS (
 )
 
 , booking_value_by_day AS (
+  -- Read Elements From Semantic Model 'bookings_source'
+  -- Metric Time Dimension 'ds'
   SELECT
-    metric_time__day
-    , SUM(__booking_value) AS booking_value
-  FROM fct_bookings_rows
+    DATE_TRUNC('day', ds) AS metric_time__day
+    , SUM(booking_value) AS booking_value
+  FROM ***************************.fct_bookings
   GROUP BY
-    metric_time__day
-)
-
-, fct_bookings_and_booking_value_by_day AS (
-  -- Combine Aggregated Outputs
-  SELECT
-    metric_time__day
-    , MAX(fct_bookings_by_day.average_booking_value) AS average_booking_value
-    , MAX(fct_bookings_by_day.bookings) AS bookings
-    , MAX(booking_value_by_day.booking_value) AS booking_value
-  FROM fct_bookings_by_day
-  FULL OUTER JOIN
-    booking_value_by_day
-  USING (metric_time__day)
-  GROUP BY
-    metric_time__day
+    DATE_TRUNC('day', ds)
 )
 
 SELECT
   metric_time__day
-  , average_booking_value * bookings / NULLIF(booking_value, 0) AS lux_booking_value_rate_expr
-FROM fct_bookings_and_booking_value_by_day
+  , MAX(fct_bookings_by_day.average_booking_value) * MAX(fct_bookings_by_day.bookings) / NULLIF(MAX(booking_value_by_day.booking_value), 0) AS lux_booking_value_rate_expr
+FROM fct_bookings_by_day
+FULL OUTER JOIN
+  booking_value_by_day
+USING (metric_time__day)
+GROUP BY
+  metric_time__day

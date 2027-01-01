@@ -2,28 +2,21 @@ test_name: test_derived_offset_cumulative_metric
 test_filename: test_derived_metric_rendering.py
 sql_engine: Databricks
 ---
-WITH fct_bookings_rows AS (
+WITH distinct_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
-    , guest_id AS __bookers
   FROM ***************************.fct_bookings
-)
-
-, distinct_day AS (
-  SELECT
-    metric_time__day
-  FROM fct_bookings_rows
   GROUP BY
-    metric_time__day
+    DATE_TRUNC('day', ds)
 )
 
 , bookers_by_day AS (
   -- Join Self Over Time Range
   SELECT
     mf_time_spine.ds AS metric_time__day
-    , COUNT(DISTINCT fct_bookings_rows.__bookers) AS __bookers
+    , COUNT(DISTINCT fct_bookings.guest_id) AS __bookers
   FROM ***************************.mf_time_spine
   INNER JOIN
     distinct_day
@@ -34,26 +27,18 @@ WITH fct_bookings_rows AS (
       distinct_day.metric_time__day > DATEADD(day, -2, mf_time_spine.ds)
     )
   INNER JOIN
-    fct_bookings_rows
+    ***************************.fct_bookings
   ON
-    distinct_day.metric_time__day = fct_bookings_rows.metric_time__day
+    distinct_day.metric_time__day = DATE_TRUNC('day', fct_bookings.ds)
   GROUP BY
     mf_time_spine.ds
 )
 
-, every_2_days_bookers_2_days_ago_by_day AS (
-  -- Join to Time Spine Dataset
-  SELECT
-    mf_time_spine.ds AS metric_time__day
-    , bookers_by_day.__bookers AS every_2_days_bookers_2_days_ago
-  FROM ***************************.mf_time_spine
-  INNER JOIN
-    bookers_by_day
-  ON
-    DATEADD(day, -2, mf_time_spine.ds) = bookers_by_day.metric_time__day
-)
-
 SELECT
-  metric_time__day
-  , every_2_days_bookers_2_days_ago AS every_2_days_bookers_2_days_ago
-FROM every_2_days_bookers_2_days_ago_by_day
+  mf_time_spine.ds AS metric_time__day
+  , bookers_by_day.__bookers AS every_2_days_bookers_2_days_ago
+FROM ***************************.mf_time_spine
+INNER JOIN
+  bookers_by_day
+ON
+  DATEADD(day, -2, mf_time_spine.ds) = bookers_by_day.metric_time__day

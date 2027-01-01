@@ -69,8 +69,8 @@ FROM (
         , subq_0.listing__created_at__extract_doy AS listing__created_at__extract_doy
         , subq_3.metric_time__day AS metric_time__day
         , subq_0.listing AS listing
-        , subq_0.user AS user
-        , subq_0.listing__user AS listing__user
+        , COALESCE(subq_0.user, subq_5.user) AS user
+        , COALESCE(subq_0.listing__user, subq_5.user) AS listing__user
         , subq_0.country_latest AS country_latest
         , subq_0.is_lux_latest AS is_lux_latest
         , subq_0.capacity_latest AS capacity_latest
