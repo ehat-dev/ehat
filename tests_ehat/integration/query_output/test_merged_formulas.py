@@ -44,12 +44,14 @@ logger = logging.getLogger(__name__)
         ("a - (SELECT MAX(b) FROM a)", ()),
         # The second `a` is a unit.
         ("DATE '2025-01-01' + a * INTERVAL '1' a", ()),
+        # The input `interval` is read as a keyword.
+        ("interval - a", ()),
         # No column.
         ("1", ()),
     ),
 )
 def test_split_at_columns(formula: str, expected_result: Tuple[str, ...]) -> None:  # noqa: D103
-    result = split_at_columns(formula, column_names=("a", "b"))
+    result = split_at_columns(formula, column_names=("a", "b", "interval"))
     if result != expected_result:
         pytest.fail(f"Expected {expected_result}, got {result}")
 
@@ -58,6 +60,7 @@ def _query_and_check_rows(
     manifest: PydanticSemanticManifest,
     it_helpers: IntegrationTestHelpers,
     formulas: Mapping[str, Tuple[str, Tuple[str, ...]]],
+    group_by_names: Tuple[str, ...] = ("listing",),
 ) -> str:
     """Return the SQL for the last formula, after checking that it gives the same rows as unoptimized SQL.
 
@@ -79,7 +82,7 @@ def _query_and_check_rows(
     rows = []
     for level in (SqlOptimizationLevel.O0, SqlOptimizationLevel.O5):
         request = EhatQueryRequest.create(
-            metric_names=(name,), group_by_names=("listing",), sql_optimization_level=level
+            metric_names=(name,), group_by_names=group_by_names, sql_optimization_level=level
         )
         table = engine.query(request).result_df
         if table is None:
@@ -115,13 +118,19 @@ def test_formula_in_formula_keeps_order_of_operations(
         pytest.fail(f"Expected brackets around the inner formula in:\n{sql}")
 
 
+@pytest.mark.parametrize("group_by_names", (("listing",), ()))
 def test_repeated_input_is_calculated_once(
-    simple_semantic_manifest: PydanticSemanticManifest, it_helpers: IntegrationTestHelpers
+    simple_semantic_manifest: PydanticSemanticManifest,
+    it_helpers: IntegrationTestHelpers,
+    group_by_names: Tuple[str, ...],
 ) -> None:
     """An input that a formula uses twice stays in its own step, as the query would repeat the aggregate or formula."""
     inputs = ("views", "bookings")
     sql = _query_and_check_rows(
-        simple_semantic_manifest, it_helpers, {"growth": ("(views - bookings) / NULLIF(bookings, 0)", inputs)}
+        simple_semantic_manifest,
+        it_helpers,
+        {"growth": ("(views - bookings) / NULLIF(bookings, 0)", inputs)},
+        group_by_names,
     )
     if "(views - bookings) / NULLIF(bookings, 0)" not in sql:
         pytest.fail(f"Expected the formula to use the names of its inputs in:\n{sql}")
@@ -130,6 +139,7 @@ def test_repeated_input_is_calculated_once(
         simple_semantic_manifest,
         it_helpers,
         {"twice": ("bookings + bookings", ("bookings",)), "four_times": ("twice + twice", ("twice",))},
+        group_by_names,
     )
     if "twice + twice" not in sql:
         pytest.fail(f"Expected the formula to use the name of its input in:\n{sql}")

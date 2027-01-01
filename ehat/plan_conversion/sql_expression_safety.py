@@ -235,6 +235,9 @@ def split_at_columns(formula: str, column_names: Collection[str]) -> Tuple[str, 
         if token.token_type is TokenType.VAR and token.text in found_names and not is_function:
             split_formula += [formula[end_of_last_name : token.start], token.text]
             end_of_last_name = token.end + 1
+        elif token.token_type is not TokenType.STRING and token.text.lower() in column_names:
+            # An input that is read as something else, e.g. `interval - trips`.
+            return ()
     split_formula.append(formula[end_of_last_name:])
     # A name can also be something else, e.g. the unit in `days * INTERVAL '1' days`.
     column_count = sum(1 for _ in sqlglot.parse_one(formula).find_all(sqlglot.exp.Column))
