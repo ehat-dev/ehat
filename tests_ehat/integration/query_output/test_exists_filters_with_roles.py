@@ -96,6 +96,16 @@ def engine(
     return _create_engine(_YAML, sql_client, schema)
 
 
+def _check_value(
+    engine: EhatEngine, metric_name: str, where: str, expected_value: int | None, level: SqlOptimizationLevel
+) -> None:
+    result = engine.query(
+        EhatQueryRequest.create(metric_names=(metric_name,), where_constraints=(where,), sql_optimization_level=level)
+    ).result_df
+    if result is None or tuple(result.rows) != ((expected_value,),):
+        pytest.fail(f"Expected {expected_value}, got {result}")
+
+
 @pytest.mark.parametrize("level", (SqlOptimizationLevel.O0, SqlOptimizationLevel.O5))
 @pytest.mark.parametrize(
     "metric_name, where, expected_value",
@@ -119,17 +129,17 @@ def engine(
         ("sale_count", "EXISTS(buyer__notes WHERE color = 'blue')", 1),
         ("sale_count", "EXISTS(seller__notes)", 2),
         ("sale_count", "EXISTS(buyer__sales)", 1),
+        # Through the link from a user to another one. User 1 invited both buyers, and the buyers didn't invite anyone.
+        ("sale_count", "EXISTS(buyer__invited_users)", None),
+        ("sale_count", "EXISTS(buyer__inviter__invited_users)", 2),
+        ("sale_count", "EXISTS(buyer__inviter__notes WHERE color = 'red')", 2),
     ),
 )
 def test_roles(
     engine: EhatEngine, metric_name: str, where: str, expected_value: int | None, level: SqlOptimizationLevel
 ) -> None:
     """The entity in the name has the role in the metric's model, and the `related_name` has the role in the other one."""
-    result = engine.query(
-        EhatQueryRequest.create(metric_names=(metric_name,), where_constraints=(where,), sql_optimization_level=level)
-    ).result_df
-    if result is None or tuple(result.rows) != ((expected_value,),):
-        pytest.fail(f"Expected {expected_value}, got {result}")
+    _check_value(engine, metric_name, where, expected_value, level)
 
 
 def test_two_links_with_the_same_name(
@@ -146,3 +156,43 @@ def test_two_links_with_the_same_name(
     names = [collection.dunder_name for collection in engine.list_collections(["balance"])]
     if "user__notes" not in names or "user__sales" in names:
         pytest.fail(f"Expected only names that can be used, got {names}")
+
+
+@pytest.mark.parametrize("level", (SqlOptimizationLevel.O0, SqlOptimizationLevel.O5))
+@pytest.mark.parametrize(
+    "where, expected_value",
+    (
+        # Like managers with at least one report. A user isn't one of the users that they invited.
+        ("EXISTS(user__users)", 10),
+        ("NOT EXISTS(user__users)", 60),
+        ("EXISTS(user__users WHERE user = 1)", None),
+        # The users with the same inviter, which includes the user.
+        ("EXISTS(inviter__users WHERE user = 2)", 60),
+        # User 1 mentors user 2, and user 2 mentors user 3.
+        ("EXISTS(user__mentored_users)", 30),
+        ("EXISTS(user__users WHERE mentor = 2)", 10),
+        # Of the two invited users, only user 3 is in the high group. Their mentors are in the low one.
+        ("EXISTS(user__users WHERE balance_group = 'high')", 10),
+        ("EXISTS(user__users WHERE mentor__balance_group = 'high')", None),
+        ("EXISTS(user__users WHERE balance_group = 'high' AND mentor__balance_group = 'low')", 10),
+    ),
+)
+def test_links_to_the_same_model(
+    sql_client: SqlClient,
+    ehat_test_configuration: EhatTestConfiguration,
+    # Creates the tables.
+    engine: EhatEngine,
+    where: str,
+    expected_value: int | None,
+    level: SqlOptimizationLevel,
+) -> None:
+    """The rows of a collection are the ones that link to the user, so a model isn't a collection of itself otherwise.
+
+    The link to the inviter has no `related_name` here, so it has the name of the model.
+    """
+    yaml = _YAML.replace(
+        ", related_name: invited_users}",
+        "}\n    - {name: user, role: mentor, type: foreign, expr: user_id - 1, related_name: mentored_users}",
+    )
+    engine_with_mentors = _create_engine(yaml, sql_client, ehat_test_configuration.ehat_source_schema)
+    _check_value(engine_with_mentors, "balance", where, expected_value, level)
