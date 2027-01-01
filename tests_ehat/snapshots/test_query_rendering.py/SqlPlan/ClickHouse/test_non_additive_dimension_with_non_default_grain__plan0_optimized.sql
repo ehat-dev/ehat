@@ -11,7 +11,7 @@ FROM (
     toStartOfMonth(ds_month) AS ds_month__month
     , account_balance AS __total_account_balance_first_day_of_month
     , MIN(toStartOfMonth(ds_month)) OVER () AS ds_month__month__complete
-  FROM ***************************.fct_accounts accounts_source_src_28000
-) subq_11
+  FROM ***************************.fct_accounts
+) fct_accounts_rows
 WHERE ds_month__month = ds_month__month__complete
 SETTINGS join_use_nulls = 1

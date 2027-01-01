@@ -4,42 +4,45 @@ docstring:
   Tests converting a dataflow plan to a SQL query plan where there is a join between 1 simple-metric input and 2 dimensions.
 sql_engine: DuckDB
 ---
--- Join Standard Outputs
-WITH pfe_1_cte AS (
+WITH dim_listings_latest_rows AS (
   -- Read Elements From Semantic Model 'listings_latest'
-  -- Select: ['country_latest', 'listing']
   SELECT
     listing_id AS listing
     , country AS country_latest
-  FROM ***************************.dim_listings_latest listings_latest_src_28000
+  FROM ***************************.dim_listings_latest
 )
 
-SELECT
-  subq_8.country_latest AS listing__country_latest
-  , subq_6.listing AS listing
-  , subq_6.__bookings AS __bookings
-FROM (
+, fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Select: ['__bookings', 'listing']
   SELECT
     listing_id AS listing
     , 1 AS __bookings
-  FROM ***************************.fct_bookings bookings_source_src_28000
-) subq_6
-LEFT OUTER JOIN (
-  -- Read From CTE For node_id=pfe_1
+  FROM ***************************.fct_bookings
+)
+
+, dim_listings_latest_rows_2 AS (
   SELECT
     listing
     , country_latest
-  FROM pfe_1_cte
-) subq_8
-ON
-  subq_6.listing = subq_8.listing
-LEFT OUTER JOIN (
-  -- Read From CTE For node_id=pfe_1
+  FROM dim_listings_latest_rows
+)
+
+, dim_listings_latest_rows_3 AS (
   SELECT
     listing
-  FROM pfe_1_cte
-) subq_9
+  FROM dim_listings_latest_rows
+)
+
+SELECT
+  dim_listings_latest_rows_2.country_latest AS listing__country_latest
+  , fct_bookings_rows.listing AS listing
+  , fct_bookings_rows.__bookings AS __bookings
+FROM fct_bookings_rows
+LEFT OUTER JOIN
+  dim_listings_latest_rows_2
 ON
-  subq_6.listing = subq_9.listing
+  fct_bookings_rows.listing = dim_listings_latest_rows_2.listing
+LEFT OUTER JOIN
+  dim_listings_latest_rows_3
+ON
+  fct_bookings_rows.listing = dim_listings_latest_rows_3.listing

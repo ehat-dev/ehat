@@ -4,132 +4,125 @@ docstring:
   Test rendering a query against a conversion metric with a filter defined in the YAML metric definition.
 sql_engine: ClickHouse
 ---
-WITH sma_28019_cte AS (
+WITH fct_visits_rows AS (
   SELECT
     toStartOfDay(ds) AS metric_time__day
     , user_id AS user
     , referrer_id AS visit__referrer_id
     , 1 AS __visits
-  FROM ***************************.fct_visits visits_source_src_28000
+  FROM ***************************.fct_visits
+)
+
+, visits_by_day AS (
+  SELECT
+    metric_time__day
+    , SUM(__visits) AS __visits
+  FROM fct_visits_rows
+  WHERE visit__referrer_id = 'fb_ad_1'
+  GROUP BY
+    metric_time__day
+)
+
+, filtered_fct_visits AS (
+  SELECT
+    metric_time__day
+    , fct_visits_rows.user
+    , visit__referrer_id
+    , __visits
+  FROM fct_visits_rows
+  WHERE visit__referrer_id = 'fb_ad_1'
+)
+
+, fct_buys_with_fct_visits AS (
+  SELECT DISTINCT
+    FIRST_VALUE(filtered_fct_visits.__visits) OVER (
+      PARTITION BY
+        fct_buys_rows.user
+        , fct_buys_rows.metric_time__day
+        , fct_buys_rows.mf_internal_uuid
+      ORDER BY
+        filtered_fct_visits.metric_time__day DESC
+        , filtered_fct_visits.visit__referrer_id
+      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+    ) AS __visits
+    , FIRST_VALUE(filtered_fct_visits.visit__referrer_id) OVER (
+      PARTITION BY
+        fct_buys_rows.user
+        , fct_buys_rows.metric_time__day
+        , fct_buys_rows.mf_internal_uuid
+      ORDER BY
+        filtered_fct_visits.metric_time__day DESC
+        , filtered_fct_visits.visit__referrer_id
+      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+    ) AS visit__referrer_id
+    , FIRST_VALUE(filtered_fct_visits.metric_time__day) OVER (
+      PARTITION BY
+        fct_buys_rows.user
+        , fct_buys_rows.metric_time__day
+        , fct_buys_rows.mf_internal_uuid
+      ORDER BY
+        filtered_fct_visits.metric_time__day DESC
+        , filtered_fct_visits.visit__referrer_id
+      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+    ) AS metric_time__day
+    , FIRST_VALUE(filtered_fct_visits.user) OVER (
+      PARTITION BY
+        fct_buys_rows.user
+        , fct_buys_rows.metric_time__day
+        , fct_buys_rows.mf_internal_uuid
+      ORDER BY
+        filtered_fct_visits.metric_time__day DESC
+        , filtered_fct_visits.visit__referrer_id
+      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+    ) AS user
+    , fct_buys_rows.mf_internal_uuid AS mf_internal_uuid
+    , fct_buys_rows.__buys AS __buys
+  FROM filtered_fct_visits
+  INNER JOIN (
+    SELECT
+      toStartOfDay(ds) AS metric_time__day
+      , user_id AS user
+      , 1 AS __buys
+      , generateUUIDv4() AS mf_internal_uuid
+    FROM ***************************.fct_buys
+  ) fct_buys_rows
+  ON
+    (
+      filtered_fct_visits.user = fct_buys_rows.user
+    ) AND (
+      (
+        filtered_fct_visits.metric_time__day <= fct_buys_rows.metric_time__day
+      ) AND (
+        filtered_fct_visits.metric_time__day > addDays(fct_buys_rows.metric_time__day, -7)
+      )
+    )
+)
+
+, fct_buys_with_fct_visits_by_day AS (
+  SELECT
+    metric_time__day
+    , SUM(__buys) AS __buys
+  FROM fct_buys_with_fct_visits
+  GROUP BY
+    metric_time__day
+)
+
+, visits_and_more_by_day AS (
+  SELECT
+    COALESCE(visits_by_day.metric_time__day, fct_buys_with_fct_visits_by_day.metric_time__day) AS metric_time__day
+    , MAX(visits_by_day.__visits) AS __visits
+    , MAX(fct_buys_with_fct_visits_by_day.__buys) AS __buys
+  FROM visits_by_day
+  FULL OUTER JOIN
+    fct_buys_with_fct_visits_by_day
+  ON
+    visits_by_day.metric_time__day = fct_buys_with_fct_visits_by_day.metric_time__day
+  GROUP BY
+    COALESCE(visits_by_day.metric_time__day, fct_buys_with_fct_visits_by_day.metric_time__day)
 )
 
 SELECT
-  metric_time__day AS metric_time__day
+  metric_time__day
   , CAST(__buys AS Nullable(Float64)) / CAST(NULLIF(__visits, 0) AS Nullable(Float64)) AS visit_buy_conversion_rate_with_filter
-FROM (
-  SELECT
-    COALESCE(subq_25.metric_time__day, subq_37.metric_time__day) AS metric_time__day
-    , MAX(subq_25.__visits) AS __visits
-    , MAX(subq_37.__buys) AS __buys
-  FROM (
-    SELECT
-      metric_time__day
-      , SUM(__visits) AS __visits
-    FROM (
-      SELECT
-        visits AS __visits
-        , metric_time__day
-      FROM (
-        SELECT
-          metric_time__day
-          , visit__referrer_id
-          , __visits AS visits
-        FROM sma_28019_cte
-      ) subq_22
-      WHERE visit__referrer_id = 'fb_ad_1'
-    ) subq_23
-    GROUP BY
-      metric_time__day
-  ) subq_25
-  FULL OUTER JOIN (
-    SELECT
-      metric_time__day
-      , SUM(__buys) AS __buys
-    FROM (
-      SELECT DISTINCT
-        FIRST_VALUE(subq_28.__visits) OVER (
-          PARTITION BY
-            subq_32.user
-            , subq_32.metric_time__day
-            , subq_32.mf_internal_uuid
-          ORDER BY
-            subq_28.metric_time__day DESC
-            , subq_28.visit__referrer_id
-          ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-        ) AS __visits
-        , FIRST_VALUE(subq_28.visit__referrer_id) OVER (
-          PARTITION BY
-            subq_32.user
-            , subq_32.metric_time__day
-            , subq_32.mf_internal_uuid
-          ORDER BY
-            subq_28.metric_time__day DESC
-            , subq_28.visit__referrer_id
-          ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-        ) AS visit__referrer_id
-        , FIRST_VALUE(subq_28.metric_time__day) OVER (
-          PARTITION BY
-            subq_32.user
-            , subq_32.metric_time__day
-            , subq_32.mf_internal_uuid
-          ORDER BY
-            subq_28.metric_time__day DESC
-            , subq_28.visit__referrer_id
-          ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-        ) AS metric_time__day
-        , FIRST_VALUE(subq_28.user) OVER (
-          PARTITION BY
-            subq_32.user
-            , subq_32.metric_time__day
-            , subq_32.mf_internal_uuid
-          ORDER BY
-            subq_28.metric_time__day DESC
-            , subq_28.visit__referrer_id
-          ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-        ) AS user
-        , subq_32.mf_internal_uuid AS mf_internal_uuid
-        , subq_32.__buys AS __buys
-      FROM (
-        SELECT
-          visits AS __visits
-          , visit__referrer_id
-          , metric_time__day
-          , subq_27.user
-        FROM (
-          SELECT
-            metric_time__day
-            , sma_28019_cte.user
-            , visit__referrer_id
-            , __visits AS visits
-          FROM sma_28019_cte
-        ) subq_27
-        WHERE visit__referrer_id = 'fb_ad_1'
-      ) subq_28
-      INNER JOIN (
-        SELECT
-          toStartOfDay(ds) AS metric_time__day
-          , user_id AS user
-          , 1 AS __buys
-          , generateUUIDv4() AS mf_internal_uuid
-        FROM ***************************.fct_buys buys_source_src_28000
-      ) subq_32
-      ON
-        (
-          subq_28.user = subq_32.user
-        ) AND (
-          (
-            subq_28.metric_time__day <= subq_32.metric_time__day
-          ) AND (
-            subq_28.metric_time__day > addDays(subq_32.metric_time__day, -7)
-          )
-        )
-    ) subq_33
-    GROUP BY
-      metric_time__day
-  ) subq_37
-  ON
-    subq_25.metric_time__day = subq_37.metric_time__day
-  GROUP BY
-    COALESCE(subq_25.metric_time__day, subq_37.metric_time__day)
-) subq_38
+FROM visits_and_more_by_day
 SETTINGS join_use_nulls = 1

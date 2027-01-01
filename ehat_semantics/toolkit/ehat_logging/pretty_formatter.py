@@ -363,7 +363,7 @@ class EhatPrettyFormatter:
 
         if is_dataclass(obj):
             # dataclasses.asdict() seems to exclude None fields, so doing this instead.
-            mapping = {field.name: getattr(obj, field.name) for field in fields(obj)}
+            mapping = {field.name: getattr(obj, field.name) for field in fields(obj) if field.repr}
             return self._handle_mapping_like_obj(
                 mapping,
                 left_enclose_str=type(obj).__name__ + "(",

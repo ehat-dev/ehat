@@ -4,23 +4,15 @@ docstring:
   Group by items only queried with a filter on a custom grain, where that grain is also used in the group by.
 sql_engine: Redshift
 ---
--- Constrain Output with WHERE
--- Select: ['listing__ds__alien_day']
--- Write to DataTable
+-- Read Elements From Semantic Model 'listings_latest'
+-- Join to Custom Granularity Dataset
 SELECT
-  listing__ds__alien_day
-FROM (
-  -- Read Elements From Semantic Model 'listings_latest'
-  -- Join to Custom Granularity Dataset
-  -- Select: ['listing__ds__alien_day']
-  SELECT
-    subq_5.alien_day AS listing__ds__alien_day
-  FROM ***************************.dim_listings_latest listings_latest_src_28000
-  LEFT OUTER JOIN
-    ***************************.mf_time_spine subq_5
-  ON
-    DATE_TRUNC('day', listings_latest_src_28000.created_at) = subq_5.ds
-) subq_7
-WHERE listing__ds__alien_day = '2020-01-01'
+  mf_time_spine.alien_day AS listing__ds__alien_day
+FROM ***************************.dim_listings_latest
+LEFT OUTER JOIN
+  ***************************.mf_time_spine
+ON
+  DATE_TRUNC('day', dim_listings_latest.created_at) = mf_time_spine.ds
+WHERE mf_time_spine.alien_day = '2020-01-01'
 GROUP BY
-  listing__ds__alien_day
+  mf_time_spine.alien_day

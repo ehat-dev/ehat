@@ -6,14 +6,14 @@ WITH cte_0 AS (
   -- cte_select_0
   SELECT
     cte_source_table_0.col_0
-  FROM demo.cte_source_table_0 cte_source_table_0
+  FROM demo.cte_source_table_0
 )
 
 , cte_1 AS (
   -- cte_select_1
   SELECT
     cte_source_table_1.col_1
-  FROM demo.cte_source_table_1 cte_source_table_1
+  FROM demo.cte_source_table_1
 )
 
 SELECT

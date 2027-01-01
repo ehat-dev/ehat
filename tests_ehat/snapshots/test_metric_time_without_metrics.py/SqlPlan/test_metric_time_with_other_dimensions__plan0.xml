@@ -364,12 +364,12 @@ test_filename: test_metric_time_without_metrics.py
                         <!--   )                                                         -->
                         <!-- col2 =                                                   -->
                         <!--   SqlSelectColumn(                                       -->
-                        <!--     expr=SqlColumnReferenceExpression(node_id=cr_28065), -->
+                        <!--     expr=SqlColumnReferenceExpression(node_id=cr_28066), -->
                         <!--     column_alias='__smallest_listing',                   -->
                         <!--   )                                                      -->
                         <!-- col3 =                                                   -->
                         <!--   SqlSelectColumn(                                       -->
-                        <!--     expr=SqlColumnReferenceExpression(node_id=cr_28066), -->
+                        <!--     expr=SqlColumnReferenceExpression(node_id=cr_28067), -->
                         <!--     column_alias='__largest_listing',                    -->
                         <!--   )                                                      -->
                         <!-- col4 =                                                      -->
@@ -474,17 +474,17 @@ test_filename: test_metric_time_without_metrics.py
                         <!--   )                                              -->
                         <!-- col27 =                                                  -->
                         <!--   SqlSelectColumn(                                       -->
-                        <!--     expr=SqlColumnReferenceExpression(node_id=cr_28069), -->
+                        <!--     expr=SqlColumnReferenceExpression(node_id=cr_28070), -->
                         <!--     column_alias='country_latest',                       -->
                         <!--   )                                                      -->
                         <!-- col28 =                                                  -->
                         <!--   SqlSelectColumn(                                       -->
-                        <!--     expr=SqlColumnReferenceExpression(node_id=cr_28070), -->
+                        <!--     expr=SqlColumnReferenceExpression(node_id=cr_28071), -->
                         <!--     column_alias='is_lux_latest',                        -->
                         <!--   )                                                      -->
                         <!-- col29 =                                                  -->
                         <!--   SqlSelectColumn(                                       -->
-                        <!--     expr=SqlColumnReferenceExpression(node_id=cr_28071), -->
+                        <!--     expr=SqlColumnReferenceExpression(node_id=cr_28072), -->
                         <!--     column_alias='capacity_latest',                      -->
                         <!--   )                                                      -->
                         <!-- col30 =                                            -->
@@ -599,29 +599,29 @@ test_filename: test_metric_time_without_metrics.py
                         <!--   )                                                  -->
                         <!-- col52 =                                                  -->
                         <!--   SqlSelectColumn(                                       -->
-                        <!--     expr=SqlColumnReferenceExpression(node_id=cr_28074), -->
+                        <!--     expr=SqlColumnReferenceExpression(node_id=cr_28075), -->
                         <!--     column_alias='listing__country_latest',              -->
                         <!--   )                                                      -->
                         <!-- col53 =                                                  -->
                         <!--   SqlSelectColumn(                                       -->
-                        <!--     expr=SqlColumnReferenceExpression(node_id=cr_28075), -->
+                        <!--     expr=SqlColumnReferenceExpression(node_id=cr_28076), -->
                         <!--     column_alias='listing__is_lux_latest',               -->
                         <!--   )                                                      -->
                         <!-- col54 =                                                  -->
                         <!--   SqlSelectColumn(                                       -->
-                        <!--     expr=SqlColumnReferenceExpression(node_id=cr_28076), -->
+                        <!--     expr=SqlColumnReferenceExpression(node_id=cr_28077), -->
                         <!--     column_alias='listing__capacity_latest',             -->
                         <!--   )                                                      -->
                         <!-- col55 =                                                  -->
                         <!--   SqlSelectColumn(                                       -->
-                        <!--     expr=SqlColumnReferenceExpression(node_id=cr_28077), -->
+                        <!--     expr=SqlColumnReferenceExpression(node_id=cr_28078), -->
                         <!--     column_alias='listing',                              -->
                         <!--   )                                                      -->
                         <!-- col56 =                                                                                     -->
-                        <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_28078), column_alias='user') -->
+                        <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_28079), column_alias='user') -->
                         <!-- col57 =                                                  -->
                         <!--   SqlSelectColumn(                                       -->
-                        <!--     expr=SqlColumnReferenceExpression(node_id=cr_28079), -->
+                        <!--     expr=SqlColumnReferenceExpression(node_id=cr_28080), -->
                         <!--     column_alias='listing__user',                        -->
                         <!--   )                                                      -->
                         <!-- from_source = SqlTableNode(node_id=tfc_86) -->
@@ -775,7 +775,7 @@ test_filename: test_metric_time_without_metrics.py
                                 <!-- node_id = NodeId(id_str='ss_95') -->
                                 <!-- col0 =                                                   -->
                                 <!--   SqlSelectColumn(                                       -->
-                                <!--     expr=SqlColumnReferenceExpression(node_id=cr_28132), -->
+                                <!--     expr=SqlColumnReferenceExpression(node_id=cr_28133), -->
                                 <!--     column_alias='ds__day',                              -->
                                 <!--   )                                                      -->
                                 <!-- col1 =                                             -->
@@ -830,7 +830,7 @@ test_filename: test_metric_time_without_metrics.py
                                 <!--   )                                              -->
                                 <!-- col11 =                                                  -->
                                 <!--   SqlSelectColumn(                                       -->
-                                <!--     expr=SqlColumnReferenceExpression(node_id=cr_28133), -->
+                                <!--     expr=SqlColumnReferenceExpression(node_id=cr_28134), -->
                                 <!--     column_alias='ds__alien_day',                        -->
                                 <!--   )                                                      -->
                                 <!-- from_source = SqlTableNode(node_id=tfc_87) -->
@@ -917,7 +917,7 @@ test_filename: test_metric_time_without_metrics.py
                             <!--   )                                              -->
                             <!-- col11 =                                                  -->
                             <!--   SqlSelectColumn(                                       -->
-                            <!--     expr=SqlColumnReferenceExpression(node_id=cr_28106), -->
+                            <!--     expr=SqlColumnReferenceExpression(node_id=cr_28107), -->
                             <!--     column_alias='home_state_latest',                    -->
                             <!--   )                                                      -->
                             <!-- col12 =                                            -->
@@ -977,12 +977,12 @@ test_filename: test_metric_time_without_metrics.py
                             <!--   )                                              -->
                             <!-- col23 =                                                  -->
                             <!--   SqlSelectColumn(                                       -->
-                            <!--     expr=SqlColumnReferenceExpression(node_id=cr_28108), -->
+                            <!--     expr=SqlColumnReferenceExpression(node_id=cr_28109), -->
                             <!--     column_alias='user__home_state_latest',              -->
                             <!--   )                                                      -->
                             <!-- col24 =                                                  -->
                             <!--   SqlSelectColumn(                                       -->
-                            <!--     expr=SqlColumnReferenceExpression(node_id=cr_28109), -->
+                            <!--     expr=SqlColumnReferenceExpression(node_id=cr_28110), -->
                             <!--     column_alias='user',                                 -->
                             <!--   )                                                      -->
                             <!-- from_source = SqlTableNode(node_id=tfc_88) -->

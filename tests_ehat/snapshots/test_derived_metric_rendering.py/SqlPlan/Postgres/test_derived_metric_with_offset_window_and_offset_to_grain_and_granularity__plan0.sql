@@ -804,7 +804,7 @@ FROM (
                 ) subq_0
               ) subq_11
               ON
-                subq_15.metric_time__day = subq_11.metric_time__day + MAKE_INTERVAL(months => CAST (1 AS INTEGER))
+                subq_15.metric_time__day = (subq_11.metric_time__day + MAKE_INTERVAL(months => CAST (1 AS INTEGER)))
             ) subq_16
           ) subq_17
         ) subq_18

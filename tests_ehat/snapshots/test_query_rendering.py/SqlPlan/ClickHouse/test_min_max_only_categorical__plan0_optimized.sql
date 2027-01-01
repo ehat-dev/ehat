@@ -10,8 +10,8 @@ SELECT
 FROM (
   SELECT
     country AS listing__country_latest
-  FROM ***************************.dim_listings_latest listings_latest_src_28000
+  FROM ***************************.dim_listings_latest
   GROUP BY
     country
-) subq_6
+) distinct_country_latest
 SETTINGS join_use_nulls = 1

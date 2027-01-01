@@ -91,5 +91,5 @@ SELECT
   , is_instant
   , is_instant AS booking__is_instant
   , booking_value AS __booking_payments
-FROM ***************************.fct_bookings bookings_source_src_28000
+FROM ***************************.fct_bookings
 SETTINGS join_use_nulls = 1

@@ -4,89 +4,88 @@ docstring:
   Tests the combine metrics node for ratio type metrics.
 sql_engine: DuckDB
 ---
--- Compute Metrics via Expressions
--- Write to DataTable
-WITH sma_28014_cte AS (
+WITH dim_listings_latest_rows AS (
   -- Read Elements From Semantic Model 'listings_latest'
   -- Metric Time Dimension 'ds'
   SELECT
     listing_id AS listing
     , country AS country_latest
-  FROM ***************************.dim_listings_latest listings_latest_src_28000
+  FROM ***************************.dim_listings_latest
+)
+
+, fct_bookings_rows AS (
+  -- Read Elements From Semantic Model 'bookings_source'
+  -- Metric Time Dimension 'ds'
+  SELECT
+    DATE_TRUNC('day', ds) AS ds__day
+    , listing_id AS listing
+    , 1 AS __bookings
+  FROM ***************************.fct_bookings
+)
+
+, bookings_by_day_and_country_latest AS (
+  SELECT
+    fct_bookings_rows.ds__day AS ds__day
+    , dim_listings_latest_rows.country_latest AS listing__country_latest
+    , SUM(fct_bookings_rows.__bookings) AS bookings
+  FROM fct_bookings_rows
+  LEFT OUTER JOIN
+    dim_listings_latest_rows
+  ON
+    fct_bookings_rows.listing = dim_listings_latest_rows.listing
+  GROUP BY
+    fct_bookings_rows.ds__day
+    , dim_listings_latest_rows.country_latest
+)
+
+, fct_views_rows AS (
+  -- Read Elements From Semantic Model 'views_source'
+  -- Metric Time Dimension 'ds'
+  SELECT
+    DATE_TRUNC('day', ds) AS ds__day
+    , listing_id AS listing
+    , 1 AS __views
+  FROM ***************************.fct_views
+)
+
+, views_by_day_and_country_latest AS (
+  SELECT
+    fct_views_rows.ds__day AS ds__day
+    , dim_listings_latest_rows.country_latest AS listing__country_latest
+    , SUM(fct_views_rows.__views) AS views
+  FROM fct_views_rows
+  LEFT OUTER JOIN
+    dim_listings_latest_rows
+  ON
+    fct_views_rows.listing = dim_listings_latest_rows.listing
+  GROUP BY
+    fct_views_rows.ds__day
+    , dim_listings_latest_rows.country_latest
+)
+
+, bookings_and_views_by_day_and_country_latest AS (
+  -- Combine Aggregated Outputs
+  SELECT
+    COALESCE(bookings_by_day_and_country_latest.ds__day, views_by_day_and_country_latest.ds__day) AS ds__day
+    , COALESCE(bookings_by_day_and_country_latest.listing__country_latest, views_by_day_and_country_latest.listing__country_latest) AS listing__country_latest
+    , MAX(bookings_by_day_and_country_latest.bookings) AS bookings
+    , MAX(views_by_day_and_country_latest.views) AS views
+  FROM bookings_by_day_and_country_latest
+  FULL OUTER JOIN
+    views_by_day_and_country_latest
+  ON
+    (
+      bookings_by_day_and_country_latest.listing__country_latest = views_by_day_and_country_latest.listing__country_latest
+    ) AND (
+      bookings_by_day_and_country_latest.ds__day = views_by_day_and_country_latest.ds__day
+    )
+  GROUP BY
+    COALESCE(bookings_by_day_and_country_latest.ds__day, views_by_day_and_country_latest.ds__day)
+    , COALESCE(bookings_by_day_and_country_latest.listing__country_latest, views_by_day_and_country_latest.listing__country_latest)
 )
 
 SELECT
-  ds__day AS ds__day
-  , listing__country_latest AS listing__country_latest
+  ds__day
+  , listing__country_latest
   , CAST(bookings AS DOUBLE) / CAST(NULLIF(views, 0) AS DOUBLE) AS bookings_per_view
-FROM (
-  -- Combine Aggregated Outputs
-  SELECT
-    COALESCE(subq_30.ds__day, subq_39.ds__day) AS ds__day
-    , COALESCE(subq_30.listing__country_latest, subq_39.listing__country_latest) AS listing__country_latest
-    , MAX(subq_30.bookings) AS bookings
-    , MAX(subq_39.views) AS views
-  FROM (
-    -- Join Standard Outputs
-    -- Select: ['__bookings', 'listing__country_latest', 'ds__day']
-    -- Select: ['__bookings', 'listing__country_latest', 'ds__day']
-    -- Aggregate Inputs for Simple Metrics
-    -- Compute Metrics via Expressions
-    SELECT
-      subq_22.ds__day AS ds__day
-      , sma_28014_cte.country_latest AS listing__country_latest
-      , SUM(subq_22.__bookings) AS bookings
-    FROM (
-      -- Read Elements From Semantic Model 'bookings_source'
-      -- Metric Time Dimension 'ds'
-      SELECT
-        DATE_TRUNC('day', ds) AS ds__day
-        , listing_id AS listing
-        , 1 AS __bookings
-      FROM ***************************.fct_bookings bookings_source_src_28000
-    ) subq_22
-    LEFT OUTER JOIN
-      sma_28014_cte
-    ON
-      subq_22.listing = sma_28014_cte.listing
-    GROUP BY
-      subq_22.ds__day
-      , sma_28014_cte.country_latest
-  ) subq_30
-  FULL OUTER JOIN (
-    -- Join Standard Outputs
-    -- Select: ['__views', 'listing__country_latest', 'ds__day']
-    -- Select: ['__views', 'listing__country_latest', 'ds__day']
-    -- Aggregate Inputs for Simple Metrics
-    -- Compute Metrics via Expressions
-    SELECT
-      subq_32.ds__day AS ds__day
-      , sma_28014_cte.country_latest AS listing__country_latest
-      , SUM(subq_32.__views) AS views
-    FROM (
-      -- Read Elements From Semantic Model 'views_source'
-      -- Metric Time Dimension 'ds'
-      SELECT
-        DATE_TRUNC('day', ds) AS ds__day
-        , listing_id AS listing
-        , 1 AS __views
-      FROM ***************************.fct_views views_source_src_28000
-    ) subq_32
-    LEFT OUTER JOIN
-      sma_28014_cte
-    ON
-      subq_32.listing = sma_28014_cte.listing
-    GROUP BY
-      subq_32.ds__day
-      , sma_28014_cte.country_latest
-  ) subq_39
-  ON
-    (
-      subq_30.listing__country_latest = subq_39.listing__country_latest
-    ) AND (
-      subq_30.ds__day = subq_39.ds__day
-    )
-  GROUP BY
-    COALESCE(subq_30.ds__day, subq_39.ds__day)
-    , COALESCE(subq_30.listing__country_latest, subq_39.listing__country_latest)
-) subq_40
+FROM bookings_and_views_by_day_and_country_latest

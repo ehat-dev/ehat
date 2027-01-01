@@ -4,35 +4,22 @@ docstring:
   Tests converting a dataflow plan to a SQL query plan where there is a join between 1 simple-metric input and 2 dimensions.
 sql_engine: Postgres
 ---
--- Constrain Output with WHERE
--- Select: ['__bookings', 'booking__is_instant']
--- Aggregate Inputs for Simple Metrics
--- Compute Metrics via Expressions
--- Write to DataTable
 SELECT
-  booking__is_instant
-  , SUM(bookings) AS bookings
+  fct_bookings_rows.booking__is_instant AS booking__is_instant
+  , SUM(fct_bookings_rows.__bookings) AS bookings
 FROM (
-  -- Join Standard Outputs
-  -- Select: ['__bookings', 'booking__is_instant', 'listing__country_latest']
+  -- Read Elements From Semantic Model 'bookings_source'
+  -- Metric Time Dimension 'ds'
   SELECT
-    subq_12.booking__is_instant AS booking__is_instant
-    , listings_latest_src_28000.country AS listing__country_latest
-    , subq_12.__bookings AS bookings
-  FROM (
-    -- Read Elements From Semantic Model 'bookings_source'
-    -- Metric Time Dimension 'ds'
-    SELECT
-      listing_id AS listing
-      , is_instant AS booking__is_instant
-      , 1 AS __bookings
-    FROM ***************************.fct_bookings bookings_source_src_28000
-  ) subq_12
-  LEFT OUTER JOIN
-    ***************************.dim_listings_latest listings_latest_src_28000
-  ON
-    subq_12.listing = listings_latest_src_28000.listing_id
-) subq_17
-WHERE listing__country_latest = 'us'
+    listing_id AS listing
+    , is_instant AS booking__is_instant
+    , 1 AS __bookings
+  FROM ***************************.fct_bookings
+) fct_bookings_rows
+LEFT OUTER JOIN
+  ***************************.dim_listings_latest
+ON
+  fct_bookings_rows.listing = dim_listings_latest.listing_id
+WHERE dim_listings_latest.country = 'us'
 GROUP BY
-  booking__is_instant
+  fct_bookings_rows.booking__is_instant

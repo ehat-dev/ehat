@@ -6,12 +6,6 @@ sql_engine: Redshift
 ---
 -- Read Elements From Semantic Model 'revenue'
 -- Metric Time Dimension 'ds'
--- Select: ['__revenue']
--- Select: ['__revenue']
--- Aggregate Inputs for Simple Metrics
--- Compute Metrics via Expressions
--- Compute Metrics via Expressions
--- Write to DataTable
 SELECT
   SUM(revenue) AS trailing_2_months_revenue
-FROM ***************************.fct_revenue revenue_src_28000
+FROM ***************************.fct_revenue

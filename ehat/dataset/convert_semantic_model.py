@@ -25,6 +25,7 @@ from ehat_semantics.specs.dimension_spec import DimensionSpec
 from ehat_semantics.specs.entity_spec import EntitySpec
 from ehat_semantics.specs.simple_metric_input_spec import SimpleMetricInputSpec
 from ehat_semantics.specs.time_dimension_spec import DEFAULT_TIME_GRANULARITY, TimeDimensionSpec
+from ehat_semantics.sql.reserved_words import RESERVED_WORDS_AND_USER
 from ehat_semantics.sql.sql_exprs import (
     SqlColumnReference,
     SqlColumnReferenceExpression,
@@ -54,6 +55,7 @@ from ehat_semantic_interfaces.references import (
     SemanticModelElementReference,
     SemanticModelReference,
 )
+from ehat_semantic_interfaces.transformations.convert_count import ConvertCountMetricToSumRule
 from ehat_semantic_interfaces.type_enums.date_part import DatePart
 from ehat_semantic_interfaces.type_enums.time_granularity import TimeGranularity
 
@@ -184,6 +186,19 @@ class SemanticModelToDataSetConverter:
                         table_alias=table_alias,
                         column_name=element_expr,
                     )
+                )
+            count_match = ConvertCountMetricToSumRule.COUNT_CONVERSION_RE.match(element_expr)
+            if count_match and count_match[1].lower() not in RESERVED_WORDS_AND_USER:
+                return SqlStringExpression.create(
+                    sql_expr=element_expr,
+                    is_row_level=True,
+                    text_around_columns=(element_expr[: count_match.start(1)], element_expr[count_match.end(1) :]),
+                    columns=(
+                        SqlColumnReferenceExpression.create(
+                            SqlColumnReference(table_alias=table_alias, column_name=count_match[1]),
+                            should_render_table_alias=False,
+                        ),
+                    ),
                 )
             # Model elements are inputs at the source row grain. Metric aggregation happens above this projection.
             return SqlStringExpression.create(sql_expr=element_expr, is_row_level=True)

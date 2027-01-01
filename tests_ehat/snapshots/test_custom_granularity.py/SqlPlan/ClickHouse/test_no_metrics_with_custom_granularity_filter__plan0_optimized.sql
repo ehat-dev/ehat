@@ -5,22 +5,13 @@ docstring:
 sql_engine: ClickHouse
 ---
 SELECT
-  listing__ds__day
-FROM (
-  SELECT
-    listing__ds__day
-  FROM (
-    SELECT
-      subq_5.alien_day AS listing__ds__alien_day
-      , toStartOfDay(listings_latest_src_28000.created_at) AS listing__ds__day
-    FROM ***************************.dim_listings_latest listings_latest_src_28000
-    LEFT OUTER JOIN
-      ***************************.mf_time_spine subq_5
-    ON
-      toStartOfDay(listings_latest_src_28000.created_at) = subq_5.ds
-  ) subq_7
-  WHERE listing__ds__alien_day = '2020-01-01'
-) subq_8
+  toStartOfDay(dim_listings_latest.created_at) AS listing__ds__day
+FROM ***************************.dim_listings_latest
+LEFT OUTER JOIN
+  ***************************.mf_time_spine
+ON
+  toStartOfDay(dim_listings_latest.created_at) = mf_time_spine.ds
+WHERE mf_time_spine.alien_day = '2020-01-01'
 GROUP BY
-  listing__ds__day
+  toStartOfDay(dim_listings_latest.created_at)
 SETTINGS join_use_nulls = 1

@@ -2,31 +2,55 @@ test_name: test_derived_offset_cumulative_metric
 test_filename: test_derived_metric_rendering.py
 sql_engine: ClickHouse
 ---
+WITH fct_bookings_rows AS (
+  SELECT
+    toStartOfDay(ds) AS metric_time__day
+    , guest_id AS __bookers
+  FROM ***************************.fct_bookings
+)
+
+, distinct_day AS (
+  SELECT
+    metric_time__day
+  FROM fct_bookings_rows
+  GROUP BY
+    metric_time__day
+)
+
+, bookers_by_day AS (
+  SELECT
+    mf_time_spine.ds AS metric_time__day
+    , COUNT(DISTINCT fct_bookings_rows.__bookers) AS __bookers
+  FROM ***************************.mf_time_spine
+  INNER JOIN
+    distinct_day
+  ON
+    (
+      distinct_day.metric_time__day <= mf_time_spine.ds
+    ) AND (
+      distinct_day.metric_time__day > addDays(mf_time_spine.ds, -2)
+    )
+  INNER JOIN
+    fct_bookings_rows
+  ON
+    distinct_day.metric_time__day = fct_bookings_rows.metric_time__day
+  GROUP BY
+    mf_time_spine.ds
+)
+
+, every_2_days_bookers_2_days_ago_by_day AS (
+  SELECT
+    mf_time_spine.ds AS metric_time__day
+    , bookers_by_day.__bookers AS every_2_days_bookers_2_days_ago
+  FROM ***************************.mf_time_spine
+  INNER JOIN
+    bookers_by_day
+  ON
+    addDays(mf_time_spine.ds, -2) = bookers_by_day.metric_time__day
+)
+
 SELECT
   metric_time__day
   , every_2_days_bookers_2_days_ago AS every_2_days_bookers_2_days_ago
-FROM (
-  SELECT
-    time_spine_src_28006.ds AS metric_time__day
-    , subq_23.__bookers AS every_2_days_bookers_2_days_ago
-  FROM ***************************.mf_time_spine time_spine_src_28006
-  INNER JOIN (
-    SELECT
-      subq_19.ds AS metric_time__day
-      , COUNT(DISTINCT bookings_source_src_28000.guest_id) AS __bookers
-    FROM ***************************.mf_time_spine subq_19
-    INNER JOIN
-      ***************************.fct_bookings bookings_source_src_28000
-    ON
-      (
-        toStartOfDay(bookings_source_src_28000.ds) <= subq_19.ds
-      ) AND (
-        toStartOfDay(bookings_source_src_28000.ds) > addDays(subq_19.ds, -2)
-      )
-    GROUP BY
-      subq_19.ds
-  ) subq_23
-  ON
-    addDays(time_spine_src_28006.ds, -2) = subq_23.metric_time__day
-) subq_30
+FROM every_2_days_bookers_2_days_ago_by_day
 SETTINGS join_use_nulls = 1

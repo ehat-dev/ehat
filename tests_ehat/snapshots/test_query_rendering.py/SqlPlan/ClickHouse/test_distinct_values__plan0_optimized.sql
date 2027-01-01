@@ -5,19 +5,11 @@ docstring:
 sql_engine: ClickHouse
 ---
 SELECT
-  listing__country_latest
-FROM (
-  SELECT
-    listing__country_latest
-  FROM (
-    SELECT
-      country AS listing__country_latest
-    FROM ***************************.dim_listings_latest listings_latest_src_28000
-  ) subq_6
-  WHERE listing__country_latest = 'us'
-) subq_7
+  country AS listing__country_latest
+FROM ***************************.dim_listings_latest
+WHERE country = 'us'
 GROUP BY
-  listing__country_latest
+  country
 ORDER BY listing__country_latest DESC
 LIMIT 100
 SETTINGS join_use_nulls = 1

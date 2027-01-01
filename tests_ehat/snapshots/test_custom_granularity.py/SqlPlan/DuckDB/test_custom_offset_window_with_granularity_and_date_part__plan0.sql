@@ -219,7 +219,7 @@ FROM (
                     SELECT
                       cte_2.ds__day AS ds__day
                       , CASE
-                        WHEN subq_8.ds__alien_day__first_value__lead + INTERVAL (cte_2.ds__day__row_number - 1) day <= subq_8.ds__alien_day__last_value__lead
+                        WHEN (subq_8.ds__alien_day__first_value__lead + INTERVAL (cte_2.ds__day__row_number - 1) day) <= subq_8.ds__alien_day__last_value__lead
                           THEN subq_8.ds__alien_day__first_value__lead + INTERVAL (cte_2.ds__day__row_number - 1) day
                         ELSE NULL
                       END AS ds__day__lead

@@ -4,22 +4,16 @@ docstring:
   Tests querying a metric with a non-additive agg_time_dimension that has non-default granularity.
 sql_engine: DuckDB
 ---
--- Join on MIN(ds_month) and [] grouping by None
--- Select: ['__total_account_balance_first_day_of_month']
--- Aggregate Inputs for Simple Metrics
--- Compute Metrics via Expressions
--- Write to DataTable
 SELECT
   SUM(__total_account_balance_first_day_of_month) AS total_account_balance_first_day_of_month
 FROM (
   -- Read Elements From Semantic Model 'accounts_source'
   -- Metric Time Dimension 'ds_month'
-  -- Select: ['__total_account_balance_first_day_of_month', 'ds_month__month']
   -- Find MIN(ds_month__month) in each partition
   SELECT
     DATE_TRUNC('month', ds_month) AS ds_month__month
     , account_balance AS __total_account_balance_first_day_of_month
     , MIN(DATE_TRUNC('month', ds_month)) OVER () AS ds_month__month__complete
-  FROM ***************************.fct_accounts accounts_source_src_28000
-) subq_11
+  FROM ***************************.fct_accounts
+) fct_accounts_rows
 WHERE ds_month__month = ds_month__month__complete
