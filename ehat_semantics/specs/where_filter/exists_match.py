@@ -8,6 +8,7 @@ from typing import Optional, Sequence, Tuple
 
 from ehat_semantics.model.semantics.collection_lookup import CollectionField
 from ehat_semantics.specs.entity_spec import EntitySpec
+from typing_extensions import override
 
 from ehat_semantic_interfaces.dataclass_serialization import SerializableDataclass
 from ehat_semantic_interfaces.references import EntityReference, SemanticModelReference
@@ -39,9 +40,64 @@ class ExistsMatch(SerializableDataclass):
 
         Filters are compared by their SQL in some places, so different matches need different names.
         """
-        return f"exists_{hashlib.sha256(repr(self).encode()).hexdigest()[:12]}"
+        return self._create_column_name("exists")
+
+    def _create_column_name(self, prefix: str) -> str:
+        return f"{prefix}_{hashlib.sha256(repr(self).encode()).hexdigest()[:12]}"
+
+    @property
+    def dimension_sql(self) -> str:
+        """The SQL in the `expr` of a dimension, for a query that joins the column. It's NULL there if there's no match."""
+        return f"({self.column_name} IS NOT NULL)"
+
+    @property
+    def dimension_sql_without_row(self) -> str:
+        """Similar to `dimension_sql`, for a join that finds no row. e.g. for an item without an order."""
+        return "FALSE"
+
+    @property
+    def as_max_by_match(self) -> Optional[MaxByMatch]:  # noqa: D102
+        return None
 
     @cached_property
     def model_references(self) -> Sequence[SemanticModelReference]:
         """The models that are read to find the rows."""
         return tuple(dict.fromkeys((self.model_reference, *(field.model_reference for field in self.fields))))
+
+
+@dataclass(frozen=True)
+class MaxByMatch(ExistsMatch):
+    """A `MAX_BY(order__shipments.status, shipped_at WHERE weight > 2)` in a dimension.
+
+    It's a field of one of the rows that an `EXISTS` with the same condition would find. `fields` has all fields that are
+    used, also those below.
+    """
+
+    # e.g. `status`
+    value_field: CollectionField
+    # The first row by this field is used, e.g. `shipped_at`. Rows without a value are last.
+    order_field: CollectionField
+    # These identify a row, so they decide if there's a tie.
+    key_references: Tuple[EntityReference, ...]
+    # True for `MAX_BY`, and false for `MIN_BY`.
+    descending: bool
+
+    @cached_property
+    @override
+    def column_name(self) -> str:
+        return self._create_column_name("max_by" if self.descending else "min_by")
+
+    @property
+    @override
+    def dimension_sql(self) -> str:
+        return f"({self.column_name})"
+
+    @property
+    @override
+    def dimension_sql_without_row(self) -> str:
+        return "NULL"
+
+    @property
+    @override
+    def as_max_by_match(self) -> Optional[MaxByMatch]:
+        return self

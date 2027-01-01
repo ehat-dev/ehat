@@ -57,6 +57,8 @@ class Collection:
     model_reference: SemanticModelReference
     entity_reference: EntityReference
     fields: Tuple[CollectionField, ...]
+    # The entities that identify a row. It's empty if the model has none with a column.
+    key_references: Tuple[EntityReference, ...]
     # Says why the entity isn't enough to find the rows, if that's the case.
     unsupported_reason: Optional[str]
 
@@ -93,10 +95,19 @@ class CollectionLookup:
                             model_reference=model.reference,
                             entity_reference=entity.reference,
                             fields=tuple(self._create_fields(model, entity.reference)),
+                            key_references=self._find_key_references(model),
                             unsupported_reason=self._find_unsupported_reason(model),
                         )
                     )
         return joined_entity_to_collections
+
+    @staticmethod
+    def _find_key_references(model: SemanticModel) -> Tuple[EntityReference, ...]:
+        for entity_type in (EntityType.PRIMARY, EntityType.UNIQUE):
+            references = tuple(entity.reference for entity in model.entities if entity.type is entity_type)
+            if len(references) > 0:
+                return references
+        return ()
 
     @staticmethod
     def _find_unsupported_reason(model: SemanticModel) -> Optional[str]:

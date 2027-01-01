@@ -5,7 +5,11 @@ import re
 from dataclasses import dataclass
 from typing import List, Optional, Sequence, Tuple
 
-from ehat_semantic_interfaces.call_parameter_sets import ExistsCallParameterSet, InvalidExistsException
+from ehat_semantic_interfaces.call_parameter_sets import (
+    ExistsCallParameterSet,
+    InvalidExistsException,
+    MaxByCallParameterSet,
+)
 from ehat_semantic_interfaces.naming.keywords import DUNDER
 from ehat_semantic_interfaces.parsing.where_filter.parameter_set_factory import ParameterSetFactory
 
@@ -14,19 +18,22 @@ logger = logging.getLogger(__name__)
 # The start of what ehat reads between the parentheses, e.g. `order__tags` or `order__tags WHERE weight > 2`. Anything else is
 # SQL for the warehouse, e.g. `SELECT 1 FROM tags`, `FROM tags` in DuckDB, or `tags, tag -> tag = 'gift'` in Databricks.
 _EXISTS_BODY_START = r"\s*(?!(?:SELECT|WITH|VALUES|TABLE|FROM|CASE)\b)[A-Za-z_]\w*\b(?!\s*[,.(:\[|])"
-_EXISTS_START = re.compile(rf"\bEXISTS\s*\({_EXISTS_BODY_START}", re.IGNORECASE)
+# e.g. `MAX_BY(order__shipments.`. Others are SQL for the warehouse, e.g. `MAX_BY(status, shipped_at)`.
+_MAX_BY_START = r"\bM(?:AX|IN)_BY\s*\((?=\s*[A-Za-z_]\w*__\w+\s*\.)"
+_CALL_START = re.compile(rf"\bEXISTS\s*\({_EXISTS_BODY_START}|{_MAX_BY_START}", re.IGNORECASE)
 
-# The parts of a template that matter to find the end of an `EXISTS`. Parentheses in text, quoted names and comments don't
+# The parts of a template that matter to find the end of a call. Parentheses in text, quoted names and comments don't
 # count, e.g. in `EXISTS(order__tags WHERE tag_name = ':)')`. A function in a schema, e.g. `utils.exists(tags)`, is SQL for the
 # warehouse.
 _TOKEN = re.compile(
-    r"""
+    rf"""
     (?P<text>'(?:[^']|'')*'|\$\$.*?\$\$)
     | (?P<name>"[^"]*"|`[^`]*`)
-    | (?P<comment>--[^\n]*|/\*.*?\*/|\{\#.*?\#\})
-    | (?P<braces_open>\{[{%])
-    | (?P<braces_close>[}%]\})
+    | (?P<comment>--[^\n]*|/\*.*?\*/|\{{\#.*?\#\}})
+    | (?P<braces_open>\{{[{{%])
+    | (?P<braces_close>[}}%]\}})
     | (?P<exists>(?<!\.)\bEXISTS\s*\()
+    | (?P<max_by>(?<!\.){_MAX_BY_START})
     | (?P<open>\()
     | (?P<close>\))
     | (?P<unclosed_quote>['"`])
@@ -35,14 +42,18 @@ _TOKEN = re.compile(
 )
 
 # The text between the parentheses, e.g. `order__tags WHERE tag_name = 'gift'` -> `order__tags`, ` tag_name = 'gift'`.
-_EXISTS_BODY = re.compile(r"\s*([A-Za-z_]\w*)\s*(?:\bWHERE\b(.*))?", re.IGNORECASE | re.DOTALL)
+_WHERE = r"\s*(?:\bWHERE\b(.*))?"
+_EXISTS_BODY = re.compile(rf"\s*([A-Za-z_]\w*){_WHERE}", re.IGNORECASE | re.DOTALL)
+# e.g. `order__shipments.status, shipped_at WHERE weight > 2`
+_MAX_BY_BODY = re.compile(rf"\s*(\w+)\s*\.\s*(\w+)\s*,\s*([A-Za-z_]\w*){_WHERE}", re.IGNORECASE | re.DOTALL)
 
 
 @dataclass(frozen=True)
 class ExistsTemplate:
-    """The SQL template of a filter, split at each `EXISTS(order__tags WHERE ...)`.
+    """The SQL template of a filter or a dimension, split at each `EXISTS(order__tags WHERE ...)`.
 
-    `EXISTS (SELECT ...)` is SQL for the warehouse, so it's left in the text.
+    A dimension can also have `MAX_BY(order__shipments.status, shipped_at)` and `MIN_BY`. `EXISTS (SELECT ...)` and
+    `MAX_BY(a, b)` are SQL for the warehouse, so they're left in the text.
     """
 
     # The text before, between and after the calls, so there is one more than there are calls.
@@ -60,9 +71,9 @@ class ExistsTemplate:
 
     @staticmethod
     def parse(where_sql_template: str) -> ExistsTemplate:
-        """Parse a template. Raises `InvalidExistsException` if the use of `EXISTS` isn't valid."""
-        # Other filters aren't parsed, so they can have any SQL.
-        if _EXISTS_START.search(where_sql_template) is None:
+        """Parse a template. Raises `InvalidExistsException` if the use of `EXISTS` or `MAX_BY` isn't valid."""
+        # Others aren't parsed, so they can have any SQL.
+        if _CALL_START.search(where_sql_template) is None:
             return ExistsTemplate(text_parts=(where_sql_template,), calls=())
 
         text_parts: List[str] = []
@@ -77,16 +88,20 @@ class ExistsTemplate:
                 in_braces = True
             elif token.lastgroup == "braces_close":
                 in_braces = False
-            elif token.lastgroup == "exists":
+            elif token.lastgroup == "exists" or token.lastgroup == "max_by":
                 body_end = _find_closing_parenthesis(where_sql_template, position)
-                call = _parse_body(where_sql_template[position:body_end])
+                body = where_sql_template[position:body_end]
                 position = body_end + 1
+                call = (
+                    _parse_exists_body(body)
+                    if token.lastgroup == "exists"
+                    else _parse_max_by_body(body, function_name=token[0][:6].upper())
+                )
                 if call is None:
                     continue
                 if in_braces:
                     raise InvalidExistsException(
-                        "EXISTS isn't in braces. Write EXISTS(order__tags WHERE ...) instead of "
-                        "{{ EXISTS(order__tags WHERE ...) }}."
+                        f"{call.function_name} isn't in braces. Write {call.sql} instead of {{{{ {call.sql} }}}}."
                     )
                 text_parts.append(where_sql_template[text_start : token.start()])
                 calls.append(call)
@@ -101,7 +116,7 @@ def _check_quotes(token: re.Match[str]) -> None:
         token.lastgroup == "text" and re.search(r"(?<!\\)(?:\\\\)*\\'$", token[0]) is not None
     ):
         raise InvalidExistsException(
-            "Can't find the end of a text in a filter with EXISTS. Write a quote in a text as two quotes: 'it''s'. A text "
+            "Can't find the end of a text in SQL with EXISTS or MAX_BY. Write a quote in a text as two quotes: 'it''s'. A text "
             "can't end with a single backslash."
         )
 
@@ -110,16 +125,16 @@ def _find_closing_parenthesis(where_sql_template: str, position: int) -> int:
     open_count = 1
     for token in _TOKEN.finditer(where_sql_template, position):
         _check_quotes(token)
-        if token.lastgroup == "open" or token.lastgroup == "exists":
+        if token.lastgroup in ("open", "exists", "max_by"):
             open_count += 1
         elif token.lastgroup == "close":
             open_count -= 1
             if open_count == 0:
                 return token.start()
-    raise InvalidExistsException("An EXISTS( in the filter has no closing parenthesis.")
+    raise InvalidExistsException("An EXISTS( or MAX_BY( has no closing parenthesis.")
 
 
-def _parse_body(body: str) -> Optional[ExistsCallParameterSet]:
+def _parse_exists_body(body: str) -> Optional[ExistsCallParameterSet]:
     """Parse what's between the parentheses. Returns `None` if it's SQL for the warehouse."""
     if re.match(_EXISTS_BODY_START, body, re.IGNORECASE) is None:
         return None
@@ -129,28 +144,61 @@ def _parse_body(body: str) -> Optional[ExistsCallParameterSet]:
             f"Can't read EXISTS({body}). Write EXISTS(order__tags) or EXISTS(order__tags WHERE tag_name = 'gift')."
         )
 
-    path, condition = match[1].lower(), match[2]
-    entity_name, separator, collection_name = path.rpartition(DUNDER)
-    if not (entity_name and separator and collection_name):
-        raise InvalidExistsException(
-            f"EXISTS({path}) needs the entity that has the rows, such as `order__tags` for the tags of an order."
-        )
-    if condition is not None:
-        if not condition.strip():
-            raise InvalidExistsException(f"EXISTS({path} WHERE) needs a condition after WHERE.")
-        for token in _TOKEN.finditer(condition):
-            if token.lastgroup == "braces_open":
-                raise InvalidExistsException(
-                    f"Write the fields of `{path}` in EXISTS by their name, without braces: "
-                    f"EXISTS({path} WHERE tag_name = 'gift'). Conditions on anything else go outside of EXISTS."
-                )
-            if token.lastgroup == "exists":
-                raise InvalidExistsException(f"EXISTS({path} WHERE ...) can't have another EXISTS in the condition.")
-            if token.lastgroup == "comment":
-                raise InvalidExistsException(f"EXISTS({path} WHERE ...) can't have a comment in the condition.")
-
+    entity_name, collection_name = _split_path(match[1].lower(), "EXISTS")
     return ExistsCallParameterSet(
         entity=ParameterSetFactory.create_entity(entity_name),
         collection_name=collection_name,
-        condition=condition.strip() if condition is not None else None,
+        condition=_check_condition(match[2], "EXISTS"),
     )
+
+
+def _parse_max_by_body(body: str, function_name: str) -> MaxByCallParameterSet:
+    match = _MAX_BY_BODY.fullmatch(body)
+    if match is None:
+        raise InvalidExistsException(
+            f"Can't read {function_name}({body}). It needs a field, and a field to order by: "
+            f"{function_name}(order__shipments.status, shipped_at) or "
+            f"{function_name}(order__shipments.status, shipped_at WHERE weight > 2). For anything else than the name of a "
+            f"field, define a dimension in the other semantic model."
+        )
+    entity_name, collection_name = _split_path(match[1].lower(), function_name)
+    return MaxByCallParameterSet(
+        entity=ParameterSetFactory.create_entity(entity_name),
+        collection_name=collection_name,
+        condition=_check_condition(match[4], function_name),
+        field_name=match[2].lower(),
+        order_field_name=match[3].lower(),
+        descending=function_name == "MAX_BY",
+    )
+
+
+def _split_path(path: str, function_name: str) -> Tuple[str, str]:
+    """e.g. `order__tags` -> `order`, `tags`."""
+    entity_name, separator, collection_name = path.rpartition(DUNDER)
+    if not (entity_name and separator and collection_name):
+        raise InvalidExistsException(
+            f"{function_name}({path}) needs the entity that has the rows, such as `order__tags` for the tags of an order."
+        )
+    return entity_name, collection_name
+
+
+def _check_condition(condition: Optional[str], function_name: str) -> Optional[str]:
+    """Return the text after `WHERE` without the spaces around it."""
+    if condition is None:
+        return None
+    if not condition.strip():
+        raise InvalidExistsException(f"{function_name}(... WHERE) needs a condition after WHERE.")
+    for token in _TOKEN.finditer(condition):
+        if token.lastgroup == "braces_open":
+            raise InvalidExistsException(
+                f"Write the fields in {function_name} by their name, without braces: {function_name}(... WHERE tag_name = "
+                f"'gift'). Conditions on anything else go outside of {function_name}."
+            )
+        if token.lastgroup == "exists" or token.lastgroup == "max_by":
+            raise InvalidExistsException(
+                f"{function_name}(... WHERE{condition}) can't have another EXISTS or MAX_BY in the condition. Define a "
+                f"dimension with it in the other semantic model, and use its name."
+            )
+        if token.lastgroup == "comment":
+            raise InvalidExistsException(f"{function_name}(... WHERE{condition}) can't have a comment in the condition.")
+    return condition.strip()

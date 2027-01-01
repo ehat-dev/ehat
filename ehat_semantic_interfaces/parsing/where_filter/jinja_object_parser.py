@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Sequence
 
 from ehat_semantic_interfaces.call_parameter_sets import (
+    InvalidExistsException,
     JinjaCallParameterSets,
     ParseJinjaObjectException,
 )
@@ -59,6 +60,12 @@ class JinjaObjectParser:
             else ConfiguredValidMethodMapping.DEFAULT_MAPPING
         )
         exists_template = ExistsTemplate.parse(where_sql_template)
+        for call in exists_template.calls:
+            if call.as_max_by_call is not None:
+                raise InvalidExistsException(
+                    f"{call.sql} can't be used here. Define a categorical dimension with it in the `expr`, and use the "
+                    f"dimension."
+                )
         descriptions = JinjaObjectParser.parse_item_descriptions(
             exists_template.render(("TRUE",) * len(exists_template.calls)), valid_method_mapping=valid_method_mapping
         )
