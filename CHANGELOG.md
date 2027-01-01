@@ -40,6 +40,8 @@ Names in the generated SQL are the same as in MetricFlow, including `mf_internal
 - Filters with `EXISTS(order__tags WHERE tag_name = 'gift')`, for models that have many rows for each row of the metric's
   model. Each order still counts once. `EhatEngine.list_collections()` lists what can be used, and `related_name` of a
   foreign entity sets the name. See the README
+- Categorical dimensions with `EXISTS(order__tags WHERE tag_name = 'gift')` in the `expr`, to group by it, such as gift orders
+  compared with the rest. The tags are only read for queries that use the dimension
 
 ### Changed
 

@@ -2,15 +2,17 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Sequence
 
-from ehat_semantics.model.semantics.collection_lookup import CollectionField, CollectionLookup
+from ehat_semantics.model.semantics.collection_lookup import Collection, CollectionField, CollectionLookup
 from ehat_semantics.model.semantics.linkable_element_set_base import AnnotatedSpec
 from ehat_semantics.specs.entity_spec import EntitySpec
 from ehat_semantics.specs.where_filter.exists_match import ExistsMatch
 from ehat_semantics.sql.field_condition import FieldConditionError, parse_field_condition
 
 from ehat_semantic_interfaces.call_parameter_sets import ExistsCallParameterSet, InvalidExistsException
-from ehat_semantic_interfaces.references import EntityReference
+from ehat_semantic_interfaces.protocols import SemanticModel
+from ehat_semantic_interfaces.references import EntityReference, SemanticModelElementReference
 
 logger = logging.getLogger(__name__)
 
@@ -19,7 +21,7 @@ _EXISTS_WITH_SELECT = re.compile(r"\bEXISTS\s*\(\s*SELECT\b.*?\bFROM\s+(\w+)\b(?
 
 
 class ExistsResolver:
-    """Resolves `EXISTS(order__tags WHERE ...)` in a filter to the model and fields that it needs."""
+    """Resolves `EXISTS(order__tags WHERE ...)` to the model and fields that it needs."""
 
     def __init__(self, collection_lookup: CollectionLookup) -> None:  # noqa: D107
         self._collection_lookup = collection_lookup
@@ -33,8 +35,37 @@ class ExistsResolver:
 
     def resolve(self, call: ExistsCallParameterSet, entity: AnnotatedSpec) -> ExistsMatch:
         """Resolve the call, given the group-by item of the entity that it starts with."""
+        return self._resolve(
+            call,
+            collections=self._collection_lookup.get_collections(entity),
+            row_entity=EntitySpec(
+                element_name=entity.element_name,
+                entity_links=tuple(EntityReference(name) for name in entity.entity_link_names),
+            ),
+        )
+
+    def resolve_in_model(self, call: ExistsCallParameterSet, semantic_model: SemanticModel) -> ExistsMatch:
+        """Resolve the call for the rows of a semantic model, which only have the entities in the definition."""
+        entity_names = tuple(entity.reference.element_name for entity in semantic_model.entities)
+        entity_reference = call.entity.entity_reference
+        if len(call.entity.entity_path) > 0 or entity_reference.element_name not in entity_names:
+            raise InvalidExistsException(
+                f"EXISTS({call.path}) has to start with an entity of semantic model `{semantic_model.name}`: "
+                f"{', '.join(f'`{entity_name}`' for entity_name in entity_names)}."
+            )
+        return self._resolve(
+            call,
+            collections=self._collection_lookup.get_collections_in_models(
+                (SemanticModelElementReference.create_from_references(semantic_model.reference, entity_reference),)
+            ),
+            row_entity=EntitySpec.create_from_reference(entity_reference),
+        )
+
+    @staticmethod
+    def _resolve(
+        call: ExistsCallParameterSet, collections: Sequence[Collection], row_entity: EntitySpec
+    ) -> ExistsMatch:
         path = call.path
-        collections = self._collection_lookup.get_collections(entity)
         matching_collections = tuple(
             collection for collection in collections if collection.name == call.collection_name
         )
@@ -43,7 +74,11 @@ class ExistsResolver:
             names = ", ".join(dict.fromkeys(f"`{entity_path}{collection.name}`" for collection in collections))
             raise InvalidExistsException(
                 f"There is no `{path}`. "
-                + (f"EXISTS can be used with {names}." if names else f"`{entity.element_name}` has nothing for EXISTS.")
+                + (
+                    f"EXISTS can be used with {names}."
+                    if names
+                    else f"`{row_entity.element_name}` has nothing for EXISTS."
+                )
             )
         if len(matching_collections) > 1:
             links = " and ".join(
@@ -85,10 +120,7 @@ class ExistsResolver:
                 fields.extend(matching_fields)
 
         return ExistsMatch(
-            row_entity=EntitySpec(
-                element_name=entity.element_name,
-                entity_links=tuple(EntityReference(name) for name in entity.entity_link_names),
-            ),
+            row_entity=row_entity,
             model_reference=collection.model_reference,
             entity_reference=collection.entity_reference,
             fields=tuple(fields),
