@@ -736,6 +736,8 @@ def test_rendered_sql(engine: EhatEngine, renderer: DefaultSqlPlanRenderer, leve
             r"ORDER BY\s+CASE\s+WHEN \S*ehat__order IS NULL\s+THEN 1\s+ELSE 0\s+END ASC"
             r"\s*, \S*ehat__order DESC\s*, \S*ehat__key_0 DESC\s+\)"
         )
+        if (", single_join_prefer_left_table = 0" in sql) is not (sql_engine_type is SqlEngine.CLICKHOUSE):
+            pytest.fail(f"Expected the setting only for ClickHouse in\n{sql}")
         for expected_pattern in (r"ROW_NUMBER\(\) OVER \(", order_pattern, pattern):
             if re.search(expected_pattern, sql, re.IGNORECASE) is None:
                 pytest.fail(f"Expected {expected_pattern} in\n{sql}")

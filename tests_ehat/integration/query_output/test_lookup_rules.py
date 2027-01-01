@@ -194,8 +194,8 @@ def test_exists_in_expr(it_helpers: IntegrationTestHelpers, old: str, new: str, 
     ),
 )
 def test_sql_of_the_warehouse_is_not_changed(
-    engine: EhatEngine, it_helpers: IntegrationTestHelpers, expr: str
-) -> None:  # noqa: F811
+    engine: EhatEngine, it_helpers: IntegrationTestHelpers, expr: str  # noqa: F811
+) -> None:
     """The same with and without lookups in the dimension. Not all of these run in DuckDB."""
     for definition, full_expr in (
         ("", expr),
@@ -262,13 +262,30 @@ def test_text_with_name_of_lookup(engine: EhatEngine, it_helpers: IntegrationTes
         pytest.fail(f"Expected not to read the tags in\n{sql}")
 
 
-def test_column_that_no_element_uses(engine: EhatEngine, it_helpers: IntegrationTestHelpers) -> None:  # noqa: F811
+@pytest.mark.parametrize(
+    "definition",
+    (
+        f"lookups: [{_HAS_GIFT_TAG}], expr: NOT has_gift_tag",
+        # ClickHouse reads the column of the table if there's one join, unless there's a setting.
+        f"lookups: [{_LATEST_TAG}], expr: \"COALESCE(latest_tag, 'none')\"",
+    ),
+)
+def test_column_that_no_element_uses(
+    engine: EhatEngine, it_helpers: IntegrationTestHelpers, definition: str  # noqa: F811
+) -> None:
     """If the table has a column with the name of a lookup, there's an error or the lookup is used."""
     sql_client = it_helpers.sql_client
-    table = f"{it_helpers.source_schema}.fo_orders"
-    sql_client.execute(f"ALTER TABLE {table} ADD COLUMN is_gift BOOLEAN DEFAULT NULL")
-    _check_rows(engine, sql_client, ("revenue",), (), ((True, 30), (False, 280)), ("order__is_gift",))
-
-    sql_client.execute(f"ALTER TABLE {table} ADD COLUMN has_gift_tag BOOLEAN DEFAULT NULL")
-    with pytest.raises(Exception, match="(?i)ambiguous"):
-        engine.query(EhatQueryRequest.create(metric_names=("revenue",), group_by_names=("order__is_not_gift",)))
+    for name in ("is_gift", "has_gift_tag", "latest_tag"):
+        sql_client.execute(
+            f"ALTER TABLE {it_helpers.source_schema}.fo_orders ADD COLUMN {name} VARCHAR DEFAULT 'column'"
+        )
+    for dimension_name in ("is_gift", "tested"):
+        request = EhatQueryRequest.create(metric_names=("revenue",), group_by_names=(f"order__{dimension_name}",))
+        engine_with_dimension = _create_engine(it_helpers, _add_dimensions(f"name: tested, {definition}"))
+        if dimension_name == "is_gift":
+            result = engine_with_dimension.query(request).result_df
+            if result is None or set(result.rows) != {(True, 30), (False, 280)}:
+                pytest.fail(f"Expected the values of the lookup, got {result}")
+        else:
+            with pytest.raises(Exception, match="(?i)ambiguous"):
+                engine_with_dimension.query(request)
