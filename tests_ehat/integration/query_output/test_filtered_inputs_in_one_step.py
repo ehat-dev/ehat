@@ -94,6 +94,22 @@ metric:
   type: simple
   filter: "{{ Dimension('trip__bike_type') }} = 'electric'"
   type_params: {expr: fare, metric_aggregation_params: {semantic_model: trips, agg: median}}
+---
+metric:
+  name: electric_member_median_fare
+  type: simple
+  filter:
+    - "{{ Dimension('trip__is_member') }}"
+    - "{{ Dimension('trip__bike_type') }} = 'electric'"
+  type_params: {expr: fare, metric_aggregation_params: {semantic_model: trips, agg: median}}
+---
+metric:
+  name: member_electric_median_trip
+  type: simple
+  filter:
+    - "{{ Dimension('trip__bike_type') }} = 'electric'"
+    - "{{ Dimension('trip__is_member') }}"
+  type_params: {expr: trip_id, metric_aggregation_params: {semantic_model: trips, agg: median}}
 """
 
 
@@ -160,6 +176,14 @@ _MAR_1, _MAR_2, _MAR_3 = (datetime.datetime(2020, 3, day) for day in (1, 2, 3))
             (102, 10),
             1,
             id="only the median has a filter",
+        ),
+        # Redshift can't calculate medians of different values in one SELECT. Only the order of the filters is different.
+        pytest.param(
+            ("electric_member_median_fare", "member_electric_median_trip"),
+            ((_MAR_1, 10, 1),),
+            (10, 1),
+            1,
+            id="two medians",
         ),
         # Calculating the distinct count in the same step isn't supported because of `LOWER`, but the fares still share one.
         pytest.param(

@@ -438,6 +438,9 @@ class ConditionalAggregationOptimizer(
 
         * `COUNT(DISTINCT CASE ...)` is 0 instead of NULL if a group has no matching rows.
         * A percentile would be calculated for more groups, and Redshift has a limit for approximate ones.
+
+        Only one of those branches is merged, because Redshift can't calculate percentiles of different values, or a
+        percentile and a distinct count, in one SELECT.
         """
         filter_key_sets = tuple(
             frozenset(_filter_spec_dedup_key(filter_spec) for filter_spec in branch.filter_specs) for branch in branches
@@ -452,13 +455,19 @@ class ConditionalAggregationOptimizer(
                 for spec in branch.conditional_metric_specs
             )
         )
-        branches_with_shared_filters = tuple(
-            branch
-            for branch, filter_keys in zip(branches, filter_key_sets)
-            if filter_keys == shared_filter_keys or branch in other_branches
+        branch_with_shared_filters = next(
+            (
+                branch
+                for branch, filter_keys in zip(branches, filter_key_sets)
+                if filter_keys == shared_filter_keys and branch not in other_branches
+            ),
+            None,
+        )
+        with_shared_filters = tuple(
+            branch for branch in branches if branch is branch_with_shared_filters or branch in other_branches
         )
         # An expression such as `COUNT(DISTINCT LOWER(email))` can't be merged, but the other branches still can.
-        for candidates in (branches_with_shared_filters, other_branches):
+        for candidates in (with_shared_filters, other_branches):
             if self._can_merge_group(candidates):
                 return candidates
         return ()
