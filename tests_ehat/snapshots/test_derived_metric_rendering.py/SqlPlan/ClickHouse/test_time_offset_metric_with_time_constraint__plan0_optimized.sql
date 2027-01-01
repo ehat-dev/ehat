@@ -17,16 +17,11 @@ FROM (
   ) subq_25
   INNER JOIN (
     SELECT
-      metric_time__day
-      , SUM(__bookings) AS __bookings
-    FROM (
-      SELECT
-        toStartOfDay(ds) AS metric_time__day
-        , 1 AS __bookings
-      FROM ***************************.fct_bookings bookings_source_src_28000
-    ) subq_19
+      toStartOfDay(ds) AS metric_time__day
+      , SUM(1) AS __bookings
+    FROM ***************************.fct_bookings bookings_source_src_28000
     GROUP BY
-      metric_time__day
+      toStartOfDay(ds)
   ) subq_20
   ON
     addDays(subq_25.metric_time__day, -5) = subq_20.metric_time__day

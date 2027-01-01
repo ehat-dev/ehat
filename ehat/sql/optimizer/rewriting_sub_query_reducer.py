@@ -5,11 +5,13 @@ from dataclasses import dataclass
 from typing import List, Optional, Sequence, Tuple
 
 from ehat_semantics.sql.sql_exprs import (
+    SqlAggregateFunctionExpression,
     SqlColumnAliasReferenceExpression,
     SqlColumnReference,
     SqlColumnReplacements,
     SqlExpressionNode,
     SqlExpressionTreeLineage,
+    SqlFunction,
     SqlLogicalExpression,
     SqlLogicalOperator,
 )
@@ -29,6 +31,7 @@ from ehat.sql.sql_plan import (
 from ehat.sql.sql_select_node import SqlJoinDescription, SqlOrderByDescription, SqlSelectStatementNode
 from ehat.sql.sql_select_text_node import SqlSelectTextNode
 from ehat.sql.sql_table_node import SqlTableNode
+from ehat_semantic_interfaces.transformations.convert_count import ConvertCountMetricToSumRule
 
 logger = logging.getLogger(__name__)
 
@@ -100,6 +103,7 @@ def _captures_raw_sql_alias(node: SqlSelectStatementNode, source: SqlSelectState
         alias in raw.sql_expr
         for column in source.select_columns
         for raw in column.expr.lineage.string_exprs
+        if not raw.has_known_columns
         for alias in new_aliases
     )
 
@@ -143,21 +147,69 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         )
 
     @staticmethod
-    def _statement_contains_difficult_expressions(node: SqlSelectStatementNode) -> bool:
-        combined_lineage = SqlExpressionTreeLineage.merge_iterable(
+    def _combined_lineage(node: SqlSelectStatementNode) -> SqlExpressionTreeLineage:
+        return SqlExpressionTreeLineage.merge_iterable(
             tuple(x.expr.lineage for x in node.select_columns)
             + ((node.where.lineage,) if node.where else ())
             + tuple(x.expr.lineage for x in node.group_bys)
             + tuple(x.expr.lineage for x in node.order_bys)
         )
 
+    @staticmethod
+    def _statement_contains_difficult_expressions(node: SqlSelectStatementNode) -> bool:
+        combined_lineage = SqlRewritingSubQueryReducerVisitor._combined_lineage(node)
         return combined_lineage.contains_string_exprs or combined_lineage.contains_column_alias_exprs
 
     @staticmethod
-    def _select_columns_contain_string_expressions(select_columns: Tuple[SqlSelectColumn, ...]) -> bool:
-        combined_lineage = SqlExpressionTreeLineage.merge_iterable(tuple(x.expr.lineage for x in select_columns))
+    def _strings_can_replace_aliases(node: SqlSelectStatementNode, string_columns: Sequence[SqlSelectColumn]) -> bool:
+        """Whether `node` can use the SQL text in the source columns, e.g. `SUM(src.x)` -> `SUM(price * quantity)`.
 
-        return len(combined_lineage.string_exprs) > 0
+        The text can't be in the GROUP BY as it can have a special meaning there, e.g. `GROUP BY 1`. As it might be long
+        or not deterministic, it can be used only once. If it might have an aggregate, e.g. `COUNT(*)`, it can only be
+        selected.
+        """
+        string_aliases = {column.column_alias for column in string_columns}
+        lineage = SqlExpressionTreeLineage.merge_iterable(
+            tuple(x.expr.lineage for x in node.select_columns) + ((node.where.lineage,) if node.where else ())
+        )
+        used_aliases = [
+            x.col_ref.column_name for x in lineage.column_reference_exprs if x.col_ref.column_name in string_aliases
+        ]
+        only_selects = not (node.where or node.group_bys or lineage.contains_aggregate_exprs)
+        return (
+            (only_selects or all(x.is_row_level for column in string_columns for x in column.expr.lineage.string_exprs))
+            and len(used_aliases) == len(set(used_aliases))
+            and string_aliases.isdisjoint(
+                x.col_ref.column_name for column in node.group_bys for x in column.expr.lineage.column_reference_exprs
+            )
+        )
+
+    @staticmethod
+    def _use_count(node: SqlSelectStatementNode) -> SqlSelectStatementNode:
+        """Write a sum of `CASE WHEN x IS NOT NULL THEN 1 ELSE 0 END` as `COUNT(x)`.
+
+        Without a GROUP BY, the results differ for an empty input: the sum is NULL and the count is 0.
+        """
+        if not node.group_bys:
+            return node
+
+        select_columns = []
+        for column in node.select_columns:
+            aggregate = column.expr.as_aggregate_function_expression
+            summed = (
+                aggregate.sql_function_args[0].as_string_expression
+                if aggregate and aggregate.sql_function is SqlFunction.SUM
+                else None
+            )
+            if (
+                summed
+                and summed.has_known_columns
+                and ConvertCountMetricToSumRule.COUNT_CONVERSION_RE.match(summed.sql_expr)
+            ):
+                count = SqlAggregateFunctionExpression.create(SqlFunction.COUNT, summed.parent_nodes)
+                column = SqlSelectColumn(expr=count, column_alias=column.column_alias)
+            select_columns.append(column)
+        return node.with_select_columns(select_columns)
 
     @staticmethod
     def _select_columns_are_column_references(select_columns: Tuple[SqlSelectColumn, ...]) -> bool:
@@ -218,6 +270,9 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
             # for an unmatched row. Inlining it would give that row the constant.
             if nullable and not select_column.expr.lineage.column_reference_exprs:
                 return False
+            # Likewise, `CASE WHEN x IS NOT NULL THEN 1 ELSE 0 END` must be NULL instead of 0 for an unmatched row.
+            if nullable and select_column.expr.lineage.string_exprs:
+                return False
             if select_column.expr.lineage.contains_string_exprs:
                 return False
             if select_column.expr.lineage.contains_column_alias_exprs:
@@ -275,6 +330,25 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
 
         # Re-writing string expressions / column alias expressions not yet supported, so don't reduce in those cases.
         if SqlRewritingSubQueryReducerVisitor._statement_contains_difficult_expressions(node):
+            return False
+
+        # Filters can have text that names a column in a way that can't be rewritten, e.g. a name that a user typed.
+        if any(
+            column.column_alias.lower() in text.lower()
+            for string_expr in self._combined_lineage(node).string_exprs
+            for text in string_expr.text_around_columns
+            for column in from_source_node_as_select_node.select_columns
+        ):
+            return False
+
+        # Aggregates can't be in a WHERE, in a GROUP BY or in another aggregate.
+        if any(
+            col.expr.lineage.contains_aggregate_exprs for col in from_source_node_as_select_node.select_columns
+        ) and (
+            node.where
+            or node.group_bys
+            or any(col.expr.lineage.contains_aggregate_exprs for col in node.select_columns)
+        ):
             return False
 
         # Don't reduce distinct selects
@@ -399,8 +473,8 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         ]:
             return False
 
-        # If the parent select node contains string columns, and this has a GROUP BY, don't reduce as string columns
-        # can have special meanings in a GROUP BY. For example,
+        # If this has a GROUP BY that uses string columns from the parent select node, don't reduce as string columns can
+        # have special meanings in a GROUP BY. For example,
         #
         # SELECT
         #   a.col1 AS col1
@@ -424,8 +498,11 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         # However, the GROUP BY would be wrong as the "1" string expression would be interpreted as selecting the 1st
         # item in the SELECT to group by.
 
-        if len(node.group_bys) > 0 and SqlRewritingSubQueryReducerVisitor._select_columns_contain_string_expressions(
-            select_columns=from_source_node_as_select_node.select_columns,
+        if not self._strings_can_replace_aliases(
+            node=node,
+            string_columns=[
+                x for x in from_source_node_as_select_node.select_columns if x.expr.lineage.contains_string_exprs
+            ],
         ):
             return False
 
@@ -448,7 +525,7 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
                 table_alias=parent_node_alias,
                 column_name=select_column.column_alias,
             )
-            column_replacements[column_reference] = select_column.expr
+            column_replacements[column_reference] = select_column.expr.rewrite(should_render_table_alias=True)
 
         return SqlColumnReplacements(column_replacements)
 
@@ -699,7 +776,7 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         node_with_reduced_parents = self._reduce_parents(node)
 
         if len(node_with_reduced_parents.join_descs) > 0:
-            return self._rewrite_node_with_join(node_with_reduced_parents)
+            return self._use_count(self._rewrite_node_with_join(node_with_reduced_parents))
 
         if not self._current_node_can_be_reduced(node_with_reduced_parents):
             return node_with_reduced_parents
@@ -790,7 +867,7 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         elif from_source_select_node.group_bys:
             new_group_bys = from_source_select_node.group_bys
 
-        return SqlSelectStatementNode.create(
+        reduced_node = SqlSelectStatementNode.create(
             description="\n".join([from_source_select_node.description, node_with_reduced_parents.description]),
             select_columns=SqlRewritingSubQueryReducerVisitor._rewrite_select_columns(
                 old_select_columns=node.select_columns, column_replacements=column_replacements
@@ -811,6 +888,7 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
             limit=new_limit,
             distinct=from_source_select_node.distinct,
         )
+        return self._use_count(reduced_node)
 
     def _get_matching_column_for_order_by(
         self, order_by_expr: SqlExpressionNode, select_columns: Sequence[SqlSelectColumn]

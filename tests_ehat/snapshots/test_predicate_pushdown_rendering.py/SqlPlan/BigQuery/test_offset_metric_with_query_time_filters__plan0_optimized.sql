@@ -9,37 +9,30 @@ sql_engine: BigQuery
 -- Compute Metrics via Expressions
 -- Write to DataTable
 WITH am_2_cte AS (
+  -- Join Standard Outputs
+  -- Select: ['__bookings', 'listing__country_latest', 'booking__is_instant', 'metric_time__day']
   -- Constrain Output with WHERE
   -- Select: ['__bookings', 'listing__country_latest', 'metric_time__day']
   -- Aggregate Inputs for Simple Metrics
   SELECT
-    metric_time__day
-    , listing__country_latest
-    , SUM(bookings) AS __bookings
+    subq_31.metric_time__day AS metric_time__day
+    , listings_latest_src_28000.country AS listing__country_latest
+    , SUM(subq_31.__bookings) AS __bookings
   FROM (
-    -- Join Standard Outputs
-    -- Select: ['__bookings', 'listing__country_latest', 'booking__is_instant', 'metric_time__day']
+    -- Read Elements From Semantic Model 'bookings_source'
+    -- Metric Time Dimension 'ds'
     SELECT
-      subq_31.metric_time__day AS metric_time__day
-      , subq_31.booking__is_instant AS booking__is_instant
-      , listings_latest_src_28000.country AS listing__country_latest
-      , subq_31.__bookings AS bookings
-    FROM (
-      -- Read Elements From Semantic Model 'bookings_source'
-      -- Metric Time Dimension 'ds'
-      SELECT
-        TIMESTAMP_TRUNC(ds, day) AS metric_time__day
-        , listing_id AS listing
-        , is_instant AS booking__is_instant
-        , 1 AS __bookings
-      FROM ***************************.fct_bookings bookings_source_src_28000
-    ) subq_31
-    LEFT OUTER JOIN
-      ***************************.dim_listings_latest listings_latest_src_28000
-    ON
-      subq_31.listing = listings_latest_src_28000.listing_id
-  ) subq_36
-  WHERE booking__is_instant
+      TIMESTAMP_TRUNC(ds, day) AS metric_time__day
+      , listing_id AS listing
+      , is_instant AS booking__is_instant
+      , 1 AS __bookings
+    FROM ***************************.fct_bookings bookings_source_src_28000
+  ) subq_31
+  LEFT OUTER JOIN
+    ***************************.dim_listings_latest listings_latest_src_28000
+  ON
+    subq_31.listing = listings_latest_src_28000.listing_id
+  WHERE subq_31.booking__is_instant
   GROUP BY
     metric_time__day
     , listing__country_latest

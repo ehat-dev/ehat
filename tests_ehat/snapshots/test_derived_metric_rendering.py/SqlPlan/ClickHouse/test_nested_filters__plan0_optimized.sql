@@ -26,41 +26,24 @@ FROM (
       , MAX(subq_48.booking_value) AS booking_value
     FROM (
       SELECT
-        AVG(__average_booking_value) AS average_booking_value
-        , SUM(__bookings) AS bookings
-      FROM (
-        SELECT
-          bookings AS __bookings
-          , average_booking_value AS __average_booking_value
-        FROM (
-          SELECT
-            sma_28009_cte.booking__is_instant AS booking__is_instant
-            , listings_latest_src_28000.is_lux AS listing__is_lux_latest
-            , sma_28009_cte.__bookings AS bookings
-            , sma_28009_cte.__average_booking_value AS average_booking_value
-          FROM sma_28009_cte
-          LEFT OUTER JOIN
-            ***************************.dim_listings_latest listings_latest_src_28000
-          ON
-            sma_28009_cte.listing = listings_latest_src_28000.listing_id
-        ) subq_38
-        WHERE (listing__is_lux_latest) AND (booking__is_instant)
-      ) subq_39
+        AVG(sma_28009_cte.__average_booking_value) AS average_booking_value
+        , SUM(sma_28009_cte.__bookings) AS bookings
+      FROM sma_28009_cte
+      LEFT OUTER JOIN
+        ***************************.dim_listings_latest listings_latest_src_28000
+      ON
+        sma_28009_cte.listing = listings_latest_src_28000.listing_id
+      WHERE (
+        listings_latest_src_28000.is_lux
+      ) AND (
+        sma_28009_cte.booking__is_instant
+      )
     ) subq_42
     CROSS JOIN (
       SELECT
         SUM(__booking_value) AS booking_value
-      FROM (
-        SELECT
-          booking_value AS __booking_value
-        FROM (
-          SELECT
-            booking__is_instant
-            , __booking_value AS booking_value
-          FROM sma_28009_cte
-        ) subq_44
-        WHERE booking__is_instant
-      ) subq_45
+      FROM sma_28009_cte
+      WHERE booking__is_instant
     ) subq_48
   ) subq_49
 ) subq_50

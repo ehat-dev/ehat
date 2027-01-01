@@ -166,18 +166,12 @@ Query for a nested time offset metric filtered by listing, grouped only by metri
           FROM pfe_3_cte
           INNER JOIN (
             SELECT
-              metric_time__day
-              , SUM(bookings) AS __bookings
-            FROM (
-              SELECT
-                DATE_TRUNC('day', ds) AS metric_time__day
-                , listing_id AS listing
-                , 1 AS bookings
-              FROM ***************************.fct_bookings bookings_source_src_28000
-            ) subq_2
-            WHERE listing = '1'
+              DATE_TRUNC('day', ds) AS metric_time__day
+              , SUM(1) AS __bookings
+            FROM ***************************.fct_bookings bookings_source_src_28000
+            WHERE listing_id = '1'
             GROUP BY
-              metric_time__day
+              DATE_TRUNC('day', ds)
           ) subq_5
           ON
             pfe_3_cte.metric_time__day - INTERVAL 5 day = subq_5.metric_time__day

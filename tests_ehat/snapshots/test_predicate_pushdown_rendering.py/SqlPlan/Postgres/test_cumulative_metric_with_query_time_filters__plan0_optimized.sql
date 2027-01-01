@@ -13,26 +13,19 @@ sql_engine: Postgres
 -- Compute Metrics via Expressions
 -- Write to DataTable
 WITH wcc_3_cte AS (
+  -- Join Standard Outputs
+  -- Select: ['__bookers', 'listing__country_latest', 'booking__is_instant', 'metric_time__day']
   -- Constrain Output with WHERE
   SELECT
-    bookers AS __bookers
-    , listing__country_latest
-    , metric_time__day
-  FROM (
-    -- Join Standard Outputs
-    -- Select: ['__bookers', 'listing__country_latest', 'booking__is_instant', 'metric_time__day']
-    SELECT
-      DATE_TRUNC('day', bookings_source_src_28000.ds) AS metric_time__day
-      , bookings_source_src_28000.is_instant AS booking__is_instant
-      , listings_latest_src_28000.country AS listing__country_latest
-      , bookings_source_src_28000.guest_id AS bookers
-    FROM ***************************.fct_bookings bookings_source_src_28000
-    LEFT OUTER JOIN
-      ***************************.dim_listings_latest listings_latest_src_28000
-    ON
-      bookings_source_src_28000.listing_id = listings_latest_src_28000.listing_id
-  ) subq_24
-  WHERE booking__is_instant
+    bookings_source_src_28000.guest_id AS __bookers
+    , listings_latest_src_28000.country AS listing__country_latest
+    , DATE_TRUNC('day', bookings_source_src_28000.ds) AS metric_time__day
+  FROM ***************************.fct_bookings bookings_source_src_28000
+  LEFT OUTER JOIN
+    ***************************.dim_listings_latest listings_latest_src_28000
+  ON
+    bookings_source_src_28000.listing_id = listings_latest_src_28000.listing_id
+  WHERE bookings_source_src_28000.is_instant
 )
 
 SELECT

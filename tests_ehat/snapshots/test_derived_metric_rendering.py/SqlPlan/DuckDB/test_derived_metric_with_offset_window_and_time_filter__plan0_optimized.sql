@@ -24,20 +24,15 @@ FROM (
     , MAX(subq_26.bookings) AS bookings
     , MAX(subq_36.bookings_2_weeks_ago) AS bookings_2_weeks_ago
   FROM (
+    -- Read From CTE For node_id=pfe_6
     -- Constrain Output with WHERE
     -- Select: ['__bookings', 'metric_time__day']
     -- Aggregate Inputs for Simple Metrics
     -- Compute Metrics via Expressions
     SELECT
       metric_time__day
-      , SUM(bookings) AS bookings
-    FROM (
-      -- Read From CTE For node_id=pfe_6
-      SELECT
-        metric_time__day
-        , __bookings AS bookings
-      FROM pfe_6_cte
-    ) subq_22
+      , SUM(__bookings) AS bookings
+    FROM pfe_6_cte
     WHERE metric_time__day = '2020-01-01' or metric_time__day = '2020-01-14'
     GROUP BY
       metric_time__day
@@ -49,19 +44,15 @@ FROM (
       subq_34.metric_time__day AS metric_time__day
       , subq_29.__bookings AS bookings_2_weeks_ago
     FROM (
+      -- Read From Time Spine 'mf_time_spine'
+      -- Change Column Aliases
+      -- Select: ['metric_time__day']
       -- Constrain Output with WHERE
       -- Select: ['metric_time__day']
       SELECT
-        metric_time__day
-      FROM (
-        -- Read From Time Spine 'mf_time_spine'
-        -- Change Column Aliases
-        -- Select: ['metric_time__day']
-        SELECT
-          ds AS metric_time__day
-        FROM ***************************.mf_time_spine time_spine_src_28006
-      ) subq_32
-      WHERE metric_time__day = '2020-01-01' or metric_time__day = '2020-01-14'
+        ds AS metric_time__day
+      FROM ***************************.mf_time_spine time_spine_src_28006
+      WHERE ds = '2020-01-01' or ds = '2020-01-14'
     ) subq_34
     INNER JOIN (
       -- Read From CTE For node_id=pfe_6

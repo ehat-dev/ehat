@@ -8,38 +8,25 @@ sql_engine: ClickHouse
 ---
 WITH am_2_cte AS (
   SELECT
-    metric_time__day
-    , listing__country_latest
-    , SUM(__bookings_fill_nulls_with_0) AS __bookings_fill_nulls_with_0
+    subq_33.metric_time__day AS metric_time__day
+    , listings_latest_src_28000.country AS listing__country_latest
+    , SUM(subq_33.__bookings_fill_nulls_with_0) AS __bookings_fill_nulls_with_0
   FROM (
     SELECT
-      bookings_fill_nulls_with_0 AS __bookings_fill_nulls_with_0
-      , listing__country_latest
-      , metric_time__day
-    FROM (
-      SELECT
-        subq_33.metric_time__day AS metric_time__day
-        , subq_33.booking__is_instant AS booking__is_instant
-        , listings_latest_src_28000.country AS listing__country_latest
-        , subq_33.__bookings_fill_nulls_with_0 AS bookings_fill_nulls_with_0
-      FROM (
-        SELECT
-          toStartOfDay(ds) AS metric_time__day
-          , listing_id AS listing
-          , is_instant AS booking__is_instant
-          , 1 AS __bookings_fill_nulls_with_0
-        FROM ***************************.fct_bookings bookings_source_src_28000
-      ) subq_33
-      LEFT OUTER JOIN
-        ***************************.dim_listings_latest listings_latest_src_28000
-      ON
-        subq_33.listing = listings_latest_src_28000.listing_id
-    ) subq_38
-    WHERE booking__is_instant
-  ) subq_39
+      toStartOfDay(ds) AS metric_time__day
+      , listing_id AS listing
+      , is_instant AS booking__is_instant
+      , 1 AS __bookings_fill_nulls_with_0
+    FROM ***************************.fct_bookings bookings_source_src_28000
+  ) subq_33
+  LEFT OUTER JOIN
+    ***************************.dim_listings_latest listings_latest_src_28000
+  ON
+    subq_33.listing = listings_latest_src_28000.listing_id
+  WHERE subq_33.booking__is_instant
   GROUP BY
-    metric_time__day
-    , listing__country_latest
+    subq_33.metric_time__day
+    , listings_latest_src_28000.country
 )
 
 , pfe_14_cte AS (

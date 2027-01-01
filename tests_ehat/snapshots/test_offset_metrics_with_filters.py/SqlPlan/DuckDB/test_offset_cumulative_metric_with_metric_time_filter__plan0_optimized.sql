@@ -21,19 +21,15 @@ FROM (
     subq_30.metric_time__day AS metric_time__day
     , subq_25.__bookings AS trailing_7_days_bookings_1_week_ago
   FROM (
+    -- Read From Time Spine 'mf_time_spine'
+    -- Change Column Aliases
+    -- Select: ['metric_time__day']
     -- Constrain Output with WHERE
     -- Select: ['metric_time__day']
     SELECT
-      metric_time__day
-    FROM (
-      -- Read From Time Spine 'mf_time_spine'
-      -- Change Column Aliases
-      -- Select: ['metric_time__day']
-      SELECT
-        ds AS metric_time__day
-      FROM ***************************.mf_time_spine time_spine_src_28006
-    ) subq_28
-    WHERE metric_time__day = '2020-01-01'
+      ds AS metric_time__day
+    FROM ***************************.mf_time_spine time_spine_src_28006
+    WHERE ds = '2020-01-01'
   ) subq_30
   INNER JOIN (
     -- Join Self Over Time Range
@@ -44,21 +40,16 @@ FROM (
       , SUM(subq_20.__bookings) AS __bookings
     FROM ***************************.mf_time_spine subq_22
     INNER JOIN (
+      -- Read Elements From Semantic Model 'bookings_source'
+      -- Metric Time Dimension 'ds'
+      -- Select: ['__bookings', 'metric_time__day']
       -- Aggregate Inputs for Simple Metrics
       SELECT
-        metric_time__day
-        , SUM(__bookings) AS __bookings
-      FROM (
-        -- Read Elements From Semantic Model 'bookings_source'
-        -- Metric Time Dimension 'ds'
-        -- Select: ['__bookings', 'metric_time__day']
-        SELECT
-          DATE_TRUNC('day', ds) AS metric_time__day
-          , 1 AS __bookings
-        FROM ***************************.fct_bookings bookings_source_src_28000
-      ) subq_19
+        DATE_TRUNC('day', ds) AS metric_time__day
+        , SUM(1) AS __bookings
+      FROM ***************************.fct_bookings bookings_source_src_28000
       GROUP BY
-        metric_time__day
+        DATE_TRUNC('day', ds)
     ) subq_20
     ON
       (

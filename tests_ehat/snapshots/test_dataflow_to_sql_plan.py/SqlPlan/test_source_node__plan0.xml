@@ -45,22 +45,22 @@ docstring:
         <!--     column_alias='__referred_bookings',                                                                       -->
         <!--   )                                                                                                           -->
         <!-- col11 =                                                                                                       -->
-        <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_28020), column_alias='__median_booking_value') -->
+        <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_28021), column_alias='__median_booking_value') -->
         <!-- col12 =                                                                                                    -->
-        <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_28021), column_alias='__booking_value_p99') -->
+        <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_28022), column_alias='__booking_value_p99') -->
         <!-- col13 =                                                  -->
         <!--   SqlSelectColumn(                                       -->
-        <!--     expr=SqlColumnReferenceExpression(node_id=cr_28022), -->
+        <!--     expr=SqlColumnReferenceExpression(node_id=cr_28023), -->
         <!--     column_alias='__discrete_booking_value_p99',         -->
         <!--   )                                                      -->
         <!-- col14 =                                                        -->
         <!--   SqlSelectColumn(                                             -->
-        <!--     expr=SqlColumnReferenceExpression(node_id=cr_28023),       -->
+        <!--     expr=SqlColumnReferenceExpression(node_id=cr_28024),       -->
         <!--     column_alias='__approximate_continuous_booking_value_p99', -->
         <!--   )                                                            -->
         <!-- col15 =                                                      -->
         <!--   SqlSelectColumn(                                           -->
-        <!--     expr=SqlColumnReferenceExpression(node_id=cr_28024),     -->
+        <!--     expr=SqlColumnReferenceExpression(node_id=cr_28025),     -->
         <!--     column_alias='__approximate_discrete_booking_value_p99', -->
         <!--   )                                                          -->
         <!-- col16 =                                                     -->
@@ -90,12 +90,12 @@ docstring:
         <!--   )                                                                   -->
         <!-- col21 =                                                           -->
         <!--   SqlSelectColumn(                                                -->
-        <!--     expr=SqlColumnReferenceExpression(node_id=cr_28025),          -->
+        <!--     expr=SqlColumnReferenceExpression(node_id=cr_28026),          -->
         <!--     column_alias='__bookers_fill_nulls_with_0_join_to_timespine', -->
         <!--   )                                                               -->
         <!-- col22 =                                                                                                   -->
-        <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_28026), column_alias='__booking_payments') -->
-        <!-- col23 = SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_28027), column_alias='is_instant') -->
+        <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_28027), column_alias='__booking_payments') -->
+        <!-- col23 = SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_28028), column_alias='is_instant') -->
         <!-- col24 = SqlSelectColumn(expr=SqlDateTruncExpression(node_id=dt_28016), column_alias='ds__day') -->
         <!-- col25 = SqlSelectColumn(expr=SqlDateTruncExpression(node_id=dt_28017), column_alias='ds__week') -->
         <!-- col26 = SqlSelectColumn(expr=SqlDateTruncExpression(node_id=dt_28018), column_alias='ds__month') -->
@@ -142,7 +142,7 @@ docstring:
         <!-- col55 = SqlSelectColumn(expr=SqlExtractExpression(node_id=ex_28034), column_alias='paid_at__extract_dow') -->
         <!-- col56 = SqlSelectColumn(expr=SqlExtractExpression(node_id=ex_28035), column_alias='paid_at__extract_doy') -->
         <!-- col57 =                                                                                                    -->
-        <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_28031), column_alias='booking__is_instant') -->
+        <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_28032), column_alias='booking__is_instant') -->
         <!-- col58 = SqlSelectColumn(expr=SqlDateTruncExpression(node_id=dt_28031), column_alias='booking__ds__day') -->
         <!-- col59 = SqlSelectColumn(expr=SqlDateTruncExpression(node_id=dt_28032), column_alias='booking__ds__week') -->
         <!-- col60 = SqlSelectColumn(expr=SqlDateTruncExpression(node_id=dt_28033), column_alias='booking__ds__month') -->
@@ -240,13 +240,13 @@ docstring:
         <!--   SqlSelectColumn(expr=SqlExtractExpression(node_id=ex_28052), column_alias='booking__paid_at__extract_dow') -->
         <!-- col90 =                                                                                                      -->
         <!--   SqlSelectColumn(expr=SqlExtractExpression(node_id=ex_28053), column_alias='booking__paid_at__extract_doy') -->
-        <!-- col91 = SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_28035), column_alias='listing') -->
-        <!-- col92 = SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_28036), column_alias='guest') -->
-        <!-- col93 = SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_28037), column_alias='host') -->
+        <!-- col91 = SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_28036), column_alias='listing') -->
+        <!-- col92 = SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_28037), column_alias='guest') -->
+        <!-- col93 = SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_28038), column_alias='host') -->
         <!-- col94 =                                                                                                 -->
-        <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_28038), column_alias='booking__listing') -->
-        <!-- col95 = SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_28039), column_alias='booking__guest') -->
-        <!-- col96 = SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_28040), column_alias='booking__host') -->
+        <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_28039), column_alias='booking__listing') -->
+        <!-- col95 = SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_28040), column_alias='booking__guest') -->
+        <!-- col96 = SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_28041), column_alias='booking__host') -->
         <!-- from_source = SqlTableNode(node_id=tfc_0) -->
         <!-- where = None -->
         <!-- distinct = False -->

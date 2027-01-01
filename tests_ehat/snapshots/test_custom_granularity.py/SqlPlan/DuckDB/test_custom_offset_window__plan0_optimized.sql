@@ -44,7 +44,7 @@ FROM (
     SELECT
       cte_6.ds__day AS ds__day
       , CASE
-        WHEN subq_27.ds__alien_day__first_value__lead + INTERVAL (cte_6.ds__day__row_number - 1) day <= subq_27.ds__alien_day__last_value__lead
+        WHEN (subq_27.ds__alien_day__first_value__lead + INTERVAL (cte_6.ds__day__row_number - 1) day) <= subq_27.ds__alien_day__last_value__lead
           THEN subq_27.ds__alien_day__first_value__lead + INTERVAL (cte_6.ds__day__row_number - 1) day
         ELSE NULL
       END AS ds__day__lead

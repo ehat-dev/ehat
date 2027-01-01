@@ -27,24 +27,19 @@ FROM (
     WHERE ds BETWEEN '2020-01-03' AND '2020-01-05'
   ) subq_28
   LEFT OUTER JOIN (
+    -- Read Elements From Semantic Model 'bookings_source'
+    -- Metric Time Dimension 'ds'
+    -- Constrain Time Range to [2020-01-03T00:00:00, 2020-01-05T23:59:59]
+    -- Select: ['__bookings_fill_nulls_with_0', 'metric_time__day']
+    -- Select: ['__bookings_fill_nulls_with_0', 'metric_time__day']
     -- Aggregate Inputs for Simple Metrics
     SELECT
-      metric_time__day
-      , SUM(__bookings_fill_nulls_with_0) AS __bookings_fill_nulls_with_0
-    FROM (
-      -- Read Elements From Semantic Model 'bookings_source'
-      -- Metric Time Dimension 'ds'
-      -- Constrain Time Range to [2020-01-03T00:00:00, 2020-01-05T23:59:59]
-      -- Select: ['__bookings_fill_nulls_with_0', 'metric_time__day']
-      -- Select: ['__bookings_fill_nulls_with_0', 'metric_time__day']
-      SELECT
-        DATE_TRUNC('day', ds) AS metric_time__day
-        , 1 AS __bookings_fill_nulls_with_0
-      FROM ***************************.fct_bookings bookings_source_src_28000
-      WHERE DATE_TRUNC('day', ds) BETWEEN '2020-01-03' AND '2020-01-05'
-    ) subq_22
+      DATE_TRUNC('day', ds) AS metric_time__day
+      , SUM(1) AS __bookings_fill_nulls_with_0
+    FROM ***************************.fct_bookings bookings_source_src_28000
+    WHERE DATE_TRUNC('day', ds) BETWEEN '2020-01-03' AND '2020-01-05'
     GROUP BY
-      metric_time__day
+      DATE_TRUNC('day', ds)
   ) subq_23
   ON
     subq_28.metric_time__day = subq_23.metric_time__day

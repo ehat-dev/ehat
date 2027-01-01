@@ -5,22 +5,17 @@ sql_engine: DuckDB
 -- Compute Metrics via Expressions
 -- Write to DataTable
 WITH am_2_cte AS (
+  -- Read Elements From Semantic Model 'bookings_source'
+  -- Metric Time Dimension 'ds'
+  -- Select: ['__bookings', 'metric_time__day']
+  -- Select: ['__bookings', 'metric_time__day']
   -- Aggregate Inputs for Simple Metrics
   SELECT
-    metric_time__day
-    , SUM(__bookings) AS __bookings
-  FROM (
-    -- Read Elements From Semantic Model 'bookings_source'
-    -- Metric Time Dimension 'ds'
-    -- Select: ['__bookings', 'metric_time__day']
-    -- Select: ['__bookings', 'metric_time__day']
-    SELECT
-      DATE_TRUNC('day', ds) AS metric_time__day
-      , 1 AS __bookings
-    FROM ***************************.fct_bookings bookings_source_src_28000
-  ) subq_26
+    DATE_TRUNC('day', ds) AS metric_time__day
+    , SUM(1) AS __bookings
+  FROM ***************************.fct_bookings bookings_source_src_28000
   GROUP BY
-    metric_time__day
+    DATE_TRUNC('day', ds)
 )
 
 , pfe_11_cte AS (

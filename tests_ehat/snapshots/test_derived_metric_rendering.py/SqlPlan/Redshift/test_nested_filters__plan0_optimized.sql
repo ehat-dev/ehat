@@ -31,44 +31,36 @@ FROM (
       , MAX(subq_42.bookings) AS bookings
       , MAX(subq_48.booking_value) AS booking_value
     FROM (
+      -- Join Standard Outputs
+      -- Select: ['__average_booking_value', '__bookings', 'listing__is_lux_latest', 'booking__is_instant']
       -- Constrain Output with WHERE
       -- Select: ['__average_booking_value', '__bookings']
       -- Aggregate Inputs for Simple Metrics
       -- Compute Metrics via Expressions
       SELECT
-        AVG(average_booking_value) AS average_booking_value
-        , SUM(bookings) AS bookings
-      FROM (
-        -- Join Standard Outputs
-        -- Select: ['__average_booking_value', '__bookings', 'listing__is_lux_latest', 'booking__is_instant']
-        SELECT
-          sma_28009_cte.booking__is_instant AS booking__is_instant
-          , listings_latest_src_28000.is_lux AS listing__is_lux_latest
-          , sma_28009_cte.__bookings AS bookings
-          , sma_28009_cte.__average_booking_value AS average_booking_value
-        FROM sma_28009_cte
-        LEFT OUTER JOIN
-          ***************************.dim_listings_latest listings_latest_src_28000
-        ON
-          sma_28009_cte.listing = listings_latest_src_28000.listing_id
-      ) subq_38
-      WHERE (listing__is_lux_latest) AND (booking__is_instant)
+        AVG(sma_28009_cte.__average_booking_value) AS average_booking_value
+        , SUM(sma_28009_cte.__bookings) AS bookings
+      FROM sma_28009_cte
+      LEFT OUTER JOIN
+        ***************************.dim_listings_latest listings_latest_src_28000
+      ON
+        sma_28009_cte.listing = listings_latest_src_28000.listing_id
+      WHERE (
+        listings_latest_src_28000.is_lux
+      ) AND (
+        sma_28009_cte.booking__is_instant
+      )
     ) subq_42
     CROSS JOIN (
+      -- Read From CTE For node_id=sma_28009
+      -- Select: ['__booking_value', 'booking__is_instant']
       -- Constrain Output with WHERE
       -- Select: ['__booking_value']
       -- Aggregate Inputs for Simple Metrics
       -- Compute Metrics via Expressions
       SELECT
-        SUM(booking_value) AS booking_value
-      FROM (
-        -- Read From CTE For node_id=sma_28009
-        -- Select: ['__booking_value', 'booking__is_instant']
-        SELECT
-          booking__is_instant
-          , __booking_value AS booking_value
-        FROM sma_28009_cte
-      ) subq_44
+        SUM(__booking_value) AS booking_value
+      FROM sma_28009_cte
       WHERE booking__is_instant
     ) subq_48
   ) subq_49

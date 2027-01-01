@@ -5,29 +5,19 @@ docstring:
 sql_engine: ClickHouse
 ---
 SELECT
-  metric_time__alien_day
-  , SUM(__bookings) AS bookings
+  subq_9.alien_day AS metric_time__alien_day
+  , SUM(subq_8.__bookings) AS bookings
 FROM (
   SELECT
-    bookings AS __bookings
-    , metric_time__alien_day
-  FROM (
-    SELECT
-      subq_9.alien_day AS metric_time__alien_day
-      , subq_8.__bookings AS bookings
-    FROM (
-      SELECT
-        1 AS __bookings
-        , toStartOfDay(ds) AS ds__day
-      FROM ***************************.fct_bookings bookings_source_src_28000
-    ) subq_8
-    LEFT OUTER JOIN
-      ***************************.mf_time_spine subq_9
-    ON
-      subq_8.ds__day = subq_9.ds
-  ) subq_11
-  WHERE metric_time__alien_day = '2020-01-01'
-) subq_12
+    1 AS __bookings
+    , toStartOfDay(ds) AS ds__day
+  FROM ***************************.fct_bookings bookings_source_src_28000
+) subq_8
+LEFT OUTER JOIN
+  ***************************.mf_time_spine subq_9
+ON
+  subq_8.ds__day = subq_9.ds
+WHERE subq_9.alien_day = '2020-01-01'
 GROUP BY
-  metric_time__alien_day
+  subq_9.alien_day
 SETTINGS join_use_nulls = 1

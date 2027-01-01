@@ -24,18 +24,8 @@ FROM (
     SELECT
       metric_time__day
       , SUM(__visits) AS __visits
-    FROM (
-      SELECT
-        visits AS __visits
-        , metric_time__day
-      FROM (
-        SELECT
-          metric_time__day
-          , __visits AS visits
-        FROM sma_28019_cte
-      ) subq_22
-      WHERE metric_time__day = '2020-01-01'
-    ) subq_23
+    FROM sma_28019_cte
+    WHERE metric_time__day = '2020-01-01'
     GROUP BY
       metric_time__day
   ) subq_25
@@ -44,64 +34,54 @@ FROM (
       metric_time__day
       , SUM(__buys) AS __buys
     FROM (
-      SELECT
-        buys AS __buys
-        , metric_time__day
-      FROM (
+      SELECT DISTINCT
+        FIRST_VALUE(sma_28019_cte.__visits) OVER (
+          PARTITION BY
+            subq_31.user
+            , subq_31.metric_time__day
+            , subq_31.mf_internal_uuid
+          ORDER BY sma_28019_cte.metric_time__day DESC
+          ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+        ) AS __visits
+        , FIRST_VALUE(sma_28019_cte.metric_time__day) OVER (
+          PARTITION BY
+            subq_31.user
+            , subq_31.metric_time__day
+            , subq_31.mf_internal_uuid
+          ORDER BY sma_28019_cte.metric_time__day DESC
+          ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+        ) AS metric_time__day
+        , FIRST_VALUE(sma_28019_cte.user) OVER (
+          PARTITION BY
+            subq_31.user
+            , subq_31.metric_time__day
+            , subq_31.mf_internal_uuid
+          ORDER BY sma_28019_cte.metric_time__day DESC
+          ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+        ) AS user
+        , subq_31.mf_internal_uuid AS mf_internal_uuid
+        , subq_31.__buys AS __buys
+      FROM sma_28019_cte
+      INNER JOIN (
         SELECT
-          metric_time__day
-          , __buys AS buys
-        FROM (
-          SELECT DISTINCT
-            FIRST_VALUE(sma_28019_cte.__visits) OVER (
-              PARTITION BY
-                subq_31.user
-                , subq_31.metric_time__day
-                , subq_31.mf_internal_uuid
-              ORDER BY sma_28019_cte.metric_time__day DESC
-              ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-            ) AS __visits
-            , FIRST_VALUE(sma_28019_cte.metric_time__day) OVER (
-              PARTITION BY
-                subq_31.user
-                , subq_31.metric_time__day
-                , subq_31.mf_internal_uuid
-              ORDER BY sma_28019_cte.metric_time__day DESC
-              ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-            ) AS metric_time__day
-            , FIRST_VALUE(sma_28019_cte.user) OVER (
-              PARTITION BY
-                subq_31.user
-                , subq_31.metric_time__day
-                , subq_31.mf_internal_uuid
-              ORDER BY sma_28019_cte.metric_time__day DESC
-              ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-            ) AS user
-            , subq_31.mf_internal_uuid AS mf_internal_uuid
-            , subq_31.__buys AS __buys
-          FROM sma_28019_cte
-          INNER JOIN (
-            SELECT
-              toStartOfDay(ds) AS metric_time__day
-              , user_id AS user
-              , 1 AS __buys
-              , generateUUIDv4() AS mf_internal_uuid
-            FROM ***************************.fct_buys buys_source_src_28000
-          ) subq_31
-          ON
-            (
-              sma_28019_cte.user = subq_31.user
-            ) AND (
-              (
-                sma_28019_cte.metric_time__day <= subq_31.metric_time__day
-              ) AND (
-                sma_28019_cte.metric_time__day > addDays(subq_31.metric_time__day, -7)
-              )
-            )
-        ) subq_32
-      ) subq_33
-      WHERE metric_time__day = '2020-01-01'
-    ) subq_34
+          toStartOfDay(ds) AS metric_time__day
+          , user_id AS user
+          , 1 AS __buys
+          , generateUUIDv4() AS mf_internal_uuid
+        FROM ***************************.fct_buys buys_source_src_28000
+      ) subq_31
+      ON
+        (
+          sma_28019_cte.user = subq_31.user
+        ) AND (
+          (
+            sma_28019_cte.metric_time__day <= subq_31.metric_time__day
+          ) AND (
+            sma_28019_cte.metric_time__day > addDays(subq_31.metric_time__day, -7)
+          )
+        )
+    ) subq_32
+    WHERE metric_time__day = '2020-01-01'
     GROUP BY
       metric_time__day
   ) subq_37

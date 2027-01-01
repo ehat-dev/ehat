@@ -13,42 +13,32 @@ SELECT
   , 2 * bookings_offset_once AS bookings_offset_twice
 FROM (
   SELECT
-    metric_time__day
-    , bookings_offset_once
-  FROM (
+    pfe_9_cte.metric_time__day AS metric_time__day
+    , subq_30.bookings_offset_once AS bookings_offset_once
+  FROM pfe_9_cte
+  INNER JOIN (
     SELECT
-      pfe_9_cte.metric_time__day AS metric_time__day
-      , subq_30.bookings_offset_once AS bookings_offset_once
-    FROM pfe_9_cte
-    INNER JOIN (
+      metric_time__day
+      , 2 * bookings AS bookings_offset_once
+    FROM (
       SELECT
-        metric_time__day
-        , 2 * bookings AS bookings_offset_once
-      FROM (
+        pfe_9_cte.metric_time__day AS metric_time__day
+        , subq_23.__bookings AS bookings
+      FROM pfe_9_cte
+      INNER JOIN (
         SELECT
-          pfe_9_cte.metric_time__day AS metric_time__day
-          , subq_23.__bookings AS bookings
-        FROM pfe_9_cte
-        INNER JOIN (
-          SELECT
-            metric_time__day
-            , SUM(__bookings) AS __bookings
-          FROM (
-            SELECT
-              toStartOfDay(ds) AS metric_time__day
-              , 1 AS __bookings
-            FROM ***************************.fct_bookings bookings_source_src_28000
-          ) subq_22
-          GROUP BY
-            metric_time__day
-        ) subq_23
-        ON
-          addDays(pfe_9_cte.metric_time__day, -5) = subq_23.metric_time__day
-      ) subq_29
-    ) subq_30
-    ON
-      addDays(pfe_9_cte.metric_time__day, -2) = subq_30.metric_time__day
-  ) subq_32
-  WHERE metric_time__day = '2020-01-12' or metric_time__day = '2020-01-13'
+          toStartOfDay(ds) AS metric_time__day
+          , SUM(1) AS __bookings
+        FROM ***************************.fct_bookings bookings_source_src_28000
+        GROUP BY
+          toStartOfDay(ds)
+      ) subq_23
+      ON
+        addDays(pfe_9_cte.metric_time__day, -5) = subq_23.metric_time__day
+    ) subq_29
+  ) subq_30
+  ON
+    addDays(pfe_9_cte.metric_time__day, -2) = subq_30.metric_time__day
+  WHERE pfe_9_cte.metric_time__day = '2020-01-12' or pfe_9_cte.metric_time__day = '2020-01-13'
 ) subq_33
 SETTINGS join_use_nulls = 1

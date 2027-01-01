@@ -9,40 +9,33 @@ sql_engine: DuckDB
 -- Compute Metrics via Expressions
 -- Write to DataTable
 WITH am_2_cte AS (
+  -- Join Standard Outputs
+  -- Select: ['__bookings_fill_nulls_with_0', 'listing__country_latest', 'booking__is_instant', 'metric_time__day']
   -- Constrain Output with WHERE
   -- Select: ['__bookings_fill_nulls_with_0', 'listing__country_latest', 'metric_time__day']
   -- Aggregate Inputs for Simple Metrics
   SELECT
-    metric_time__day
-    , listing__country_latest
-    , SUM(bookings_fill_nulls_with_0) AS __bookings_fill_nulls_with_0
+    subq_33.metric_time__day AS metric_time__day
+    , listings_latest_src_28000.country AS listing__country_latest
+    , SUM(subq_33.__bookings_fill_nulls_with_0) AS __bookings_fill_nulls_with_0
   FROM (
-    -- Join Standard Outputs
-    -- Select: ['__bookings_fill_nulls_with_0', 'listing__country_latest', 'booking__is_instant', 'metric_time__day']
+    -- Read Elements From Semantic Model 'bookings_source'
+    -- Metric Time Dimension 'ds'
     SELECT
-      subq_33.metric_time__day AS metric_time__day
-      , subq_33.booking__is_instant AS booking__is_instant
-      , listings_latest_src_28000.country AS listing__country_latest
-      , subq_33.__bookings_fill_nulls_with_0 AS bookings_fill_nulls_with_0
-    FROM (
-      -- Read Elements From Semantic Model 'bookings_source'
-      -- Metric Time Dimension 'ds'
-      SELECT
-        DATE_TRUNC('day', ds) AS metric_time__day
-        , listing_id AS listing
-        , is_instant AS booking__is_instant
-        , 1 AS __bookings_fill_nulls_with_0
-      FROM ***************************.fct_bookings bookings_source_src_28000
-    ) subq_33
-    LEFT OUTER JOIN
-      ***************************.dim_listings_latest listings_latest_src_28000
-    ON
-      subq_33.listing = listings_latest_src_28000.listing_id
-  ) subq_38
-  WHERE booking__is_instant
+      DATE_TRUNC('day', ds) AS metric_time__day
+      , listing_id AS listing
+      , is_instant AS booking__is_instant
+      , 1 AS __bookings_fill_nulls_with_0
+    FROM ***************************.fct_bookings bookings_source_src_28000
+  ) subq_33
+  LEFT OUTER JOIN
+    ***************************.dim_listings_latest listings_latest_src_28000
+  ON
+    subq_33.listing = listings_latest_src_28000.listing_id
+  WHERE subq_33.booking__is_instant
   GROUP BY
-    metric_time__day
-    , listing__country_latest
+    subq_33.metric_time__day
+    , listings_latest_src_28000.country
 )
 
 , pfe_14_cte AS (

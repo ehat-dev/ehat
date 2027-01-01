@@ -7,19 +7,14 @@ SELECT
   , bookings_5_days_ago AS bookings_5_day_lag
 FROM (
   SELECT
-    subq_23.metric_time__day AS metric_time__day
+    subq_24.metric_time__day AS metric_time__day
     , subq_19.__bookings AS bookings_5_days_ago
   FROM (
     SELECT
-      metric_time__day
-    FROM (
-      SELECT
-        ds AS metric_time__day
-        , alien_day AS metric_time__alien_day
-      FROM ***************************.mf_time_spine time_spine_src_28006
-    ) subq_22
-    WHERE metric_time__alien_day = '2020-01-01'
-  ) subq_23
+      ds AS metric_time__day
+    FROM ***************************.mf_time_spine time_spine_src_28006
+    WHERE alien_day = '2020-01-01'
+  ) subq_24
   INNER JOIN (
     SELECT
       subq_14.ds__day AS metric_time__day
@@ -38,6 +33,6 @@ FROM (
       subq_14.ds__day
   ) subq_19
   ON
-    addDays(subq_23.metric_time__day, -5) = subq_19.metric_time__day
+    addDays(subq_24.metric_time__day, -5) = subq_19.metric_time__day
 ) subq_26
 SETTINGS join_use_nulls = 1

@@ -10,27 +10,16 @@ SELECT
 FROM ***************************.mf_time_spine subq_27
 INNER JOIN (
   SELECT
-    metric_time__day
-    , SUM(__revenue) AS __revenue
-  FROM (
-    SELECT
-      revenue AS __revenue
-      , metric_time__day
-    FROM (
-      SELECT
-        toStartOfDay(revenue_src_28000.created_at) AS metric_time__day
-        , users_latest_src_28000.home_state_latest AS user__home_state_latest
-        , revenue_src_28000.revenue AS revenue
-      FROM ***************************.fct_revenue revenue_src_28000
-      LEFT OUTER JOIN
-        ***************************.dim_users_latest users_latest_src_28000
-      ON
-        revenue_src_28000.user_id = users_latest_src_28000.user_id
-    ) subq_22
-    WHERE user__home_state_latest = 'CA'
-  ) subq_23
+    toStartOfDay(revenue_src_28000.created_at) AS metric_time__day
+    , SUM(revenue_src_28000.revenue) AS __revenue
+  FROM ***************************.fct_revenue revenue_src_28000
+  LEFT OUTER JOIN
+    ***************************.dim_users_latest users_latest_src_28000
+  ON
+    revenue_src_28000.user_id = users_latest_src_28000.user_id
+  WHERE users_latest_src_28000.home_state_latest = 'CA'
   GROUP BY
-    metric_time__day
+    toStartOfDay(revenue_src_28000.created_at)
 ) subq_25
 ON
   (

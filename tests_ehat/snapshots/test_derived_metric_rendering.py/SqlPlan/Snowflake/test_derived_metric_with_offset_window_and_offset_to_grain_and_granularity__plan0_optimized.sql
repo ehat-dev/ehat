@@ -64,7 +64,7 @@ FROM (
     INNER JOIN
       sma_28009_cte
     ON
-      pfe_9_cte.metric_time__day = DATEADD(month, 1, sma_28009_cte.metric_time__day)
+      pfe_9_cte.metric_time__day = (DATEADD(month, 1, sma_28009_cte.metric_time__day))
     GROUP BY
       pfe_9_cte.metric_time__year
   ) subq_47

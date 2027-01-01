@@ -23,44 +23,28 @@ FROM (
     , MAX(subq_43.bookers) AS bookers
   FROM (
     SELECT
-      subq_31.metric_time__month AS metric_time__month
+      subq_32.metric_time__month AS metric_time__month
       , SUM(sma_28009_cte.__booking_value) AS booking_value
     FROM (
       SELECT
-        metric_time__day
-        , metric_time__month
-      FROM (
-        SELECT
-          ds AS metric_time__day
-          , toStartOfMonth(ds) AS metric_time__month
-        FROM ***************************.mf_time_spine time_spine_src_28006
-      ) subq_30
-      WHERE metric_time__day = '2020-01-01'
-    ) subq_31
+        ds AS metric_time__day
+        , toStartOfMonth(ds) AS metric_time__month
+      FROM ***************************.mf_time_spine time_spine_src_28006
+      WHERE ds = '2020-01-01'
+    ) subq_32
     INNER JOIN
       sma_28009_cte
     ON
-      addDays(subq_31.metric_time__day, -7) = sma_28009_cte.metric_time__day
+      addDays(subq_32.metric_time__day, -7) = sma_28009_cte.metric_time__day
     GROUP BY
-      subq_31.metric_time__month
+      subq_32.metric_time__month
   ) subq_37
   FULL OUTER JOIN (
     SELECT
       metric_time__month
       , COUNT(DISTINCT __bookers) AS bookers
-    FROM (
-      SELECT
-        bookers AS __bookers
-        , metric_time__month
-      FROM (
-        SELECT
-          metric_time__day
-          , metric_time__month
-          , __bookers AS bookers
-        FROM sma_28009_cte
-      ) subq_39
-      WHERE metric_time__day = '2020-01-01'
-    ) subq_40
+    FROM sma_28009_cte
+    WHERE metric_time__day = '2020-01-01'
     GROUP BY
       metric_time__month
   ) subq_43

@@ -13,17 +13,12 @@ FROM (
 ) subq_28
 LEFT OUTER JOIN (
   SELECT
-    metric_time__hour
-    , SUM(__subdaily_join_to_time_spine_metric) AS __subdaily_join_to_time_spine_metric
-  FROM (
-    SELECT
-      toStartOfHour(archived_at) AS metric_time__hour
-      , 1 AS __subdaily_join_to_time_spine_metric
-    FROM ***************************.dim_users users_ds_source_src_28000
-    WHERE toStartOfHour(archived_at) BETWEEN '2020-01-01 02:00:00' AND '2020-01-01 05:00:00'
-  ) subq_22
+    toStartOfHour(archived_at) AS metric_time__hour
+    , SUM(1) AS __subdaily_join_to_time_spine_metric
+  FROM ***************************.dim_users users_ds_source_src_28000
+  WHERE toStartOfHour(archived_at) BETWEEN '2020-01-01 02:00:00' AND '2020-01-01 05:00:00'
   GROUP BY
-    metric_time__hour
+    toStartOfHour(archived_at)
 ) subq_23
 ON
   subq_28.metric_time__hour = subq_23.metric_time__hour

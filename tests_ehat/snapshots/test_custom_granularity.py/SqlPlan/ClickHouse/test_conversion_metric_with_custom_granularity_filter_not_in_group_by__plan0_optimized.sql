@@ -26,86 +26,68 @@ SELECT
 FROM (
   SELECT
     SUM(__visits) AS __visits
-  FROM (
-    SELECT
-      visits AS __visits
-    FROM (
-      SELECT
-        metric_time__alien_day
-        , __visits AS visits
-      FROM jcg_2_cte
-    ) subq_25
-    WHERE metric_time__alien_day = '2020-01-01'
-  ) subq_26
+  FROM jcg_2_cte
+  WHERE metric_time__alien_day = '2020-01-01'
 ) subq_28
 CROSS JOIN (
   SELECT
     SUM(__buys) AS __buys
   FROM (
-    SELECT
-      buys AS __buys
-    FROM (
+    SELECT DISTINCT
+      FIRST_VALUE(jcg_2_cte.__visits) OVER (
+        PARTITION BY
+          subq_34.user
+          , subq_34.metric_time__day
+          , subq_34.mf_internal_uuid
+        ORDER BY jcg_2_cte.metric_time__day DESC
+        ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+      ) AS __visits
+      , FIRST_VALUE(jcg_2_cte.metric_time__alien_day) OVER (
+        PARTITION BY
+          subq_34.user
+          , subq_34.metric_time__day
+          , subq_34.mf_internal_uuid
+        ORDER BY jcg_2_cte.metric_time__day DESC
+        ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+      ) AS metric_time__alien_day
+      , FIRST_VALUE(jcg_2_cte.metric_time__day) OVER (
+        PARTITION BY
+          subq_34.user
+          , subq_34.metric_time__day
+          , subq_34.mf_internal_uuid
+        ORDER BY jcg_2_cte.metric_time__day DESC
+        ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+      ) AS metric_time__day
+      , FIRST_VALUE(jcg_2_cte.user) OVER (
+        PARTITION BY
+          subq_34.user
+          , subq_34.metric_time__day
+          , subq_34.mf_internal_uuid
+        ORDER BY jcg_2_cte.metric_time__day DESC
+        ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+      ) AS user
+      , subq_34.mf_internal_uuid AS mf_internal_uuid
+      , subq_34.__buys AS __buys
+    FROM jcg_2_cte
+    INNER JOIN (
       SELECT
-        metric_time__alien_day
-        , __buys AS buys
-      FROM (
-        SELECT DISTINCT
-          FIRST_VALUE(jcg_2_cte.__visits) OVER (
-            PARTITION BY
-              subq_34.user
-              , subq_34.metric_time__day
-              , subq_34.mf_internal_uuid
-            ORDER BY jcg_2_cte.metric_time__day DESC
-            ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-          ) AS __visits
-          , FIRST_VALUE(jcg_2_cte.metric_time__alien_day) OVER (
-            PARTITION BY
-              subq_34.user
-              , subq_34.metric_time__day
-              , subq_34.mf_internal_uuid
-            ORDER BY jcg_2_cte.metric_time__day DESC
-            ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-          ) AS metric_time__alien_day
-          , FIRST_VALUE(jcg_2_cte.metric_time__day) OVER (
-            PARTITION BY
-              subq_34.user
-              , subq_34.metric_time__day
-              , subq_34.mf_internal_uuid
-            ORDER BY jcg_2_cte.metric_time__day DESC
-            ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-          ) AS metric_time__day
-          , FIRST_VALUE(jcg_2_cte.user) OVER (
-            PARTITION BY
-              subq_34.user
-              , subq_34.metric_time__day
-              , subq_34.mf_internal_uuid
-            ORDER BY jcg_2_cte.metric_time__day DESC
-            ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-          ) AS user
-          , subq_34.mf_internal_uuid AS mf_internal_uuid
-          , subq_34.__buys AS __buys
-        FROM jcg_2_cte
-        INNER JOIN (
-          SELECT
-            toStartOfDay(ds) AS metric_time__day
-            , user_id AS user
-            , 1 AS __buys
-            , generateUUIDv4() AS mf_internal_uuid
-          FROM ***************************.fct_buys buys_source_src_28000
-        ) subq_34
-        ON
-          (
-            jcg_2_cte.user = subq_34.user
-          ) AND (
-            (
-              jcg_2_cte.metric_time__day <= subq_34.metric_time__day
-            ) AND (
-              jcg_2_cte.metric_time__day > addDays(subq_34.metric_time__day, -7)
-            )
-          )
-      ) subq_35
-    ) subq_36
-    WHERE metric_time__alien_day = '2020-01-01'
-  ) subq_37
+        toStartOfDay(ds) AS metric_time__day
+        , user_id AS user
+        , 1 AS __buys
+        , generateUUIDv4() AS mf_internal_uuid
+      FROM ***************************.fct_buys buys_source_src_28000
+    ) subq_34
+    ON
+      (
+        jcg_2_cte.user = subq_34.user
+      ) AND (
+        (
+          jcg_2_cte.metric_time__day <= subq_34.metric_time__day
+        ) AND (
+          jcg_2_cte.metric_time__day > addDays(subq_34.metric_time__day, -7)
+        )
+      )
+  ) subq_35
+  WHERE metric_time__alien_day = '2020-01-01'
 ) subq_40
 SETTINGS join_use_nulls = 1

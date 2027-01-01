@@ -13,21 +13,16 @@ SELECT
   , SUM(subq_13.__simple_subdaily_metric_default_day) AS subdaily_cumulative_grain_to_date_metric
 FROM ***************************.mf_time_spine_hour subq_15
 INNER JOIN (
+  -- Read Elements From Semantic Model 'users_ds_source'
+  -- Metric Time Dimension 'archived_at'
+  -- Select: ['__simple_subdaily_metric_default_day', 'metric_time__hour']
   -- Aggregate Inputs for Simple Metrics
   SELECT
-    metric_time__hour
-    , SUM(__simple_subdaily_metric_default_day) AS __simple_subdaily_metric_default_day
-  FROM (
-    -- Read Elements From Semantic Model 'users_ds_source'
-    -- Metric Time Dimension 'archived_at'
-    -- Select: ['__simple_subdaily_metric_default_day', 'metric_time__hour']
-    SELECT
-      DATE_TRUNC('hour', archived_at) AS metric_time__hour
-      , 1 AS __simple_subdaily_metric_default_day
-    FROM ***************************.dim_users users_ds_source_src_28000
-  ) subq_12
+    DATE_TRUNC('hour', archived_at) AS metric_time__hour
+    , SUM(1) AS __simple_subdaily_metric_default_day
+  FROM ***************************.dim_users users_ds_source_src_28000
   GROUP BY
-    metric_time__hour
+    DATE_TRUNC('hour', archived_at)
 ) subq_13
 ON
   (

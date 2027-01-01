@@ -31,6 +31,7 @@ from ehat_semantics.specs.metric_spec import MetricSpec
 from ehat_semantics.specs.spec_set import InstanceSpecSet
 from ehat_semantics.specs.time_dimension_spec import TimeDimensionSpec
 from ehat_semantics.specs.where_filter.where_filter_spec import WhereFilterSpec
+from ehat_semantics.sql.reserved_words import mark_name_in_filter
 from ehat_semantics.sql.sql_exprs import (
     NonPercentileAggregationType,
     SqlAddTimeExpression,
@@ -379,7 +380,9 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
 
         # Build outer query to apply where constraints.
         inner_query_alias = self._next_unique_table_alias()
-        complete_outer_where_filter = self._render_where_constraint_expr(time_spine_where_constraints)
+        complete_outer_where_filter = self._render_where_constraint_expr(
+            time_spine_where_constraints, inner_query_alias
+        )
         outer_query_output_instance_set = InstanceSet(time_dimension_instances=agg_time_dimension_instances)
         outer_query_select_columns = create_simple_select_columns_for_instance_sets(
             column_resolver=self._column_association_resolver,
@@ -1002,7 +1005,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 inner_query_alias=inner_alias,
             )
             branch_where = (
-                self._render_where_constraint_expr(specs_in_group[0].filter_specs)
+                self._render_where_constraint_expr(specs_in_group[0].filter_specs, inner_alias)
                 if len(specs_in_group[0].filter_specs) > 0
                 else None
             )
@@ -1196,7 +1199,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 if group_key in seen_group_keys:
                     continue
                 seen_group_keys.add(group_key)
-                rendered_group = self._render_where_constraint_expr(filter_group)
+                rendered_group = self._render_where_constraint_expr(filter_group, inner_query_alias)
                 if rendered_group is not None:
                     rendered_group_exprs.append(rendered_group)
             if len(rendered_group_exprs) == 1:
@@ -1225,7 +1228,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 )
             )
             if len(cond_spec.filter_specs) > 0 and not single_shared_filter_group:
-                cond_expr = self._render_where_constraint_expr(cond_spec.filter_specs)
+                cond_expr = self._render_where_constraint_expr(cond_spec.filter_specs, inner_query_alias)
                 assert cond_expr is not None, LazyFormat(
                     "Expected non-empty rendered filter expression for conditional metric",
                     cond_spec=cond_spec,
@@ -1409,13 +1412,16 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         # Expose the filter names in a subquery so WHERE can use them before the outer SELECT restores
         # the output names (e.g. SELECT subq.bookings AS __bookings FROM (...) subq WHERE bookings > 0).
         column_alias_renamer = ColumnAliasRenamer()
+        inner_query_alias = self._next_unique_table_alias()
         outer_select_node = column_alias_renamer.rename_via_subquery(
             select_statement_node=input_dataset.checked_sql_select_node,
             previous_column_name_to_next_column_name=input_to_filter_alias,
             description="Constrain Output with WHERE",
-            inner_query_alias=self._next_unique_table_alias(),
+            inner_query_alias=inner_query_alias,
         )
-        outer_select_node = outer_select_node.with_where_clause(self._render_where_constraint_expr(node.filter_specs))
+        outer_select_node = outer_select_node.with_where_clause(
+            self._render_where_constraint_expr(node.filter_specs, inner_query_alias)
+        )
         return SqlDataSet(
             instance_set=output_instance_set,
             sql_select_node=column_alias_renamer.rename(
@@ -1424,8 +1430,13 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             ),
         )
 
-    def _render_where_constraint_expr(self, filter_specs: Sequence[WhereFilterSpec]) -> Optional[SqlExpressionNode]:
-        """Build SqlStringExpression from WhereFilterSpec."""
+    def _render_where_constraint_expr(
+        self, filter_specs: Sequence[WhereFilterSpec], source_alias: Optional[str] = None
+    ) -> Optional[SqlExpressionNode]:
+        """Build SqlStringExpression from WhereFilterSpec.
+
+        `source_alias` is the source with all of the columns in the filters, or `None` if there are several sources.
+        """
         filter_key_to_string_expression: dict[tuple[str, tuple[tuple[str, object], ...]], SqlStringExpression] = {}
         for filter_spec in filter_specs:
             # Key deterministically on sorted bind-parameter items so identical parameter sets in different
@@ -1439,11 +1450,25 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             column_associations_in_where_sql = CreateColumnAssociations(
                 column_association_resolver=self._column_association_resolver
             ).transform(instance_spec_set)
+            used_columns = tuple(
+                column_association.column_name for column_association in column_associations_in_where_sql
+            )
+            sql_name_to_column = {mark_name_in_filter(column_name): column_name for column_name in used_columns}
+            split_sql = filter_spec.where_sql_split_at_columns
+            columns_are_known = source_alias is not None and set(split_sql[1::2]) == set(sql_name_to_column)
             filter_key_to_string_expression[filter_key] = SqlStringExpression.create(
                 sql_expr=filter_spec.where_sql,
-                used_columns=tuple(
-                    column_association.column_name for column_association in column_associations_in_where_sql
-                ),
+                used_columns=used_columns,
+                text_around_columns=split_sql[::2] if columns_are_known else (),
+                columns=tuple(
+                    SqlColumnReferenceExpression.create(
+                        SqlColumnReference(table_alias=source_alias, column_name=sql_name_to_column[sql_name]),
+                        should_render_table_alias=False,
+                    )
+                    for sql_name in split_sql[1::2]
+                )
+                if source_alias is not None and columns_are_known
+                else (),
                 bind_parameter_set=filter_spec.bind_parameters,
                 # Where-filter SQL is raw text, so require parenthesis to avoid operator precedence issues when combined
                 # with other expressions.

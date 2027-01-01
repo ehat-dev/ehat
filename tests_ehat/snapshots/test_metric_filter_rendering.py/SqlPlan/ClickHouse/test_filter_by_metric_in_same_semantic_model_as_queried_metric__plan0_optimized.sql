@@ -13,26 +13,17 @@ WITH sma_28009_cte AS (
 )
 
 SELECT
-  COUNT(DISTINCT __bookers) AS bookers
-FROM (
+  COUNT(DISTINCT sma_28009_cte.__bookers) AS bookers
+FROM sma_28009_cte
+LEFT OUTER JOIN (
   SELECT
-    bookers AS __bookers
-  FROM (
-    SELECT
-      subq_29.guest__booking_value AS guest__booking_value
-      , sma_28009_cte.__bookers AS bookers
-    FROM sma_28009_cte
-    LEFT OUTER JOIN (
-      SELECT
-        guest
-        , SUM(__booking_value) AS guest__booking_value
-      FROM sma_28009_cte
-      GROUP BY
-        guest
-    ) subq_29
-    ON
-      sma_28009_cte.guest = subq_29.guest
-  ) subq_31
-  WHERE guest__booking_value > 1.00
-) subq_32
+    guest
+    , SUM(__booking_value) AS guest__booking_value
+  FROM sma_28009_cte
+  GROUP BY
+    guest
+) subq_29
+ON
+  sma_28009_cte.guest = subq_29.guest
+WHERE subq_29.guest__booking_value > 1.00
 SETTINGS join_use_nulls = 1

@@ -32,16 +32,11 @@ FROM (
       FROM pfe_8_cte
       INNER JOIN (
         SELECT
-          metric_time__day
-          , SUM(__bookings) AS __bookings
-        FROM (
-          SELECT
-            toStartOfDay(ds) AS metric_time__day
-            , 1 AS __bookings
-          FROM ***************************.fct_bookings bookings_source_src_28000
-        ) subq_24
+          toStartOfDay(ds) AS metric_time__day
+          , SUM(1) AS __bookings
+        FROM ***************************.fct_bookings bookings_source_src_28000
         GROUP BY
-          metric_time__day
+          toStartOfDay(ds)
       ) subq_25
       ON
         addDays(pfe_8_cte.metric_time__day, -5) = subq_25.metric_time__day

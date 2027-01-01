@@ -7,15 +7,10 @@ SELECT
   , COALESCE(__bookings_fill_nulls_with_0, 0) AS bookings_fill_nulls_with_0
 FROM (
   SELECT
-    booking__paid_at__day
-    , SUM(__bookings_fill_nulls_with_0) AS __bookings_fill_nulls_with_0
-  FROM (
-    SELECT
-      toStartOfDay(paid_at) AS booking__paid_at__day
-      , 1 AS __bookings_fill_nulls_with_0
-    FROM ***************************.fct_bookings bookings_source_src_28000
-  ) subq_9
+    toStartOfDay(paid_at) AS booking__paid_at__day
+    , SUM(1) AS __bookings_fill_nulls_with_0
+  FROM ***************************.fct_bookings bookings_source_src_28000
   GROUP BY
-    booking__paid_at__day
+    toStartOfDay(paid_at)
 ) subq_10
 SETTINGS join_use_nulls = 1

@@ -40,21 +40,8 @@ FROM (
       metric_time__day
       , user__home_state_latest
       , SUM(__visits) AS __visits
-    FROM (
-      SELECT
-        visits AS __visits
-        , user__home_state_latest
-        , metric_time__day
-      FROM (
-        SELECT
-          metric_time__day
-          , visit__referrer_id
-          , user__home_state_latest
-          , __visits AS visits
-        FROM jso_2_cte
-      ) subq_31
-      WHERE visit__referrer_id = '123456'
-    ) subq_32
+    FROM jso_2_cte
+    WHERE visit__referrer_id = '123456'
     GROUP BY
       metric_time__day
       , user__home_state_latest
@@ -65,98 +52,85 @@ FROM (
       , user__home_state_latest
       , SUM(__buys) AS __buys
     FROM (
-      SELECT
-        buys AS __buys
-        , user__home_state_latest
-        , metric_time__day
-      FROM (
+      SELECT DISTINCT
+        FIRST_VALUE(jso_2_cte.__visits) OVER (
+          PARTITION BY
+            subq_40.user
+            , subq_40.metric_time__day
+            , subq_40.mf_internal_uuid
+          ORDER BY
+            jso_2_cte.metric_time__day DESC
+            , jso_2_cte.user__home_state_latest
+            , jso_2_cte.visit__referrer_id
+          ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+        ) AS __visits
+        , FIRST_VALUE(jso_2_cte.visit__referrer_id) OVER (
+          PARTITION BY
+            subq_40.user
+            , subq_40.metric_time__day
+            , subq_40.mf_internal_uuid
+          ORDER BY
+            jso_2_cte.metric_time__day DESC
+            , jso_2_cte.user__home_state_latest
+            , jso_2_cte.visit__referrer_id
+          ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+        ) AS visit__referrer_id
+        , FIRST_VALUE(jso_2_cte.user__home_state_latest) OVER (
+          PARTITION BY
+            subq_40.user
+            , subq_40.metric_time__day
+            , subq_40.mf_internal_uuid
+          ORDER BY
+            jso_2_cte.metric_time__day DESC
+            , jso_2_cte.user__home_state_latest
+            , jso_2_cte.visit__referrer_id
+          ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+        ) AS user__home_state_latest
+        , FIRST_VALUE(jso_2_cte.metric_time__day) OVER (
+          PARTITION BY
+            subq_40.user
+            , subq_40.metric_time__day
+            , subq_40.mf_internal_uuid
+          ORDER BY
+            jso_2_cte.metric_time__day DESC
+            , jso_2_cte.user__home_state_latest
+            , jso_2_cte.visit__referrer_id
+          ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+        ) AS metric_time__day
+        , FIRST_VALUE(jso_2_cte.user) OVER (
+          PARTITION BY
+            subq_40.user
+            , subq_40.metric_time__day
+            , subq_40.mf_internal_uuid
+          ORDER BY
+            jso_2_cte.metric_time__day DESC
+            , jso_2_cte.user__home_state_latest
+            , jso_2_cte.visit__referrer_id
+          ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+        ) AS user
+        , subq_40.mf_internal_uuid AS mf_internal_uuid
+        , subq_40.__buys AS __buys
+      FROM jso_2_cte
+      INNER JOIN (
         SELECT
-          metric_time__day
-          , visit__referrer_id
-          , user__home_state_latest
-          , __buys AS buys
-        FROM (
-          SELECT DISTINCT
-            FIRST_VALUE(jso_2_cte.__visits) OVER (
-              PARTITION BY
-                subq_40.user
-                , subq_40.metric_time__day
-                , subq_40.mf_internal_uuid
-              ORDER BY
-                jso_2_cte.metric_time__day DESC
-                , jso_2_cte.user__home_state_latest
-                , jso_2_cte.visit__referrer_id
-              ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-            ) AS __visits
-            , FIRST_VALUE(jso_2_cte.visit__referrer_id) OVER (
-              PARTITION BY
-                subq_40.user
-                , subq_40.metric_time__day
-                , subq_40.mf_internal_uuid
-              ORDER BY
-                jso_2_cte.metric_time__day DESC
-                , jso_2_cte.user__home_state_latest
-                , jso_2_cte.visit__referrer_id
-              ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-            ) AS visit__referrer_id
-            , FIRST_VALUE(jso_2_cte.user__home_state_latest) OVER (
-              PARTITION BY
-                subq_40.user
-                , subq_40.metric_time__day
-                , subq_40.mf_internal_uuid
-              ORDER BY
-                jso_2_cte.metric_time__day DESC
-                , jso_2_cte.user__home_state_latest
-                , jso_2_cte.visit__referrer_id
-              ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-            ) AS user__home_state_latest
-            , FIRST_VALUE(jso_2_cte.metric_time__day) OVER (
-              PARTITION BY
-                subq_40.user
-                , subq_40.metric_time__day
-                , subq_40.mf_internal_uuid
-              ORDER BY
-                jso_2_cte.metric_time__day DESC
-                , jso_2_cte.user__home_state_latest
-                , jso_2_cte.visit__referrer_id
-              ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-            ) AS metric_time__day
-            , FIRST_VALUE(jso_2_cte.user) OVER (
-              PARTITION BY
-                subq_40.user
-                , subq_40.metric_time__day
-                , subq_40.mf_internal_uuid
-              ORDER BY
-                jso_2_cte.metric_time__day DESC
-                , jso_2_cte.user__home_state_latest
-                , jso_2_cte.visit__referrer_id
-              ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-            ) AS user
-            , subq_40.mf_internal_uuid AS mf_internal_uuid
-            , subq_40.__buys AS __buys
-          FROM jso_2_cte
-          INNER JOIN (
-            SELECT
-              toStartOfDay(ds) AS metric_time__day
-              , user_id AS user
-              , 1 AS __buys
-              , generateUUIDv4() AS mf_internal_uuid
-            FROM ***************************.fct_buys buys_source_src_28000
-          ) subq_40
-          ON
-            (
-              jso_2_cte.user = subq_40.user
-            ) AND (
-              (
-                jso_2_cte.metric_time__day <= subq_40.metric_time__day
-              ) AND (
-                jso_2_cte.metric_time__day > addDays(subq_40.metric_time__day, -7)
-              )
-            )
-        ) subq_41
-      ) subq_42
-      WHERE visit__referrer_id = '123456'
-    ) subq_43
+          toStartOfDay(ds) AS metric_time__day
+          , user_id AS user
+          , 1 AS __buys
+          , generateUUIDv4() AS mf_internal_uuid
+        FROM ***************************.fct_buys buys_source_src_28000
+      ) subq_40
+      ON
+        (
+          jso_2_cte.user = subq_40.user
+        ) AND (
+          (
+            jso_2_cte.metric_time__day <= subq_40.metric_time__day
+          ) AND (
+            jso_2_cte.metric_time__day > addDays(subq_40.metric_time__day, -7)
+          )
+        )
+    ) subq_41
+    WHERE visit__referrer_id = '123456'
     GROUP BY
       metric_time__day
       , user__home_state_latest

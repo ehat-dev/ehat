@@ -8,16 +8,11 @@ SELECT
 FROM ***************************.mf_time_spine_hour time_spine_src_28005
 LEFT OUTER JOIN (
   SELECT
-    metric_time__hour
-    , SUM(__subdaily_join_to_time_spine_metric) AS __subdaily_join_to_time_spine_metric
-  FROM (
-    SELECT
-      toStartOfHour(archived_at) AS metric_time__hour
-      , 1 AS __subdaily_join_to_time_spine_metric
-    FROM ***************************.dim_users users_ds_source_src_28000
-  ) subq_14
+    toStartOfHour(archived_at) AS metric_time__hour
+    , SUM(1) AS __subdaily_join_to_time_spine_metric
+  FROM ***************************.dim_users users_ds_source_src_28000
   GROUP BY
-    metric_time__hour
+    toStartOfHour(archived_at)
 ) subq_15
 ON
   time_spine_src_28005.ts = subq_15.metric_time__hour

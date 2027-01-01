@@ -7,35 +7,29 @@ docstring:
   TODO: support metric time pushdown
 sql_engine: Databricks
 ---
+-- Join Standard Outputs
+-- Select: ['__bookings', 'listing__country_latest', 'metric_time__day']
 -- Constrain Output with WHERE
 -- Select: ['__bookings', 'listing__country_latest']
 -- Aggregate Inputs for Simple Metrics
 -- Compute Metrics via Expressions
 -- Write to DataTable
 SELECT
-  listing__country_latest
-  , SUM(bookings) AS bookings
+  listings_latest_src_28000.country AS listing__country_latest
+  , SUM(subq_12.__bookings) AS bookings
 FROM (
-  -- Join Standard Outputs
-  -- Select: ['__bookings', 'listing__country_latest', 'metric_time__day']
+  -- Read Elements From Semantic Model 'bookings_source'
+  -- Metric Time Dimension 'ds'
   SELECT
-    subq_12.metric_time__day AS metric_time__day
-    , listings_latest_src_28000.country AS listing__country_latest
-    , subq_12.__bookings AS bookings
-  FROM (
-    -- Read Elements From Semantic Model 'bookings_source'
-    -- Metric Time Dimension 'ds'
-    SELECT
-      DATE_TRUNC('day', ds) AS metric_time__day
-      , listing_id AS listing
-      , 1 AS __bookings
-    FROM ***************************.fct_bookings bookings_source_src_28000
-  ) subq_12
-  LEFT OUTER JOIN
-    ***************************.dim_listings_latest listings_latest_src_28000
-  ON
-    subq_12.listing = listings_latest_src_28000.listing_id
-) subq_17
-WHERE metric_time__day = '2024-01-01'
+    DATE_TRUNC('day', ds) AS metric_time__day
+    , listing_id AS listing
+    , 1 AS __bookings
+  FROM ***************************.fct_bookings bookings_source_src_28000
+) subq_12
+LEFT OUTER JOIN
+  ***************************.dim_listings_latest listings_latest_src_28000
+ON
+  subq_12.listing = listings_latest_src_28000.listing_id
+WHERE subq_12.metric_time__day = '2024-01-01'
 GROUP BY
-  listing__country_latest
+  listings_latest_src_28000.country

@@ -219,7 +219,7 @@ FROM (
                     SELECT
                       cte_2.ds__day AS ds__day
                       , CASE
-                        WHEN DATEADD(day, (cte_2.ds__day__row_number - 1), subq_8.ds__alien_day__first_value__lead) <= subq_8.ds__alien_day__last_value__lead
+                        WHEN (DATEADD(day, (cte_2.ds__day__row_number - 1), subq_8.ds__alien_day__first_value__lead)) <= subq_8.ds__alien_day__last_value__lead
                           THEN DATEADD(day, (cte_2.ds__day__row_number - 1), subq_8.ds__alien_day__first_value__lead)
                         ELSE NULL
                       END AS ds__day__lead

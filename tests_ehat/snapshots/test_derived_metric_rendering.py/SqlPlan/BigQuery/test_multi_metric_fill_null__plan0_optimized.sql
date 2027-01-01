@@ -19,41 +19,31 @@ FROM (
       metric_time__day
       , COALESCE(__bookings_fill_nulls_with_0_without_time_spine, 0) AS bookings_fill_nulls_with_0_without_time_spine
     FROM (
+      -- Read Elements From Semantic Model 'bookings_source'
+      -- Metric Time Dimension 'ds'
+      -- Select: ['__bookings_fill_nulls_with_0_without_time_spine', 'metric_time__day']
+      -- Select: ['__bookings_fill_nulls_with_0_without_time_spine', 'metric_time__day']
       -- Aggregate Inputs for Simple Metrics
       SELECT
-        metric_time__day
-        , SUM(__bookings_fill_nulls_with_0_without_time_spine) AS __bookings_fill_nulls_with_0_without_time_spine
-      FROM (
-        -- Read Elements From Semantic Model 'bookings_source'
-        -- Metric Time Dimension 'ds'
-        -- Select: ['__bookings_fill_nulls_with_0_without_time_spine', 'metric_time__day']
-        -- Select: ['__bookings_fill_nulls_with_0_without_time_spine', 'metric_time__day']
-        SELECT
-          TIMESTAMP_TRUNC(ds, day) AS metric_time__day
-          , 1 AS __bookings_fill_nulls_with_0_without_time_spine
-        FROM ***************************.fct_bookings bookings_source_src_28000
-      ) subq_17
+        TIMESTAMP_TRUNC(ds, day) AS metric_time__day
+        , SUM(1) AS __bookings_fill_nulls_with_0_without_time_spine
+      FROM ***************************.fct_bookings bookings_source_src_28000
       GROUP BY
         metric_time__day
     ) subq_18
   ) subq_19
 ) subq_20
 FULL OUTER JOIN (
+  -- Read Elements From Semantic Model 'listings_latest'
+  -- Metric Time Dimension 'ds'
+  -- Select: ['__listings', 'metric_time__day']
+  -- Select: ['__listings', 'metric_time__day']
   -- Aggregate Inputs for Simple Metrics
   -- Compute Metrics via Expressions
   SELECT
-    metric_time__day
-    , SUM(__listings) AS listings
-  FROM (
-    -- Read Elements From Semantic Model 'listings_latest'
-    -- Metric Time Dimension 'ds'
-    -- Select: ['__listings', 'metric_time__day']
-    -- Select: ['__listings', 'metric_time__day']
-    SELECT
-      TIMESTAMP_TRUNC(created_at, day) AS metric_time__day
-      , 1 AS __listings
-    FROM ***************************.dim_listings_latest listings_latest_src_28000
-  ) subq_24
+    TIMESTAMP_TRUNC(created_at, day) AS metric_time__day
+    , SUM(1) AS listings
+  FROM ***************************.dim_listings_latest listings_latest_src_28000
   GROUP BY
     metric_time__day
 ) subq_26

@@ -7,46 +7,22 @@ docstring:
 sql_engine: ClickHouse
 ---
 SELECT
-  metric_time__day
-  , booking__is_instant
-  , __bookings_join_to_time_spine AS bookings_join_to_time_spine
-FROM (
+  time_spine_src_28006.ds AS metric_time__day
+  , subq_18.booking__is_instant AS booking__is_instant
+  , subq_18.__bookings_join_to_time_spine AS bookings_join_to_time_spine
+FROM ***************************.mf_time_spine time_spine_src_28006
+LEFT OUTER JOIN (
   SELECT
-    bookings_join_to_time_spine AS __bookings_join_to_time_spine
-    , booking__is_instant
-    , metric_time__day
-  FROM (
-    SELECT
-      time_spine_src_28006.ds AS metric_time__day
-      , subq_18.booking__is_instant AS booking__is_instant
-      , subq_18.__bookings_join_to_time_spine AS bookings_join_to_time_spine
-    FROM ***************************.mf_time_spine time_spine_src_28006
-    LEFT OUTER JOIN (
-      SELECT
-        metric_time__day
-        , booking__is_instant
-        , SUM(__bookings_join_to_time_spine) AS __bookings_join_to_time_spine
-      FROM (
-        SELECT
-          bookings_join_to_time_spine AS __bookings_join_to_time_spine
-          , booking__is_instant
-          , metric_time__day
-        FROM (
-          SELECT
-            toStartOfDay(ds) AS metric_time__day
-            , is_instant AS booking__is_instant
-            , 1 AS bookings_join_to_time_spine
-          FROM ***************************.fct_bookings bookings_source_src_28000
-        ) subq_15
-        WHERE booking__is_instant
-      ) subq_16
-      GROUP BY
-        metric_time__day
-        , booking__is_instant
-    ) subq_18
-    ON
-      time_spine_src_28006.ds = subq_18.metric_time__day
-  ) subq_23
-  WHERE booking__is_instant
-) subq_24
+    toStartOfDay(ds) AS metric_time__day
+    , is_instant AS booking__is_instant
+    , SUM(1) AS __bookings_join_to_time_spine
+  FROM ***************************.fct_bookings bookings_source_src_28000
+  WHERE is_instant
+  GROUP BY
+    toStartOfDay(ds)
+    , is_instant
+) subq_18
+ON
+  time_spine_src_28006.ds = subq_18.metric_time__day
+WHERE subq_18.booking__is_instant
 SETTINGS join_use_nulls = 1

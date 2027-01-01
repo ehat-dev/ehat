@@ -804,7 +804,7 @@ FROM (
                 ) subq_0
               ) subq_11
               ON
-                subq_15.metric_time__day = DATE_ADD(CAST(subq_11.metric_time__day AS DATETIME), INTERVAL 1 month)
+                subq_15.metric_time__day = (DATE_ADD(CAST(subq_11.metric_time__day AS DATETIME), INTERVAL 1 month))
             ) subq_16
           ) subq_17
         ) subq_18

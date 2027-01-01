@@ -31,21 +31,15 @@ FROM (
     , MAX(subq_25.__visits) AS __visits
     , MAX(subq_37.__buys) AS __buys
   FROM (
+    -- Read From CTE For node_id=sma_28019
+    -- Select: ['__visits', 'visit__referrer_id', 'metric_time__day']
     -- Constrain Output with WHERE
     -- Select: ['__visits', 'metric_time__day']
     -- Aggregate Inputs for Simple Metrics
     SELECT
       metric_time__day
-      , SUM(visits) AS __visits
-    FROM (
-      -- Read From CTE For node_id=sma_28019
-      -- Select: ['__visits', 'visit__referrer_id', 'metric_time__day']
-      SELECT
-        metric_time__day
-        , visit__referrer_id
-        , __visits AS visits
-      FROM sma_28019_cte
-    ) subq_22
+      , SUM(__visits) AS __visits
+    FROM sma_28019_cte
     WHERE visit__referrer_id = 'ref_id_01'
     GROUP BY
       metric_time__day
@@ -104,23 +98,16 @@ FROM (
         , subq_32.mf_internal_uuid AS mf_internal_uuid
         , subq_32.__buys AS __buys
       FROM (
+        -- Read From CTE For node_id=sma_28019
+        -- Select: ['__visits', 'visit__referrer_id', 'metric_time__day', 'user']
         -- Constrain Output with WHERE
         -- Select: ['__visits', 'visit__referrer_id', 'metric_time__day', 'user']
         SELECT
           metric_time__day
-          , subq_27."user"
+          , sma_28019_cte."user"
           , visit__referrer_id
-          , visits AS __visits
-        FROM (
-          -- Read From CTE For node_id=sma_28019
-          -- Select: ['__visits', 'visit__referrer_id', 'metric_time__day', 'user']
-          SELECT
-            metric_time__day
-            , sma_28019_cte."user"
-            , visit__referrer_id
-            , __visits AS visits
-          FROM sma_28019_cte
-        ) subq_27
+          , __visits
+        FROM sma_28019_cte
         WHERE visit__referrer_id = 'ref_id_01'
       ) subq_29
       INNER JOIN (

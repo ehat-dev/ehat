@@ -28,20 +28,8 @@ FROM (
       metric_time__day
       , visit__referrer_id
       , SUM(__visits) AS __visits
-    FROM (
-      SELECT
-        visits AS __visits
-        , visit__referrer_id
-        , metric_time__day
-      FROM (
-        SELECT
-          metric_time__day
-          , visit__referrer_id
-          , __visits AS visits
-        FROM sma_28019_cte
-      ) subq_22
-      WHERE visit__referrer_id = 'ref_id_01'
-    ) subq_23
+    FROM sma_28019_cte
+    WHERE visit__referrer_id = 'ref_id_01'
     GROUP BY
       metric_time__day
       , visit__referrer_id
@@ -52,78 +40,66 @@ FROM (
       , visit__referrer_id
       , SUM(__buys) AS __buys
     FROM (
-      SELECT
-        buys AS __buys
-        , visit__referrer_id
-        , metric_time__day
-      FROM (
+      SELECT DISTINCT
+        FIRST_VALUE(sma_28019_cte.__visits) OVER (
+          PARTITION BY
+            subq_31.user
+            , subq_31.metric_time__day
+            , subq_31.mf_internal_uuid
+          ORDER BY
+            sma_28019_cte.metric_time__day DESC
+            , sma_28019_cte.visit__referrer_id
+          ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+        ) AS __visits
+        , FIRST_VALUE(sma_28019_cte.visit__referrer_id) OVER (
+          PARTITION BY
+            subq_31.user
+            , subq_31.metric_time__day
+            , subq_31.mf_internal_uuid
+          ORDER BY
+            sma_28019_cte.metric_time__day DESC
+            , sma_28019_cte.visit__referrer_id
+          ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+        ) AS visit__referrer_id
+        , FIRST_VALUE(sma_28019_cte.metric_time__day) OVER (
+          PARTITION BY
+            subq_31.user
+            , subq_31.metric_time__day
+            , subq_31.mf_internal_uuid
+          ORDER BY
+            sma_28019_cte.metric_time__day DESC
+            , sma_28019_cte.visit__referrer_id
+          ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+        ) AS metric_time__day
+        , FIRST_VALUE(sma_28019_cte.user) OVER (
+          PARTITION BY
+            subq_31.user
+            , subq_31.metric_time__day
+            , subq_31.mf_internal_uuid
+          ORDER BY
+            sma_28019_cte.metric_time__day DESC
+            , sma_28019_cte.visit__referrer_id
+          ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+        ) AS user
+        , subq_31.mf_internal_uuid AS mf_internal_uuid
+        , subq_31.__buys AS __buys
+      FROM sma_28019_cte
+      INNER JOIN (
         SELECT
-          metric_time__day
-          , visit__referrer_id
-          , __buys AS buys
-        FROM (
-          SELECT DISTINCT
-            FIRST_VALUE(sma_28019_cte.__visits) OVER (
-              PARTITION BY
-                subq_31.user
-                , subq_31.metric_time__day
-                , subq_31.mf_internal_uuid
-              ORDER BY
-                sma_28019_cte.metric_time__day DESC
-                , sma_28019_cte.visit__referrer_id
-              ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-            ) AS __visits
-            , FIRST_VALUE(sma_28019_cte.visit__referrer_id) OVER (
-              PARTITION BY
-                subq_31.user
-                , subq_31.metric_time__day
-                , subq_31.mf_internal_uuid
-              ORDER BY
-                sma_28019_cte.metric_time__day DESC
-                , sma_28019_cte.visit__referrer_id
-              ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-            ) AS visit__referrer_id
-            , FIRST_VALUE(sma_28019_cte.metric_time__day) OVER (
-              PARTITION BY
-                subq_31.user
-                , subq_31.metric_time__day
-                , subq_31.mf_internal_uuid
-              ORDER BY
-                sma_28019_cte.metric_time__day DESC
-                , sma_28019_cte.visit__referrer_id
-              ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-            ) AS metric_time__day
-            , FIRST_VALUE(sma_28019_cte.user) OVER (
-              PARTITION BY
-                subq_31.user
-                , subq_31.metric_time__day
-                , subq_31.mf_internal_uuid
-              ORDER BY
-                sma_28019_cte.metric_time__day DESC
-                , sma_28019_cte.visit__referrer_id
-              ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-            ) AS user
-            , subq_31.mf_internal_uuid AS mf_internal_uuid
-            , subq_31.__buys AS __buys
-          FROM sma_28019_cte
-          INNER JOIN (
-            SELECT
-              toStartOfDay(ds) AS metric_time__day
-              , user_id AS user
-              , 1 AS __buys
-              , generateUUIDv4() AS mf_internal_uuid
-            FROM ***************************.fct_buys buys_source_src_28000
-          ) subq_31
-          ON
-            (
-              sma_28019_cte.user = subq_31.user
-            ) AND (
-              (sma_28019_cte.metric_time__day <= subq_31.metric_time__day)
-            )
-        ) subq_32
-      ) subq_33
-      WHERE visit__referrer_id = 'ref_id_01'
-    ) subq_34
+          toStartOfDay(ds) AS metric_time__day
+          , user_id AS user
+          , 1 AS __buys
+          , generateUUIDv4() AS mf_internal_uuid
+        FROM ***************************.fct_buys buys_source_src_28000
+      ) subq_31
+      ON
+        (
+          sma_28019_cte.user = subq_31.user
+        ) AND (
+          (sma_28019_cte.metric_time__day <= subq_31.metric_time__day)
+        )
+    ) subq_32
+    WHERE visit__referrer_id = 'ref_id_01'
     GROUP BY
       metric_time__day
       , visit__referrer_id

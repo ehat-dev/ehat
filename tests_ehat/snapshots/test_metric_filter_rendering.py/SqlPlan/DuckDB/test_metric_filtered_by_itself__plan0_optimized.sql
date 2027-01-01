@@ -4,6 +4,8 @@ docstring:
   Tests a query for a metric that filters by the same metric.
 sql_engine: DuckDB
 ---
+-- Join Standard Outputs
+-- Select: ['__bookers', 'listing__bookers']
 -- Constrain Output with WHERE
 -- Select: ['__bookers']
 -- Aggregate Inputs for Simple Metrics
@@ -19,29 +21,22 @@ WITH sma_28009_cte AS (
 )
 
 SELECT
-  COUNT(DISTINCT bookers) AS bookers
-FROM (
-  -- Join Standard Outputs
-  -- Select: ['__bookers', 'listing__bookers']
+  COUNT(DISTINCT sma_28009_cte.__bookers) AS bookers
+FROM sma_28009_cte
+LEFT OUTER JOIN (
+  -- Read From CTE For node_id=sma_28009
+  -- Select: ['__bookers', 'listing']
+  -- Select: ['__bookers', 'listing']
+  -- Aggregate Inputs for Simple Metrics
+  -- Compute Metrics via Expressions
+  -- Select: ['listing', 'listing__bookers']
   SELECT
-    subq_29.listing__bookers AS listing__bookers
-    , sma_28009_cte.__bookers AS bookers
+    listing
+    , COUNT(DISTINCT __bookers) AS listing__bookers
   FROM sma_28009_cte
-  LEFT OUTER JOIN (
-    -- Read From CTE For node_id=sma_28009
-    -- Select: ['__bookers', 'listing']
-    -- Select: ['__bookers', 'listing']
-    -- Aggregate Inputs for Simple Metrics
-    -- Compute Metrics via Expressions
-    -- Select: ['listing', 'listing__bookers']
-    SELECT
-      listing
-      , COUNT(DISTINCT __bookers) AS listing__bookers
-    FROM sma_28009_cte
-    GROUP BY
-      listing
-  ) subq_29
-  ON
-    sma_28009_cte.listing = subq_29.listing
-) subq_31
-WHERE listing__bookers > 1.00
+  GROUP BY
+    listing
+) subq_29
+ON
+  sma_28009_cte.listing = subq_29.listing
+WHERE subq_29.listing__bookers > 1.00

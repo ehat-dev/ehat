@@ -10,41 +10,23 @@ SELECT
   , COALESCE(__bookings_fill_nulls_with_0, 0) AS bookings_fill_nulls_with_0
 FROM (
   SELECT
-    bookings_fill_nulls_with_0 AS __bookings_fill_nulls_with_0
-    , booking__is_instant
-    , metric_time__day
-  FROM (
+    subq_18.__bookings_fill_nulls_with_0 AS __bookings_fill_nulls_with_0
+    , subq_18.booking__is_instant AS booking__is_instant
+    , time_spine_src_28006.ds AS metric_time__day
+  FROM ***************************.mf_time_spine time_spine_src_28006
+  LEFT OUTER JOIN (
     SELECT
-      time_spine_src_28006.ds AS metric_time__day
-      , subq_18.booking__is_instant AS booking__is_instant
-      , subq_18.__bookings_fill_nulls_with_0 AS bookings_fill_nulls_with_0
-    FROM ***************************.mf_time_spine time_spine_src_28006
-    LEFT OUTER JOIN (
-      SELECT
-        metric_time__day
-        , booking__is_instant
-        , SUM(__bookings_fill_nulls_with_0) AS __bookings_fill_nulls_with_0
-      FROM (
-        SELECT
-          bookings_fill_nulls_with_0 AS __bookings_fill_nulls_with_0
-          , booking__is_instant
-          , metric_time__day
-        FROM (
-          SELECT
-            toStartOfDay(ds) AS metric_time__day
-            , is_instant AS booking__is_instant
-            , 1 AS bookings_fill_nulls_with_0
-          FROM ***************************.fct_bookings bookings_source_src_28000
-        ) subq_15
-        WHERE booking__is_instant
-      ) subq_16
-      GROUP BY
-        metric_time__day
-        , booking__is_instant
-    ) subq_18
-    ON
-      time_spine_src_28006.ds = subq_18.metric_time__day
-  ) subq_23
-  WHERE booking__is_instant
+      toStartOfDay(ds) AS metric_time__day
+      , is_instant AS booking__is_instant
+      , SUM(1) AS __bookings_fill_nulls_with_0
+    FROM ***************************.fct_bookings bookings_source_src_28000
+    WHERE is_instant
+    GROUP BY
+      toStartOfDay(ds)
+      , is_instant
+  ) subq_18
+  ON
+    time_spine_src_28006.ds = subq_18.metric_time__day
+  WHERE subq_18.booking__is_instant
 ) subq_24
 SETTINGS join_use_nulls = 1

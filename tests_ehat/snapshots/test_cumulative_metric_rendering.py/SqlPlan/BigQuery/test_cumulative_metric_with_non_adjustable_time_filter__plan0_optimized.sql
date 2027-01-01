@@ -8,6 +8,8 @@ docstring:
   input data in order to ensure the cumulative metric is correct.
 sql_engine: BigQuery
 ---
+-- Join Self Over Time Range
+-- Select: ['__bookers', 'metric_time__day']
 -- Constrain Output with WHERE
 -- Select: ['__bookers', 'metric_time__day']
 -- Aggregate Inputs for Simple Metrics
@@ -24,35 +26,28 @@ WITH sma_28009_cte AS (
 )
 
 SELECT
-  metric_time__day AS metric_time__day
-  , COUNT(DISTINCT bookers) AS every_two_days_bookers
-FROM (
-  -- Join Self Over Time Range
-  -- Select: ['__bookers', 'metric_time__day']
+  subq_14.ds AS metric_time__day
+  , COUNT(DISTINCT sma_28009_cte.__bookers) AS every_two_days_bookers
+FROM ***************************.mf_time_spine subq_14
+INNER JOIN (
+  -- Read From CTE For node_id=sma_28009
+  -- Select: ['metric_time__day']
   SELECT
-    subq_14.ds AS metric_time__day
-    , sma_28009_cte.__bookers AS bookers
-  FROM ***************************.mf_time_spine subq_14
-  INNER JOIN (
-    -- Read From CTE For node_id=sma_28009
-    -- Select: ['metric_time__day']
-    SELECT
-      metric_time__day
-    FROM sma_28009_cte
-    GROUP BY
-      metric_time__day
-  ) subq_16
-  ON
-    (
-      subq_16.metric_time__day <= subq_14.ds
-    ) AND (
-      subq_16.metric_time__day > DATE_SUB(CAST(subq_14.ds AS DATETIME), INTERVAL 2 day)
-    )
-  INNER JOIN
-    sma_28009_cte
-  ON
-    subq_16.metric_time__day = sma_28009_cte.metric_time__day
-) subq_18
-WHERE metric_time__day = '2020-01-03' or metric_time__day = '2020-01-07'
+    metric_time__day
+  FROM sma_28009_cte
+  GROUP BY
+    metric_time__day
+) subq_16
+ON
+  (
+    subq_16.metric_time__day <= subq_14.ds
+  ) AND (
+    subq_16.metric_time__day > DATE_SUB(CAST(subq_14.ds AS DATETIME), INTERVAL 2 day)
+  )
+INNER JOIN
+  sma_28009_cte
+ON
+  subq_16.metric_time__day = sma_28009_cte.metric_time__day
+WHERE subq_14.ds = '2020-01-03' or subq_14.ds = '2020-01-07'
 GROUP BY
   metric_time__day

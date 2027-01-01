@@ -15,22 +15,17 @@ FROM (
     , subq_16.__archived_users AS archived_users
   FROM ***************************.mf_time_spine_hour time_spine_src_28005
   INNER JOIN (
+    -- Read Elements From Semantic Model 'users_ds_source'
+    -- Metric Time Dimension 'archived_at'
+    -- Select: ['__archived_users', 'metric_time__hour']
+    -- Select: ['__archived_users', 'metric_time__hour']
     -- Aggregate Inputs for Simple Metrics
     SELECT
-      metric_time__hour
-      , SUM(__archived_users) AS __archived_users
-    FROM (
-      -- Read Elements From Semantic Model 'users_ds_source'
-      -- Metric Time Dimension 'archived_at'
-      -- Select: ['__archived_users', 'metric_time__hour']
-      -- Select: ['__archived_users', 'metric_time__hour']
-      SELECT
-        DATE_TRUNC('hour', archived_at) AS metric_time__hour
-        , 1 AS __archived_users
-      FROM ***************************.dim_users users_ds_source_src_28000
-    ) subq_15
+      DATE_TRUNC('hour', archived_at) AS metric_time__hour
+      , SUM(1) AS __archived_users
+    FROM ***************************.dim_users users_ds_source_src_28000
     GROUP BY
-      metric_time__hour
+      DATE_TRUNC('hour', archived_at)
   ) subq_16
   ON
     DATE_TRUNC('hour', time_spine_src_28005.ts) = subq_16.metric_time__hour

@@ -9,50 +9,39 @@ SELECT
   subq_23.metric_time__day AS metric_time__day
   , subq_18.__bookings_join_to_time_spine_with_tiered_filters AS bookings_join_to_time_spine_with_tiered_filters
 FROM (
+  -- Read From Time Spine 'mf_time_spine'
+  -- Change Column Aliases
+  -- Select: ['metric_time__day', 'booking__ds__month']
   -- Constrain Output with WHERE
   -- Select: ['metric_time__day']
   SELECT
-    metric_time__day
-  FROM (
-    -- Read From Time Spine 'mf_time_spine'
-    -- Change Column Aliases
-    -- Select: ['metric_time__day', 'booking__ds__month']
-    SELECT
-      ds AS metric_time__day
-      , TIMESTAMP_TRUNC(ds, month) AS booking__ds__month
-    FROM ***************************.mf_time_spine time_spine_src_28006
-  ) subq_21
+    ds AS metric_time__day
+  FROM ***************************.mf_time_spine time_spine_src_28006
   WHERE (
-    metric_time__day >= '2020-01-02'
+    ds >= '2020-01-02'
   ) AND (
-    metric_time__day <= '2020-01-02'
+    ds <= '2020-01-02'
   ) AND (
-    booking__ds__month > '2020-01-01'
+    TIMESTAMP_TRUNC(ds, month) > '2020-01-01'
   )
 ) subq_23
 LEFT OUTER JOIN (
+  -- Read Elements From Semantic Model 'bookings_source'
+  -- Metric Time Dimension 'ds'
+  -- Select: ['__bookings_join_to_time_spine_with_tiered_filters', 'metric_time__day', 'booking__ds__month']
   -- Constrain Output with WHERE
   -- Select: ['__bookings_join_to_time_spine_with_tiered_filters', 'metric_time__day']
   -- Aggregate Inputs for Simple Metrics
   SELECT
-    metric_time__day
-    , SUM(bookings_join_to_time_spine_with_tiered_filters) AS __bookings_join_to_time_spine_with_tiered_filters
-  FROM (
-    -- Read Elements From Semantic Model 'bookings_source'
-    -- Metric Time Dimension 'ds'
-    -- Select: ['__bookings_join_to_time_spine_with_tiered_filters', 'metric_time__day', 'booking__ds__month']
-    SELECT
-      TIMESTAMP_TRUNC(ds, month) AS booking__ds__month
-      , TIMESTAMP_TRUNC(ds, day) AS metric_time__day
-      , 1 AS bookings_join_to_time_spine_with_tiered_filters
-    FROM ***************************.fct_bookings bookings_source_src_28000
-  ) subq_15
+    TIMESTAMP_TRUNC(ds, day) AS metric_time__day
+    , SUM(1) AS __bookings_join_to_time_spine_with_tiered_filters
+  FROM ***************************.fct_bookings bookings_source_src_28000
   WHERE (
-    metric_time__day >= '2020-01-02'
+    TIMESTAMP_TRUNC(ds, day) >= '2020-01-02'
   ) AND (
-    metric_time__day <= '2020-01-02'
+    TIMESTAMP_TRUNC(ds, day) <= '2020-01-02'
   ) AND (
-    booking__ds__month > '2020-01-01'
+    TIMESTAMP_TRUNC(ds, month) > '2020-01-01'
   )
   GROUP BY
     metric_time__day

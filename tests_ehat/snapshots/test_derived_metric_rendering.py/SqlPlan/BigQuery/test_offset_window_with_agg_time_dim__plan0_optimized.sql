@@ -5,20 +5,15 @@ sql_engine: BigQuery
 -- Compute Metrics via Expressions
 -- Write to DataTable
 WITH am_2_cte AS (
+  -- Read Elements From Semantic Model 'bookings_source'
+  -- Metric Time Dimension 'ds'
+  -- Select: ['__bookings', 'booking__ds__day']
+  -- Select: ['__bookings', 'booking__ds__day']
   -- Aggregate Inputs for Simple Metrics
   SELECT
-    booking__ds__day
-    , SUM(__bookings) AS __bookings
-  FROM (
-    -- Read Elements From Semantic Model 'bookings_source'
-    -- Metric Time Dimension 'ds'
-    -- Select: ['__bookings', 'booking__ds__day']
-    -- Select: ['__bookings', 'booking__ds__day']
-    SELECT
-      TIMESTAMP_TRUNC(ds, day) AS booking__ds__day
-      , 1 AS __bookings
-    FROM ***************************.fct_bookings bookings_source_src_28000
-  ) subq_21
+    TIMESTAMP_TRUNC(ds, day) AS booking__ds__day
+    , SUM(1) AS __bookings
+  FROM ***************************.fct_bookings bookings_source_src_28000
   GROUP BY
     booking__ds__day
 )

@@ -4,6 +4,8 @@ docstring:
   Tests a query with a simple metric in the query-level where filter.
 sql_engine: Databricks
 ---
+-- Join Standard Outputs
+-- Select: ['__bookers', 'guest__booking_value']
 -- Constrain Output with WHERE
 -- Select: ['__bookers']
 -- Aggregate Inputs for Simple Metrics
@@ -20,29 +22,22 @@ WITH sma_28009_cte AS (
 )
 
 SELECT
-  COUNT(DISTINCT bookers) AS bookers
-FROM (
-  -- Join Standard Outputs
-  -- Select: ['__bookers', 'guest__booking_value']
+  COUNT(DISTINCT sma_28009_cte.__bookers) AS bookers
+FROM sma_28009_cte
+LEFT OUTER JOIN (
+  -- Read From CTE For node_id=sma_28009
+  -- Select: ['__booking_value', 'guest']
+  -- Select: ['__booking_value', 'guest']
+  -- Aggregate Inputs for Simple Metrics
+  -- Compute Metrics via Expressions
+  -- Select: ['guest', 'guest__booking_value']
   SELECT
-    subq_29.guest__booking_value AS guest__booking_value
-    , sma_28009_cte.__bookers AS bookers
+    guest
+    , SUM(__booking_value) AS guest__booking_value
   FROM sma_28009_cte
-  LEFT OUTER JOIN (
-    -- Read From CTE For node_id=sma_28009
-    -- Select: ['__booking_value', 'guest']
-    -- Select: ['__booking_value', 'guest']
-    -- Aggregate Inputs for Simple Metrics
-    -- Compute Metrics via Expressions
-    -- Select: ['guest', 'guest__booking_value']
-    SELECT
-      guest
-      , SUM(__booking_value) AS guest__booking_value
-    FROM sma_28009_cte
-    GROUP BY
-      guest
-  ) subq_29
-  ON
-    sma_28009_cte.guest = subq_29.guest
-) subq_31
-WHERE guest__booking_value > 1.00
+  GROUP BY
+    guest
+) subq_29
+ON
+  sma_28009_cte.guest = subq_29.guest
+WHERE subq_29.guest__booking_value > 1.00

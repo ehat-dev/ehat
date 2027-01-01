@@ -14,46 +14,38 @@ FROM (
     subq_32.metric_time__day AS metric_time__day
     , subq_26.__bookings_fill_nulls_with_0 AS __bookings_fill_nulls_with_0
   FROM (
+    -- Read From Time Spine 'mf_time_spine'
+    -- Change Column Aliases
+    -- Select: ['metric_time__day', 'metric_time__week']
     -- Constrain Output with WHERE
     -- Constrain Time Range to [2020-01-03T00:00:00, 2020-01-05T23:59:59]
     -- Select: ['metric_time__day']
     SELECT
-      metric_time__day
-    FROM (
-      -- Read From Time Spine 'mf_time_spine'
-      -- Change Column Aliases
-      -- Select: ['metric_time__day', 'metric_time__week']
-      SELECT
-        ds AS metric_time__day
-        , TIMESTAMP_TRUNC(ds, isoweek) AS metric_time__week
-      FROM ***************************.mf_time_spine time_spine_src_28006
-    ) subq_29
+      ds AS metric_time__day
+    FROM ***************************.mf_time_spine time_spine_src_28006
     WHERE (
-      metric_time__day BETWEEN '2020-01-03' AND '2020-01-05'
+      ds BETWEEN '2020-01-03' AND '2020-01-05'
     ) AND (
-      metric_time__week > '2020-01-01'
+      TIMESTAMP_TRUNC(ds, isoweek) > '2020-01-01'
     )
   ) subq_32
   LEFT OUTER JOIN (
+    -- Read Elements From Semantic Model 'bookings_source'
+    -- Metric Time Dimension 'ds'
+    -- Constrain Time Range to [2020-01-03T00:00:00, 2020-01-05T23:59:59]
+    -- Select: ['__bookings_fill_nulls_with_0', 'metric_time__day', 'metric_time__week']
     -- Constrain Output with WHERE
     -- Select: ['__bookings_fill_nulls_with_0', 'metric_time__day']
     -- Aggregate Inputs for Simple Metrics
     SELECT
-      metric_time__day
-      , SUM(bookings_fill_nulls_with_0) AS __bookings_fill_nulls_with_0
-    FROM (
-      -- Read Elements From Semantic Model 'bookings_source'
-      -- Metric Time Dimension 'ds'
-      -- Constrain Time Range to [2020-01-03T00:00:00, 2020-01-05T23:59:59]
-      -- Select: ['__bookings_fill_nulls_with_0', 'metric_time__day', 'metric_time__week']
-      SELECT
-        TIMESTAMP_TRUNC(ds, day) AS metric_time__day
-        , TIMESTAMP_TRUNC(ds, isoweek) AS metric_time__week
-        , 1 AS bookings_fill_nulls_with_0
-      FROM ***************************.fct_bookings bookings_source_src_28000
-      WHERE TIMESTAMP_TRUNC(ds, day) BETWEEN '2020-01-03' AND '2020-01-05'
-    ) subq_23
-    WHERE metric_time__week > '2020-01-01'
+      TIMESTAMP_TRUNC(ds, day) AS metric_time__day
+      , SUM(1) AS __bookings_fill_nulls_with_0
+    FROM ***************************.fct_bookings bookings_source_src_28000
+    WHERE (
+      TIMESTAMP_TRUNC(ds, isoweek) > '2020-01-01'
+    ) AND (
+      TIMESTAMP_TRUNC(ds, day) BETWEEN '2020-01-03' AND '2020-01-05'
+    )
     GROUP BY
       metric_time__day
   ) subq_26
