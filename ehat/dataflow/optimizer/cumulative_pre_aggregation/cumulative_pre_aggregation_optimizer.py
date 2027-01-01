@@ -12,6 +12,7 @@ from ehat_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 from ehat_semantics.specs.column_assoc import ColumnAssociationResolver
 from ehat_semantics.specs.entity_spec import EntitySpec
 from ehat_semantics.specs.instance_spec import InstanceSpec
+from ehat_semantics.specs.simple_metric_input_spec import SimpleMetricInputSpec
 from ehat_semantics.specs.spec_set import InstanceSpecSet
 from ehat_semantics.specs.time_dimension_spec import TimeDimensionSpec
 from ehat_semantics.specs.where_filter.where_filter_spec import WhereFilterSpec
@@ -47,8 +48,9 @@ logger = logging.getLogger(__name__)
 
 # COUNT and SUM_BOOLEAN are transformed into SUM during semantic manifest parsing
 # (`ehat_semantic_interfaces/transformations/convert_count.py` and
-# `ehat_semantic_interfaces/transformations/boolean_aggregations.py`), so {SUM, MIN, MAX}
-# covers all decomposable cumulative aggregations under two-stage re-aggregation.
+# `ehat_semantic_interfaces/transformations/boolean_aggregations.py`), so this
+# covers all decomposable cumulative aggregations under two-stage re-aggregation. An AVERAGE is split into the sum and
+# the number of values in the first stage.
 # Note: for floating-point (IEEE-754) columns, two-stage SUM can differ by rounding ULP due to
 # non-associativity of floating-point addition (just as parallel warehouse execution can).
 _DECOMPOSABLE_AGGREGATION_TYPES: FrozenSet[AggregationType] = frozenset(
@@ -56,6 +58,7 @@ _DECOMPOSABLE_AGGREGATION_TYPES: FrozenSet[AggregationType] = frozenset(
         AggregationType.SUM,
         AggregationType.MIN,
         AggregationType.MAX,
+        AggregationType.AVERAGE,
     )
 )
 
@@ -392,8 +395,8 @@ class CumulativePreAggregationOptimizer(
 
     On unoptimized plans, `DataflowPlanBuilder` places `JoinOverTimeRangeNode` directly above the raw source node,
     which multiplies raw fact rows by the cumulative window width before entity joins, `WHERE` filters, and
-    aggregation. For decomposable aggregations (`SUM`, `MIN`, `MAX`, which also include parsed `COUNT` and
-    `SUM_BOOLEAN`), this pass transforms:
+    aggregation. For decomposable aggregations (`SUM`, `MIN`, `MAX`, `AVERAGE`, which also include parsed
+    `COUNT` and `SUM_BOOLEAN`), this pass transforms:
 
         AggregateSimpleMetricInputsNode
           <- SelectorNode
@@ -726,11 +729,14 @@ class CumulativePreAggregationOptimizer(
         measure_col_names: Set[str] = set()
         # Joins and filters can move below the range join for any aggregation, e.g. for a median.
         is_decomposable = True
+        average_specs: List[SimpleMetricInputSpec] = []
         for smi_spec in simple_metric_input_specs:
             simple_metric_input = self._manifest_object_lookup.simple_metric_name_to_input.get(smi_spec.element_name)
             if simple_metric_input is None:
                 return None
             is_decomposable = is_decomposable and simple_metric_input.agg in _DECOMPOSABLE_AGGREGATION_TYPES
+            if simple_metric_input.agg is AggregationType.AVERAGE:
+                average_specs.append(smi_spec)
             agg_time_element_names.add(simple_metric_input.agg_time_dimension_name)
             measure_col_names.add(smi_spec.element_name.lower())
             measure_col_names.add(self._column_association_resolver.resolve_spec(smi_spec).column_name.lower())
@@ -958,10 +964,21 @@ class CumulativePreAggregationOptimizer(
             entity_specs=pre_agg_specs.entity_specs,
             local_unique_entity_refs=local_unique_entity_refs,
         )
+        # With an entity, e.g. a rider, there can be almost as many rows left as before. Matching the rows to distinct days
+        # is then faster for an average.
+        if average_specs and pre_agg_specs.entity_specs:
+            should_pre_aggregate = False
 
         # Short-circuit if neither joins/filters were pushed nor pre-aggregation is beneficial.
         if not (pushed_join_targets or pushed_filter_groups or should_pre_aggregate):
             return None
+
+        # An average needs one more column between the two aggregations.
+        outer_specs = chain.outer_selector.include_specs
+        if should_pre_aggregate:
+            outer_specs = outer_specs.merge(
+                InstanceSpecSet(simple_metric_input_specs=tuple(spec.value_count_spec for spec in average_specs))
+            )
 
         # Rebuild pre-range subgraph.
         base_node = pre_range_base
@@ -986,6 +1003,7 @@ class CumulativePreAggregationOptimizer(
             base_node = AggregateSimpleMetricInputsNode.create(
                 parent_node=base_node,
                 null_fill_value_mapping=NullFillValueMapping.empty_instance(),
+                split_averages=len(average_specs) > 0,
             )
 
         # Rebuild JoinOverTimeRangeNode and verify preserved SCD `metric_time` spec matches the original plan.
@@ -1005,7 +1023,7 @@ class CumulativePreAggregationOptimizer(
             post_node = custom_gran_node.with_new_parents((post_node,))
 
         if post_filter_groups or chain.constrain_time_range_nodes:
-            post_constraint_spec_list: List[InstanceSpec] = list(chain.outer_selector.include_specs.all_specs)
+            post_constraint_spec_list: List[InstanceSpec] = list(outer_specs.all_specs)
             post_constraint_spec_list.extend(extra_post_agg_time_specs)
             post_constraint_spec_list.extend(orig_ctr_metric_time_specs)
             for post_group in post_filter_groups:
@@ -1028,7 +1046,7 @@ class CumulativePreAggregationOptimizer(
                 return None
             post_node = ctr_node.with_new_parents((post_node,))
 
-        post_node = SelectorNode.create(parent_node=post_node, include_specs=chain.outer_selector.include_specs)
+        post_node = SelectorNode.create(parent_node=post_node, include_specs=outer_specs)
         return agg_node.with_new_parents((post_node,))
 
     @override

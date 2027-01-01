@@ -27,6 +27,8 @@ class AggregateSimpleMetricInputsNode(DataflowPlanNode):
     # The `null_fill_value_mapping` should contain an entry for each simple-metric input to support
     # `ComputeMetricsBranchCombiner`.
     null_fill_value_mapping: NullFillValueMapping
+    # Return the sum and the number of values instead of an average, so that the next aggregation can combine the groups.
+    split_averages: bool = False
 
     def __post_init__(self) -> None:  # noqa: D105
         super().__post_init__()
@@ -36,10 +38,12 @@ class AggregateSimpleMetricInputsNode(DataflowPlanNode):
     def create(  # noqa: D102
         parent_node: DataflowPlanNode,
         null_fill_value_mapping: NullFillValueMapping,
+        split_averages: bool = False,
     ) -> AggregateSimpleMetricInputsNode:
         return AggregateSimpleMetricInputsNode(
             parent_nodes=(parent_node,),
             null_fill_value_mapping=null_fill_value_mapping,
+            split_averages=split_averages,
         )
 
     @classmethod
@@ -61,6 +65,7 @@ class AggregateSimpleMetricInputsNode(DataflowPlanNode):
         return (
             isinstance(other_node, self.__class__)
             and self.null_fill_value_mapping == other_node.null_fill_value_mapping
+            and self.split_averages == other_node.split_averages
         )
 
     def with_new_parents(  # noqa: D102
@@ -70,6 +75,7 @@ class AggregateSimpleMetricInputsNode(DataflowPlanNode):
         return AggregateSimpleMetricInputsNode(
             parent_nodes=tuple(new_parent_nodes),
             null_fill_value_mapping=self.null_fill_value_mapping,
+            split_averages=self.split_averages,
         )
 
     @cached_property
@@ -79,4 +85,6 @@ class AggregateSimpleMetricInputsNode(DataflowPlanNode):
         properties.append(
             DisplayedProperty("null_fill_value_mapping", self.null_fill_value_mapping.element_name_to_null_fill_value)
         )
+        if self.split_averages:
+            properties.append(DisplayedProperty("split_averages", self.split_averages))
         return properties

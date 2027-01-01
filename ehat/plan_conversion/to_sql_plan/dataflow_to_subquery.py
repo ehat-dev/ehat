@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import logging
 from collections import OrderedDict, defaultdict
@@ -135,6 +136,7 @@ from ehat.plan_conversion.to_sql_plan.exists_match_sql import ExistsMatchSqlBuil
 from ehat.plan_conversion.to_sql_plan.intermediate_metric_column_resolver import IntermediateMetricColumnResolver
 from ehat.plan_conversion.to_sql_plan.output_column_orderer import OutputColumnOrderer
 from ehat.plan_conversion.to_sql_plan.sql_join_builder import ColumnEqualityDescription, SqlPlanJoinBuilder
+from ehat.protocols.sql_client import SqlEngine
 from ehat.sql.column_alias_renamer import ColumnAliasRenamer
 from ehat.sql.sql_ctas_node import SqlCreateTableAsNode
 from ehat.sql.sql_cte_node import SqlCteNode
@@ -178,7 +180,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         output_column_orderer: Optional[OutputColumnOrderer] = None,
         _retained_output_data_set_cache: Optional[Dict[DataflowPlanNode, SqlDataSet]] = None,
         max_cached_output_data_sets: int = DEFAULT_MAX_CACHED_OUTPUT_DATA_SETS,
-        avoid_nullable_scalar_case_aggregation: bool = False,
+        sql_engine_type: Optional[SqlEngine] = None,
     ) -> None:
         """Initializer.
 
@@ -189,6 +191,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             output_column_orderer: Controls the order of output columns.
             _retained_output_data_set_cache: Previously pinned data sets to retain when copying the visitor.
             max_cached_output_data_sets: Maximum number of data sets in the LRU cache. Must be positive.
+            sql_engine_type: The engine to write SQL for, if it's known.
         """
         if max_cached_output_data_sets < 1:
             raise ValueError("max_cached_output_data_sets must be positive")
@@ -210,7 +213,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         self._max_cached_output_data_sets = max_cached_output_data_sets
         self._lru_output_data_set_cache = LruCache[DataflowPlanNode, SqlDataSet](max_cached_output_data_sets)
         self._output_column_orderer = output_column_orderer
-        self._avoid_nullable_scalar_case_aggregation = avoid_nullable_scalar_case_aggregation
+        self._sql_engine_type = sql_engine_type
 
     @property
     def column_association_resolver(self) -> ColumnAssociationResolver:  # noqa: D102
@@ -259,7 +262,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             output_column_orderer=self._output_column_orderer,
             _retained_output_data_set_cache=self._retained_output_data_set_cache,
             max_cached_output_data_sets=self._max_cached_output_data_sets,
-            avoid_nullable_scalar_case_aggregation=self._avoid_nullable_scalar_case_aggregation,
+            sql_engine_type=self._sql_engine_type,
         )
 
     # TODO: replace this with a dataflow plan node for cumulative metrics - SL-3324
@@ -706,11 +709,17 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 table_alias=from_data_set_alias,
                 column_resolver=self._column_association_resolver,
                 manifest_object_lookup=self._manifest_object_lookup,
+                split_averages=node.split_averages,
+                # There, `/` has the type of an average, e.g. a decimal number for integers in PostgreSQL.
+                cast_before_division=self._sql_engine_type not in (SqlEngine.DUCKDB, SqlEngine.POSTGRES),
             )
         )
 
         return SqlDataSet(
-            instance_set=aggregated_instance_set,
+            instance_set=dataclasses.replace(
+                aggregated_instance_set,
+                simple_metric_input_instances=create_columns_result.simple_metric_input_instances,
+            ),
             sql_select_node=SqlSelectStatementNode.create(
                 description=node.description,
                 # This will generate expressions with the appropriate aggregation functions e.g. SUM()
@@ -1168,7 +1177,11 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 input_column_alias_to_intermediate_column_alias[select_col.column_alias] = select_col.column_alias
                 used_intermediate_aliases[select_col.column_alias] = select_col.column_alias
 
-        if self._avoid_nullable_scalar_case_aggregation and len(node.group_by_specs.linkable_specs) == 0:
+        # ClickHouse returns type default `0` for empty non-nullable scalar aggregates unless
+        # `aggregate_functions_null_for_empty = 1`, whereas `CASE WHEN ... THEN col END` promotes the argument to
+        # `Nullable(...)` and returns `NULL`. Use filtered scalar subqueries for ungrouped conditional aggregations so
+        # empty-input semantics match identically.
+        if self._sql_engine_type is SqlEngine.CLICKHOUSE and len(node.group_by_specs.linkable_specs) == 0:
             return self._visit_scalar_conditional_metrics_via_cross_join(
                 node=node,
                 input_dataset=input_dataset,

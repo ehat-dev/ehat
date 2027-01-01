@@ -6,6 +6,7 @@ from functools import cached_property
 from typing import Optional, Tuple
 
 from ehat_semantics.model.semantics.simple_metric_input import SimpleMetricInput
+from ehat_semantics.naming.linkable_spec_name import DUNDER
 from ehat_semantics.specs.instance_spec import InstanceSpec, InstanceSpecVisitor
 from ehat_semantics.specs.linkable_spec_set import LinkableSpecSet
 from ehat_semantics.specs.time_dimension_spec import TimeDimensionSpec
@@ -27,6 +28,14 @@ class SimpleMetricInputSpec(InstanceSpec):  # noqa: D101
     @property
     def dunder_name(self) -> str:  # noqa: D102
         return self.element_name
+
+    @property
+    def value_count_spec(self) -> SimpleMetricInputSpec:
+        """The number of values of an average that is aggregated in two steps. This input has their sum in between.
+
+        e.g. `average_fare__count` for `average_fare`. Metric names can't have a double underscore, so it's not a metric.
+        """
+        return SimpleMetricInputSpec(element_name=f"{self.element_name}{DUNDER}count")
 
     def accept(self, visitor: InstanceSpecVisitor[VisitorOutputT]) -> VisitorOutputT:  # noqa: D102
         return visitor.visit_simple_metric_input_spec(self)

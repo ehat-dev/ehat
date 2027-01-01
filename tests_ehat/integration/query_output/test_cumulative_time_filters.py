@@ -175,7 +175,10 @@ def test_running_average_and_median_match_facts(
             """
         )
         rows = _query_rows(engine, (f"weekly_{metric_name}",), ("metric_time",))
-        if len(rows) < 7 or rows != tuple(tuple(row) for row in expected.rows):
+        days, values = zip(*rows)
+        expected_days, expected_values = zip(*expected.rows)
+        # Values can be added up in another order, which changes the last digit.
+        if len(rows) < 7 or days != expected_days or values != pytest.approx(expected_values, rel=1e-12):
             pytest.fail(f"{metric_name}: {rows} != {expected.rows}")
 
 

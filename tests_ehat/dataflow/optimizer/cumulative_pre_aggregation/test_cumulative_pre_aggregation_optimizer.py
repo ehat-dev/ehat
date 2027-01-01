@@ -374,14 +374,14 @@ def test_count_distinct_cumulative_is_skipped(
     _assert_not_pre_aggregated(base_plan.sink_node, opt_plan.sink_node)
 
 
-def test_average_cumulative_metric_is_skipped(
+def test_average_cumulative_metric_is_split(
     ehat_engine_test_fixture_mapping: Mapping[SemanticManifestSetup, EhatEngineTestFixture],
 ) -> None:
-    """AVERAGE cumulative metrics are not aggregated before the range join."""
+    """An AVERAGE is split into a sum and a number of values before the range join."""
     fixture = ehat_engine_test_fixture_mapping[SemanticManifestSetup.SIMPLE_MANIFEST]
     avg_cumulative_metric = PydanticMetric(
         name="trailing_7_days_avg_booking_value",
-        description="Cumulative AVERAGE metric for fallback verification",
+        description="Cumulative AVERAGE metric",
         type=MetricType.CUMULATIVE,
         type_params=PydanticMetricTypeParams(
             cumulative_type_params=PydanticCumulativeTypeParams(
@@ -408,7 +408,10 @@ def test_average_cumulative_metric_is_skipped(
         column_association_resolver=resolver,
     )
     opt_plan = optimizer.optimize(base_plan)
-    _assert_not_pre_aggregated(base_plan.sink_node, opt_plan.sink_node)
+    opt_nodes = collect_subgraph(opt_plan.sink_node)
+    nodes_below_range_join = collect_subgraph(opt_nodes.join_over_time_nodes[0].parent_node)
+    if [node.split_averages for node in nodes_below_range_join.aggregate_nodes] != [True]:
+        pytest.fail(f"Expected one aggregation that splits averages in:\n{opt_plan.sink_node.structure_text()}")
 
 
 def test_primary_key_grain_skips_redundant_pre_aggregation(
