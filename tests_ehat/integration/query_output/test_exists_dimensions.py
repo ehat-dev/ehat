@@ -71,6 +71,7 @@ _ORDER_DIMENSIONS = """    - {name: is_gift, type: categorical, expr: "EXISTS(or
           WHEN NOT EXISTS(order__tags) THEN 'no tags (EXISTS(order__tags))'
           ELSE status
         END
+    - {name: is_gift_or_closed, type: categorical, expr: "EXISTS(order__tags WHERE tag_name = 'gift') OR status = 'closed'"}
     - {name: has_public_note, type: categorical, expr: "EXISTS(order__order_notes WHERE type = 'public')"}
     - {name: has_popular_label, type: categorical, expr: "EXISTS(order__tags WHERE label__is_popular)"}
     - {name: customer_has_review, type: categorical, expr: "EXISTS(customer__reviews)"}
@@ -124,6 +125,14 @@ _IS_GIFT = "{{ Dimension('order__is_gift') }}"
 _IS_ORDER_1_OR_2 = "{{ Dimension('order__is_order_1_or_2') }}"
 
 
+@pytest.fixture(autouse=True)
+def fail_if_an_optimizer_fails(caplog: pytest.LogCaptureFixture) -> Iterator[None]:
+    """If an optimizer raises an exception, the engine logs it and uses SQL with fewer optimizations instead."""
+    yield
+    if any("Got an exception while generating the SQL plan" in x.getMessage() for x in caplog.get_records("call")):
+        pytest.fail("An optimizer failed")
+
+
 @pytest.fixture
 def engine(
     engine_without_exists_dimensions: EhatEngine, it_helpers: IntegrationTestHelpers  # noqa: F811
@@ -161,6 +170,8 @@ def engine(
         (("revenue",), (), (_IS_GIFT,), ((30,),)),
         (("revenue",), (), (f"NOT {_IS_GIFT}",), ((280,),)),
         (("revenue",), (), (f"{_IS_GIFT} OR {{{{ Dimension('order__status') }}}} = 'closed'",), ((230,),)),
+        # The `OR` in the `expr` has to stay together.
+        (("revenue",), (), ("NOT {{ Dimension('order__is_gift_or_closed') }}",), ((80,),)),
         # With filters that have an `EXISTS`, for the same tags and for a field with an `EXISTS`.
         (("revenue",), ("order__is_gift",), ("EXISTS(order__tags WHERE tag_name = 'gift')",), ((True, 30),)),
         (("revenue",), ("order__is_gift",), ("EXISTS(customer__orders WHERE is_gift)",), ((True, 30),)),
@@ -188,6 +199,14 @@ def engine(
         # An item without an order has no value, as for other fields of the order.
         (("item_amount",), ("order__is_gift",), (), ((True, 12), (False, 11), (None, 13))),
         (("item_amount",), (), (f"NOT {_IS_GIFT}",), ((11,),)),
+        (
+            ("item_amount",),
+            ("order__kind",),
+            (),
+            (("large gift", 12), ("no tags (EXISTS(order__tags))", 11), (None, 13)),
+        ),
+        (("item_amount",), (), ("COALESCE({{ Dimension('order__kind') }}, 'no order') = 'no order'",), ((13,),)),
+        (("item_amount",), (), ("NOT {{ Dimension('order__is_gift_or_closed') }}",), ((11,),)),
         (("item_amount", "revenue"), ("order__is_gift",), (), ((True, 12, 30), (False, 11, 280), (None, 13, None))),
         # Without metrics.
         ((), ("order__is_gift", "order__status"), (), ((True, "open"), (False, "open"), (False, "closed"))),
@@ -392,7 +411,7 @@ def test_rendered_match(engine: EhatEngine, renderer: DefaultSqlPlanRenderer, le
     if re.search(r"([`\"])type\1 = 'public'", sql, re.IGNORECASE) is None:
         pytest.fail(f"Expected a quoted name in the condition in\n{sql}")
     match: Optional[re.Match[str]] = re.search(r"\((exists_\w+) IS NOT NULL\) AS order__has_public_note", sql)
-    if match is None or re.search(rf"\.order_id = subq_\d+\.{match[1]}\b", sql) is None:
+    if match is None or re.search(rf"\.order_id = \w+\.{match[1]}\b", sql) is None:
         pytest.fail(f"Expected a join for the dimension in\n{sql}")
 
 
