@@ -24,23 +24,27 @@ class JoinToModelEdge(SemanticGraphEdge):
     """Edge that describes joining a model on the right side."""
 
     right_model_id: SemanticModelId
+    # Whether the entity has a role in the model on the left side.
+    joined_by_role: bool
 
     @staticmethod
     def create(  # noqa: D102
         tail_node: SemanticGraphNode,
         head_node: SemanticGraphNode,
         right_model_id: SemanticModelId,
+        joined_by_role: bool,
     ) -> JoinToModelEdge:
         return JoinToModelEdge(
             tail_node=tail_node,
             head_node=head_node,
             right_model_id=right_model_id,
+            joined_by_role=joined_by_role,
         )
 
     @cached_property
     @override
     def comparison_key(self) -> ComparisonKey:
-        return (self.tail_node, self.head_node, self.right_model_id)
+        return (self.tail_node, self.head_node, self.right_model_id, self.joined_by_role)
 
     @cached_property
     @override
@@ -49,12 +53,15 @@ class JoinToModelEdge(SemanticGraphEdge):
             tail_node=self.tail_node,
             head_node=self.head_node,
             right_model_id=self.right_model_id,
+            joined_by_role=self.joined_by_role,
         )
 
     @cached_property
     @override
     def recipe_step_to_append(self) -> AttributeRecipeStep:
-        return AttributeRecipeStep(add_model_join=self.right_model_id)
+        return AttributeRecipeStep(
+            add_model_join=self.right_model_id, set_joined_by_role=True if self.joined_by_role else None
+        )
 
 
 _EMPTY_LABEL_SET: FrozenOrderedSet[EhatGraphLabel] = FrozenOrderedSet()

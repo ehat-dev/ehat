@@ -66,12 +66,13 @@ class EntityJoinSubgraphGenerator(SemanticSubgraphGenerator):
         for right_model_id, join_descriptors in self._join_lookup.get_join_model_on_right_descriptors(
             left_model_id=left_model_id
         ).items():
-            # Joining a semantic model to itself is currently not allowed.
-            if right_model_id == left_model_id:
-                continue
-
             # For all possible entities in the semantic model on the right.
             for join_descriptor in join_descriptors:
+                joined_by_role = join_descriptor.right_entity_name != join_descriptor.entity_name
+                # Without a role, joining a semantic model to itself leads to the same row.
+                if right_model_id == left_model_id and not joined_by_role:
+                    continue
+
                 right_entity_node = ConfiguredEntityNode.get_instance(
                     entity_name=join_descriptor.entity_name,
                     model_id=right_model_id,
@@ -82,6 +83,7 @@ class EntityJoinSubgraphGenerator(SemanticSubgraphGenerator):
                         tail_node=left_joined_model_node,
                         head_node=right_entity_node,
                         right_model_id=right_model_id,
+                        joined_by_role=joined_by_role,
                     )
                 )
                 # Add an edge from the local-model node to the configured-entity node.
@@ -90,6 +92,7 @@ class EntityJoinSubgraphGenerator(SemanticSubgraphGenerator):
                         tail_node=left_local_model_node,
                         head_node=right_entity_node,
                         right_model_id=right_model_id,
+                        joined_by_role=joined_by_role,
                     )
                 )
                 # The loop below adds the edge to the right model for the entities that are defined in that model. If the
@@ -97,7 +100,7 @@ class EntityJoinSubgraphGenerator(SemanticSubgraphGenerator):
                 #
                 #   JoinedModel(orders) -> ConfiguredEntity(users.buyer) -> JoinedModel(users)
                 #
-                if join_descriptor.right_entity_name != join_descriptor.entity_name:
+                if joined_by_role:
                     edge_list.append(
                         EntityRelationshipEdge.create(
                             tail_node=right_entity_node,
