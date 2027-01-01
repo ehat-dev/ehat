@@ -52,6 +52,43 @@ jobs:
               ]
             }
 
+  ehat-unit-tests-clickhouse:
+    name: ehat Tests (ClickHouse)
+    runs-on: ubuntu-latest
+    services:
+      clickhouse:
+        # The same version as in `local-data-warehouses/clickhouse`.
+        image: clickhouse/clickhouse-server:26.3
+        env:
+          CLICKHOUSE_USER: ehat
+          CLICKHOUSE_PASSWORD: ehat
+          CLICKHOUSE_DB: ehat
+          CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+        options: >-
+          --health-cmd "wget --spider -q http://127.0.0.1:8123/ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+          --ulimit nofile=262144:262144
+        ports:
+          - 8123:8123
+    steps:
+
+      - name: Check-out the repo
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # actions/checkout@v4
+
+      - uses: ./.github/actions/run-ehat-tests
+        with:
+          ehat_sql_engine_url: "clickhouse://ehat@localhost:8123/ehat"
+          ehat_sql_engine_password: "ehat"
+          make-target: "test-clickhouse"
+          hatch-environment-cache-config-json: >-
+            {
+              "configs": [
+                {"hatch_project_directory": ".", "hatch_environment_name": "clickhouse-env"}
+              ]
+            }
+
   ehat-package-tests:
     name: ehat Packages Tests
     runs-on: ubuntu-latest
@@ -103,8 +140,8 @@ jobs:
     name: ehat Unit Tests
     runs-on: ubuntu-latest
     if: ${{ always() }}
-    needs: [ehat-unit-tests-duckdb, ehat-unit-tests-postgres]
+    needs: [ehat-unit-tests-duckdb, ehat-unit-tests-postgres, ehat-unit-tests-clickhouse]
     steps:
 
       - name: Check success
-        run: test ${{ needs.ehat-unit-tests-duckdb.result }} = 'success' -a ${{ needs.ehat-unit-tests-postgres.result }} = 'success'
+        run: test ${{ needs.ehat-unit-tests-duckdb.result }} = 'success' -a ${{ needs.ehat-unit-tests-postgres.result }} = 'success' -a ${{ needs.ehat-unit-tests-clickhouse.result }} = 'success'

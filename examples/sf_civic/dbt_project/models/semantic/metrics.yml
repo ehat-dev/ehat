@@ -54,7 +54,7 @@ metrics:
     description: "Requests submitted through the mobile app as a share of all requests opened, including those with no recorded channel."
     type: derived
     type_params:
-      expr: cast(1 as double precision) * coalesce(mobile_openings, 0) / nullif(cases_311_opened, 0)
+      expr: 1.0 * coalesce(mobile_openings, 0) / nullif(cases_311_opened, 0)
       metrics:
         - name: cases_311_opened
           alias: mobile_openings
@@ -107,7 +107,7 @@ metrics:
     description: "Sum whole seconds before converting to hours so aggregation order cannot change the result."
     type: derived
     type_params:
-      expr: "cases_311_resolution_seconds_total / cast(3600 as double precision)"
+      expr: "cases_311_resolution_seconds_total / 3600.0"
       metrics:
         - name: cases_311_resolution_seconds_total
 

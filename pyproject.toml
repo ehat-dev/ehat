@@ -144,7 +144,7 @@ EHAT_SQL_ENGINE_URL="{env:EHAT_SQL_ENGINE_URL:clickhouse://ehat@localhost:8123/e
 EHAT_SQL_ENGINE_PASSWORD="{env:EHAT_SQL_ENGINE_PASSWORD:ehat}"
 
 [tool.hatch.envs.clickhouse-env]
-description = "Experimental ClickHouse engine tests (see local-data-warehouses/README.md)"
+description = "Dev environment for working with ClickHouse (see local-data-warehouses/README.md)"
 template = "dev-env"
 features = ["clickhouse-env-requirements"]
 

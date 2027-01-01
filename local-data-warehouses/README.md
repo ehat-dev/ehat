@@ -32,7 +32,10 @@ poetry run pytest tests/
 ClickHouse support is **experimental**. Compiled SQL carries `SETTINGS join_use_nulls = 1`
 so unmatched outer-join cells are SQL NULL rather than ClickHouse's type defaults (`0`, `''`).
 `FINAL` for ReplacingMergeTree tables is not emitted, and the engine is not wired into the
-hosted Semantic Layer.
+hosted Semantic Layer. Every pull request runs the tests on ClickHouse.
+
+A total over no rows is `0` if its column isn't `Nullable`, while other engines return NULL. An average is `nan`, and the
+latest date is `1970-01-01`. The test tables have `Nullable` columns, so the tests don't show this.
 
 We assume that you have Docker installed in your environment.
 

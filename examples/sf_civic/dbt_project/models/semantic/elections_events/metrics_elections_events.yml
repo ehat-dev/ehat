@@ -374,7 +374,7 @@ metrics:
   description: Share of the period's earthquakes that fell on its busiest day.
   type: derived
   type_params:
-    expr: cast(1 as double precision) * peak_daily_earthquakes / nullif(daily_series_earthquakes, 0)
+    expr: 1.0 * peak_daily_earthquakes / nullif(daily_series_earthquakes, 0)
     metrics:
     - name: peak_daily_earthquakes
     - name: daily_series_earthquakes

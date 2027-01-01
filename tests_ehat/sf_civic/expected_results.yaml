@@ -91,10 +91,17 @@
 
 - name: median_and_percentiles
   about: "A missing response time is ignored."
-  metrics: [median_fire_response_seconds, fire_response_seconds_p90, fire_response_seconds_p90_discrete]
-  columns: [median_fire_response_seconds, fire_response_seconds_p90, fire_response_seconds_p90_discrete]
+  metrics: [median_fire_response_seconds, fire_response_seconds_p90]
+  columns: [median_fire_response_seconds, fire_response_seconds_p90]
   rows:
-    - [180, 696, 1000]
+    - [180, 696]
+
+- name: discrete_percentile
+  about: "The result is one of the response times, and not a value between two of them."
+  metrics: [fire_response_seconds_p90_discrete]
+  columns: [fire_response_seconds_p90_discrete]
+  rows:
+    - [1000]
 
 - name: min_max_average
   metrics: [min_fire_response_seconds, max_fire_response_seconds, avg_fire_response_seconds_direct]

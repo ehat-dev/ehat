@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 def test_duckdb_only(sql_client: SqlClient) -> None:
     """Check that the `duckdb_only` skips tests when the tests are run with another SQL engine.
 
-    This depends on auto-using of the `skip_if_not_duck_db` fixture.
+    This depends on the `pytest_runtest_setup` hook in `setup_fixtures.py`.
     """
     duckdb_engine_type = SqlEngine.DUCKDB
     engine_type_under_test = sql_client.sql_engine_type
@@ -27,7 +27,7 @@ def test_duckdb_only(sql_client: SqlClient) -> None:
 def test_clickhouse_only(sql_client: SqlClient) -> None:
     """Check that the `clickhouse_only` skips tests when the tests are run with another SQL engine.
 
-    This depends on auto-using of the `skip_if_not_clickhouse` fixture.
+    This depends on the `pytest_runtest_setup` hook in `setup_fixtures.py`.
     """
     clickhouse_engine_type = SqlEngine.CLICKHOUSE
     engine_type_under_test = sql_client.sql_engine_type

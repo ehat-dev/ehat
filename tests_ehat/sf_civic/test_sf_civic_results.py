@@ -6,12 +6,15 @@ from typing import Any, Optional, Tuple
 
 import pytest
 import yaml
+from ehat_semantics.errors.error_classes import UnsupportedEngineFeatureError
 
 from ehat.data_table.ehat_table import EhatDataTable
 from ehat.engine.ehat_engine import EhatEngine, EhatQueryRequest
+from ehat.protocols.sql_client import SqlClient
 from ehat.sql.optimizer.optimization_levels import SqlOptimizationLevel
 from ehat_semantic_interfaces.implementations.base import FrozenBaseModel
-from tests_ehat.sf_civic.conftest import SF_CIVIC_DIRECTORY
+from ehat_semantic_interfaces.implementations.semantic_manifest import PydanticSemanticManifest
+from tests_ehat.sf_civic.conftest import SF_CIVIC_DIRECTORY, refused_metrics
 from tests_ehat.sql.compare_data_table import check_data_tables_are_equal
 
 logger = logging.getLogger(__name__)
@@ -55,22 +58,29 @@ def load_expected_results() -> Tuple[ExpectedResult, ...]:
 @pytest.mark.parametrize("sql_optimization_level", (SqlOptimizationLevel.O0, SqlOptimizationLevel.default_level()))
 @pytest.mark.parametrize("case", load_expected_results(), ids=lambda case: case.name)
 def test_result(
-    sf_civic_engine: EhatEngine, case: ExpectedResult, sql_optimization_level: SqlOptimizationLevel
+    sql_client: SqlClient,
+    sf_civic_manifest: PydanticSemanticManifest,
+    sf_civic_engine: EhatEngine,
+    case: ExpectedResult,
+    sql_optimization_level: SqlOptimizationLevel,
 ) -> None:
-    """Ehat returns the right rows, whether or not the SQL is optimized."""
+    """Ehat returns the right rows, whether or not the SQL is optimized, or refuses what the SQL engine can't do."""
     start, end = case.time_range or (None, None)
-    actual = sf_civic_engine.query(
-        EhatQueryRequest.create(
-            saved_query_name=case.saved_query,
-            metric_names=case.metrics,
-            group_by_names=case.group_by,
-            where_constraints=case.where,
-            time_constraint_start=_start_of_day(start),
-            time_constraint_end=_start_of_day(end),
-            min_max_only=case.min_max_only,
-            sql_optimization_level=sql_optimization_level,
-        )
-    ).result_df
+    request = EhatQueryRequest.create(
+        saved_query_name=case.saved_query,
+        metric_names=case.metrics,
+        group_by_names=case.group_by,
+        where_constraints=case.where,
+        time_constraint_start=_start_of_day(start),
+        time_constraint_end=_start_of_day(end),
+        min_max_only=case.min_max_only,
+        sql_optimization_level=sql_optimization_level,
+    )
+    if refused_metrics(sf_civic_manifest, sql_client.sql_engine_type) & frozenset(case.metrics or ()):
+        with pytest.raises(UnsupportedEngineFeatureError):
+            sf_civic_engine.query(request)
+        return
+    actual = sf_civic_engine.query(request).result_df
     assert actual is not None
     assert tuple(actual.column_names) == case.columns
     check_data_tables_are_equal(
