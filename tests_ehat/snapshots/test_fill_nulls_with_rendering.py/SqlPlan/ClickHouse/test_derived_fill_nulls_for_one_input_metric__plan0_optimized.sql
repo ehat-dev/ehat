@@ -2,38 +2,24 @@ test_name: test_derived_fill_nulls_for_one_input_metric
 test_filename: test_fill_nulls_with_rendering.py
 sql_engine: ClickHouse
 ---
-WITH fct_bookings_rows AS (
+WITH bookings_fill_nulls_with_0_by_day AS (
   SELECT
     toStartOfDay(ds) AS metric_time__day
-    , 1 AS __bookings
-    , 1 AS __bookings_fill_nulls_with_0
+    , SUM(1) AS __bookings_fill_nulls_with_0
   FROM ***************************.fct_bookings
-)
-
-, mf_time_spine_rows AS (
-  SELECT
-    ds AS metric_time__day
-  FROM ***************************.mf_time_spine
-)
-
-, bookings_fill_nulls_with_0_by_day AS (
-  SELECT
-    metric_time__day
-    , SUM(__bookings_fill_nulls_with_0) AS __bookings_fill_nulls_with_0
-  FROM fct_bookings_rows
   GROUP BY
-    metric_time__day
+    toStartOfDay(ds)
 )
 
 , bookings_fill_nulls_with_0_by_day_2 AS (
   SELECT
-    mf_time_spine_rows.metric_time__day AS metric_time__day
+    mf_time_spine.ds AS metric_time__day
     , bookings_fill_nulls_with_0_by_day.__bookings_fill_nulls_with_0 AS __bookings_fill_nulls_with_0
-  FROM mf_time_spine_rows
+  FROM ***************************.mf_time_spine
   LEFT OUTER JOIN
     bookings_fill_nulls_with_0_by_day
   ON
-    mf_time_spine_rows.metric_time__day = bookings_fill_nulls_with_0_by_day.metric_time__day
+    mf_time_spine.ds = bookings_fill_nulls_with_0_by_day.metric_time__day
 )
 
 , bookings_fill_nulls_with_0_by_day_3 AS (
@@ -45,22 +31,22 @@ WITH fct_bookings_rows AS (
 
 , bookings_by_day AS (
   SELECT
-    metric_time__day
-    , SUM(__bookings) AS __bookings
-  FROM fct_bookings_rows
+    toStartOfDay(ds) AS metric_time__day
+    , SUM(1) AS __bookings
+  FROM ***************************.fct_bookings
   GROUP BY
-    metric_time__day
+    toStartOfDay(ds)
 )
 
 , bookings_2_weeks_ago_by_day AS (
   SELECT
-    mf_time_spine_rows.metric_time__day AS metric_time__day
+    mf_time_spine.ds AS metric_time__day
     , bookings_by_day.__bookings AS bookings_2_weeks_ago
-  FROM mf_time_spine_rows
+  FROM ***************************.mf_time_spine
   INNER JOIN
     bookings_by_day
   ON
-    addDays(mf_time_spine_rows.metric_time__day, -14) = bookings_by_day.metric_time__day
+    addDays(mf_time_spine.ds, -14) = bookings_by_day.metric_time__day
 )
 
 , bookings_fill_nulls_with_0_and_more_by_day AS (

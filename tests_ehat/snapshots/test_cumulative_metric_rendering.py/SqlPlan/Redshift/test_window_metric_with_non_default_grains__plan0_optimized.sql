@@ -6,21 +6,14 @@ docstring:
   Uses both metric_time and agg_time_dimension. Excludes default grain.
 sql_engine: Redshift
 ---
-WITH fct_bookings_rows AS (
+WITH distinct_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
-    , guest_id AS __bookers_fill_nulls_with_0_join_to_timespine
   FROM ***************************.fct_bookings
-)
-
-, distinct_day AS (
-  SELECT
-    metric_time__day
-  FROM fct_bookings_rows
   GROUP BY
-    metric_time__day
+    DATE_TRUNC('day', ds)
 )
 
 , bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m AS (
@@ -29,7 +22,7 @@ WITH fct_bookings_rows AS (
     DATE_TRUNC('month', mf_time_spine.ds) AS booking__ds__month
     , mf_time_spine.ds AS metric_time__day
     , DATE_TRUNC('week', mf_time_spine.ds) AS metric_time__week
-    , COUNT(DISTINCT fct_bookings_rows.__bookers_fill_nulls_with_0_join_to_timespine) AS __bookers_fill_nulls_with_0_join_to_timespine
+    , COUNT(DISTINCT fct_bookings.guest_id) AS __bookers_fill_nulls_with_0_join_to_timespine
   FROM ***************************.mf_time_spine
   INNER JOIN
     distinct_day
@@ -40,9 +33,9 @@ WITH fct_bookings_rows AS (
       distinct_day.metric_time__day > DATEADD(day, -2, mf_time_spine.ds)
     )
   INNER JOIN
-    fct_bookings_rows
+    ***************************.fct_bookings
   ON
-    distinct_day.metric_time__day = fct_bookings_rows.metric_time__day
+    distinct_day.metric_time__day = DATE_TRUNC('day', fct_bookings.ds)
   GROUP BY
     DATE_TRUNC('month', mf_time_spine.ds)
     , mf_time_spine.ds

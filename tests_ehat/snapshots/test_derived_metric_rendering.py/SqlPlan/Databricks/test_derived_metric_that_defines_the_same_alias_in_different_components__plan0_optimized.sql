@@ -4,23 +4,15 @@ docstring:
   Tests querying a derived metric which give the same alias to its components.
 sql_engine: Databricks
 ---
-WITH fct_bookings_rows AS (
+WITH shared_alias_by_is_instant AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     is_instant AS booking__is_instant
-    , 1 AS __bookings
-    , CASE WHEN is_instant THEN 1 ELSE 0 END AS __instant_bookings
+    , SUM(1) AS shared_alias
   FROM ***************************.fct_bookings
-)
-
-, shared_alias_by_is_instant AS (
-  SELECT
-    booking__is_instant
-    , SUM(__bookings) AS shared_alias
-  FROM fct_bookings_rows
   GROUP BY
-    booking__is_instant
+    is_instant
 )
 
 , derived_shared_alias_1a_by_is_instant AS (
@@ -31,12 +23,14 @@ WITH fct_bookings_rows AS (
 )
 
 , shared_alias_by_is_instant_2 AS (
+  -- Read Elements From Semantic Model 'bookings_source'
+  -- Metric Time Dimension 'ds'
   SELECT
-    booking__is_instant
-    , SUM(__instant_bookings) AS shared_alias
-  FROM fct_bookings_rows
+    is_instant AS booking__is_instant
+    , SUM(CASE WHEN is_instant THEN 1 ELSE 0 END) AS shared_alias
+  FROM ***************************.fct_bookings
   GROUP BY
-    booking__is_instant
+    is_instant
 )
 
 , derived_shared_alias_2_by_is_instant AS (

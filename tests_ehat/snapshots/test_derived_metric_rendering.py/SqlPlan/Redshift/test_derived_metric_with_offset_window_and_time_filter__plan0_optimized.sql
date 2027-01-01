@@ -2,23 +2,16 @@ test_name: test_derived_metric_with_offset_window_and_time_filter
 test_filename: test_derived_metric_rendering.py
 sql_engine: Redshift
 ---
-WITH fct_bookings_rows AS (
+WITH bookings_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
-    , 1 AS __bookings
+    , SUM(1) AS bookings
   FROM ***************************.fct_bookings
-)
-
-, bookings_by_day AS (
-  SELECT
-    metric_time__day
-    , SUM(__bookings) AS bookings
-  FROM fct_bookings_rows
-  WHERE metric_time__day = '2020-01-01' or metric_time__day = '2020-01-14'
+  WHERE DATE_TRUNC('day', ds) = '2020-01-01' or DATE_TRUNC('day', ds) = '2020-01-14'
   GROUP BY
-    metric_time__day
+    DATE_TRUNC('day', ds)
 )
 
 , filtered_mf_time_spine AS (
@@ -30,12 +23,14 @@ WITH fct_bookings_rows AS (
 )
 
 , bookings_by_day_2 AS (
+  -- Read Elements From Semantic Model 'bookings_source'
+  -- Metric Time Dimension 'ds'
   SELECT
-    metric_time__day
-    , SUM(__bookings) AS __bookings
-  FROM fct_bookings_rows
+    DATE_TRUNC('day', ds) AS metric_time__day
+    , SUM(1) AS __bookings
+  FROM ***************************.fct_bookings
   GROUP BY
-    metric_time__day
+    DATE_TRUNC('day', ds)
 )
 
 , bookings_2_weeks_ago_by_day AS (

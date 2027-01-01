@@ -4,16 +4,7 @@ docstring:
   Test a query where an offset window metric is queried with one granularity and filtered by a different one.
 sql_engine: ClickHouse
 ---
-WITH fct_bookings_rows AS (
-  SELECT
-    toStartOfDay(ds) AS metric_time__day
-    , toStartOfMonth(ds) AS metric_time__month
-    , booking_value AS __booking_value
-    , guest_id AS __bookers
-  FROM ***************************.fct_bookings
-)
-
-, filtered_mf_time_spine AS (
+WITH filtered_mf_time_spine AS (
   SELECT
     ds AS metric_time__day
     , toStartOfMonth(ds) AS metric_time__month
@@ -24,24 +15,24 @@ WITH fct_bookings_rows AS (
 , booking_value_by_month AS (
   SELECT
     filtered_mf_time_spine.metric_time__month AS metric_time__month
-    , SUM(fct_bookings_rows.__booking_value) AS booking_value
+    , SUM(fct_bookings.booking_value) AS booking_value
   FROM filtered_mf_time_spine
   INNER JOIN
-    fct_bookings_rows
+    ***************************.fct_bookings
   ON
-    addDays(filtered_mf_time_spine.metric_time__day, -7) = fct_bookings_rows.metric_time__day
+    addDays(filtered_mf_time_spine.metric_time__day, -7) = toStartOfDay(fct_bookings.ds)
   GROUP BY
     filtered_mf_time_spine.metric_time__month
 )
 
 , bookers_by_month AS (
   SELECT
-    metric_time__month
-    , COUNT(DISTINCT __bookers) AS bookers
-  FROM fct_bookings_rows
-  WHERE metric_time__day = '2020-01-01'
+    toStartOfMonth(ds) AS metric_time__month
+    , COUNT(DISTINCT guest_id) AS bookers
+  FROM ***************************.fct_bookings
+  WHERE toStartOfDay(ds) = '2020-01-01'
   GROUP BY
-    metric_time__month
+    toStartOfMonth(ds)
 )
 
 , booking_value_and_bookers_by_month AS (

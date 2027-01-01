@@ -4,29 +4,18 @@ docstring:
   Tests a query with a simple metric in the query-level where filter.
 sql_engine: ClickHouse
 ---
-WITH fct_bookings_rows AS (
+SELECT
+  COUNT(DISTINCT fct_bookings.guest_id) AS bookers
+FROM ***************************.fct_bookings
+LEFT OUTER JOIN (
   SELECT
     guest_id AS guest
-    , booking_value AS __booking_value
-    , guest_id AS __bookers
+    , SUM(booking_value) AS guest__booking_value
   FROM ***************************.fct_bookings
-)
-
-, booking_value_by_guest AS (
-  SELECT
-    guest
-    , SUM(__booking_value) AS guest__booking_value
-  FROM fct_bookings_rows
   GROUP BY
-    guest
-)
-
-SELECT
-  COUNT(DISTINCT fct_bookings_rows.__bookers) AS bookers
-FROM fct_bookings_rows
-LEFT OUTER JOIN
-  booking_value_by_guest
+    guest_id
+) booking_value_by_guest
 ON
-  fct_bookings_rows.guest = booking_value_by_guest.guest
+  fct_bookings.guest_id = booking_value_by_guest.guest
 WHERE booking_value_by_guest.guest__booking_value > 1.00
 SETTINGS join_use_nulls = 1

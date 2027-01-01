@@ -4,7 +4,15 @@ docstring:
   Test rendering a query against a conversion metric.
 sql_engine: Postgres
 ---
-WITH fct_visits_rows AS (
+WITH overall_visits AS (
+  -- Read Elements From Semantic Model 'visits_source'
+  -- Metric Time Dimension 'ds'
+  SELECT
+    SUM(1) AS __visits
+  FROM ***************************.fct_visits
+)
+
+, fct_visits_rows AS (
   -- Read Elements From Semantic Model 'visits_source'
   -- Metric Time Dimension 'ds'
   SELECT
@@ -13,12 +21,6 @@ WITH fct_visits_rows AS (
     , user_id AS "user"
     , 1 AS __visits
   FROM ***************************.fct_visits
-)
-
-, overall_visits AS (
-  SELECT
-    SUM(__visits) AS __visits
-  FROM fct_visits_rows
 )
 
 , fct_buys_with_fct_visits AS (

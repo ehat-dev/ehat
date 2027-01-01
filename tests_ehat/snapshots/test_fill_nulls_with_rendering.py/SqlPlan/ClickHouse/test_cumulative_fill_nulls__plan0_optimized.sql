@@ -2,25 +2,18 @@ test_name: test_cumulative_fill_nulls
 test_filename: test_fill_nulls_with_rendering.py
 sql_engine: ClickHouse
 ---
-WITH fct_bookings_rows AS (
+WITH distinct_day AS (
   SELECT
     toStartOfDay(ds) AS metric_time__day
-    , guest_id AS __bookers_fill_nulls_with_0_join_to_timespine
   FROM ***************************.fct_bookings
-)
-
-, distinct_day AS (
-  SELECT
-    metric_time__day
-  FROM fct_bookings_rows
   GROUP BY
-    metric_time__day
+    toStartOfDay(ds)
 )
 
 , bookers_fill_nulls_with_0_join_to_timespine_by_day AS (
   SELECT
     mf_time_spine.ds AS metric_time__day
-    , COUNT(DISTINCT fct_bookings_rows.__bookers_fill_nulls_with_0_join_to_timespine) AS __bookers_fill_nulls_with_0_join_to_timespine
+    , COUNT(DISTINCT fct_bookings.guest_id) AS __bookers_fill_nulls_with_0_join_to_timespine
   FROM ***************************.mf_time_spine
   INNER JOIN
     distinct_day
@@ -31,9 +24,9 @@ WITH fct_bookings_rows AS (
       distinct_day.metric_time__day > addDays(mf_time_spine.ds, -2)
     )
   INNER JOIN
-    fct_bookings_rows
+    ***************************.fct_bookings
   ON
-    distinct_day.metric_time__day = fct_bookings_rows.metric_time__day
+    distinct_day.metric_time__day = toStartOfDay(fct_bookings.ds)
   GROUP BY
     mf_time_spine.ds
 )

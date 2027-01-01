@@ -2,28 +2,13 @@ test_name: test_derived_fill_nulls_for_one_input_metric
 test_filename: test_fill_nulls_with_rendering.py
 sql_engine: BigQuery
 ---
-WITH fct_bookings_rows AS (
+WITH bookings_fill_nulls_with_0_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
-    , 1 AS __bookings
-    , 1 AS __bookings_fill_nulls_with_0
+    , SUM(1) AS __bookings_fill_nulls_with_0
   FROM ***************************.fct_bookings
-)
-
-, mf_time_spine_rows AS (
-  -- Read From Time Spine 'mf_time_spine'
-  SELECT
-    ds AS metric_time__day
-  FROM ***************************.mf_time_spine
-)
-
-, bookings_fill_nulls_with_0_by_day AS (
-  SELECT
-    metric_time__day
-    , SUM(__bookings_fill_nulls_with_0) AS __bookings_fill_nulls_with_0
-  FROM fct_bookings_rows
   GROUP BY
     metric_time__day
 )
@@ -31,13 +16,13 @@ WITH fct_bookings_rows AS (
 , bookings_fill_nulls_with_0_by_day_2 AS (
   -- Join to Time Spine Dataset
   SELECT
-    mf_time_spine_rows.metric_time__day AS metric_time__day
+    mf_time_spine.ds AS metric_time__day
     , bookings_fill_nulls_with_0_by_day.__bookings_fill_nulls_with_0 AS __bookings_fill_nulls_with_0
-  FROM mf_time_spine_rows
+  FROM ***************************.mf_time_spine
   LEFT OUTER JOIN
     bookings_fill_nulls_with_0_by_day
   ON
-    mf_time_spine_rows.metric_time__day = bookings_fill_nulls_with_0_by_day.metric_time__day
+    mf_time_spine.ds = bookings_fill_nulls_with_0_by_day.metric_time__day
 )
 
 , bookings_fill_nulls_with_0_by_day_3 AS (
@@ -48,10 +33,12 @@ WITH fct_bookings_rows AS (
 )
 
 , bookings_by_day AS (
+  -- Read Elements From Semantic Model 'bookings_source'
+  -- Metric Time Dimension 'ds'
   SELECT
-    metric_time__day
-    , SUM(__bookings) AS __bookings
-  FROM fct_bookings_rows
+    TIMESTAMP_TRUNC(ds, day) AS metric_time__day
+    , SUM(1) AS __bookings
+  FROM ***************************.fct_bookings
   GROUP BY
     metric_time__day
 )
@@ -59,13 +46,13 @@ WITH fct_bookings_rows AS (
 , bookings_2_weeks_ago_by_day AS (
   -- Join to Time Spine Dataset
   SELECT
-    mf_time_spine_rows.metric_time__day AS metric_time__day
+    mf_time_spine.ds AS metric_time__day
     , bookings_by_day.__bookings AS bookings_2_weeks_ago
-  FROM mf_time_spine_rows
+  FROM ***************************.mf_time_spine
   INNER JOIN
     bookings_by_day
   ON
-    DATE_SUB(CAST(mf_time_spine_rows.metric_time__day AS DATETIME), INTERVAL 14 day) = bookings_by_day.metric_time__day
+    DATE_SUB(CAST(mf_time_spine.ds AS DATETIME), INTERVAL 14 day) = bookings_by_day.metric_time__day
 )
 
 , bookings_fill_nulls_with_0_and_more_by_day AS (

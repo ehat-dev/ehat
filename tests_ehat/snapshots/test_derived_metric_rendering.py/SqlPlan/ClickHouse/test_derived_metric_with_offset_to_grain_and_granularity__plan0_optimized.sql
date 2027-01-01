@@ -2,21 +2,20 @@ test_name: test_derived_metric_with_offset_to_grain_and_granularity
 test_filename: test_derived_metric_rendering.py
 sql_engine: ClickHouse
 ---
-WITH fct_bookings_rows AS (
+WITH bookings_by_week AS (
   SELECT
-    toStartOfDay(ds) AS metric_time__day
-    , toStartOfWeek(ds, 1) AS metric_time__week
-    , 1 AS __bookings
+    toStartOfWeek(ds, 1) AS metric_time__week
+    , SUM(1) AS bookings
   FROM ***************************.fct_bookings
+  GROUP BY
+    toStartOfWeek(ds, 1)
 )
 
-, bookings_by_week AS (
+, fct_bookings_rows AS (
   SELECT
-    metric_time__week
-    , SUM(__bookings) AS bookings
-  FROM fct_bookings_rows
-  GROUP BY
-    metric_time__week
+    toStartOfDay(ds) AS metric_time__day
+    , 1 AS __bookings
+  FROM ***************************.fct_bookings
 )
 
 , bookings_at_start_of_month_by_week AS (

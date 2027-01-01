@@ -2,17 +2,7 @@ test_name: test_filter_with_conversion_metric
 test_filename: test_metric_filter_rendering.py
 sql_engine: Databricks
 ---
-WITH fct_visits_rows AS (
-  -- Read Elements From Semantic Model 'visits_source'
-  -- Metric Time Dimension 'ds'
-  SELECT
-    DATE_TRUNC('day', ds) AS metric_time__day
-    , user_id AS user
-    , 1 AS __visits
-  FROM ***************************.fct_visits
-)
-
-, dim_listings_latest_rows AS (
+WITH dim_listings_latest_rows AS (
   -- Read Elements From Semantic Model 'listings_latest'
   -- Metric Time Dimension 'ds'
   SELECT
@@ -22,12 +12,24 @@ WITH fct_visits_rows AS (
 )
 
 , visits_by_user AS (
+  -- Read Elements From Semantic Model 'visits_source'
+  -- Metric Time Dimension 'ds'
   SELECT
-    fct_visits_rows.user
-    , SUM(__visits) AS __visits
-  FROM fct_visits_rows
+    user_id AS user
+    , SUM(1) AS __visits
+  FROM ***************************.fct_visits
   GROUP BY
-    fct_visits_rows.user
+    user_id
+)
+
+, fct_visits_rows AS (
+  -- Read Elements From Semantic Model 'visits_source'
+  -- Metric Time Dimension 'ds'
+  SELECT
+    DATE_TRUNC('day', ds) AS metric_time__day
+    , user_id AS user
+    , 1 AS __visits
+  FROM ***************************.fct_visits
 )
 
 , fct_buys_with_fct_visits AS (

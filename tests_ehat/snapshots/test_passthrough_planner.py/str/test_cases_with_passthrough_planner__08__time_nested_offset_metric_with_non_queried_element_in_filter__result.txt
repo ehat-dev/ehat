@@ -141,13 +141,7 @@ Query for a nested time offset metric filtered by listing, grouped only by metri
     │       │ )                                                       │                                             │
     └───────┴─────────────────────────────────────────────────────────┴─────────────────────────────────────────────┘
   SQL:
-    WITH mf_time_spine_rows AS (
-      SELECT
-        ds AS metric_time__day
-      FROM ***************************.mf_time_spine
-    )
-
-    , bookings_by_day AS (
+    WITH bookings_by_day AS (
       SELECT
         DATE_TRUNC('day', ds) AS metric_time__day
         , SUM(1) AS __bookings
@@ -159,13 +153,13 @@ Query for a nested time offset metric filtered by listing, grouped only by metri
 
     , bookings_by_day_2 AS (
       SELECT
-        mf_time_spine_rows.metric_time__day AS metric_time__day
+        mf_time_spine.ds AS metric_time__day
         , bookings_by_day.__bookings AS bookings
-      FROM mf_time_spine_rows
+      FROM ***************************.mf_time_spine
       INNER JOIN
         bookings_by_day
       ON
-        mf_time_spine_rows.metric_time__day - INTERVAL 5 day = bookings_by_day.metric_time__day
+        mf_time_spine.ds - INTERVAL 5 day = bookings_by_day.metric_time__day
     )
 
     , bookings_offset_once_by_day AS (
@@ -177,13 +171,13 @@ Query for a nested time offset metric filtered by listing, grouped only by metri
 
     , bookings_offset_once_by_day_2 AS (
       SELECT
-        mf_time_spine_rows.metric_time__day AS metric_time__day
+        mf_time_spine.ds AS metric_time__day
         , bookings_offset_once_by_day.bookings_offset_once AS bookings_offset_once
-      FROM mf_time_spine_rows
+      FROM ***************************.mf_time_spine
       INNER JOIN
         bookings_offset_once_by_day
       ON
-        mf_time_spine_rows.metric_time__day - INTERVAL 2 day = bookings_offset_once_by_day.metric_time__day
+        mf_time_spine.ds - INTERVAL 2 day = bookings_offset_once_by_day.metric_time__day
     )
 
     SELECT

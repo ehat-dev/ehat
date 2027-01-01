@@ -2,23 +2,24 @@ test_name: test_offset_window_with_date_part
 test_filename: test_granularity_date_part_rendering.py
 sql_engine: BigQuery
 ---
-WITH fct_bookings_rows AS (
+WITH bookings_by_extract_dow AS (
+  -- Read Elements From Semantic Model 'bookings_source'
+  -- Metric Time Dimension 'ds'
+  SELECT
+    IF(EXTRACT(dayofweek FROM ds) = 1, 7, EXTRACT(dayofweek FROM ds) - 1) AS metric_time__extract_dow
+    , SUM(1) AS bookings
+  FROM ***************************.fct_bookings
+  GROUP BY
+    metric_time__extract_dow
+)
+
+, fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
-    , IF(EXTRACT(dayofweek FROM ds) = 1, 7, EXTRACT(dayofweek FROM ds) - 1) AS metric_time__extract_dow
     , 1 AS __bookings
   FROM ***************************.fct_bookings
-)
-
-, bookings_by_extract_dow AS (
-  SELECT
-    metric_time__extract_dow
-    , SUM(__bookings) AS bookings
-  FROM fct_bookings_rows
-  GROUP BY
-    metric_time__extract_dow
 )
 
 , bookings_2_weeks_ago_by_extract_dow AS (

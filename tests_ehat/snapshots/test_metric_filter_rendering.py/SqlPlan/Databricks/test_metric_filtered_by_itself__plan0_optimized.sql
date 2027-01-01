@@ -4,29 +4,19 @@ docstring:
   Tests a query for a metric that filters by the same metric.
 sql_engine: Databricks
 ---
-WITH fct_bookings_rows AS (
+SELECT
+  COUNT(DISTINCT fct_bookings.guest_id) AS bookers
+FROM ***************************.fct_bookings
+LEFT OUTER JOIN (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     listing_id AS listing
-    , guest_id AS __bookers
+    , COUNT(DISTINCT guest_id) AS listing__bookers
   FROM ***************************.fct_bookings
-)
-
-, bookers_by_listing AS (
-  SELECT
-    listing
-    , COUNT(DISTINCT __bookers) AS listing__bookers
-  FROM fct_bookings_rows
   GROUP BY
-    listing
-)
-
-SELECT
-  COUNT(DISTINCT fct_bookings_rows.__bookers) AS bookers
-FROM fct_bookings_rows
-LEFT OUTER JOIN
-  bookers_by_listing
+    listing_id
+) bookers_by_listing
 ON
-  fct_bookings_rows.listing = bookers_by_listing.listing
+  fct_bookings.listing_id = bookers_by_listing.listing
 WHERE bookers_by_listing.listing__bookers > 1.00

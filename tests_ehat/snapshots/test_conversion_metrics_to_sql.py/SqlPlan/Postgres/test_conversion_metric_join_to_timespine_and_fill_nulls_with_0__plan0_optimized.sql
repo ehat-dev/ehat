@@ -4,7 +4,30 @@ docstring:
   Test conversion metric that joins to time spine and fills nulls with 0.
 sql_engine: Postgres
 ---
-WITH fct_visits_rows AS (
+WITH visits_fill_nulls_with_0_join_to_timespine_by_day AS (
+  -- Read Elements From Semantic Model 'visits_source'
+  -- Metric Time Dimension 'ds'
+  SELECT
+    DATE_TRUNC('day', ds) AS metric_time__day
+    , SUM(1) AS __visits_fill_nulls_with_0_join_to_timespine
+  FROM ***************************.fct_visits
+  GROUP BY
+    DATE_TRUNC('day', ds)
+)
+
+, visits_fill_nulls_with_0_join_to_timespine_by_day_2 AS (
+  -- Join to Time Spine Dataset
+  SELECT
+    mf_time_spine.ds AS metric_time__day
+    , visits_fill_nulls_with_0_join_to_timespine_by_day.__visits_fill_nulls_with_0_join_to_timespine AS __visits_fill_nulls_with_0_join_to_timespine
+  FROM ***************************.mf_time_spine
+  LEFT OUTER JOIN
+    visits_fill_nulls_with_0_join_to_timespine_by_day
+  ON
+    mf_time_spine.ds = visits_fill_nulls_with_0_join_to_timespine_by_day.metric_time__day
+)
+
+, fct_visits_rows AS (
   -- Read Elements From Semantic Model 'visits_source'
   -- Metric Time Dimension 'ds'
   SELECT
@@ -12,34 +35,6 @@ WITH fct_visits_rows AS (
     , user_id AS "user"
     , 1 AS __visits_fill_nulls_with_0_join_to_timespine
   FROM ***************************.fct_visits
-)
-
-, mf_time_spine_rows AS (
-  -- Read From Time Spine 'mf_time_spine'
-  SELECT
-    ds AS ds__day
-  FROM ***************************.mf_time_spine
-)
-
-, visits_fill_nulls_with_0_join_to_timespine_by_day AS (
-  SELECT
-    metric_time__day
-    , SUM(__visits_fill_nulls_with_0_join_to_timespine) AS __visits_fill_nulls_with_0_join_to_timespine
-  FROM fct_visits_rows
-  GROUP BY
-    metric_time__day
-)
-
-, visits_fill_nulls_with_0_join_to_timespine_by_day_2 AS (
-  -- Join to Time Spine Dataset
-  SELECT
-    mf_time_spine_rows.ds__day AS metric_time__day
-    , visits_fill_nulls_with_0_join_to_timespine_by_day.__visits_fill_nulls_with_0_join_to_timespine AS __visits_fill_nulls_with_0_join_to_timespine
-  FROM mf_time_spine_rows
-  LEFT OUTER JOIN
-    visits_fill_nulls_with_0_join_to_timespine_by_day
-  ON
-    mf_time_spine_rows.ds__day = visits_fill_nulls_with_0_join_to_timespine_by_day.metric_time__day
 )
 
 , fct_buys_with_fct_visits AS (
@@ -108,13 +103,13 @@ WITH fct_visits_rows AS (
 , buys_null_filled_by_day AS (
   -- Join to Time Spine Dataset
   SELECT
-    mf_time_spine_rows.ds__day AS metric_time__day
+    mf_time_spine.ds AS metric_time__day
     , fct_buys_with_fct_visits_by_day.__buys_null_filled AS __buys_null_filled
-  FROM mf_time_spine_rows
+  FROM ***************************.mf_time_spine
   LEFT OUTER JOIN
     fct_buys_with_fct_visits_by_day
   ON
-    mf_time_spine_rows.ds__day = fct_buys_with_fct_visits_by_day.metric_time__day
+    mf_time_spine.ds = fct_buys_with_fct_visits_by_day.metric_time__day
 )
 
 , visits_fill_nulls_with_0_join_to_timespine_and_more_by_day AS (

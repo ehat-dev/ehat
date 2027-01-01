@@ -8,33 +8,24 @@ docstring:
   construction.
 sql_engine: ClickHouse
 ---
-WITH fct_visits_rows AS (
+WITH visits_by_day AS (
+  SELECT
+    toStartOfDay(ds) AS metric_time__day
+    , SUM(1) AS __visits
+  FROM ***************************.fct_visits
+  WHERE referrer_id = 'ref_id_01'
+  GROUP BY
+    toStartOfDay(ds)
+)
+
+, filtered_fct_visits AS (
   SELECT
     toStartOfDay(ds) AS metric_time__day
     , user_id AS user
     , referrer_id AS visit__referrer_id
     , 1 AS __visits
   FROM ***************************.fct_visits
-)
-
-, visits_by_day AS (
-  SELECT
-    metric_time__day
-    , SUM(__visits) AS __visits
-  FROM fct_visits_rows
-  WHERE visit__referrer_id = 'ref_id_01'
-  GROUP BY
-    metric_time__day
-)
-
-, filtered_fct_visits AS (
-  SELECT
-    metric_time__day
-    , fct_visits_rows.user
-    , visit__referrer_id
-    , __visits
-  FROM fct_visits_rows
-  WHERE visit__referrer_id = 'ref_id_01'
+  WHERE referrer_id = 'ref_id_01'
 )
 
 , fct_buys_with_fct_visits AS (

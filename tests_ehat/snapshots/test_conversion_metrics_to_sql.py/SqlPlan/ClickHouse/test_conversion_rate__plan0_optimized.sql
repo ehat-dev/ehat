@@ -4,22 +4,22 @@ docstring:
   Test conversion metric data flow plan rendering.
 sql_engine: ClickHouse
 ---
-WITH fct_visits_rows AS (
+WITH visits_by_referrer_id AS (
+  SELECT
+    referrer_id AS visit__referrer_id
+    , SUM(1) AS __visits
+  FROM ***************************.fct_visits
+  GROUP BY
+    referrer_id
+)
+
+, fct_visits_rows AS (
   SELECT
     toStartOfDay(ds) AS metric_time__day
     , user_id AS user
     , referrer_id AS visit__referrer_id
     , 1 AS __visits
   FROM ***************************.fct_visits
-)
-
-, visits_by_referrer_id AS (
-  SELECT
-    visit__referrer_id
-    , SUM(__visits) AS __visits
-  FROM fct_visits_rows
-  GROUP BY
-    visit__referrer_id
 )
 
 , fct_buys_with_fct_visits AS (

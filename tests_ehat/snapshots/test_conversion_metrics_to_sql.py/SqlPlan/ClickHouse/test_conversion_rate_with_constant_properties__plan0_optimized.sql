@@ -4,7 +4,18 @@ docstring:
   Test conversion metric with constant properties by data flow plan rendering.
 sql_engine: ClickHouse
 ---
-WITH fct_visits_rows AS (
+WITH visits_by_day_and_referrer_id AS (
+  SELECT
+    toStartOfDay(ds) AS metric_time__day
+    , referrer_id AS visit__referrer_id
+    , SUM(1) AS __visits
+  FROM ***************************.fct_visits
+  GROUP BY
+    toStartOfDay(ds)
+    , referrer_id
+)
+
+, fct_visits_rows AS (
   SELECT
     toStartOfDay(ds) AS metric_time__day
     , user_id AS user
@@ -12,17 +23,6 @@ WITH fct_visits_rows AS (
     , referrer_id AS visit__referrer_id
     , 1 AS __visits
   FROM ***************************.fct_visits
-)
-
-, visits_by_day_and_referrer_id AS (
-  SELECT
-    metric_time__day
-    , visit__referrer_id
-    , SUM(__visits) AS __visits
-  FROM fct_visits_rows
-  GROUP BY
-    metric_time__day
-    , visit__referrer_id
 )
 
 , fct_buys_with_fct_visits AS (

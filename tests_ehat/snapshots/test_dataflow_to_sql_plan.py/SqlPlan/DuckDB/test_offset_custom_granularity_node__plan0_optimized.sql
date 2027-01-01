@@ -11,13 +11,14 @@ WITH mf_time_spine_rows AS (
 )
 
 , lead_by_alien_day AS (
+  -- Read From Time Spine 'mf_time_spine'
   -- Offset Custom Granularity
   SELECT
-    ds__alien_day
-    , LEAD(ds__alien_day, 3) OVER (ORDER BY MIN(ds__day)) AS ds__alien_day__lead
-  FROM mf_time_spine_rows
+    alien_day AS ds__alien_day
+    , LEAD(alien_day, 3) OVER (ORDER BY MIN(ds)) AS ds__alien_day__lead
+  FROM ***************************.mf_time_spine
   GROUP BY
-    ds__alien_day
+    alien_day
 )
 
 SELECT

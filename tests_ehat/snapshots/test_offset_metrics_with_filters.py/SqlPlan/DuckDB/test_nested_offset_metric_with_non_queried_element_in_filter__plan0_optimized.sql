@@ -8,14 +8,7 @@ expectation_description:
   offset metric, but it should not remain part of the aggregation grain after
   filtering.
 ---
-WITH mf_time_spine_rows AS (
-  -- Read From Time Spine 'mf_time_spine'
-  SELECT
-    ds AS metric_time__day
-  FROM ***************************.mf_time_spine
-)
-
-, bookings_by_day AS (
+WITH bookings_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
@@ -30,13 +23,13 @@ WITH mf_time_spine_rows AS (
 , bookings_by_day_2 AS (
   -- Join to Time Spine Dataset
   SELECT
-    mf_time_spine_rows.metric_time__day AS metric_time__day
+    mf_time_spine.ds AS metric_time__day
     , bookings_by_day.__bookings AS bookings
-  FROM mf_time_spine_rows
+  FROM ***************************.mf_time_spine
   INNER JOIN
     bookings_by_day
   ON
-    mf_time_spine_rows.metric_time__day - INTERVAL 5 day = bookings_by_day.metric_time__day
+    mf_time_spine.ds - INTERVAL 5 day = bookings_by_day.metric_time__day
 )
 
 , bookings_offset_once_by_day AS (
@@ -49,13 +42,13 @@ WITH mf_time_spine_rows AS (
 , bookings_offset_once_by_day_2 AS (
   -- Join to Time Spine Dataset
   SELECT
-    mf_time_spine_rows.metric_time__day AS metric_time__day
+    mf_time_spine.ds AS metric_time__day
     , bookings_offset_once_by_day.bookings_offset_once AS bookings_offset_once
-  FROM mf_time_spine_rows
+  FROM ***************************.mf_time_spine
   INNER JOIN
     bookings_offset_once_by_day
   ON
-    mf_time_spine_rows.metric_time__day - INTERVAL 2 day = bookings_offset_once_by_day.metric_time__day
+    mf_time_spine.ds - INTERVAL 2 day = bookings_offset_once_by_day.metric_time__day
 )
 
 SELECT

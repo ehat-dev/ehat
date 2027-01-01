@@ -11,14 +11,14 @@ WITH mf_time_spine_rows AS (
 
 , lead_by_alien_day AS (
   SELECT
-    ds__alien_day
-    , leadInFrame(toNullable(ds__alien_day), 1) OVER (
-      ORDER BY MIN(ds__day)
+    alien_day AS ds__alien_day
+    , leadInFrame(toNullable(alien_day), 1) OVER (
+      ORDER BY MIN(ds)
       ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
     ) AS ds__alien_day__lead
-  FROM mf_time_spine_rows
+  FROM ***************************.mf_time_spine
   GROUP BY
-    ds__alien_day
+    alien_day
 )
 
 , mf_time_spine_by_day AS (

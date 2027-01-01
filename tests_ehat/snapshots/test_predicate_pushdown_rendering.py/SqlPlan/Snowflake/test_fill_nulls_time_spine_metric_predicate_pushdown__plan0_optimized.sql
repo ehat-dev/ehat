@@ -33,24 +33,17 @@ WITH fct_bookings_rows AS (
     , dim_listings_latest.country
 )
 
-, mf_time_spine_rows AS (
-  -- Read From Time Spine 'mf_time_spine'
-  SELECT
-    ds AS metric_time__day
-  FROM ***************************.mf_time_spine
-)
-
 , bookings_fill_nulls_with_0_by_day_and_more_2 AS (
   -- Join to Time Spine Dataset
   SELECT
-    mf_time_spine_rows.metric_time__day AS metric_time__day
+    mf_time_spine.ds AS metric_time__day
     , bookings_fill_nulls_with_0_by_day_and_more.listing__country_latest AS listing__country_latest
     , bookings_fill_nulls_with_0_by_day_and_more.__bookings_fill_nulls_with_0 AS __bookings_fill_nulls_with_0
-  FROM mf_time_spine_rows
+  FROM ***************************.mf_time_spine
   LEFT OUTER JOIN
     bookings_fill_nulls_with_0_by_day_and_more
   ON
-    mf_time_spine_rows.metric_time__day = bookings_fill_nulls_with_0_by_day_and_more.metric_time__day
+    mf_time_spine.ds = bookings_fill_nulls_with_0_by_day_and_more.metric_time__day
 )
 
 , bookings_fill_nulls_with_0_by_day_and_more_3 AS (
@@ -64,14 +57,14 @@ WITH fct_bookings_rows AS (
 , bookings_fill_nulls_with_0_by_day_and_more_4 AS (
   -- Join to Time Spine Dataset
   SELECT
-    mf_time_spine_rows.metric_time__day AS metric_time__day
+    mf_time_spine.ds AS metric_time__day
     , bookings_fill_nulls_with_0_by_day_and_more.listing__country_latest AS listing__country_latest
     , bookings_fill_nulls_with_0_by_day_and_more.__bookings_fill_nulls_with_0 AS __bookings_fill_nulls_with_0
-  FROM mf_time_spine_rows
+  FROM ***************************.mf_time_spine
   LEFT OUTER JOIN
     bookings_fill_nulls_with_0_by_day_and_more
   ON
-    DATEADD(day, -14, mf_time_spine_rows.metric_time__day) = bookings_fill_nulls_with_0_by_day_and_more.metric_time__day
+    DATEADD(day, -14, mf_time_spine.ds) = bookings_fill_nulls_with_0_by_day_and_more.metric_time__day
 )
 
 , bookings_2_weeks_ago_by_day_and_more AS (

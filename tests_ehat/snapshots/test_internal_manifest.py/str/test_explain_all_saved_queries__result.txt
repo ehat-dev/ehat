@@ -73,16 +73,7 @@ query_d4a2583e:
 query_e8bc1839:
   status: PASS
   explain_sql:
-    WITH dim_listings_latest_rows AS (
-      -- Read Elements From Semantic Model 'listings_latest'
-      -- Metric Time Dimension 'ds'
-      SELECT
-        listing_id AS listing
-        , capacity AS capacity_latest
-      FROM default_schema.dim_listings_latest
-    )
-
-    , fct_bookings_rows AS (
+    WITH fct_bookings_rows AS (
       -- Read Elements From Semantic Model 'bookings_source'
       -- Metric Time Dimension 'ds'
       SELECT
@@ -95,16 +86,16 @@ query_e8bc1839:
     , bookings_by_day_and_capacity_latest AS (
       SELECT
         fct_bookings_rows.metric_time__day AS metric_time__day
-        , dim_listings_latest_rows.capacity_latest AS listing__capacity_latest
+        , dim_listings_latest.capacity AS listing__capacity_latest
         , SUM(fct_bookings_rows.__bookings) AS bookings
       FROM fct_bookings_rows
       LEFT OUTER JOIN
-        dim_listings_latest_rows
+        default_schema.dim_listings_latest
       ON
-        fct_bookings_rows.listing = dim_listings_latest_rows.listing
+        fct_bookings_rows.listing = dim_listings_latest.listing_id
       GROUP BY
         fct_bookings_rows.metric_time__day
-        , dim_listings_latest_rows.capacity_latest
+        , dim_listings_latest.capacity
     )
 
     , fct_views_rows AS (
@@ -120,16 +111,16 @@ query_e8bc1839:
     , views_by_day_and_capacity_latest AS (
       SELECT
         fct_views_rows.metric_time__day AS metric_time__day
-        , dim_listings_latest_rows.capacity_latest AS listing__capacity_latest
+        , dim_listings_latest.capacity AS listing__capacity_latest
         , SUM(fct_views_rows.__views) AS views
       FROM fct_views_rows
       LEFT OUTER JOIN
-        dim_listings_latest_rows
+        default_schema.dim_listings_latest
       ON
-        fct_views_rows.listing = dim_listings_latest_rows.listing
+        fct_views_rows.listing = dim_listings_latest.listing_id
       GROUP BY
         fct_views_rows.metric_time__day
-        , dim_listings_latest_rows.capacity_latest
+        , dim_listings_latest.capacity
     )
 
     SELECT
@@ -155,17 +146,7 @@ query_e8bc1839:
 query_f0a43242:
   status: PASS
   explain_sql:
-    WITH dim_listings_latest_rows AS (
-      -- Read Elements From Semantic Model 'listings_latest'
-      -- Metric Time Dimension 'ds'
-      SELECT
-        listing_id AS listing
-        , is_lux AS is_lux_latest
-        , capacity AS capacity_latest
-      FROM default_schema.dim_listings_latest
-    )
-
-    , fct_bookings_rows AS (
+    WITH fct_bookings_rows AS (
       -- Read Elements From Semantic Model 'bookings_source'
       -- Metric Time Dimension 'ds'
       SELECT
@@ -177,20 +158,20 @@ query_f0a43242:
 
     , bookings_by_capacity_latest AS (
       SELECT
-        dim_listings_latest_rows.capacity_latest AS listing__capacity_latest
+        dim_listings_latest.capacity AS listing__capacity_latest
         , SUM(fct_bookings_rows.__bookings) AS bookings
       FROM fct_bookings_rows
       LEFT OUTER JOIN
-        dim_listings_latest_rows
+        default_schema.dim_listings_latest
       ON
-        fct_bookings_rows.listing = dim_listings_latest_rows.listing
+        fct_bookings_rows.listing = dim_listings_latest.listing_id
       WHERE (
-        dim_listings_latest_rows.is_lux_latest
+        dim_listings_latest.is_lux
       ) AND (
         fct_bookings_rows.metric_time__day >= '2020-01-02'
       )
       GROUP BY
-        dim_listings_latest_rows.capacity_latest
+        dim_listings_latest.capacity
     )
 
     , fct_views_rows AS (
@@ -205,20 +186,20 @@ query_f0a43242:
 
     , views_by_capacity_latest AS (
       SELECT
-        dim_listings_latest_rows.capacity_latest AS listing__capacity_latest
+        dim_listings_latest.capacity AS listing__capacity_latest
         , SUM(fct_views_rows.__views) AS views
       FROM fct_views_rows
       LEFT OUTER JOIN
-        dim_listings_latest_rows
+        default_schema.dim_listings_latest
       ON
-        fct_views_rows.listing = dim_listings_latest_rows.listing
+        fct_views_rows.listing = dim_listings_latest.listing_id
       WHERE (
-        dim_listings_latest_rows.is_lux_latest
+        dim_listings_latest.is_lux
       ) AND (
         fct_views_rows.metric_time__day >= '2020-01-02'
       )
       GROUP BY
-        dim_listings_latest_rows.capacity_latest
+        dim_listings_latest.capacity
     )
 
     , bookings_and_views_by_capacity_latest AS (

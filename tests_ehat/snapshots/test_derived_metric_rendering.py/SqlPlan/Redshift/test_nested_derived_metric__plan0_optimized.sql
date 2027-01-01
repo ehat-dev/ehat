@@ -2,35 +2,28 @@ test_name: test_nested_derived_metric
 test_filename: test_derived_metric_rendering.py
 sql_engine: Redshift
 ---
-WITH fct_bookings_rows AS (
+WITH fct_bookings_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
-    , 1 AS __bookings
-    , CASE WHEN is_instant THEN 1 ELSE 0 END AS __instant_bookings
-    , CASE WHEN referrer_id IS NOT NULL THEN 1 ELSE 0 END AS __referred_bookings
+    , SUM(1) AS bookings
+    , SUM(CASE WHEN is_instant THEN 1 ELSE 0 END) AS instant
   FROM ***************************.fct_bookings
-)
-
-, fct_bookings_by_day AS (
-  SELECT
-    metric_time__day
-    , SUM(__bookings) AS bookings
-    , SUM(__instant_bookings) AS instant
-  FROM fct_bookings_rows
   GROUP BY
-    metric_time__day
+    DATE_TRUNC('day', ds)
 )
 
 , fct_bookings_by_day_2 AS (
+  -- Read Elements From Semantic Model 'bookings_source'
+  -- Metric Time Dimension 'ds'
   SELECT
-    metric_time__day
-    , SUM(__referred_bookings) AS ref_bookings
-    , SUM(__bookings) AS bookings
-  FROM fct_bookings_rows
+    DATE_TRUNC('day', ds) AS metric_time__day
+    , COUNT(referrer_id) AS ref_bookings
+    , SUM(1) AS bookings
+  FROM ***************************.fct_bookings
   GROUP BY
-    metric_time__day
+    DATE_TRUNC('day', ds)
 )
 
 , non_referred_by_day AS (

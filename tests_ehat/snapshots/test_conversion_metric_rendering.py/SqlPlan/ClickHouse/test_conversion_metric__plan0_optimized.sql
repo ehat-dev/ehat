@@ -4,22 +4,22 @@ docstring:
   Test rendering a query against a conversion metric.
 sql_engine: ClickHouse
 ---
-WITH fct_visits_rows AS (
+WITH visits_by_day AS (
+  SELECT
+    toStartOfDay(ds) AS metric_time__day
+    , SUM(1) AS __visits
+  FROM ***************************.fct_visits
+  WHERE toStartOfDay(ds) = '2020-01-01'
+  GROUP BY
+    toStartOfDay(ds)
+)
+
+, fct_visits_rows AS (
   SELECT
     toStartOfDay(ds) AS metric_time__day
     , user_id AS user
     , 1 AS __visits
   FROM ***************************.fct_visits
-)
-
-, visits_by_day AS (
-  SELECT
-    metric_time__day
-    , SUM(__visits) AS __visits
-  FROM fct_visits_rows
-  WHERE metric_time__day = '2020-01-01'
-  GROUP BY
-    metric_time__day
 )
 
 , fct_buys_with_fct_visits AS (

@@ -4,19 +4,19 @@ docstring:
   Test rendering a query against a conversion metric.
 sql_engine: ClickHouse
 ---
-WITH fct_visits_rows AS (
+WITH overall_visits AS (
+  SELECT
+    SUM(1) AS __visits
+  FROM ***************************.fct_visits
+)
+
+, fct_visits_rows AS (
   SELECT
     toStartOfDay(ds) AS metric_time__day
     , toStartOfMonth(ds) AS metric_time__month
     , user_id AS user
     , 1 AS __visits
   FROM ***************************.fct_visits
-)
-
-, overall_visits AS (
-  SELECT
-    SUM(__visits) AS __visits
-  FROM fct_visits_rows
 )
 
 , fct_buys_with_fct_visits AS (

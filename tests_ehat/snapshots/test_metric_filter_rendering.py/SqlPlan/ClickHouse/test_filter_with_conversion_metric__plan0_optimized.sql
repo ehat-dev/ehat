@@ -2,15 +2,7 @@ test_name: test_filter_with_conversion_metric
 test_filename: test_metric_filter_rendering.py
 sql_engine: ClickHouse
 ---
-WITH fct_visits_rows AS (
-  SELECT
-    toStartOfDay(ds) AS metric_time__day
-    , user_id AS user
-    , 1 AS __visits
-  FROM ***************************.fct_visits
-)
-
-, dim_listings_latest_rows AS (
+WITH dim_listings_latest_rows AS (
   SELECT
     user_id AS user
     , 1 AS __listings
@@ -19,11 +11,19 @@ WITH fct_visits_rows AS (
 
 , visits_by_user AS (
   SELECT
-    fct_visits_rows.user
-    , SUM(__visits) AS __visits
-  FROM fct_visits_rows
+    user_id AS user
+    , SUM(1) AS __visits
+  FROM ***************************.fct_visits
   GROUP BY
-    fct_visits_rows.user
+    user_id
+)
+
+, fct_visits_rows AS (
+  SELECT
+    toStartOfDay(ds) AS metric_time__day
+    , user_id AS user
+    , 1 AS __visits
+  FROM ***************************.fct_visits
 )
 
 , fct_buys_with_fct_visits AS (
