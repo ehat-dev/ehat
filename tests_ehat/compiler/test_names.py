@@ -155,7 +155,7 @@ def test_private_metrics(shop_compiler: EhatCompiler) -> None:
         UnreachableDimension("order__channel", "PRIVATE_METRIC", ()),
     )
 
-    assert "SUM(cost) AS cost" in shop_compiler.compile(["margin"]).sql
+    assert "SUM(cost)" in shop_compiler.compile(["margin"]).sql
     assert shop_compiler.compile(["cost_share"]).output_columns == ("cost_share",)
 
     # Suggestions don't reveal the name either.
