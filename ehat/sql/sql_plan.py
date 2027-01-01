@@ -15,7 +15,6 @@ from ehat_semantics.toolkit.visitor import VisitorOutputT
 from typing_extensions import Self
 
 if typing.TYPE_CHECKING:
-    from ehat.sql.sql_ctas_node import SqlCreateTableAsNode
     from ehat.sql.sql_cte_node import SqlCteAliasMapping, SqlCteNode
     from ehat.sql.sql_select_node import SqlSelectStatementNode
     from ehat.sql.sql_select_text_node import SqlSelectTextNode
@@ -61,8 +60,8 @@ class SqlPlanNode(DagNode["SqlPlanNode"], ABC):
         """Return the SELECT columns that are in this node or the closest `SqlSelectStatementNode` of its ancestors.
 
         * For a SELECT statement node, this is just the columns in the node.
-        * For a node that has a SELECT statement node as its only parent (e.g. CREATE TABLE ... AS SELECT ...), this
-          would be the SELECT columns in the parent.
+        * For a node that has a SELECT statement node as its only parent (e.g. a CTE), this would be the SELECT columns
+          in the parent.
         * If not known (e.g. an arbitrary SQL statement as a string), return None.
         * This is used to figure out which columns are needed at a leaf node of the DAG for column pruning.
         * A SQL table could refer to a CTE, so a mapping from the name of the CTE to the CTE node should be provided to
@@ -95,10 +94,6 @@ class SqlPlanNodeVisitor(Generic[VisitorOutputT], ABC):
 
     @abstractmethod
     def visit_query_from_clause_node(self, node: SqlSelectTextNode) -> VisitorOutputT:  # noqa: D102
-        raise NotImplementedError
-
-    @abstractmethod
-    def visit_create_table_as_node(self, node: SqlCreateTableAsNode) -> VisitorOutputT:  # noqa: D102
         raise NotImplementedError
 
     @abstractmethod

@@ -38,6 +38,15 @@ class Entity(Protocol):
 
     @property
     @abstractmethod
+    def related_name(self) -> Optional[str]:
+        """What the rows with a foreign entity are called from the other side. By default, the name of the semantic model.
+
+        e.g. with `tags` for the entity `order` in `order_tags`, a filter can use `EXISTS(order__tags)`.
+        """
+        pass
+
+    @property
+    @abstractmethod
     def expr(self) -> Optional[str]:  # noqa: D102
         pass
 

@@ -228,6 +228,10 @@ entity_schema = {
         },
         "type": {"enum": entity_type_enum_values},
         "role": {"type": "string"},
+        "related_name": {
+            "type": "string",
+            "pattern": TRANSFORM_OBJECT_NAME_PATTERN,
+        },
         "expr": {"type": ["string", "boolean"]},
         "entity": {"type": "string"},
         "label": {"type": "string"},
