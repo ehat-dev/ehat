@@ -60,13 +60,6 @@ Query for a derived metric and one of its input metrics.
         DATE_TRUNC('day', ds)
     )
 
-    , booking_value_by_day_2 AS (
-      SELECT
-        metric_time__day
-        , booking_value
-      FROM booking_value_by_day
-    )
-
     , booking_fees_by_day AS (
       SELECT
         metric_time__day
@@ -75,13 +68,13 @@ Query for a derived metric and one of its input metrics.
     )
 
     SELECT
-      COALESCE(booking_value_by_day_2.metric_time__day, booking_fees_by_day.metric_time__day) AS metric_time__day
-      , MAX(booking_value_by_day_2.booking_value) AS booking_value
+      COALESCE(booking_value_by_day.metric_time__day, booking_fees_by_day.metric_time__day) AS metric_time__day
+      , MAX(booking_value_by_day.booking_value) AS booking_value
       , MAX(booking_fees_by_day.booking_fees) AS booking_fees
-    FROM booking_value_by_day_2
+    FROM booking_value_by_day
     FULL OUTER JOIN
       booking_fees_by_day
     ON
-      booking_value_by_day_2.metric_time__day = booking_fees_by_day.metric_time__day
+      booking_value_by_day.metric_time__day = booking_fees_by_day.metric_time__day
     GROUP BY
-      COALESCE(booking_value_by_day_2.metric_time__day, booking_fees_by_day.metric_time__day)
+      COALESCE(booking_value_by_day.metric_time__day, booking_fees_by_day.metric_time__day)

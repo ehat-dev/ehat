@@ -2030,7 +2030,7 @@ class SqlCaseExpression(SqlExpressionNode):
     def matches(self, other: SqlExpressionNode) -> bool:  # noqa: D102
         if not isinstance(other, SqlCaseExpression):
             return False
-        return self.when_to_then_exprs == other.when_to_then_exprs and self.else_expr == other.else_expr
+        return self._parents_match(other)
 
     @property
     def is_verbose(self) -> bool:  # noqa: D102

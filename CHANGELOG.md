@@ -75,6 +75,8 @@ Column names in the generated SQL are the same as in MetricFlow, including `mf_i
 - Compare a query's date range with the date column itself, e.g. `ds >= '2020-01-01' AND ds < '2020-02-01'`, instead of
   with `DATE_TRUNC('day', ds)`, so that warehouses can skip partitions and use indexes. Snowflake, Redshift and
   ClickHouse keep the truncation
+- Aggregate the same rows once when metrics in a query have the same source, filter and grouping, e.g. a metric, its value
+  last week and its rolling total. Leave out steps that only copy columns of another step
 
 ### Fixed
 

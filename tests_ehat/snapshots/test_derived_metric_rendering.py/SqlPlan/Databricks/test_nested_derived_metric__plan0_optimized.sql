@@ -18,6 +18,7 @@ WITH fct_bookings_rows AS (
     metric_time__day
     , SUM(__referred_bookings) AS ref_bookings
     , SUM(__bookings) AS bookings
+    , SUM(__instant_bookings) AS instant
   FROM fct_bookings_rows
   GROUP BY
     metric_time__day
@@ -31,22 +32,13 @@ WITH fct_bookings_rows AS (
   FROM fct_bookings_by_day
 )
 
-, instant_by_day AS (
-  SELECT
-    metric_time__day
-    , SUM(__instant_bookings) AS instant
-  FROM fct_bookings_rows
-  GROUP BY
-    metric_time__day
-)
-
 SELECT
-  COALESCE(fct_bookings_by_day_2.metric_time__day, instant_by_day.metric_time__day) AS metric_time__day
-  , MAX(fct_bookings_by_day_2.non_referred) + (MAX(instant_by_day.instant) * 1.0 / MAX(fct_bookings_by_day_2.bookings)) AS instant_plus_non_referred_bookings_pct
+  COALESCE(fct_bookings_by_day_2.metric_time__day, fct_bookings_by_day.metric_time__day) AS metric_time__day
+  , MAX(fct_bookings_by_day_2.non_referred) + (MAX(fct_bookings_by_day.instant) * 1.0 / MAX(fct_bookings_by_day_2.bookings)) AS instant_plus_non_referred_bookings_pct
 FROM fct_bookings_by_day_2
 FULL OUTER JOIN
-  instant_by_day
+  fct_bookings_by_day
 ON
-  fct_bookings_by_day_2.metric_time__day = instant_by_day.metric_time__day
+  fct_bookings_by_day_2.metric_time__day = fct_bookings_by_day.metric_time__day
 GROUP BY
-  COALESCE(fct_bookings_by_day_2.metric_time__day, instant_by_day.metric_time__day)
+  COALESCE(fct_bookings_by_day_2.metric_time__day, fct_bookings_by_day.metric_time__day)

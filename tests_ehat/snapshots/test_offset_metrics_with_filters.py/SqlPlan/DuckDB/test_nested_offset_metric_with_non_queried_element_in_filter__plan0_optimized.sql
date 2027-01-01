@@ -15,12 +15,6 @@ WITH mf_time_spine_rows AS (
   FROM ***************************.mf_time_spine
 )
 
-, mf_time_spine_rows_2 AS (
-  SELECT
-    metric_time__day
-  FROM mf_time_spine_rows
-)
-
 , bookings_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
@@ -46,10 +40,10 @@ WITH mf_time_spine_rows AS (
 )
 
 SELECT
-  mf_time_spine_rows_2.metric_time__day AS metric_time__day
+  mf_time_spine_rows.metric_time__day AS metric_time__day
   , 2 * bookings_offset_once_by_day.bookings_offset_once AS bookings_offset_twice
-FROM mf_time_spine_rows_2
+FROM mf_time_spine_rows
 INNER JOIN
   bookings_offset_once_by_day
 ON
-  mf_time_spine_rows_2.metric_time__day - INTERVAL 2 day = bookings_offset_once_by_day.metric_time__day
+  mf_time_spine_rows.metric_time__day - INTERVAL 2 day = bookings_offset_once_by_day.metric_time__day
