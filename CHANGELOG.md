@@ -95,6 +95,8 @@ Column names in the generated SQL are the same as in MetricFlow, including `mf_i
 - Apply a query's column filters to the latest value instead of letting them change which value is the latest
 - Match each conversion with its latest event before applying the query's column filters
 - Quote column names that are reserved words, such as `order`, and `user` where the engine reads it as the logged-in user
+- Keep a line break inside a quoted value of a filter or an `expr`. Indenting the SQL added spaces to the value, so the
+  filter could find other rows
 
 ### From MetricFlow after 0.214.0
 

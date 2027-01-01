@@ -10,9 +10,6 @@ from typing import List, Optional, Sequence
 from ehat_semantics.sql.sql_bind_parameters import SqlBindParameterSet
 from ehat_semantics.sql.sql_exprs import (
     SqlExpressionNode,
-    SqlLogicalExpression,
-    SqlLogicalOperator,
-    SqlStringExpression,
 )
 from ehat_semantics.sql.sql_join_type import SqlJoinType
 from ehat_semantics.toolkit.string_helpers import ehat_indent
@@ -23,6 +20,7 @@ from ehat.sql.render.expr_renderer import (
     SqlExpressionRenderer,
     SqlExpressionRenderResult,
     render_clause,
+    restore_line_breaks,
 )
 from ehat.sql.render.rendering_constants import SqlRenderingConstants
 from ehat.sql.sql_ctas_node import SqlCreateTableAsNode
@@ -63,7 +61,8 @@ class SqlPlanRenderer(SqlPlanNodeVisitor[SqlPlanRenderResult], ABC):
         return node.accept(self)
 
     def render_sql_plan(self, sql_query_plan: SqlPlan) -> SqlPlanRenderResult:  # noqa: D102
-        return self._render_node(sql_query_plan.render_node)
+        result = self._render_node(sql_query_plan.render_node)
+        return SqlPlanRenderResult(restore_line_breaks(result.sql), result.bind_parameter_set)
 
     @property
     @abstractmethod
@@ -333,14 +332,12 @@ class DefaultSqlPlanRenderer(SqlPlanRenderer):
         assert predicate
         inner = ehat_indent(f"SELECT 1\n{source.sql}\n{predicate.sql}", indent_prefix=SqlRenderingConstants.INDENT)
         params = source.bind_parameter_set.merge(predicate.bind_parameter_set)
-        exists: SqlExpressionNode = SqlStringExpression.create(
-            f"EXISTS (\n{inner}\n)", bind_parameter_set=params, requires_parenthesis=False
-        )
+        sql = f"WHERE EXISTS (\n{inner}\n)"
         if where:
-            exists = SqlLogicalExpression.create(SqlLogicalOperator.AND, (exists, where))
-        where_exists = self._render_where(exists)
-        assert where_exists
-        return where_exists
+            condition = self.EXPR_RENDERER.render_sql_expr(where)
+            sql += f"\n  AND (\n{ehat_indent(condition.sql, indent_level=2)}\n  )"
+            params = params.merge(condition.bind_parameter_set)
+        return SqlPlanRenderResult(sql, params)
 
     def visit_select_statement_node(self, node: SqlSelectStatementNode) -> SqlPlanRenderResult:  # noqa: D102
         joins = node.join_descs

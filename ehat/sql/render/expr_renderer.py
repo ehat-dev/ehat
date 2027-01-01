@@ -63,11 +63,26 @@ def _needs_own_lines(sql: str) -> bool:
     return any(text in sql for text in ("\n", "--", "#", "//"))
 
 
-def _indent(sql: str) -> str:
-    """Indent the SQL, except when that could change a quoted value with a line break, e.g. `note = 'a<line break>b'`."""
-    if "\\" in sql or any(line.count(quote) % 2 for line in sql.split("\n") for quote in "'\"`"):
-        return sql
-    return ehat_indent(sql, indent_prefix=SqlRenderingConstants.INDENT)
+# Follows a line break in text from a user that must not be indented, since it might be in quotes.
+_KEEP_LINE_MARK = "\x00"
+
+
+def _mark_line_breaks(text: str) -> str:
+    """Mark the line breaks in text from a user, unless they're surely outside of quotes.
+
+    Indenting `note = 'a<line break>b'` would change the value. Databases have many kinds of quotes and comments, so this
+    only trusts text that has nothing but plain `'...'` quotes.
+    """
+    lines = text.split("\n")
+    other_syntax = ('"', "`", "$", "\\", "'''", "--", "#", "//", "/*")
+    if not any(syntax in text for syntax in other_syntax) and not any(line.count("'") % 2 for line in lines):
+        return text
+    return f"\n{_KEEP_LINE_MARK}".join(lines)
+
+
+def restore_line_breaks(sql: str) -> str:
+    """Remove the marks, along with any indentation before them."""
+    return re.sub(f"\n *{_KEEP_LINE_MARK}+", "\n", sql)
 
 
 def _fits_on_one_line(sql: str) -> bool:
@@ -188,7 +203,7 @@ class DefaultSqlExpressionRenderer(SqlExpressionRenderer):
                 rendered = self.render_sql_expr(column)
                 sql += (f"({rendered.sql})" if column.requires_parenthesis else rendered.sql) + text
                 bind_parameter_set = bind_parameter_set.merge(rendered.bind_parameter_set)
-            return SqlExpressionRenderResult(sql=sql, bind_parameter_set=bind_parameter_set)
+            return SqlExpressionRenderResult(sql=_mark_line_breaks(sql), bind_parameter_set=bind_parameter_set)
 
         sql = node.sql_expr
         for column_name in node.used_columns or ():
@@ -202,7 +217,7 @@ class DefaultSqlExpressionRenderer(SqlExpressionRenderer):
                     sql,
                     flags=re.IGNORECASE,
                 )
-        return SqlExpressionRenderResult(sql=sql, bind_parameter_set=node.bind_parameter_set)
+        return SqlExpressionRenderResult(sql=_mark_line_breaks(sql), bind_parameter_set=node.bind_parameter_set)
 
     def visit_column_reference_expr(self, node: SqlColumnReferenceExpression) -> SqlExpressionRenderResult:
         """Render a reference to a column in a table like my_table.my_col."""
@@ -338,7 +353,7 @@ class DefaultSqlExpressionRenderer(SqlExpressionRenderer):
         args = tuple(self._render_condition(arg, node.operator) for arg in self._flatten_conditions(node))
         sql = f" {node.operator.value} ".join(arg.sql for arg in args)
         if not _fits_on_one_line(sql):
-            first, *others = (_indent(arg.sql).lstrip() if next_line_indent else arg.sql for arg in args)
+            first, *others = (ehat_indent(arg.sql, indent_prefix=next_line_indent).lstrip() for arg in args)
             sql = "\n".join((first, *(f"{next_line_indent}{node.operator.value} {other}" for other in others)))
         return SqlExpressionRenderResult(
             sql=sql,
@@ -371,7 +386,9 @@ class DefaultSqlExpressionRenderer(SqlExpressionRenderer):
             if text is None or not text.requires_parenthesis or _binds_tighter_than(operator, rendered.sql):
                 return rendered
 
-        sql = f"(\n{_indent(rendered.sql)}\n)" if _needs_own_lines(rendered.sql) else f"({rendered.sql})"
+        sql = f"({rendered.sql})"
+        if _needs_own_lines(rendered.sql):
+            sql = f"(\n{ehat_indent(rendered.sql, indent_prefix=SqlRenderingConstants.INDENT)}\n)"
         return SqlExpressionRenderResult(sql=sql, bind_parameter_set=rendered.bind_parameter_set)
 
     def visit_is_null_expr(self, node: SqlIsNullExpression) -> SqlExpressionRenderResult:  # noqa: D102
@@ -538,7 +555,7 @@ class DefaultSqlExpressionRenderer(SqlExpressionRenderer):
             window_string_lines.append("ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING")
 
         sql = f"{call} OVER ({' '.join(window_string_lines)})"
-        if len(window_string_lines) > 1 and not _fits_on_one_line(sql):
+        if window_string_lines and not _fits_on_one_line(sql):
             window_string = ehat_indent("\n".join(window_string_lines), indent_prefix=SqlRenderingConstants.INDENT)
             sql = f"{call} OVER (\n{window_string}\n)"
         return SqlExpressionRenderResult(sql=sql, bind_parameter_set=combined_params)

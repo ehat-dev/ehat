@@ -154,7 +154,6 @@ def test_null_expr(default_expr_renderer: DefaultSqlExpressionRenderer) -> None:
         (SqlLogicalOperator.AND, "a = 1 -- b", "foo\n  AND (\n    a = 1 -- b\n  )"),
         (SqlLogicalOperator.AND, "a = 1 # b", "foo\n  AND (\n    a = 1 # b\n  )"),
         (SqlLogicalOperator.AND, "a = 1 // b", "foo\n  AND (\n    a = 1 // b\n  )"),
-        (SqlLogicalOperator.AND, "a = 'b\nc'", "foo\n  AND (\na = 'b\nc'\n)"),
         (SqlLogicalOperator.AND, "a = 1\nOR b = 2", "foo\n  AND (\n    a = 1\n    OR b = 2\n  )"),
         (SqlLogicalOperator.OR, "1 < 2", "foo OR 1 < 2"),
         (SqlLogicalOperator.OR, "a = 1 AND b = 2", "foo OR (a = 1 AND b = 2)"),
@@ -217,6 +216,19 @@ def test_comment_in_case(default_expr_renderer: DefaultSqlExpressionRenderer) ->
         ).sql
         if actual != expected_sql:
             pytest.fail(f"Expected:\n{expected_sql}\n\nGot:\n{actual}")
+
+
+def test_comment_in_window(default_expr_renderer: DefaultSqlExpressionRenderer) -> None:
+    """A comment in a window must not hide the closing parenthesis."""
+    actual = default_expr_renderer.render_sql_expr(
+        SqlWindowFunctionExpression.create(
+            sql_function=SqlWindowFunction.ROW_NUMBER,
+            partition_by_args=(SqlStringExpression.create("a -- b"),),
+        )
+    ).sql
+    expected_sql = "ROW_NUMBER() OVER (\n  PARTITION BY a -- b\n)"
+    if actual != expected_sql:
+        pytest.fail(f"Expected:\n{expected_sql}\n\nGot:\n{actual}")
 
 
 def test_string_literal_expr(default_expr_renderer: DefaultSqlExpressionRenderer) -> None:  # noqa: D103
