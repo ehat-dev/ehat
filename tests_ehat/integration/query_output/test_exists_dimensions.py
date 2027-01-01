@@ -130,7 +130,7 @@ _IS_ORDER_1_OR_2 = "{{ Dimension('order__is_order_1_or_2') }}"
 def fail_if_an_optimizer_fails(caplog: pytest.LogCaptureFixture) -> Iterator[None]:
     """If an optimizer raises an exception, the engine logs it and uses SQL with fewer optimizations instead."""
     yield
-    if any("Got an exception while generating the SQL plan" in x.getMessage() for x in caplog.get_records("call")):
+    if any("Got an exception" in x.getMessage() for x in caplog.get_records("call")):
         pytest.fail("An optimizer failed")
 
 

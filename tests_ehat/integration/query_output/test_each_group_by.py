@@ -33,6 +33,7 @@ from ehat.sql.render.redshift import RedshiftSqlPlanRenderer
 from ehat.sql.render.snowflake import SnowflakeSqlPlanRenderer
 from ehat.sql.render.sql_plan_renderer import DefaultSqlPlanRenderer
 from tests_ehat.integration.conftest import IntegrationTestHelpers
+from tests_ehat.integration.query_output.test_exists_dimensions import fail_if_an_optimizer_fails  # noqa: F401
 from tests_ehat.integration.query_output.test_exists_filters import (
     _DAY_1,
     _DAY_2,
@@ -97,6 +98,26 @@ semantic_model:
   dimensions:
     - {name: viewed_at, type: time, expr: "TIMESTAMP '2020-01-01'", type_params: {time_granularity: day}}
 ---
+metric:
+  name: average_to_date
+  type: cumulative
+  type_params: {measure: average_amount}
+---
+metric:
+  name: median_to_date
+  type: cumulative
+  type_params: {measure: median_amount}
+---
+metric:
+  name: buyers_to_date
+  type: cumulative
+  type_params: {measure: buyers}
+---
+metric:
+  name: counted_customers_to_date
+  type: cumulative
+  type_params: {measure: counted_customers}
+---
 saved_query:
   name: revenue_by_tag
   query_params:
@@ -147,7 +168,20 @@ def _create_manifest_yaml() -> str:
         for each, group_to_expr in _ORDERS_IN_GROUP.items()
         for group, expr in group_to_expr.items()
     )
-    return _MANIFEST_YAML.replace(status_dimension, status_dimension + group_dimensions, 1) + _MORE_MODELS_YAML
+    # Counts can be written as `COUNT(x)`. Tag 7 has no name.
+    orders_measure = '    - {name: orders, expr: "1", agg: sum, create_metric: true}\n'
+    more_orders_measures = (
+        "    - {name: counted_customers, expr: customer_id, agg: count, create_metric: true}\n"
+        "    - {name: median_amount, expr: amount, agg: median, create_metric: true}\n"
+    )
+    tags_measure = '    - {name: tag_count, expr: "1", agg: sum, create_metric: true}\n'
+    more_tags_measures = "    - {name: counted_names, expr: tag_name, agg: count, create_metric: true}\n"
+    return (
+        _MANIFEST_YAML.replace(status_dimension, status_dimension + group_dimensions, 1)
+        .replace(orders_measure, orders_measure + more_orders_measures, 1)
+        .replace(tags_measure, tags_measure + more_tags_measures, 1)
+        + _MORE_MODELS_YAML
+    )
 
 
 @pytest.mark.parametrize(
@@ -156,6 +190,15 @@ def _create_manifest_yaml() -> str:
         # Order 1 has 3 gift tags, and counts once. Order 2 is in both groups.
         (("revenue",), (_TAG,), (), (("gift", 30), ("sale", 60), (None, 240))),
         (("orders",), (_TAG,), (), (("gift", 2), ("sale", 2), (None, 2))),
+        (("counted_customers", "median_amount"), (_TAG,), (), (("gift", 2, 15), ("sale", 2, 30), (None, 2, 120))),
+        (("counted_customers",), (_TAG,), (_IS_OPEN,), (("gift", 2), ("sale", 1), (None, 1))),
+        # Running totals up to the last day.
+        (
+            ("revenue_to_date", "average_to_date", "median_to_date", "buyers_to_date", "counted_customers_to_date"),
+            (_TAG,),
+            (),
+            (("gift", 30, 15, 15, 1, 2), ("sale", 60, 30, 30, 2, 2), (None, 240, 120, 120, 2, 2)),
+        ),
         (("average_amount", "buyers"), (_TAG,), (), (("gift", 15, 1), ("sale", 30, 2), (None, 120, 2))),
         (("revenue",), ("each ( ORDER__TAGS . Tag_Name )",), (), (("gift", 30), ("sale", 60), (None, 240))),
         (
@@ -208,7 +251,12 @@ def _create_manifest_yaml() -> str:
         # Through another entity. Customer c1 has up votes and c2 a down vote, for their reviews.
         (("revenue",), ("EACH(customer__reviews.review)",), (), ((1, 30), (2, 120), (None, 160))),
         (("tag_count",), ("EACH(order__customer__reviews.review)",), (), ((1, 5), (2, 1), (None, 2))),
-        (("tag_count",), ("EACH(order__order_notes.author)",), (), (("a", 3), (None, 5))),
+        (
+            ("tag_count", "counted_names"),
+            ("EACH(order__order_notes.author)",),
+            (),
+            (("a", 3, 3), (None, 5, 4)),
+        ),
         # Metrics with different filters, and metrics from metrics.
         (
             ("gift_revenue", "sale_revenue", "revenue"),
@@ -240,6 +288,8 @@ _METRIC_NAMES = (
     *("revenue", "orders", "average_amount", "gift_revenue", "gift_share", "revenue_per_order", "latest_revenue"),
     *("revenue_change", "revenue_to_date", "revenue_last_2_days", "daily_orders", "previous_daily_orders"),
     *("review_rate", "sale_review_rate"),
+    *("counted_customers", "median_amount"),
+    *("average_to_date", "median_to_date", "buyers_to_date", "counted_customers_to_date"),
 )
 _METRIC_NAMES_THAT_NEED_A_DATE = {"revenue_change", "revenue_last_2_days", "previous_daily_orders"}
 _RENDERERS = (
@@ -316,6 +366,8 @@ def check_same_as_filter_on_the_group(
                 where_constraints=(*where, in_group),
                 time_constraint_start=_DAY_1,
                 time_constraint_end=_DAY_3,
+                sql_optimization_level=SqlOptimizationLevel.O0,
+                dataflow_plan_optimizations=frozenset(),
             )
         ).result_df
         assert expected is not None
@@ -607,10 +659,10 @@ def test_rendered_groups(engine: EhatEngine, renderer: DefaultSqlPlanRenderer, l
         )
     ).convert_to_sql_plan_result.sql_plan
     sql = renderer.render_sql_plan(sql_plan).sql
-    # e.g. `("type" <> 'internal') AND "type" IS NOT NULL` and `subq_4."type" AS each_order__order_notes__type`
+    # e.g. `("type" <> 'internal') AND "type" IS NOT NULL` and `order_notes."type" AS each_order__order_notes__type`
     for pattern in (
         r"\(([`\"])type\1 <> 'internal'\) AND ([`\"])type\2 IS NOT NULL",
-        r"subq_\d+\.([`\"])type\1 AS each_order__order_notes__type",
+        r"\w+\.([`\"])type\1 AS each_order__order_notes__type",
     ):
         if re.search(pattern, sql, re.IGNORECASE) is None:
             pytest.fail(f"Expected {pattern} in\n{sql}")
