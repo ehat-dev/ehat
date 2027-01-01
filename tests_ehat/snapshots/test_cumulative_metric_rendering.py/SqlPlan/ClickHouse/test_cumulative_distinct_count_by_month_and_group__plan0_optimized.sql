@@ -6,29 +6,21 @@ docstring:
   BigQuery groups by the names of selected columns, so each grouped column has to be selected with a name of its own.
 sql_engine: ClickHouse
 ---
-WITH fct_bookings_rows AS (
-  SELECT
-    toStartOfDay(ds) AS metric_time__day
-    , is_instant AS booking__is_instant
-    , guest_id AS __bookers
-  FROM ***************************.fct_bookings
-)
-
-, day_by_month_is_instant_and_has_no_rows AS (
+WITH day_by_month_is_instant_and_has_no_rows AS (
   SELECT
     MIN(mf_time_spine.ds) AS metric_time__day
     , toStartOfMonth(mf_time_spine.ds) AS metric_time__month
-    , fct_bookings_rows.booking__is_instant AS booking__is_instant
-    , fct_bookings_rows.metric_time__day IS NULL AS _has_no_rows
+    , fct_bookings.is_instant AS booking__is_instant
+    , toStartOfDay(fct_bookings.ds) IS NULL AS _has_no_rows
   FROM ***************************.mf_time_spine
   LEFT OUTER JOIN
-    fct_bookings_rows
+    ***************************.fct_bookings
   ON
-    mf_time_spine.ds = fct_bookings_rows.metric_time__day
+    mf_time_spine.ds = toStartOfDay(fct_bookings.ds)
   GROUP BY
     toStartOfMonth(mf_time_spine.ds)
-    , fct_bookings_rows.booking__is_instant
-    , fct_bookings_rows.metric_time__day IS NULL
+    , fct_bookings.is_instant
+    , toStartOfDay(fct_bookings.ds) IS NULL
 )
 
 , day_by_month AS (
@@ -43,10 +35,10 @@ WITH fct_bookings_rows AS (
 
 , distinct_day AS (
   SELECT
-    metric_time__day
-  FROM fct_bookings_rows
+    toStartOfDay(ds) AS metric_time__day
+  FROM ***************************.fct_bookings
   GROUP BY
-    metric_time__day
+    toStartOfDay(ds)
 )
 
 , day_by_month_and_row_time AS (
@@ -73,17 +65,17 @@ WITH fct_bookings_rows AS (
   SELECT
     day_by_month_and_row_time.metric_time__day AS metric_time__day
     , day_by_month_and_row_time.metric_time__month AS metric_time__month
-    , fct_bookings_rows.booking__is_instant AS booking__is_instant
-    , COUNT(DISTINCT fct_bookings_rows.__bookers) AS every_two_days_bookers
+    , fct_bookings.is_instant AS booking__is_instant
+    , COUNT(DISTINCT fct_bookings.guest_id) AS every_two_days_bookers
   FROM day_by_month_and_row_time
   INNER JOIN
-    fct_bookings_rows
+    ***************************.fct_bookings
   ON
-    day_by_month_and_row_time.row_time = fct_bookings_rows.metric_time__day
+    day_by_month_and_row_time.row_time = toStartOfDay(fct_bookings.ds)
   GROUP BY
     day_by_month_and_row_time.metric_time__day
     , day_by_month_and_row_time.metric_time__month
-    , fct_bookings_rows.booking__is_instant
+    , fct_bookings.is_instant
 )
 
 SELECT DISTINCT

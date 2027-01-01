@@ -4,38 +4,29 @@ docstring:
   Test conversion metric with a window data flow plan rendering.
 sql_engine: ClickHouse
 ---
-WITH fct_visits_rows AS (
+WITH visits_by_day_and_referrer_id AS (
   SELECT
     toStartOfDay(ds) AS metric_time__day
-    , user_id AS user
     , referrer_id AS visit__referrer_id
-    , 1 AS __visits
+    , SUM(1) AS __visits
   FROM ***************************.fct_visits
-)
-
-, visits_by_day_and_referrer_id AS (
-  SELECT
-    metric_time__day
-    , visit__referrer_id
-    , SUM(__visits) AS __visits
-  FROM fct_visits_rows
   GROUP BY
-    metric_time__day
-    , visit__referrer_id
+    toStartOfDay(ds)
+    , referrer_id
 )
 
 , fct_visits_with_fct_buys AS (
   SELECT
-    fct_visits_rows.metric_time__day AS metric_time__day
-    , fct_visits_rows.visit__referrer_id AS visit__referrer_id
+    toStartOfDay(fct_visits.ds) AS metric_time__day
+    , fct_visits.referrer_id AS visit__referrer_id
     , fct_buys_rows.__buys AS __buys
     , ROW_NUMBER() OVER (
       PARTITION BY fct_buys_rows.mf_internal_uuid
       ORDER BY
-        fct_visits_rows.metric_time__day DESC
-        , fct_visits_rows.visit__referrer_id
+        toStartOfDay(fct_visits.ds) DESC
+        , fct_visits.referrer_id
     ) AS mf_internal_uuid__row_number
-  FROM fct_visits_rows
+  FROM ***************************.fct_visits
   INNER JOIN (
     SELECT
       toStartOfDay(ds) AS metric_time__day
@@ -46,12 +37,12 @@ WITH fct_visits_rows AS (
   ) fct_buys_rows
   ON
     (
-      fct_visits_rows.user = fct_buys_rows.user
+      fct_visits.user_id = fct_buys_rows.user
     ) AND (
       (
-        fct_visits_rows.metric_time__day <= fct_buys_rows.metric_time__day
+        toStartOfDay(fct_visits.ds) <= fct_buys_rows.metric_time__day
       ) AND (
-        fct_visits_rows.metric_time__day > addDays(fct_buys_rows.metric_time__day, -7)
+        toStartOfDay(fct_visits.ds) > addDays(fct_buys_rows.metric_time__day, -7)
       )
     )
 )

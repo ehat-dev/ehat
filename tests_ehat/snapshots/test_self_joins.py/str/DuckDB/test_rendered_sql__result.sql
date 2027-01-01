@@ -10,6 +10,14 @@ WITH self_join_employees_rows AS (
   SELECT
     employee_id AS employee
     , manager_id AS manager
+  FROM ***************************.self_join_employees
+)
+
+, self_join_employees_rows_2 AS (
+  -- Read Elements From Semantic Model 'employees'
+  -- Metric Time Dimension 'hired'
+  SELECT
+    employee_id AS employee
     , full_name
   FROM ***************************.self_join_employees
 )
@@ -20,7 +28,7 @@ WITH self_join_employees_rows AS (
     , self_join_employees_rows_2.full_name AS manager__full_name
   FROM self_join_employees_rows
   LEFT OUTER JOIN
-    self_join_employees_rows self_join_employees_rows_2
+    self_join_employees_rows_2
   ON
     self_join_employees_rows.manager = self_join_employees_rows_2.employee
 )

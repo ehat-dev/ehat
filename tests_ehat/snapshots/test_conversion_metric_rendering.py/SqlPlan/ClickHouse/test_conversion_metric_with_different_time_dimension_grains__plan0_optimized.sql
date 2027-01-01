@@ -4,29 +4,20 @@ docstring:
   Test rendering a query against a conversion metric.
 sql_engine: ClickHouse
 ---
-WITH fct_visits_rows AS (
+WITH overall_visits AS (
   SELECT
-    toStartOfDay(ds) AS metric_time__day
-    , toStartOfMonth(ds) AS metric_time__month
-    , user_id AS user
-    , 1 AS __visits
+    SUM(1) AS __visits
   FROM ***************************.fct_visits
 )
 
-, overall_visits AS (
-  SELECT
-    SUM(__visits) AS __visits
-  FROM fct_visits_rows
-)
-
-, fct_visits_with_fct_buys AS (
+, fct_buys_with_fct_visits AS (
   SELECT
     fct_buys_rows.__buys_month AS __buys_month
     , ROW_NUMBER() OVER (
       PARTITION BY fct_buys_rows.mf_internal_uuid
-      ORDER BY fct_visits_rows.metric_time__day DESC
+      ORDER BY toStartOfDay(fct_visits.ds) DESC
     ) AS mf_internal_uuid__row_number
-  FROM fct_visits_rows
+  FROM ***************************.fct_visits
   INNER JOIN (
     SELECT
       toStartOfMonth(ds_month) AS metric_time__month
@@ -37,12 +28,12 @@ WITH fct_visits_rows AS (
   ) fct_buys_rows
   ON
     (
-      fct_visits_rows.user = fct_buys_rows.user
+      fct_visits.user_id = fct_buys_rows.user
     ) AND (
       (
-        fct_visits_rows.metric_time__month <= fct_buys_rows.metric_time__month
+        toStartOfMonth(fct_visits.ds) <= fct_buys_rows.metric_time__month
       ) AND (
-        fct_visits_rows.metric_time__month > addMonths(fct_buys_rows.metric_time__month, -1)
+        toStartOfMonth(fct_visits.ds) > addMonths(fct_buys_rows.metric_time__month, -1)
       )
     )
 )
@@ -50,7 +41,7 @@ WITH fct_visits_rows AS (
 , overall_buys_month AS (
   SELECT
     SUM(__buys_month) AS __buys_month
-  FROM fct_visits_with_fct_buys
+  FROM fct_buys_with_fct_visits
   WHERE mf_internal_uuid__row_number = 1
 )
 

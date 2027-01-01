@@ -11,32 +11,26 @@ WITH bookings_by_day AS (
     toStartOfDay(ds)
 )
 
-, mf_time_spine_rows AS (
-  SELECT
-    ds AS metric_time__day
-  FROM ***************************.mf_time_spine
-)
-
 , month_start_bookings_by_day AS (
   SELECT
-    mf_time_spine_rows.metric_time__day AS metric_time__day
+    mf_time_spine.ds AS metric_time__day
     , bookings_by_day.__bookings AS month_start_bookings
-  FROM mf_time_spine_rows
+  FROM ***************************.mf_time_spine
   INNER JOIN
     bookings_by_day
   ON
-    toStartOfMonth(mf_time_spine_rows.metric_time__day) = bookings_by_day.metric_time__day
+    toStartOfMonth(mf_time_spine.ds) = bookings_by_day.metric_time__day
 )
 
 , bookings_1_month_ago_by_day AS (
   SELECT
-    mf_time_spine_rows.metric_time__day AS metric_time__day
+    mf_time_spine.ds AS metric_time__day
     , bookings_by_day.__bookings AS bookings_1_month_ago
-  FROM mf_time_spine_rows
+  FROM ***************************.mf_time_spine
   INNER JOIN
     bookings_by_day
   ON
-    addMonths(mf_time_spine_rows.metric_time__day, -1) = bookings_by_day.metric_time__day
+    addMonths(mf_time_spine.ds, -1) = bookings_by_day.metric_time__day
 )
 
 SELECT

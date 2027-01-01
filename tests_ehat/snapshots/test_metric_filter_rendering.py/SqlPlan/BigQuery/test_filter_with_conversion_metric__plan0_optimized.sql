@@ -2,17 +2,7 @@ test_name: test_filter_with_conversion_metric
 test_filename: test_metric_filter_rendering.py
 sql_engine: BigQuery
 ---
-WITH fct_visits_rows AS (
-  -- Read Elements From Semantic Model 'visits_source'
-  -- Metric Time Dimension 'ds'
-  SELECT
-    TIMESTAMP_TRUNC(ds, day) AS metric_time__day
-    , user_id AS user
-    , 1 AS __visits
-  FROM ***************************.fct_visits
-)
-
-, dim_listings_latest_rows AS (
+WITH dim_listings_latest_rows AS (
   -- Read Elements From Semantic Model 'listings_latest'
   -- Metric Time Dimension 'ds'
   SELECT
@@ -22,10 +12,12 @@ WITH fct_visits_rows AS (
 )
 
 , visits_by_user AS (
+  -- Read Elements From Semantic Model 'visits_source'
+  -- Metric Time Dimension 'ds'
   SELECT
-    fct_visits_rows.user
-    , SUM(__visits) AS __visits
-  FROM fct_visits_rows
+    user_id AS user
+    , SUM(1) AS __visits
+  FROM ***************************.fct_visits
   GROUP BY
     user
 )
@@ -33,13 +25,13 @@ WITH fct_visits_rows AS (
 , fct_buys_with_fct_visits AS (
   -- Number the base events of each conversion, starting with the latest one
   SELECT
-    fct_visits_rows.user AS user
+    fct_visits.user_id AS user
     , fct_buys_rows.__buys AS __buys
     , ROW_NUMBER() OVER (
       PARTITION BY fct_buys_rows.mf_internal_uuid
-      ORDER BY fct_visits_rows.metric_time__day DESC
+      ORDER BY TIMESTAMP_TRUNC(fct_visits.ds, day) DESC
     ) AS mf_internal_uuid__row_number
-  FROM fct_visits_rows
+  FROM ***************************.fct_visits
   INNER JOIN (
     -- Read Elements From Semantic Model 'buys_source'
     -- Metric Time Dimension 'ds'
@@ -53,10 +45,10 @@ WITH fct_visits_rows AS (
   ) fct_buys_rows
   ON
     (
-      fct_visits_rows.user = fct_buys_rows.user
+      fct_visits.user_id = fct_buys_rows.user
     ) AND (
       (
-        fct_visits_rows.metric_time__day <= fct_buys_rows.metric_time__day
+        TIMESTAMP_TRUNC(fct_visits.ds, day) <= fct_buys_rows.metric_time__day
       )
     )
 )

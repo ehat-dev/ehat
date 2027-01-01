@@ -4,36 +4,28 @@ docstring:
   Test rendering a query against a conversion metric with a window.
 sql_engine: Snowflake
 ---
-WITH fct_visits_rows AS (
+WITH visits_by_day AS (
   -- Read Elements From Semantic Model 'visits_source'
   -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
-    , user_id AS user
-    , 1 AS __visits
+    , SUM(1) AS __visits
   FROM ***************************.fct_visits
-)
-
-, visits_by_day AS (
-  SELECT
-    metric_time__day
-    , SUM(__visits) AS __visits
-  FROM fct_visits_rows
-  WHERE metric_time__day = '2020-01-01'
+  WHERE DATE_TRUNC('day', ds) = '2020-01-01'
   GROUP BY
-    metric_time__day
+    DATE_TRUNC('day', ds)
 )
 
 , fct_buys_with_fct_visits AS (
   -- Number the base events of each conversion, starting with the latest one
   SELECT
-    fct_visits_rows.metric_time__day AS metric_time__day
+    DATE_TRUNC('day', fct_visits.ds) AS metric_time__day
     , fct_buys_rows.__buys AS __buys
     , ROW_NUMBER() OVER (
       PARTITION BY fct_buys_rows.mf_internal_uuid
-      ORDER BY fct_visits_rows.metric_time__day DESC
+      ORDER BY DATE_TRUNC('day', fct_visits.ds) DESC
     ) AS mf_internal_uuid__row_number
-  FROM fct_visits_rows
+  FROM ***************************.fct_visits
   INNER JOIN (
     -- Read Elements From Semantic Model 'buys_source'
     -- Metric Time Dimension 'ds'
@@ -47,12 +39,12 @@ WITH fct_visits_rows AS (
   ) fct_buys_rows
   ON
     (
-      fct_visits_rows.user = fct_buys_rows.user
+      fct_visits.user_id = fct_buys_rows.user
     ) AND (
       (
-        fct_visits_rows.metric_time__day <= fct_buys_rows.metric_time__day
+        DATE_TRUNC('day', fct_visits.ds) <= fct_buys_rows.metric_time__day
       ) AND (
-        fct_visits_rows.metric_time__day > DATEADD(day, -7, fct_buys_rows.metric_time__day)
+        DATE_TRUNC('day', fct_visits.ds) > DATEADD(day, -7, fct_buys_rows.metric_time__day)
       )
     )
 )

@@ -4,25 +4,15 @@ docstring:
   Test a query where an offset window metric is queried with multiple granularities.
 sql_engine: BigQuery
 ---
-WITH fct_bookings_rows AS (
+WITH booking_value_by_day_month_and_year AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , TIMESTAMP_TRUNC(ds, month) AS metric_time__month
     , TIMESTAMP_TRUNC(ds, year) AS metric_time__year
-    , booking_value AS __booking_value
-    , guest_id AS __bookers
+    , SUM(booking_value) AS __booking_value
   FROM ***************************.fct_bookings
-)
-
-, booking_value_by_day_month_and_year AS (
-  SELECT
-    metric_time__day
-    , metric_time__month
-    , metric_time__year
-    , SUM(__booking_value) AS __booking_value
-  FROM fct_bookings_rows
   GROUP BY
     metric_time__day
     , metric_time__month
@@ -44,12 +34,14 @@ WITH fct_bookings_rows AS (
 )
 
 , bookers_by_day_month_and_year AS (
+  -- Read Elements From Semantic Model 'bookings_source'
+  -- Metric Time Dimension 'ds'
   SELECT
-    metric_time__day
-    , metric_time__month
-    , metric_time__year
-    , COUNT(DISTINCT __bookers) AS bookers
-  FROM fct_bookings_rows
+    TIMESTAMP_TRUNC(ds, day) AS metric_time__day
+    , TIMESTAMP_TRUNC(ds, month) AS metric_time__month
+    , TIMESTAMP_TRUNC(ds, year) AS metric_time__year
+    , COUNT(DISTINCT guest_id) AS bookers
+  FROM ***************************.fct_bookings
   GROUP BY
     metric_time__day
     , metric_time__month

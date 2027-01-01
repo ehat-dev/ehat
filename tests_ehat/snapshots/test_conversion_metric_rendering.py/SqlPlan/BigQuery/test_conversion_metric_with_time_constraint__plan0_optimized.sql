@@ -4,38 +4,31 @@ docstring:
   Test rendering a query against a conversion metric with a time constraint and categorical filter.
 sql_engine: BigQuery
 ---
-WITH fct_visits_rows AS (
+WITH visits_by_referrer_id AS (
   -- Read Elements From Semantic Model 'visits_source'
   -- Metric Time Dimension 'ds'
   SELECT
-    TIMESTAMP_TRUNC(ds, day) AS metric_time__day
-    , user_id AS user
-    , referrer_id AS visit__referrer_id
-    , 1 AS __visits
+    referrer_id AS visit__referrer_id
+    , SUM(1) AS __visits
   FROM ***************************.fct_visits
-)
-
-, visits_by_referrer_id AS (
-  SELECT
-    visit__referrer_id
-    , SUM(__visits) AS __visits
-  FROM fct_visits_rows
   WHERE (
-    visit__referrer_id = 'ref_id_01'
+    referrer_id = 'ref_id_01'
   ) AND (
-    metric_time__day BETWEEN '2020-01-01' AND '2020-01-02'
+    ds >= '2020-01-01' AND ds < '2020-01-03'
   )
   GROUP BY
     visit__referrer_id
 )
 
 , filtered_fct_visits AS (
+  -- Read Elements From Semantic Model 'visits_source'
+  -- Metric Time Dimension 'ds'
   SELECT
-    metric_time__day
-    , fct_visits_rows.user
-    , visit__referrer_id
-  FROM fct_visits_rows
-  WHERE metric_time__day BETWEEN '2020-01-01' AND '2040-12-31'
+    TIMESTAMP_TRUNC(ds, day) AS metric_time__day
+    , user_id AS user
+    , referrer_id AS visit__referrer_id
+  FROM ***************************.fct_visits
+  WHERE ds >= '2020-01-01' AND ds < '2041-01-01'
 )
 
 , fct_visits_with_fct_buys AS (

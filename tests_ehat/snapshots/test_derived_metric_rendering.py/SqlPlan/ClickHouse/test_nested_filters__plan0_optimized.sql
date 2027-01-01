@@ -10,7 +10,6 @@ WITH fct_bookings_rows AS (
     , is_instant AS booking__is_instant
     , 1 AS __bookings
     , booking_value AS __average_booking_value
-    , booking_value AS __booking_value
   FROM ***************************.fct_bookings
 )
 
@@ -32,9 +31,9 @@ WITH fct_bookings_rows AS (
 
 , overall_booking_value AS (
   SELECT
-    SUM(__booking_value) AS booking_value
-  FROM fct_bookings_rows
-  WHERE booking__is_instant
+    SUM(booking_value) AS booking_value
+  FROM ***************************.fct_bookings
+  WHERE is_instant
 )
 
 SELECT

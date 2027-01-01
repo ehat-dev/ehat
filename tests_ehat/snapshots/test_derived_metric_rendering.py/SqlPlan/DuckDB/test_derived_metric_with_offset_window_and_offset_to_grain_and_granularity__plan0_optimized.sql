@@ -11,41 +11,42 @@ WITH fct_bookings_rows AS (
   FROM ***************************.fct_bookings
 )
 
-, mf_time_spine_rows AS (
-  -- Read From Time Spine 'mf_time_spine'
-  SELECT
-    ds AS metric_time__day
-    , DATE_TRUNC('year', ds) AS metric_time__year
-  FROM ***************************.mf_time_spine
-)
-
 , month_start_bookings_by_year AS (
   -- Join to Time Spine Dataset
   SELECT
-    mf_time_spine_rows.metric_time__year AS metric_time__year
+    DATE_TRUNC('year', mf_time_spine.ds) AS metric_time__year
     , SUM(fct_bookings_rows.__bookings) AS month_start_bookings
-  FROM mf_time_spine_rows
+  FROM ***************************.mf_time_spine
   INNER JOIN
     fct_bookings_rows
   ON
-    DATE_TRUNC('month', mf_time_spine_rows.metric_time__day) = fct_bookings_rows.metric_time__day
-  WHERE mf_time_spine_rows.metric_time__year = mf_time_spine_rows.metric_time__day
+    DATE_TRUNC('month', mf_time_spine.ds) = fct_bookings_rows.metric_time__day
+  WHERE DATE_TRUNC('year', mf_time_spine.ds) = mf_time_spine.ds
   GROUP BY
-    mf_time_spine_rows.metric_time__year
+    DATE_TRUNC('year', mf_time_spine.ds)
+)
+
+, fct_bookings_rows_2 AS (
+  -- Read Elements From Semantic Model 'bookings_source'
+  -- Metric Time Dimension 'ds'
+  SELECT
+    DATE_TRUNC('day', ds) AS metric_time__day
+    , 1 AS __bookings
+  FROM ***************************.fct_bookings
 )
 
 , bookings_1_month_ago_by_year AS (
   -- Join to Time Spine Dataset
   SELECT
-    mf_time_spine_rows.metric_time__year AS metric_time__year
-    , SUM(fct_bookings_rows.__bookings) AS bookings_1_month_ago
-  FROM mf_time_spine_rows
+    DATE_TRUNC('year', mf_time_spine.ds) AS metric_time__year
+    , SUM(fct_bookings_rows_2.__bookings) AS bookings_1_month_ago
+  FROM ***************************.mf_time_spine
   INNER JOIN
-    fct_bookings_rows
+    fct_bookings_rows_2
   ON
-    mf_time_spine_rows.metric_time__day = (fct_bookings_rows.metric_time__day + INTERVAL 1 month)
+    mf_time_spine.ds = (fct_bookings_rows_2.metric_time__day + INTERVAL 1 month)
   GROUP BY
-    mf_time_spine_rows.metric_time__year
+    DATE_TRUNC('year', mf_time_spine.ds)
 )
 
 SELECT

@@ -4,34 +4,27 @@ docstring:
   Test rendering a query against a conversion metric with a filter defined in the YAML metric definition.
 sql_engine: Databricks
 ---
-WITH fct_visits_rows AS (
+WITH visits_by_day AS (
+  -- Read Elements From Semantic Model 'visits_source'
+  -- Metric Time Dimension 'ds'
+  SELECT
+    DATE_TRUNC('day', ds) AS metric_time__day
+    , SUM(1) AS __visits
+  FROM ***************************.fct_visits
+  WHERE referrer_id = 'fb_ad_1'
+  GROUP BY
+    DATE_TRUNC('day', ds)
+)
+
+, filtered_fct_visits AS (
   -- Read Elements From Semantic Model 'visits_source'
   -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , user_id AS user
     , referrer_id AS visit__referrer_id
-    , 1 AS __visits
   FROM ***************************.fct_visits
-)
-
-, visits_by_day AS (
-  SELECT
-    metric_time__day
-    , SUM(__visits) AS __visits
-  FROM fct_visits_rows
-  WHERE visit__referrer_id = 'fb_ad_1'
-  GROUP BY
-    metric_time__day
-)
-
-, filtered_fct_visits AS (
-  SELECT
-    metric_time__day
-    , fct_visits_rows.user
-    , visit__referrer_id
-  FROM fct_visits_rows
-  WHERE visit__referrer_id = 'fb_ad_1'
+  WHERE referrer_id = 'fb_ad_1'
 )
 
 , fct_visits_with_fct_buys AS (

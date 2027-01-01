@@ -8,6 +8,7 @@ from typing import Tuple
 
 from ehat.protocols.sql_engine_features import SqlEngineFeatures
 from ehat.sql.optimizer.column_pruning.column_pruner import SqlColumnPrunerOptimizer
+from ehat.sql.optimizer.plain_cte_inliner import SqlPlainCteInliner
 from ehat.sql.optimizer.readable_names import SqlReadableNameOptimizer
 from ehat.sql.optimizer.rewriting_sub_query_reducer import SqlRewritingSubQueryReducer
 from ehat.sql.optimizer.shared_steps import SqlSharedStepOptimizer
@@ -80,6 +81,7 @@ class SqlGenerationOptionSet:
             name_optimizer = SqlReadableNameOptimizer(allow_cte=True)
             optimizers = (
                 SqlColumnPrunerOptimizer(),
+                *((SqlPlainCteInliner(), SqlColumnPrunerOptimizer()) if engine_features.has_tested_optimizers else ()),
                 SqlRewritingSubQueryReducer(
                     use_column_alias_in_group_bys=engine_features.use_column_alias_in_group_by,
                     has_ambiguous_alias_resolution=engine_features.has_ambiguous_alias_resolution,

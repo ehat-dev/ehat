@@ -4,24 +4,16 @@ docstring:
   Tests querying a derived metric which give the same alias to its components.
 sql_engine: Postgres
 ---
-WITH fct_bookings_rows AS (
+WITH fct_bookings_by_is_instant AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     is_instant AS booking__is_instant
-    , 1 AS __bookings
-    , CASE WHEN is_instant THEN 1 ELSE 0 END AS __instant_bookings
+    , SUM(1) - 10 AS derived_shared_alias_1a
+    , SUM(CASE WHEN is_instant THEN 1 ELSE 0 END) + 10 AS derived_shared_alias_2
   FROM ***************************.fct_bookings
-)
-
-, fct_bookings_by_is_instant AS (
-  SELECT
-    booking__is_instant
-    , SUM(__bookings) - 10 AS derived_shared_alias_1a
-    , SUM(__instant_bookings) + 10 AS derived_shared_alias_2
-  FROM fct_bookings_rows
   GROUP BY
-    booking__is_instant
+    is_instant
 )
 
 SELECT

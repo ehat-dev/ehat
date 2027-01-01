@@ -2,24 +2,15 @@ test_name: test_nested_derived_metric
 test_filename: test_derived_metric_rendering.py
 sql_engine: ClickHouse
 ---
-WITH fct_bookings_rows AS (
+WITH fct_bookings_by_day AS (
   SELECT
     toStartOfDay(ds) AS metric_time__day
-    , 1 AS __bookings
-    , CASE WHEN is_instant THEN 1 ELSE 0 END AS __instant_bookings
-    , CASE WHEN referrer_id IS NOT NULL THEN 1 ELSE 0 END AS __referred_bookings
+    , COUNT(referrer_id) AS ref_bookings
+    , SUM(1) AS bookings
+    , SUM(CASE WHEN is_instant THEN 1 ELSE 0 END) AS __instant_bookings
   FROM ***************************.fct_bookings
-)
-
-, fct_bookings_by_day AS (
-  SELECT
-    metric_time__day
-    , SUM(__referred_bookings) AS ref_bookings
-    , SUM(__bookings) AS bookings
-    , SUM(__instant_bookings) AS instant
-  FROM fct_bookings_rows
   GROUP BY
-    metric_time__day
+    toStartOfDay(ds)
 )
 
 , fct_bookings_by_day_2 AS (
@@ -32,7 +23,7 @@ WITH fct_bookings_rows AS (
 
 SELECT
   COALESCE(fct_bookings_by_day_2.metric_time__day, fct_bookings_by_day.metric_time__day) AS metric_time__day
-  , MAX(fct_bookings_by_day_2.non_referred) + (MAX(fct_bookings_by_day.instant) * 1.0 / MAX(fct_bookings_by_day_2.bookings)) AS instant_plus_non_referred_bookings_pct
+  , MAX(fct_bookings_by_day_2.non_referred) + (MAX(fct_bookings_by_day.__instant_bookings) * 1.0 / MAX(fct_bookings_by_day_2.bookings)) AS instant_plus_non_referred_bookings_pct
 FROM fct_bookings_by_day_2
 FULL OUTER JOIN
   fct_bookings_by_day

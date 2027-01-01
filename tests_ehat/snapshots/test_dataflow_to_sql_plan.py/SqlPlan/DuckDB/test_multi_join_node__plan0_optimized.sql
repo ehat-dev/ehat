@@ -4,7 +4,15 @@ docstring:
   Tests converting a dataflow plan to a SQL query plan where there is a join between 1 simple-metric input and 2 dimensions.
 sql_engine: DuckDB
 ---
-WITH dim_listings_latest_rows AS (
+WITH fct_bookings_rows AS (
+  -- Read Elements From Semantic Model 'bookings_source'
+  SELECT
+    listing_id AS listing
+    , 1 AS __bookings
+  FROM ***************************.fct_bookings
+)
+
+, dim_listings_latest_rows AS (
   -- Read Elements From Semantic Model 'listings_latest'
   SELECT
     listing_id AS listing
@@ -12,12 +20,11 @@ WITH dim_listings_latest_rows AS (
   FROM ***************************.dim_listings_latest
 )
 
-, fct_bookings_rows AS (
-  -- Read Elements From Semantic Model 'bookings_source'
+, dim_listings_latest_rows_2 AS (
+  -- Read Elements From Semantic Model 'listings_latest'
   SELECT
     listing_id AS listing
-    , 1 AS __bookings
-  FROM ***************************.fct_bookings
+  FROM ***************************.dim_listings_latest
 )
 
 SELECT
@@ -30,6 +37,6 @@ LEFT OUTER JOIN
 ON
   fct_bookings_rows.listing = dim_listings_latest_rows.listing
 LEFT OUTER JOIN
-  dim_listings_latest_rows dim_listings_latest_rows_2
+  dim_listings_latest_rows_2
 ON
   fct_bookings_rows.listing = dim_listings_latest_rows_2.listing

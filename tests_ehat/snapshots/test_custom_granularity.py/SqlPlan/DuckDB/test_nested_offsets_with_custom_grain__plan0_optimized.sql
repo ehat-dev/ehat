@@ -25,13 +25,13 @@ WITH mf_time_spine_rows AS (
 , fct_bookings_with_mf_time_spine AS (
   -- Join to Time Spine Dataset
   SELECT
-    mf_time_spine_rows.metric_time__day AS metric_time__day
+    mf_time_spine.ds AS metric_time__day
     , fct_bookings_rows.__bookings AS __bookings
-  FROM mf_time_spine_rows
+  FROM ***************************.mf_time_spine
   INNER JOIN
     fct_bookings_rows
   ON
-    mf_time_spine_rows.metric_time__day - INTERVAL 5 day = fct_bookings_rows.metric_time__day
+    mf_time_spine.ds - INTERVAL 5 day = fct_bookings_rows.metric_time__day
 )
 
 SELECT

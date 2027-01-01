@@ -4,32 +4,24 @@ docstring:
   Tests building a query that uses simple-metric inputs defined from 2 different time dimensions.
 sql_engine: BigQuery
 ---
-WITH fct_bookings_rows AS (
+WITH bookings_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  SELECT
-    1 AS __bookings
-    , booking_value AS __booking_payments
-    , TIMESTAMP_TRUNC(ds, day) AS ds__day
-    , TIMESTAMP_TRUNC(paid_at, day) AS paid_at__day
-  FROM ***************************.fct_bookings
-)
-
-, bookings_by_day AS (
   -- Metric Time Dimension 'ds'
   SELECT
-    ds__day AS metric_time__day
-    , SUM(__bookings) AS bookings
-  FROM fct_bookings_rows
+    TIMESTAMP_TRUNC(ds, day) AS metric_time__day
+    , SUM(1) AS bookings
+  FROM ***************************.fct_bookings
   GROUP BY
     metric_time__day
 )
 
 , booking_payments_by_day AS (
+  -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'paid_at'
   SELECT
-    paid_at__day AS metric_time__day
-    , SUM(__booking_payments) AS booking_payments
-  FROM fct_bookings_rows
+    TIMESTAMP_TRUNC(paid_at, day) AS metric_time__day
+    , SUM(booking_value) AS booking_payments
+  FROM ***************************.fct_bookings
   GROUP BY
     metric_time__day
 )

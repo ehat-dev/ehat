@@ -2,23 +2,24 @@ test_name: test_derived_metric_with_offset_window_and_granularity
 test_filename: test_derived_metric_rendering.py
 sql_engine: BigQuery
 ---
-WITH fct_bookings_rows AS (
+WITH bookings_by_quarter AS (
+  -- Read Elements From Semantic Model 'bookings_source'
+  -- Metric Time Dimension 'ds'
+  SELECT
+    TIMESTAMP_TRUNC(ds, quarter) AS metric_time__quarter
+    , SUM(1) AS bookings
+  FROM ***************************.fct_bookings
+  GROUP BY
+    metric_time__quarter
+)
+
+, fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
-    , TIMESTAMP_TRUNC(ds, quarter) AS metric_time__quarter
     , 1 AS __bookings
   FROM ***************************.fct_bookings
-)
-
-, bookings_by_quarter AS (
-  SELECT
-    metric_time__quarter
-    , SUM(__bookings) AS bookings
-  FROM fct_bookings_rows
-  GROUP BY
-    metric_time__quarter
 )
 
 , bookings_2_weeks_ago_by_quarter AS (

@@ -4,54 +4,39 @@ docstring:
   Test conversion metric that joins to time spine and fills nulls with 0.
 sql_engine: Snowflake
 ---
-WITH fct_visits_rows AS (
+WITH visits_fill_nulls_with_0_join_to_timespine_by_day AS (
   -- Read Elements From Semantic Model 'visits_source'
   -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
-    , user_id AS user
-    , 1 AS __visits_fill_nulls_with_0_join_to_timespine
+    , SUM(1) AS __visits_fill_nulls_with_0_join_to_timespine
   FROM ***************************.fct_visits
-)
-
-, mf_time_spine_rows AS (
-  -- Read From Time Spine 'mf_time_spine'
-  SELECT
-    ds AS ds__day
-  FROM ***************************.mf_time_spine
-)
-
-, visits_fill_nulls_with_0_join_to_timespine_by_day AS (
-  SELECT
-    metric_time__day
-    , SUM(__visits_fill_nulls_with_0_join_to_timespine) AS __visits_fill_nulls_with_0_join_to_timespine
-  FROM fct_visits_rows
   GROUP BY
-    metric_time__day
+    DATE_TRUNC('day', ds)
 )
 
 , visits_fill_nulls_with_0_join_to_timespine_by_day_2 AS (
   -- Join to Time Spine Dataset
   SELECT
-    mf_time_spine_rows.ds__day AS metric_time__day
+    mf_time_spine.ds AS metric_time__day
     , visits_fill_nulls_with_0_join_to_timespine_by_day.__visits_fill_nulls_with_0_join_to_timespine AS __visits_fill_nulls_with_0_join_to_timespine
-  FROM mf_time_spine_rows
+  FROM ***************************.mf_time_spine
   LEFT OUTER JOIN
     visits_fill_nulls_with_0_join_to_timespine_by_day
   ON
-    mf_time_spine_rows.ds__day = visits_fill_nulls_with_0_join_to_timespine_by_day.metric_time__day
+    mf_time_spine.ds = visits_fill_nulls_with_0_join_to_timespine_by_day.metric_time__day
 )
 
 , fct_buys_with_fct_visits AS (
   -- Number the base events of each conversion, starting with the latest one
   SELECT
-    fct_visits_rows.metric_time__day AS metric_time__day
+    DATE_TRUNC('day', fct_visits.ds) AS metric_time__day
     , fct_buys_rows.__buys_null_filled AS __buys_null_filled
     , ROW_NUMBER() OVER (
       PARTITION BY fct_buys_rows.mf_internal_uuid
-      ORDER BY fct_visits_rows.metric_time__day DESC
+      ORDER BY DATE_TRUNC('day', fct_visits.ds) DESC
     ) AS mf_internal_uuid__row_number
-  FROM fct_visits_rows
+  FROM ***************************.fct_visits
   INNER JOIN (
     -- Read Elements From Semantic Model 'buys_source'
     -- Metric Time Dimension 'ds'
@@ -65,12 +50,12 @@ WITH fct_visits_rows AS (
   ) fct_buys_rows
   ON
     (
-      fct_visits_rows.user = fct_buys_rows.user
+      fct_visits.user_id = fct_buys_rows.user
     ) AND (
       (
-        fct_visits_rows.metric_time__day <= fct_buys_rows.metric_time__day
+        DATE_TRUNC('day', fct_visits.ds) <= fct_buys_rows.metric_time__day
       ) AND (
-        fct_visits_rows.metric_time__day > DATEADD(day, -7, fct_buys_rows.metric_time__day)
+        DATE_TRUNC('day', fct_visits.ds) > DATEADD(day, -7, fct_buys_rows.metric_time__day)
       )
     )
 )
@@ -89,13 +74,13 @@ WITH fct_visits_rows AS (
 , buys_null_filled_by_day_2 AS (
   -- Join to Time Spine Dataset
   SELECT
-    mf_time_spine_rows.ds__day AS metric_time__day
+    mf_time_spine.ds AS metric_time__day
     , buys_null_filled_by_day.__buys_null_filled AS __buys_null_filled
-  FROM mf_time_spine_rows
+  FROM ***************************.mf_time_spine
   LEFT OUTER JOIN
     buys_null_filled_by_day
   ON
-    mf_time_spine_rows.ds__day = buys_null_filled_by_day.metric_time__day
+    mf_time_spine.ds = buys_null_filled_by_day.metric_time__day
 )
 
 , visits_fill_nulls_with_0_join_to_timespine_and_more_by_day AS (

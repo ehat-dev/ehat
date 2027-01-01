@@ -79,6 +79,7 @@ Column names in the generated SQL are the same as in MetricFlow, including `mf_i
   ClickHouse keep the truncation
 - Aggregate the same rows once when metrics in a query have the same source, filter and grouping, e.g. a metric, its value
   last week and its rolling total. Leave out steps that only copy columns of another step
+- Read a table directly where its columns are needed, instead of in a separate step that several steps read
 
 ### Fixed
 

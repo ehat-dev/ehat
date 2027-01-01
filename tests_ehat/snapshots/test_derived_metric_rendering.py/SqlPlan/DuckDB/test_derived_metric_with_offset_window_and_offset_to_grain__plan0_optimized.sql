@@ -13,35 +13,28 @@ WITH bookings_by_day AS (
     DATE_TRUNC('day', ds)
 )
 
-, mf_time_spine_rows AS (
-  -- Read From Time Spine 'mf_time_spine'
-  SELECT
-    ds AS metric_time__day
-  FROM ***************************.mf_time_spine
-)
-
 , month_start_bookings_by_day AS (
   -- Join to Time Spine Dataset
   SELECT
-    mf_time_spine_rows.metric_time__day AS metric_time__day
+    mf_time_spine.ds AS metric_time__day
     , bookings_by_day.__bookings AS month_start_bookings
-  FROM mf_time_spine_rows
+  FROM ***************************.mf_time_spine
   INNER JOIN
     bookings_by_day
   ON
-    DATE_TRUNC('month', mf_time_spine_rows.metric_time__day) = bookings_by_day.metric_time__day
+    DATE_TRUNC('month', mf_time_spine.ds) = bookings_by_day.metric_time__day
 )
 
 , bookings_1_month_ago_by_day AS (
   -- Join to Time Spine Dataset
   SELECT
-    mf_time_spine_rows.metric_time__day AS metric_time__day
+    mf_time_spine.ds AS metric_time__day
     , bookings_by_day.__bookings AS bookings_1_month_ago
-  FROM mf_time_spine_rows
+  FROM ***************************.mf_time_spine
   INNER JOIN
     bookings_by_day
   ON
-    mf_time_spine_rows.metric_time__day - INTERVAL 1 month = bookings_by_day.metric_time__day
+    mf_time_spine.ds - INTERVAL 1 month = bookings_by_day.metric_time__day
 )
 
 SELECT

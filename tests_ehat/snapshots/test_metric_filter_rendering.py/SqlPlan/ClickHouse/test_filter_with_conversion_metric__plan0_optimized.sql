@@ -2,15 +2,7 @@ test_name: test_filter_with_conversion_metric
 test_filename: test_metric_filter_rendering.py
 sql_engine: ClickHouse
 ---
-WITH fct_visits_rows AS (
-  SELECT
-    toStartOfDay(ds) AS metric_time__day
-    , user_id AS user
-    , 1 AS __visits
-  FROM ***************************.fct_visits
-)
-
-, dim_listings_latest_rows AS (
+WITH dim_listings_latest_rows AS (
   SELECT
     user_id AS user
     , 1 AS __listings
@@ -19,22 +11,22 @@ WITH fct_visits_rows AS (
 
 , visits_by_user AS (
   SELECT
-    fct_visits_rows.user
-    , SUM(__visits) AS __visits
-  FROM fct_visits_rows
+    user_id AS user
+    , SUM(1) AS __visits
+  FROM ***************************.fct_visits
   GROUP BY
-    fct_visits_rows.user
+    user_id
 )
 
 , fct_buys_with_fct_visits AS (
   SELECT
-    fct_visits_rows.user AS user
+    fct_visits.user_id AS user
     , fct_buys_rows.__buys AS __buys
     , ROW_NUMBER() OVER (
       PARTITION BY fct_buys_rows.mf_internal_uuid
-      ORDER BY fct_visits_rows.metric_time__day DESC
+      ORDER BY toStartOfDay(fct_visits.ds) DESC
     ) AS mf_internal_uuid__row_number
-  FROM fct_visits_rows
+  FROM ***************************.fct_visits
   INNER JOIN (
     SELECT
       toStartOfDay(ds) AS metric_time__day
@@ -45,10 +37,10 @@ WITH fct_visits_rows AS (
   ) fct_buys_rows
   ON
     (
-      fct_visits_rows.user = fct_buys_rows.user
+      fct_visits.user_id = fct_buys_rows.user
     ) AND (
       (
-        fct_visits_rows.metric_time__day <= fct_buys_rows.metric_time__day
+        toStartOfDay(fct_visits.ds) <= fct_buys_rows.metric_time__day
       )
     )
 )

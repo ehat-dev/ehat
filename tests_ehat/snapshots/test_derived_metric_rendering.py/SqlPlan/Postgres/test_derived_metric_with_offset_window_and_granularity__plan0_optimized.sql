@@ -2,23 +2,24 @@ test_name: test_derived_metric_with_offset_window_and_granularity
 test_filename: test_derived_metric_rendering.py
 sql_engine: Postgres
 ---
-WITH fct_bookings_rows AS (
+WITH bookings_by_quarter AS (
+  -- Read Elements From Semantic Model 'bookings_source'
+  -- Metric Time Dimension 'ds'
+  SELECT
+    DATE_TRUNC('quarter', ds) AS metric_time__quarter
+    , SUM(1) AS bookings
+  FROM ***************************.fct_bookings
+  GROUP BY
+    DATE_TRUNC('quarter', ds)
+)
+
+, fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
-    , DATE_TRUNC('quarter', ds) AS metric_time__quarter
     , 1 AS __bookings
   FROM ***************************.fct_bookings
-)
-
-, bookings_by_quarter AS (
-  SELECT
-    metric_time__quarter
-    , SUM(__bookings) AS bookings
-  FROM fct_bookings_rows
-  GROUP BY
-    metric_time__quarter
 )
 
 , bookings_2_weeks_ago_by_quarter AS (

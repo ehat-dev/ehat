@@ -4,16 +4,7 @@ docstring:
   Tests the combine metrics node for ratio type metrics.
 sql_engine: DuckDB
 ---
-WITH dim_listings_latest_rows AS (
-  -- Read Elements From Semantic Model 'listings_latest'
-  -- Metric Time Dimension 'ds'
-  SELECT
-    listing_id AS listing
-    , country AS country_latest
-  FROM ***************************.dim_listings_latest
-)
-
-, fct_bookings_rows AS (
+WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
@@ -26,16 +17,16 @@ WITH dim_listings_latest_rows AS (
 , bookings_by_day_and_country_latest AS (
   SELECT
     fct_bookings_rows.ds__day AS ds__day
-    , dim_listings_latest_rows.country_latest AS listing__country_latest
+    , dim_listings_latest.country AS listing__country_latest
     , SUM(fct_bookings_rows.__bookings) AS bookings
   FROM fct_bookings_rows
   LEFT OUTER JOIN
-    dim_listings_latest_rows
+    ***************************.dim_listings_latest
   ON
-    fct_bookings_rows.listing = dim_listings_latest_rows.listing
+    fct_bookings_rows.listing = dim_listings_latest.listing_id
   GROUP BY
     fct_bookings_rows.ds__day
-    , dim_listings_latest_rows.country_latest
+    , dim_listings_latest.country
 )
 
 , fct_views_rows AS (
@@ -51,16 +42,16 @@ WITH dim_listings_latest_rows AS (
 , views_by_day_and_country_latest AS (
   SELECT
     fct_views_rows.ds__day AS ds__day
-    , dim_listings_latest_rows.country_latest AS listing__country_latest
+    , dim_listings_latest.country AS listing__country_latest
     , SUM(fct_views_rows.__views) AS views
   FROM fct_views_rows
   LEFT OUTER JOIN
-    dim_listings_latest_rows
+    ***************************.dim_listings_latest
   ON
-    fct_views_rows.listing = dim_listings_latest_rows.listing
+    fct_views_rows.listing = dim_listings_latest.listing_id
   GROUP BY
     fct_views_rows.ds__day
-    , dim_listings_latest_rows.country_latest
+    , dim_listings_latest.country
 )
 
 , bookings_and_views_by_day_and_country_latest AS (

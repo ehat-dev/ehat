@@ -4,15 +4,7 @@ docstring:
   Tests a query with 2 simple metrics in the query-level where filter.
 sql_engine: ClickHouse
 ---
-WITH fct_bookings_rows AS (
-  SELECT
-    listing_id AS listing
-    , 1 AS __bookings
-    , guest_id AS __bookers
-  FROM ***************************.fct_bookings
-)
-
-, dim_listings_latest_rows AS (
+WITH dim_listings_latest_rows AS (
   SELECT
     listing_id AS listing
     , 1 AS __listings
@@ -21,20 +13,20 @@ WITH fct_bookings_rows AS (
 
 , bookings_by_listing AS (
   SELECT
-    listing
-    , SUM(__bookings) AS listing__bookings
-  FROM fct_bookings_rows
+    listing_id AS listing
+    , SUM(1) AS listing__bookings
+  FROM ***************************.fct_bookings
   GROUP BY
-    listing
+    listing_id
 )
 
 , bookers_by_listing AS (
   SELECT
-    listing
-    , COUNT(DISTINCT __bookers) AS listing__bookers
-  FROM fct_bookings_rows
+    listing_id AS listing
+    , COUNT(DISTINCT guest_id) AS listing__bookers
+  FROM ***************************.fct_bookings
   GROUP BY
-    listing
+    listing_id
 )
 
 SELECT
