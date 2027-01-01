@@ -31,6 +31,8 @@ from ehat.dataflow.nodes.metric_time_transform import MetricTimeDimensionTransfo
 from ehat.dataflow.nodes.read_sql_source import ReadSqlSourceNode
 from ehat.dataflow.nodes.semi_additive_join import SemiAdditiveJoinNode
 from ehat.dataflow.nodes.where_filter import WhereFilterNode
+from ehat.dataflow.nodes.window_reaggregation_node import WindowReaggregationNode
+from ehat.dataflow.optimizer.cumulative_pre_aggregation.first_time_per_period import join_first_time_per_period_only
 from ehat.dataflow.optimizer.dataflow_plan_optimizer import DataflowPlanOptimizer
 from ehat.dataset.dataset_classes import DataSet
 from ehat.plan_conversion.sql_expression_safety import extract_unqualified_column_names
@@ -38,7 +40,7 @@ from ehat.plan_conversion.to_sql_plan.dataflow_to_subquery import DataflowNodeTo
 from ehat.plan_conversion.to_sql_plan.sql_join_builder import SqlPlanJoinBuilder
 from ehat_semantic_interfaces.naming.keywords import METRIC_TIME_ELEMENT_NAME
 from ehat_semantic_interfaces.references import EntityReference, SemanticModelReference
-from ehat_semantic_interfaces.type_enums import AggregationType, EntityType, TimeGranularity
+from ehat_semantic_interfaces.type_enums import AggregationType, EntityType, PeriodAggregation, TimeGranularity
 
 logger = logging.getLogger(__name__)
 
@@ -265,6 +267,7 @@ class CumulativePreAggregationOptimizer(
     ) -> None:
         """Initializer."""
         self._manifest_object_lookup = semantic_manifest_lookup.manifest_object_lookup
+        self._metric_lookup = semantic_manifest_lookup.metric_lookup
         self._semantic_model_lookup = semantic_manifest_lookup.semantic_model_lookup
         self._node_data_set_resolver = node_data_set_resolver
         self._column_association_resolver = column_association_resolver
@@ -326,6 +329,20 @@ class CumulativePreAggregationOptimizer(
             distinct=True,
         )
         return node.with_new_parents((new_parent, source_times_node))
+
+    @override
+    def visit_window_reaggregation_node(self, node: WindowReaggregationNode) -> DataflowPlanNode:
+        memoized = self._node_to_optimized.get(node)
+        if memoized is not None:
+            return memoized
+        result = node.with_new_parents((node.parent_node.accept(self),))
+        cumulative_type_params = self._metric_lookup.get_metric(
+            node.metric_spec.reference
+        ).type_params.cumulative_type_params
+        if cumulative_type_params is not None and cumulative_type_params.period_agg in (None, PeriodAggregation.FIRST):
+            result = join_first_time_per_period_only(result, self._column_association_resolver) or result
+        self._node_to_optimized[node] = result
+        return result
 
     @override
     def visit_semi_additive_join_node(self, node: SemiAdditiveJoinNode) -> DataflowPlanNode:
