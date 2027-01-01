@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime
 import logging
+import re
 from collections.abc import Iterator, Sequence
 from typing import Optional
 
@@ -180,6 +181,13 @@ def test_same_values_as_without_a_limit(engine: EhatEngine, input_metric: str, s
         pytest.fail(f"Expected {expected}, got {values} from:\n{sql}")
 
 
+def _check_table_limit(sql: str, first_date: str, last_date: str) -> None:
+    """Checks for e.g. `ordered_at >= '2020-02-03' AND ordered_at < '2020-02-23'` if the last date is February 22."""
+    next_date = (datetime.date.fromisoformat(last_date) + datetime.timedelta(days=1)).isoformat()
+    if re.search(rf"(\w+) >= '{first_date}' AND \1 < '{next_date}'", sql) is None:
+        pytest.fail(f"Expected a limit from {first_date} until {last_date} in:\n{sql}")
+
+
 @pytest.mark.parametrize(
     "metric_name, first_date, last_date",
     [
@@ -197,8 +205,7 @@ def test_limit_on_the_table(engine: EhatEngine, metric_name: str, first_date: st
     """The query doesn't read all orders to find those of the earlier dates."""
     bounds = (datetime.datetime(2020, 2, 10), datetime.datetime(2020, 2, 29))
     _, sql = _query(engine, metric_name, "day", bounds)
-    if f"BETWEEN '{first_date}' AND '{last_date}'" not in sql:
-        pytest.fail(f"Expected a limit from {first_date} until {last_date} in:\n{sql}")
+    _check_table_limit(sql, first_date, last_date)
 
 
 @pytest.mark.parametrize("grain", ["hour", "day", "month"])
@@ -210,16 +217,14 @@ def test_data_by_hour(engine: EhatEngine, grain: str) -> None:
     expected = {period: value for period, value in all_values.items() if period.startswith("2020-02")}
     if not expected or values != expected:
         pytest.fail(f"Expected {expected}, got {values} from:\n{sql}")
-    if "BETWEEN '2020-01-01 00:00:00' AND '2020-01-31 23:59:59'" not in sql:
-        pytest.fail(f"Expected a limit to January in:\n{sql}")
+    _check_table_limit(sql, "2020-01-01", "2020-01-31")
 
 
 def test_last_week_of_the_supported_dates(engine: EhatEngine) -> None:
     """The last supported date is a Monday. The week before it still has seven days."""
     last_date = TimeRangeConstraint.ALL_TIME_END()
     _, sql = _query(engine, "revenue_a_calendar_week_ago", "week", (last_date, last_date))
-    if "BETWEEN '2040-12-24' AND '2040-12-30'" not in sql:
-        pytest.fail(f"Expected a limit to the week from 2040-12-24 in:\n{sql}")
+    _check_table_limit(sql, "2040-12-24", "2040-12-30")
 
 
 @pytest.mark.parametrize(
