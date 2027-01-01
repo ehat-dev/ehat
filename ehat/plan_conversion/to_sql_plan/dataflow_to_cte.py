@@ -5,7 +5,6 @@ from dataclasses import dataclass
 from typing import Callable, Dict, FrozenSet, Optional, Sequence, Tuple, TypeVar
 
 from ehat_semantics.dag.ehat_dag import NodeId
-from ehat_semantics.dag.id_prefix import StaticIdPrefix
 from ehat_semantics.instances import InstanceSet
 from ehat_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 from ehat_semantics.specs.column_assoc import ColumnAssociationResolver
@@ -141,10 +140,8 @@ class DataflowNodeToSqlCteVisitor(DataflowNodeToSqlSubqueryVisitor):
             return select_from_subquery_dataset
         logger.debug(LazyFormat("Handling node via new CTE", node=node))
 
-        cte_alias = f"{node.node_id.id_str}_{StaticIdPrefix.CTE.value}"
-        # Node IDs can repeat because each query numbers them from 0, and the plan builder keeps nodes of earlier queries.
-        if any(cte_node.cte_alias == cte_alias for cte_node in self.generated_cte_nodes()):
-            cte_alias = self._next_unique_cte_alias()
+        # Don't use the node ID, as a node that the plan builder keeps from an earlier query can have the same one.
+        cte_alias = self._next_unique_cte_alias()
 
         cte_source = SqlCteNode.create(
             select_statement=select_from_subquery_dataset.sql_node,
