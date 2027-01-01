@@ -86,6 +86,11 @@ def _copy(
     )
 
 
+def _is_same(expected: Sequence[Sequence[object]], actual: Sequence[Sequence[object]]) -> bool:
+    """Compare rows without the last digits of sums, as databases can add up values in another order."""
+    return expected == [pytest.approx(row) for row in actual]
+
+
 def _optimize_and_query(
     it_helpers: IntegrationTestHelpers,
     steps: Sequence[SqlSelectStatementNode],
@@ -121,7 +126,7 @@ def _optimize_and_query(
     expected, actual = (sorted(it_helpers.sql_client.query(x).rows, key=str) for x in (render(SqlPlan(node)).sql, sql))
     if not expected:
         pytest.fail(f"Expected some rows from:\n{sql}")
-    if actual != expected and "RANDOM()" not in sql:
+    if not _is_same(expected, actual) and "RANDOM()" not in sql:
         pytest.fail(f"Expected {expected}, got {actual} from:\n{sql}")
     return sql, actual
 
@@ -145,7 +150,7 @@ def test_metrics_share_step(it_helpers: IntegrationTestHelpers) -> None:
             pytest.fail("No result")
         results.append(sorted(table.rows, key=str))
     sql = it_helpers.ehat_engine.explain(request).sql_statement.sql
-    if not results[0] or results[0] != results[1]:
+    if not results[0] or not _is_same(results[0], results[1]):
         pytest.fail(f"Expected {results[0]}, got {results[1]} from:\n{sql}")
     if sql.count("SUM(") != 2 or sql.count("fct_bookings\n") != 1:
         pytest.fail(f"Expected one step with two sums from:\n{sql}")
