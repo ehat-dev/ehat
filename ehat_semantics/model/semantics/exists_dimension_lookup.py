@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 _CONSTANT_TOKEN_TYPES = frozenset(
     (
         *(TokenType.TRUE, TokenType.FALSE, TokenType.STRING, TokenType.NUMBER),
-        # For numbers such as `-1` and `.5`.
+        # For numbers such as `-1` and `.5`, and for `1 - CASE ... END`.
         *(TokenType.DASH, TokenType.DOT),
         *(TokenType.AND, TokenType.OR, TokenType.NOT, TokenType.L_PAREN, TokenType.R_PAREN),
         *(TokenType.CASE, TokenType.WHEN, TokenType.THEN, TokenType.ELSE, TokenType.END),
