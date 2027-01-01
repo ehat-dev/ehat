@@ -590,6 +590,8 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         # After a FULL OUTER JOIN, a row can be missing on the left side, and then the joined table has its ID. Maps the
         # column of an ID to all columns that can have it, e.g. `notes.order` to `notes.order` and `orders.order`.
         left_column_to_equal_columns: Dict[SqlColumnReference, List[SqlExpressionNode]] = {}
+        has_earlier_unmatched_partition = False
+        model_reference_to_model = self._semantic_model_lookup.model_reference_to_model
         # A table with a validity window has no values for rows without a valid match, so other tables come first. That way,
         # they provide the names that both have, like a partition column.
         for join_description in sorted(node.join_targets, key=lambda target: target.validity_window is not None):
@@ -606,8 +608,22 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 right_data_set=annotated_right_data_set,
                 join_description=join_description,
             )
+            # If the left table doesn't have a partition of the joined table, e.g. a date, the join isn't on that partition.
+            # The values of a metric are for all dates.
+            partition_join_count = len(join_description.join_on_partition_dimensions) + len(
+                join_description.join_on_partition_time_dimensions
+            )
+            joined_models = [
+                model_reference_to_model[instance.origin_semantic_model_reference.semantic_model_reference]
+                for instance in right_data_set.instance_set.entity_instances
+                if not right_data_set.instance_set.group_by_metric_instances
+            ]
+            has_unmatched_partition = any(len(model.partitions) > partition_join_count for model in joined_models)
+            # Two such tables can have different dates for an ID, so their rows stay separate.
+            can_mix_partitions = has_unmatched_partition and has_earlier_unmatched_partition
+            has_earlier_unmatched_partition |= has_unmatched_partition
             # Without this, a row that's in two joined tables but not in the left one would be repeated.
-            if left_column_to_equal_columns and sql_join_desc.on_condition is not None:
+            if left_column_to_equal_columns and sql_join_desc.on_condition is not None and not can_mix_partitions:
                 sql_join_desc = replace(
                     sql_join_desc,
                     on_condition=sql_join_desc.on_condition.rewrite(

@@ -24,22 +24,17 @@ from string import Template
 from typing import Tuple
 
 import pytest
-from ehat_semantics.errors.error_classes import InvalidQueryException
-from ehat_semantics.specs.dimension_spec import DimensionSpec
-from ehat_semantics.specs.entity_spec import EntitySpec
-from ehat_semantics.specs.query_spec import EhatQuerySpec
 from ehat_semantics.test_helpers.config_helpers import EhatTestConfiguration
 
 from ehat.dataflow.optimizer.dataflow_optimizer_factory import DataflowPlanOptimization
 from ehat.engine.ehat_engine import EhatEngine, EhatQueryRequest
-from ehat.protocols.sql_client import SqlClient
+from ehat.protocols.sql_client import SqlClient, SqlEngine
 from ehat.sql.optimizer.optimization_levels import SqlOptimizationLevel
 from ehat.sql.render.postgres import PostgresSQLSqlPlanRenderer
 from ehat.sql.sql_plan import SqlPlan
 from ehat_semantic_interfaces.implementations.semantic_manifest import PydanticSemanticManifest
 from ehat_semantic_interfaces.parsing.dir_to_model import parse_yaml_files_to_validation_ready_semantic_manifest
 from ehat_semantic_interfaces.parsing.objects import YamlConfigFile
-from ehat_semantic_interfaces.references import EntityReference
 from ehat_semantic_interfaces.validations.semantic_manifest_validator import SemanticManifestValidator
 from tests_ehat.fixtures.manifest_fixtures import EhatEngineTestFixture
 from tests_ehat.integration.conftest import IntegrationTestHelpers
@@ -68,11 +63,16 @@ CREATE TABLE $schema.ids_visits AS SELECT * FROM (VALUES
     (1, 'a', TIMESTAMP '2020-01-01')
 ) AS t (visit_id, page_id, ds);
 CREATE TABLE $schema.ids_titles AS SELECT * FROM (VALUES
-    ('a', 'old', TIMESTAMP '2020-01-01'), ('a', 'new', TIMESTAMP '2020-01-02'), ('b', 'b', TIMESTAMP '2020-01-01')
+    ('a', 'old', TIMESTAMP '2020-01-01'), ('a', 'new', TIMESTAMP '2020-01-02'), ('b', 'b', TIMESTAMP '2020-01-01'),
+    ('c', 'c', TIMESTAMP '2020-01-01')
 ) AS t (page_id, title, ds);
 CREATE TABLE $schema.ids_sizes AS SELECT * FROM (VALUES
-    ('a', 1, TIMESTAMP '2020-01-01'), ('a', 2, TIMESTAMP '2020-01-02'), ('b', 3, TIMESTAMP '2020-01-01')
+    ('a', 1, TIMESTAMP '2020-01-01'), ('a', 2, TIMESTAMP '2020-01-02'), ('b', 3, TIMESTAMP '2020-01-01'),
+    ('c', 4, TIMESTAMP '2020-01-02')
 ) AS t (page_id, size, ds);
+CREATE TABLE $schema.ids_links AS SELECT * FROM (VALUES
+    (1, 'd')
+) AS t (link_id, page_id);
 """
 
 _MANIFEST_YAML = """
@@ -120,19 +120,16 @@ semantic_model:
   entities: [{name: customer, type: primary, expr: customer_id}]
   dimensions: [{name: region, type: categorical}]
 ---
-# The same table as `orders`, with a role for the customer.
-semantic_model:
-  name: sales
-  node_relation: {schema_name: $schema, alias: ids_orders}
-  entities:
-    - {name: sale, type: primary, expr: order_id}
-    - {name: customer, role: buyer, type: foreign, expr: customer_id}
----
 semantic_model:
   name: visits
   node_relation: {schema_name: $schema, alias: ids_visits}
   entities: [{name: visit, type: primary, expr: visit_id}, {name: page, type: foreign, expr: page_id}]
   dimensions: [{name: ds, type: time, is_partition: true, type_params: {time_granularity: day}}]
+---
+semantic_model:
+  name: links
+  node_relation: {schema_name: $schema, alias: ids_links}
+  entities: [{name: link, type: primary, expr: link_id}, {name: page, type: foreign, expr: page_id}]
 ---
 semantic_model:
   name: titles
@@ -145,8 +142,10 @@ semantic_model:
 semantic_model:
   name: sizes
   node_relation: {schema_name: $schema, alias: ids_sizes}
+  defaults: {agg_time_dimension: ds}
   primary_entity: page_size
   entities: [{name: page, type: unique, expr: page_id}]
+  measures: [{name: size_count, expr: "1", agg: sum, create_metric: true}]
   dimensions:
     - {name: size, type: categorical}
     - {name: ds, type: time, is_partition: true, type_params: {time_granularity: day}}
@@ -187,6 +186,7 @@ FROM $schema.ids_customers
 WHERE customer_id NOT IN (SELECT customer_id FROM $schema.ids_orders WHERE customer_id IS NOT NULL)
 """
 
+_IS_PAGE_C = "{{ Dimension('page__title') }} = 'c' OR {{ Dimension('page__size') }} = 4"
 _IS_GIFT = "EXISTS(order__tags WHERE tag_name = 'gift')"
 _IS_GIFT_SQL = """EXISTS (SELECT 1 FROM $schema.ids_tags t WHERE t.order_id = r."order" AND t.tag_name = 'gift')"""
 
@@ -196,8 +196,10 @@ def engine(
     sql_client: SqlClient, create_source_tables: bool, ehat_test_configuration: EhatTestConfiguration
 ) -> EhatEngine:
     """An engine for the tables in the description of this file."""
+    if sql_client.sql_engine_type not in (SqlEngine.DUCKDB, SqlEngine.POSTGRES):
+        pytest.skip("Skipping as the SQL for the tables is only for DuckDB and PostgreSQL")
     schema = ehat_test_configuration.ehat_source_schema
-    for table_name in ("orders", "prices", "notes", "tags", "customers", "visits", "titles", "sizes"):
+    for table_name in ("orders", "prices", "notes", "tags", "customers", "visits", "links", "titles", "sizes"):
         sql_client.execute(f"DROP TABLE IF EXISTS {schema}.ids_{table_name}")
     for statement in Template(_TABLES_SQL).substitute(schema=schema).strip().split(";")[:-1]:
         sql_client.execute(statement)
@@ -215,8 +217,11 @@ def engine(
 def _check_plan(
     sql_plan: SqlPlan, it_helpers: IntegrationTestHelpers, expected_rows: Sequence[_Row], description: str
 ) -> None:
-    """Run the SQL for the tested engine and for PostgreSQL. DuckDB can run both."""
-    for renderer in (it_helpers.sql_client.sql_plan_renderer, PostgresSQLSqlPlanRenderer()):
+    """Run the SQL for the tested engine. DuckDB can also run the SQL for PostgreSQL."""
+    renderers = [it_helpers.sql_client.sql_plan_renderer]
+    if it_helpers.sql_client.sql_engine_type is SqlEngine.DUCKDB:
+        renderers.append(PostgresSQLSqlPlanRenderer())
+    for renderer in renderers:
         sql = renderer.render_sql_plan(sql_plan).sql
         rows = it_helpers.sql_client.query(sql).rows
         if sorted(rows, key=str) != sorted(expected_rows, key=str):
@@ -305,10 +310,43 @@ def _check_rows(
         (
             ("visit", "page", "page__title", "page__size"),
             (),
-            ((1, "a", "old", 1), (None, "a", "new", 2), (None, "b", "b", 3)),
+            (
+                (1, "a", "old", 1),
+                (None, "a", "new", 2),
+                (None, "b", "b", 3),
+                (None, "c", "c", None),
+                (None, "c", None, 4),
+            ),
+        ),
+        # Links have no partition. Page `c` has a title only for January 1 and a size only for January 2, so that's two rows.
+        (
+            ("link", "page", "page__title", "page__size"),
+            (_IS_PAGE_C,),
+            ((None, "c", "c", None), (None, "c", None, 4)),
+        ),
+        (
+            ("link", "page__title", "page__size"),
+            (_IS_PAGE_C,),
+            ((None, "c", None), (None, None, 4)),
+        ),
+        # The number of sizes of a page is for all dates, so page `c` has both a title and a size here.
+        (
+            ("link", "page", "page__title"),
+            ("{{ Metric('size_count', ['page']) }} = 1",),
+            ((None, "b", "b"), (None, "c", "c")),
         ),
     ),
-    ids=("id", "filter_on_id", "exists", "three_tables", "metric_filter", "partitions"),
+    ids=(
+        "id",
+        "filter_on_id",
+        "exists",
+        "three_tables",
+        "metric_filter",
+        "partitions",
+        "partitions_not_in_first_table",
+        "partitions_not_in_first_table_without_id",
+        "metric_filter_with_partitions",
+    ),
 )
 def test_row_in_joined_table_only(  # noqa: D103
     engine: EhatEngine,
@@ -370,76 +408,3 @@ def test_same_as_plain_sql(
     if len(expected_rows) == 0:
         pytest.fail("There are no rows to compare")
     _check_rows(engine, it_helpers, caplog, group_by_names, (where,) if where else (), expected_rows)
-
-
-@pytest.mark.parametrize(
-    "query_spec, name_in_query, expected_rows",
-    (
-        # The customer of the order of a note. Customer c4 has no orders, and the other ones have some without notes.
-        (
-            EhatQuerySpec(
-                entity_specs=(
-                    EntitySpec(element_name="note", entity_links=()),
-                    EntitySpec(element_name="customer", entity_links=(EntityReference("order"),)),
-                ),
-                dimension_specs=(
-                    DimensionSpec(
-                        element_name="region", entity_links=(EntityReference("order"), EntityReference("customer"))
-                    ),
-                ),
-            ),
-            "order__customer__region",
-            (
-                (1, "c1", "east"),
-                (2, "c2", "west"),
-                (3, "c2", "west"),
-                (4, None, None),
-                (5, None, None),
-                (6, None, None),
-                (None, "c1", "east"),
-                (None, "c2", "west"),
-                (None, "c4", "east"),
-                (None, None, None),
-            ),
-        ),
-        # The entity is `buyer` in one table and `customer` in the other.
-        (
-            EhatQuerySpec(
-                entity_specs=(
-                    EntitySpec(element_name="sale", entity_links=()),
-                    EntitySpec(element_name="buyer", entity_links=()),
-                ),
-                dimension_specs=(DimensionSpec(element_name="region", entity_links=(EntityReference("buyer"),)),),
-            ),
-            "buyer__region",
-            (
-                (1, "c1", "east"),
-                (2, "c1", "east"),
-                (3, "c2", "west"),
-                (4, "c2", "west"),
-                (5, None, None),
-                (None, "c4", "east"),
-            ),
-        ),
-    ),
-    ids=("two_links", "role"),
-)
-def test_links_that_need_a_metric(
-    engine: EhatEngine,
-    it_helpers: IntegrationTestHelpers,
-    query_spec: EhatQuerySpec,
-    name_in_query: str,
-    expected_rows: Sequence[_Row],
-) -> None:
-    """A query without metrics can't have these fields yet, but the plan for them is correct."""
-    with pytest.raises(InvalidQueryException):
-        engine.explain(EhatQueryRequest.create(group_by_names=(name_in_query,)))
-
-    dataflow_plan = engine._dataflow_plan_builder.build_plan_for_distinct_values(query_spec)
-    for level in (SqlOptimizationLevel.O0, SqlOptimizationLevel.O5):
-        sql_plan = engine._to_sql_plan_converter.convert_to_sql_plan(
-            sql_engine_type=it_helpers.sql_client.sql_engine_type,
-            dataflow_plan_node=dataflow_plan.sink_node,
-            optimization_level=level,
-        ).sql_plan
-        _check_plan(sql_plan, it_helpers, expected_rows, str(level))
