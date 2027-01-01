@@ -47,6 +47,8 @@ class JoinDescription:
     join_node_entity: Optional[EntityReference] = None
     # An existence join filters the left rows without projecting right-hand columns.
     existence_filters: Tuple[WhereFilterSpec, ...] = field(default=(), repr=False)
+    # Whether this is the value of a metric for each entity, e.g. for a filter by the number of tags of an order.
+    is_metric: bool = field(default=False, repr=False)
 
     def __post_init__(self) -> None:  # noqa: D105
         if self.join_type is SqlJoinType.SEMI:

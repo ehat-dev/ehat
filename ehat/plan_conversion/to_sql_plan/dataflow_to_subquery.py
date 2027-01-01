@@ -597,7 +597,15 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         semantic_models = self._semantic_model_lookup.model_reference_to_model
         # A table with a validity window has no values for rows without a valid match, so other tables come first. That way,
         # they provide the names that both have, like a partition column.
-        for join_description in sorted(node.join_targets, key=lambda target: target.validity_window is not None):
+        # In a FULL OUTER JOIN, the metric of a filter comes last. Its ID can be in any of the other tables, in several rows if
+        # they have partitions, and each of those needs the value. e.g. for two titles of a page, from different days.
+        for join_description in sorted(
+            node.join_targets,
+            key=lambda target: (
+                target.join_type is SqlJoinType.FULL_OUTER and target.is_metric,
+                target.validity_window is not None,
+            ),
+        ):
             join_on_entity = join_description.join_on_entity
             right_node_to_join = join_description.join_node
             right_data_set: SqlDataSet = self.get_output_data_set(right_node_to_join)

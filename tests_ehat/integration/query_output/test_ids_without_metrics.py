@@ -357,6 +357,22 @@ def _check_rows(
             ("{{ Metric('size_count', ['page']) }} = 1",),
             ((None, None, None, "b", "b"), (None, None, None, "c", "c")),
         ),
+        # Every page has a size, also the ones without a visit, and no page has two values for the count.
+        (
+            ("visit", "page", "page__title"),
+            ("{{ Metric('size_count', ['page']) }} = 0",),
+            (),
+        ),
+        (
+            ("visit", "page", "page__title"),
+            ("{{ Metric('size_count', ['page']) }} = 1",),
+            ((None, "b", "b"), (None, "c", "c")),
+        ),
+        (
+            ("link", "page", "page__title", "page__size"),
+            ("{{ Metric('size_count', ['page']) }} = 0",),
+            ((1, "d", None, None),),
+        ),
     ),
     ids=(
         "id",
@@ -370,6 +386,9 @@ def _check_rows(
         "partitions_not_in_first_table_without_id",
         "metric_filter_with_partitions",
         "partitions_for_different_ids",
+        "no_count_of_0_with_partitions",
+        "count_of_1_with_partitions",
+        "count_of_0_with_partitions_not_in_first_table",
     ),
 )
 def test_row_in_joined_table_only(  # noqa: D103
