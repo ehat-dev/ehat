@@ -3,7 +3,6 @@ test_filename: test_derived_metric_rendering.py
 sql_engine: Redshift
 ---
 -- Read Elements From Semantic Model 'bookings_source'
--- Metric Time Dimension 'ds'
 SELECT
   DATE_TRUNC('day', ds) AS metric_time__day
   , 3 * (2 * COALESCE(SUM(1), 0)) AS nested_fill_nulls_without_time_spine

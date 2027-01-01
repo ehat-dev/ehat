@@ -5,7 +5,6 @@ docstring:
 sql_engine: BigQuery
 ---
 -- Read Elements From Semantic Model 'bookings_source'
--- Metric Time Dimension 'paid_at'
 SELECT
   TIMESTAMP_TRUNC(ds, day) AS ds__day
   , TIMESTAMP_TRUNC(ds, isoweek) AS ds__week

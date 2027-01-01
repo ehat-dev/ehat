@@ -4,7 +4,6 @@ sql_engine: BigQuery
 ---
 WITH revenue_by_day AS (
   -- Read Elements From Semantic Model 'revenue'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(created_at, day) AS metric_time__day
     , SUM(revenue) AS __revenue
@@ -15,7 +14,6 @@ WITH revenue_by_day AS (
 
 , revenue_by_alien_day_and_day AS (
   -- Join Self Over Time Range
-  -- Join to Custom Granularity Dataset
   SELECT
     mf_time_spine_2.alien_day AS metric_time__alien_day
     , mf_time_spine.ds AS metric_time__day

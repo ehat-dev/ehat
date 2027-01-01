@@ -4,7 +4,6 @@ sql_engine: DuckDB
 ---
 WITH bookings_by_extract_dow AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     EXTRACT(isodow FROM ds) AS metric_time__extract_dow
     , SUM(1) AS bookings
@@ -15,7 +14,6 @@ WITH bookings_by_extract_dow AS (
 
 , fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , 1 AS __bookings
@@ -23,7 +21,6 @@ WITH bookings_by_extract_dow AS (
 )
 
 , bookings_2_weeks_ago_by_extract_dow AS (
-  -- Join to Time Spine Dataset
   SELECT
     EXTRACT(isodow FROM mf_time_spine.ds) AS metric_time__extract_dow
     , SUM(fct_bookings_rows.__bookings) AS bookings_2_weeks_ago

@@ -6,7 +6,6 @@ sql_engine: Snowflake
 ---
 WITH dim_listings_latest_rows AS (
   -- Read Elements From Semantic Model 'listings_latest'
-  -- Metric Time Dimension 'ds'
   SELECT
     listing_id AS listing
     , 1 AS __listings
@@ -15,7 +14,6 @@ WITH dim_listings_latest_rows AS (
 
 , bookings_per_booker_by_listing AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     listing_id AS listing
     , CAST(SUM(1) AS DOUBLE) / CAST(NULLIF(COUNT(DISTINCT guest_id), 0) AS DOUBLE) AS listing__bookings_per_booker

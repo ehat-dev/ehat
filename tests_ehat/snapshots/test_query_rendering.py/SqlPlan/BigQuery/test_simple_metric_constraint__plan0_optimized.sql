@@ -4,7 +4,6 @@ sql_engine: BigQuery
 ---
 WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , listing_id AS listing
@@ -30,7 +29,6 @@ WITH fct_bookings_rows AS (
 
 , booking_value_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , SUM(booking_value) AS booking_value

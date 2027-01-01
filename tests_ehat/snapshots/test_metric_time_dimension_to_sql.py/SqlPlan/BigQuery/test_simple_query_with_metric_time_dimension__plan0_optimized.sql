@@ -6,7 +6,6 @@ sql_engine: BigQuery
 ---
 WITH bookings_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , SUM(1) AS bookings
@@ -17,7 +16,6 @@ WITH bookings_by_day AS (
 
 , booking_payments_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'paid_at'
   SELECT
     TIMESTAMP_TRUNC(paid_at, day) AS metric_time__day
     , SUM(booking_value) AS booking_payments

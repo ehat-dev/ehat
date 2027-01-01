@@ -4,7 +4,6 @@ sql_engine: BigQuery
 ---
 WITH fct_bookings_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , COUNT(referrer_id) AS ref_bookings

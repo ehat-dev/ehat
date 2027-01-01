@@ -8,7 +8,6 @@ sql_engine: BigQuery
 ---
 WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , listing_id AS listing
@@ -36,7 +35,6 @@ WITH fct_bookings_rows AS (
 
 , fct_views_rows AS (
   -- Read Elements From Semantic Model 'views_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , listing_id AS listing
@@ -63,7 +61,6 @@ WITH fct_bookings_rows AS (
 )
 
 , bookings_and_views_by_capacity_latest AS (
-  -- Combine Aggregated Outputs
   SELECT
     listing__capacity_latest
     , MAX(bookings_by_capacity_latest.bookings) AS bookings

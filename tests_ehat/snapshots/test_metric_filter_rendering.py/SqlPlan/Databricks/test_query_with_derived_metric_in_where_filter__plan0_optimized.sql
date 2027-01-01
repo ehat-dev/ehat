@@ -6,7 +6,6 @@ sql_engine: Databricks
 ---
 WITH dim_listings_latest_rows AS (
   -- Read Elements From Semantic Model 'listings_latest'
-  -- Metric Time Dimension 'ds'
   SELECT
     listing_id AS listing
     , 1 AS __listings
@@ -15,7 +14,6 @@ WITH dim_listings_latest_rows AS (
 
 , booking_value_by_listing AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     listing_id AS listing
     , SUM(booking_value) AS booking_value
@@ -26,7 +24,6 @@ WITH dim_listings_latest_rows AS (
 
 , views_by_listing AS (
   -- Read Elements From Semantic Model 'views_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     listing_id AS listing
     , SUM(1) AS views
@@ -36,7 +33,6 @@ WITH dim_listings_latest_rows AS (
 )
 
 , views_times_booking_value_by_listing AS (
-  -- Combine Aggregated Outputs
   SELECT
     listing
     , MAX(booking_value_by_listing.booking_value) * MAX(views_by_listing.views) AS listing__views_times_booking_value

@@ -4,7 +4,6 @@ sql_engine: DuckDB
 ---
 WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , 1 AS __bookings
@@ -12,7 +11,6 @@ WITH fct_bookings_rows AS (
 )
 
 , month_start_bookings_by_year AS (
-  -- Join to Time Spine Dataset
   SELECT
     DATE_TRUNC('year', mf_time_spine.ds) AS metric_time__year
     , SUM(fct_bookings_rows.__bookings) AS month_start_bookings
@@ -28,7 +26,6 @@ WITH fct_bookings_rows AS (
 
 , fct_bookings_rows_2 AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , 1 AS __bookings
@@ -36,7 +33,6 @@ WITH fct_bookings_rows AS (
 )
 
 , bookings_1_month_ago_by_year AS (
-  -- Join to Time Spine Dataset
   SELECT
     DATE_TRUNC('year', mf_time_spine.ds) AS metric_time__year
     , SUM(fct_bookings_rows_2.__bookings) AS bookings_1_month_ago

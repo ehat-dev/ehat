@@ -4,7 +4,6 @@ sql_engine: BigQuery
 ---
 WITH distinct_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
   FROM ***************************.fct_bookings

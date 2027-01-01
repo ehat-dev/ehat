@@ -5,8 +5,6 @@ docstring:
 sql_engine: DuckDB
 ---
 WITH fct_bookings_with_mf_time_spine AS (
-  -- Metric Time Dimension 'ds'
-  -- Join to Custom Granularity Dataset
   SELECT
     DATE_TRUNC('day', fct_bookings.ds) AS metric_time__day
     , fct_bookings.booking_value AS __booking_value
@@ -28,7 +26,6 @@ WITH fct_bookings_with_mf_time_spine AS (
 )
 
 , distinct_alien_day AS (
-  -- Read From Time Spine 'mf_time_spine'
   SELECT
     alien_day AS metric_time__alien_day
   FROM ***************************.mf_time_spine
@@ -48,9 +45,8 @@ WITH fct_bookings_with_mf_time_spine AS (
 )
 
 , booking_fees_start_of_month_by_alien_day AS (
-  -- Join to Time Spine Dataset
   SELECT
-    distinct_alien_day.metric_time__alien_day AS metric_time__alien_day
+    distinct_alien_day.metric_time__alien_day
     , booking_value_by_alien_day_and_day.__booking_value * 0.05 AS booking_fees_start_of_month
   FROM distinct_alien_day
   INNER JOIN

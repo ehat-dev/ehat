@@ -6,7 +6,6 @@ sql_engine: Databricks
 ---
 WITH visits_by_day_and_referrer_id AS (
   -- Read Elements From Semantic Model 'visits_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , referrer_id AS visit__referrer_id
@@ -22,7 +21,7 @@ WITH visits_by_day_and_referrer_id AS (
   SELECT
     DATE_TRUNC('day', fct_visits.ds) AS metric_time__day
     , fct_visits.referrer_id AS visit__referrer_id
-    , fct_buys_rows.__buys AS __buys
+    , fct_buys_rows.__buys
     , ROW_NUMBER() OVER (
       PARTITION BY fct_buys_rows.mf_internal_uuid
       ORDER BY
@@ -32,8 +31,6 @@ WITH visits_by_day_and_referrer_id AS (
   FROM ***************************.fct_visits
   INNER JOIN (
     -- Read Elements From Semantic Model 'buys_source'
-    -- Metric Time Dimension 'ds'
-    -- Add column with generated UUID
     SELECT
       DATE_TRUNC('day', ds) AS metric_time__day
       , user_id AS user
@@ -67,7 +64,6 @@ WITH visits_by_day_and_referrer_id AS (
 )
 
 , visits_and_buys_by_day_and_referrer_id AS (
-  -- Combine Aggregated Outputs
   SELECT
     metric_time__day
     , visit__referrer_id

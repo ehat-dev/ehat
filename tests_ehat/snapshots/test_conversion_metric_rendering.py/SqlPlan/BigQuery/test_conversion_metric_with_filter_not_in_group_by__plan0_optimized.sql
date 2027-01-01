@@ -18,8 +18,6 @@ WITH fct_visits_with_fct_buys AS (
   FROM ***************************.fct_visits
   INNER JOIN (
     -- Read Elements From Semantic Model 'buys_source'
-    -- Metric Time Dimension 'ds'
-    -- Add column with generated UUID
     SELECT
       TIMESTAMP_TRUNC(ds, day) AS metric_time__day
       , user_id AS user

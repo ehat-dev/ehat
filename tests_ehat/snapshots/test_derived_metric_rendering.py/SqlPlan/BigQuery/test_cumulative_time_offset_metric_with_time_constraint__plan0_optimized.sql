@@ -4,7 +4,6 @@ sql_engine: BigQuery
 ---
 WITH filtered_fct_bookings AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , guest_id AS __bookers
@@ -13,7 +12,6 @@ WITH filtered_fct_bookings AS (
 )
 
 , filtered_mf_time_spine AS (
-  -- Read From Time Spine 'mf_time_spine'
   SELECT
     ds AS metric_time__day
   FROM ***************************.mf_time_spine

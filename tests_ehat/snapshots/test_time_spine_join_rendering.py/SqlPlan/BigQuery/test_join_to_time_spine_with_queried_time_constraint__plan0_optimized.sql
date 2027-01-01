@@ -4,14 +4,12 @@ docstring:
   Test case where metric that fills nulls is queried with metric time and a time constraint. Should apply constraint twice.
 sql_engine: BigQuery
 ---
--- Join to Time Spine Dataset
 SELECT
   mf_time_spine.ds AS metric_time__day
   , COALESCE(bookings_fill_nulls_with_0_by_day.__bookings_fill_nulls_with_0, 0) AS bookings_fill_nulls_with_0
 FROM ***************************.mf_time_spine
 LEFT OUTER JOIN (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , SUM(1) AS __bookings_fill_nulls_with_0

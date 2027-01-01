@@ -3,7 +3,6 @@ test_filename: test_fill_nulls_with_rendering.py
 sql_engine: BigQuery
 ---
 -- Read Elements From Semantic Model 'bookings_source'
--- Metric Time Dimension 'ds'
 SELECT
   TIMESTAMP_TRUNC(ds, day) AS metric_time__day
   , COALESCE(SUM(1), 0) AS bookings_fill_nulls_with_0_without_time_spine

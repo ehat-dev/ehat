@@ -4,7 +4,6 @@ sql_engine: Redshift
 ---
 WITH booking_value_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , SUM(booking_value) AS __booking_value
@@ -21,7 +20,6 @@ WITH booking_value_by_day AS (
 )
 
 , booking_fees_start_of_month_by_day AS (
-  -- Join to Time Spine Dataset
   SELECT
     mf_time_spine.ds AS metric_time__day
     , booking_value_by_day.__booking_value * 0.05 AS booking_fees_start_of_month

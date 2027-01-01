@@ -6,7 +6,6 @@ sql_engine: BigQuery
 ---
 WITH fct_bookings_by_is_instant AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     is_instant AS booking__is_instant
     , SUM(1) - 10 AS derived_shared_alias_1a

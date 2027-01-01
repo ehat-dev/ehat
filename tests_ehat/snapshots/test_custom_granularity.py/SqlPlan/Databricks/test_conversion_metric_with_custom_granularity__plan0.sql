@@ -36,28 +36,28 @@ FROM (
             -- Metric Time Dimension 'ds'
             -- Join to Custom Granularity Dataset
             SELECT
-              subq_0.ds__day AS ds__day
-              , subq_0.ds__week AS ds__week
-              , subq_0.ds__month AS ds__month
-              , subq_0.ds__quarter AS ds__quarter
-              , subq_0.ds__year AS ds__year
-              , subq_0.ds__extract_year AS ds__extract_year
-              , subq_0.ds__extract_quarter AS ds__extract_quarter
-              , subq_0.ds__extract_month AS ds__extract_month
-              , subq_0.ds__extract_day AS ds__extract_day
-              , subq_0.ds__extract_dow AS ds__extract_dow
-              , subq_0.ds__extract_doy AS ds__extract_doy
-              , subq_0.visit__ds__day AS visit__ds__day
-              , subq_0.visit__ds__week AS visit__ds__week
-              , subq_0.visit__ds__month AS visit__ds__month
-              , subq_0.visit__ds__quarter AS visit__ds__quarter
-              , subq_0.visit__ds__year AS visit__ds__year
-              , subq_0.visit__ds__extract_year AS visit__ds__extract_year
-              , subq_0.visit__ds__extract_quarter AS visit__ds__extract_quarter
-              , subq_0.visit__ds__extract_month AS visit__ds__extract_month
-              , subq_0.visit__ds__extract_day AS visit__ds__extract_day
-              , subq_0.visit__ds__extract_dow AS visit__ds__extract_dow
-              , subq_0.visit__ds__extract_doy AS visit__ds__extract_doy
+              subq_0.ds__day
+              , subq_0.ds__week
+              , subq_0.ds__month
+              , subq_0.ds__quarter
+              , subq_0.ds__year
+              , subq_0.ds__extract_year
+              , subq_0.ds__extract_quarter
+              , subq_0.ds__extract_month
+              , subq_0.ds__extract_day
+              , subq_0.ds__extract_dow
+              , subq_0.ds__extract_doy
+              , subq_0.visit__ds__day
+              , subq_0.visit__ds__week
+              , subq_0.visit__ds__month
+              , subq_0.visit__ds__quarter
+              , subq_0.visit__ds__year
+              , subq_0.visit__ds__extract_year
+              , subq_0.visit__ds__extract_quarter
+              , subq_0.visit__ds__extract_month
+              , subq_0.visit__ds__extract_day
+              , subq_0.visit__ds__extract_dow
+              , subq_0.visit__ds__extract_doy
               , subq_0.ds__day AS metric_time__day
               , subq_0.ds__week AS metric_time__week
               , subq_0.ds__month AS metric_time__month
@@ -69,14 +69,14 @@ FROM (
               , subq_0.ds__extract_day AS metric_time__extract_day
               , subq_0.ds__extract_dow AS metric_time__extract_dow
               , subq_0.ds__extract_doy AS metric_time__extract_doy
-              , subq_0.user AS user
-              , subq_0.session AS session
-              , subq_0.visit__user AS visit__user
-              , subq_0.visit__session AS visit__session
-              , subq_0.referrer_id AS referrer_id
-              , subq_0.visit__referrer_id AS visit__referrer_id
-              , subq_0.__visits AS __visits
-              , subq_0.__visits_fill_nulls_with_0_join_to_timespine AS __visits_fill_nulls_with_0_join_to_timespine
+              , subq_0.user
+              , subq_0.session
+              , subq_0.visit__user
+              , subq_0.visit__session
+              , subq_0.referrer_id
+              , subq_0.visit__referrer_id
+              , subq_0.__visits
+              , subq_0.__visits_fill_nulls_with_0_join_to_timespine
               , subq_1.alien_day AS metric_time__alien_day
             FROM (
               -- Read Elements From Semantic Model 'visits_source'
@@ -149,11 +149,11 @@ FROM (
             FROM (
               -- Number the base events of each conversion, starting with the latest one
               SELECT
-                subq_9.metric_time__alien_day AS metric_time__alien_day
-                , subq_9.metric_time__day AS metric_time__day
-                , subq_9.user AS user
-                , subq_9.__visits AS __visits
-                , subq_12.__buys AS __buys
+                subq_9.metric_time__alien_day
+                , subq_9.metric_time__day
+                , subq_9.user
+                , subq_9.__visits
+                , subq_12.__buys
                 , ROW_NUMBER() OVER (
                   PARTITION BY subq_12.mf_internal_uuid
                   ORDER BY subq_9.metric_time__day DESC
@@ -176,28 +176,28 @@ FROM (
                     -- Metric Time Dimension 'ds'
                     -- Join to Custom Granularity Dataset
                     SELECT
-                      subq_0.ds__day AS ds__day
-                      , subq_0.ds__week AS ds__week
-                      , subq_0.ds__month AS ds__month
-                      , subq_0.ds__quarter AS ds__quarter
-                      , subq_0.ds__year AS ds__year
-                      , subq_0.ds__extract_year AS ds__extract_year
-                      , subq_0.ds__extract_quarter AS ds__extract_quarter
-                      , subq_0.ds__extract_month AS ds__extract_month
-                      , subq_0.ds__extract_day AS ds__extract_day
-                      , subq_0.ds__extract_dow AS ds__extract_dow
-                      , subq_0.ds__extract_doy AS ds__extract_doy
-                      , subq_0.visit__ds__day AS visit__ds__day
-                      , subq_0.visit__ds__week AS visit__ds__week
-                      , subq_0.visit__ds__month AS visit__ds__month
-                      , subq_0.visit__ds__quarter AS visit__ds__quarter
-                      , subq_0.visit__ds__year AS visit__ds__year
-                      , subq_0.visit__ds__extract_year AS visit__ds__extract_year
-                      , subq_0.visit__ds__extract_quarter AS visit__ds__extract_quarter
-                      , subq_0.visit__ds__extract_month AS visit__ds__extract_month
-                      , subq_0.visit__ds__extract_day AS visit__ds__extract_day
-                      , subq_0.visit__ds__extract_dow AS visit__ds__extract_dow
-                      , subq_0.visit__ds__extract_doy AS visit__ds__extract_doy
+                      subq_0.ds__day
+                      , subq_0.ds__week
+                      , subq_0.ds__month
+                      , subq_0.ds__quarter
+                      , subq_0.ds__year
+                      , subq_0.ds__extract_year
+                      , subq_0.ds__extract_quarter
+                      , subq_0.ds__extract_month
+                      , subq_0.ds__extract_day
+                      , subq_0.ds__extract_dow
+                      , subq_0.ds__extract_doy
+                      , subq_0.visit__ds__day
+                      , subq_0.visit__ds__week
+                      , subq_0.visit__ds__month
+                      , subq_0.visit__ds__quarter
+                      , subq_0.visit__ds__year
+                      , subq_0.visit__ds__extract_year
+                      , subq_0.visit__ds__extract_quarter
+                      , subq_0.visit__ds__extract_month
+                      , subq_0.visit__ds__extract_day
+                      , subq_0.visit__ds__extract_dow
+                      , subq_0.visit__ds__extract_doy
                       , subq_0.ds__day AS metric_time__day
                       , subq_0.ds__week AS metric_time__week
                       , subq_0.ds__month AS metric_time__month
@@ -209,14 +209,14 @@ FROM (
                       , subq_0.ds__extract_day AS metric_time__extract_day
                       , subq_0.ds__extract_dow AS metric_time__extract_dow
                       , subq_0.ds__extract_doy AS metric_time__extract_doy
-                      , subq_0.user AS user
-                      , subq_0.session AS session
-                      , subq_0.visit__user AS visit__user
-                      , subq_0.visit__session AS visit__session
-                      , subq_0.referrer_id AS referrer_id
-                      , subq_0.visit__referrer_id AS visit__referrer_id
-                      , subq_0.__visits AS __visits
-                      , subq_0.__visits_fill_nulls_with_0_join_to_timespine AS __visits_fill_nulls_with_0_join_to_timespine
+                      , subq_0.user
+                      , subq_0.session
+                      , subq_0.visit__user
+                      , subq_0.visit__session
+                      , subq_0.referrer_id
+                      , subq_0.visit__referrer_id
+                      , subq_0.__visits
+                      , subq_0.__visits_fill_nulls_with_0_join_to_timespine
                       , subq_6.alien_day AS metric_time__alien_day
                     FROM (
                       -- Read Elements From Semantic Model 'visits_source'

@@ -3,7 +3,6 @@ test_filename: test_derived_metric_rendering.py
 sql_engine: BigQuery
 ---
 WITH filtered_mf_time_spine AS (
-  -- Read From Time Spine 'mf_time_spine'
   SELECT
     ds AS metric_time__day
   FROM ***************************.mf_time_spine
@@ -12,7 +11,6 @@ WITH filtered_mf_time_spine AS (
 
 , bookings_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , SUM(1) AS __bookings
@@ -22,7 +20,6 @@ WITH filtered_mf_time_spine AS (
 )
 
 , bookings_offset_once_by_day AS (
-  -- Join to Time Spine Dataset
   SELECT
     mf_time_spine.ds AS metric_time__day
     , 2 * bookings_by_day.__bookings AS bookings_offset_once

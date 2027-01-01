@@ -8,7 +8,6 @@ sql_engine: DuckDB
 ---
 WITH distinct_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
   FROM ***************************.fct_bookings

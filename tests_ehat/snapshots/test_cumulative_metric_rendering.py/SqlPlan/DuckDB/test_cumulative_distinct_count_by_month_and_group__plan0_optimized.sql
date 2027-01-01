@@ -25,7 +25,6 @@ WITH day_by_month_is_instant_and_has_no_rows AS (
 )
 
 , day_by_month AS (
-  -- Remove Duplicate Times
   SELECT
     metric_time__day
     , metric_time__month
@@ -37,7 +36,6 @@ WITH day_by_month_is_instant_and_has_no_rows AS (
 
 , distinct_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
   FROM ***************************.fct_bookings
@@ -48,8 +46,8 @@ WITH day_by_month_is_instant_and_has_no_rows AS (
 , day_by_month_and_row_time AS (
   -- Match the First Times to the Times of Rows
   SELECT
-    day_by_month.metric_time__day AS metric_time__day
-    , day_by_month.metric_time__month AS metric_time__month
+    day_by_month.metric_time__day
+    , day_by_month.metric_time__month
     , distinct_day.metric_time__day AS row_time
   FROM day_by_month
   INNER JOIN
@@ -69,8 +67,8 @@ WITH day_by_month_is_instant_and_has_no_rows AS (
 , every_two_days_bookers_by_day_month_and_more AS (
   -- Join Self Over Time Range
   SELECT
-    day_by_month_and_row_time.metric_time__day AS metric_time__day
-    , day_by_month_and_row_time.metric_time__month AS metric_time__month
+    day_by_month_and_row_time.metric_time__day
+    , day_by_month_and_row_time.metric_time__month
     , fct_bookings.is_instant AS booking__is_instant
     , COUNT(DISTINCT fct_bookings.guest_id) AS every_two_days_bookers
   FROM day_by_month_and_row_time

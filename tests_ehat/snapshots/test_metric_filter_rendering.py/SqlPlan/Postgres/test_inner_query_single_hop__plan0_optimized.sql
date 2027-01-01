@@ -9,7 +9,6 @@ SELECT
 FROM ***************************.third_hop_table
 LEFT OUTER JOIN (
   -- Read Elements From Semantic Model 'customer_other_data'
-  -- Metric Time Dimension 'acquired_ds'
   SELECT
     customer_third_hop_id AS customer_id__customer_third_hop_id
     , SUM(1) AS customer_id__customer_third_hop_id__paraguayan_customers

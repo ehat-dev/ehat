@@ -3,7 +3,6 @@ test_filename: test_fill_nulls_with_rendering.py
 sql_engine: DuckDB
 ---
 WITH filtered_mf_time_spine AS (
-  -- Read From Time Spine 'mf_time_spine'
   SELECT
     ds AS metric_time__day
   FROM ***************************.mf_time_spine
@@ -16,7 +15,6 @@ WITH filtered_mf_time_spine AS (
 
 , bookings_fill_nulls_with_0_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , SUM(1) AS __bookings_fill_nulls_with_0
@@ -31,7 +29,7 @@ WITH filtered_mf_time_spine AS (
 )
 
 SELECT
-  filtered_mf_time_spine.metric_time__day AS metric_time__day
+  filtered_mf_time_spine.metric_time__day
   , COALESCE(bookings_fill_nulls_with_0_by_day.__bookings_fill_nulls_with_0, 0) AS bookings_fill_nulls_with_0
 FROM filtered_mf_time_spine
 LEFT OUTER JOIN

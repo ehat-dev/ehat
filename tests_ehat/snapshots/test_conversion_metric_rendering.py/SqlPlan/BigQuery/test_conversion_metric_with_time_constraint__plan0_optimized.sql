@@ -6,7 +6,6 @@ sql_engine: BigQuery
 ---
 WITH visits_by_referrer_id AS (
   -- Read Elements From Semantic Model 'visits_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     referrer_id AS visit__referrer_id
     , SUM(1) AS __visits
@@ -22,7 +21,6 @@ WITH visits_by_referrer_id AS (
 
 , filtered_fct_visits AS (
   -- Read Elements From Semantic Model 'visits_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , user_id AS user
@@ -46,8 +44,6 @@ WITH visits_by_referrer_id AS (
   FROM filtered_fct_visits
   INNER JOIN (
     -- Read Elements From Semantic Model 'buys_source'
-    -- Metric Time Dimension 'ds'
-    -- Add column with generated UUID
     SELECT
       TIMESTAMP_TRUNC(ds, day) AS metric_time__day
       , user_id AS user
@@ -85,7 +81,6 @@ WITH visits_by_referrer_id AS (
 )
 
 , visits_and_buys_by_referrer_id AS (
-  -- Combine Aggregated Outputs
   SELECT
     visit__referrer_id
     , MAX(visits_by_referrer_id.__visits) AS __visits

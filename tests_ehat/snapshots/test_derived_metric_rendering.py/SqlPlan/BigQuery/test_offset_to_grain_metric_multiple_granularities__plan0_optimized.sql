@@ -4,7 +4,6 @@ docstring:
   Test a query where an offset to grain metric is queried with multiple granularities.
 sql_engine: BigQuery
 ---
--- Join to Time Spine Dataset
 SELECT
   mf_time_spine.ds AS metric_time__day
   , TIMESTAMP_TRUNC(mf_time_spine.ds, month) AS metric_time__month
@@ -13,7 +12,6 @@ SELECT
 FROM ***************************.mf_time_spine
 INNER JOIN (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , TIMESTAMP_TRUNC(ds, month) AS metric_time__month

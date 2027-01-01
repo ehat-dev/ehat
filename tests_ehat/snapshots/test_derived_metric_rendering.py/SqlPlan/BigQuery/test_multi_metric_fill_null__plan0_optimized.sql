@@ -4,7 +4,6 @@ sql_engine: BigQuery
 ---
 WITH twice_bookings_fill_nulls_with_0_without_time_spine_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , 2 * COALESCE(SUM(1), 0) AS twice_bookings_fill_nulls_with_0_without_time_spine
@@ -15,7 +14,6 @@ WITH twice_bookings_fill_nulls_with_0_without_time_spine_by_day AS (
 
 , listings_by_day AS (
   -- Read Elements From Semantic Model 'listings_latest'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(created_at, day) AS metric_time__day
     , SUM(1) AS listings

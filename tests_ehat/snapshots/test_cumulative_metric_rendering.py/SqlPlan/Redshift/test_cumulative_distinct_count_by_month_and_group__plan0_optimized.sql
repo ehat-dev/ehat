@@ -8,7 +8,6 @@ sql_engine: Redshift
 ---
 WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , is_instant AS booking__is_instant
@@ -21,7 +20,7 @@ WITH fct_bookings_rows AS (
   SELECT
     MIN(mf_time_spine.ds) AS metric_time__day
     , DATE_TRUNC('month', mf_time_spine.ds) AS metric_time__month
-    , fct_bookings_rows.booking__is_instant AS booking__is_instant
+    , fct_bookings_rows.booking__is_instant
     , fct_bookings_rows.metric_time__day IS NULL AS _has_no_rows
   FROM ***************************.mf_time_spine
   LEFT OUTER JOIN
@@ -35,7 +34,6 @@ WITH fct_bookings_rows AS (
 )
 
 , day_by_month AS (
-  -- Remove Duplicate Times
   SELECT
     metric_time__day
     , metric_time__month
@@ -56,8 +54,8 @@ WITH fct_bookings_rows AS (
 , day_by_month_and_row_time AS (
   -- Match the First Times to the Times of Rows
   SELECT
-    day_by_month.metric_time__day AS metric_time__day
-    , day_by_month.metric_time__month AS metric_time__month
+    day_by_month.metric_time__day
+    , day_by_month.metric_time__month
     , distinct_day.metric_time__day AS row_time
   FROM day_by_month
   INNER JOIN
@@ -77,9 +75,9 @@ WITH fct_bookings_rows AS (
 , every_two_days_bookers_by_day_month_and_more AS (
   -- Join Self Over Time Range
   SELECT
-    day_by_month_and_row_time.metric_time__day AS metric_time__day
-    , day_by_month_and_row_time.metric_time__month AS metric_time__month
-    , fct_bookings_rows.booking__is_instant AS booking__is_instant
+    day_by_month_and_row_time.metric_time__day
+    , day_by_month_and_row_time.metric_time__month
+    , fct_bookings_rows.booking__is_instant
     , COUNT(DISTINCT fct_bookings_rows.__bookers) AS every_two_days_bookers
   FROM day_by_month_and_row_time
   INNER JOIN

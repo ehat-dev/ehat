@@ -4,7 +4,6 @@ sql_engine: Postgres
 ---
 WITH booking_value_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS booking__ds__day
     , SUM(booking_value) AS __booking_value
@@ -14,7 +13,6 @@ WITH booking_value_by_day AS (
 )
 
 , booking_value_by_day_2 AS (
-  -- Join to Time Spine Dataset
   SELECT
     mf_time_spine.ds AS booking__ds__day
     , booking_value_by_day.__booking_value AS booking_value
@@ -27,7 +25,6 @@ WITH booking_value_by_day AS (
 
 , bookers_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS booking__ds__day
     , COUNT(DISTINCT guest_id) AS bookers

@@ -3,7 +3,6 @@ test_filename: test_custom_granularity.py
 sql_engine: DuckDB
 ---
 WITH distinct_alien_day AS (
-  -- Read From Time Spine 'mf_time_spine'
   SELECT
     alien_day AS metric_time__alien_day
   FROM ***************************.mf_time_spine
@@ -20,8 +19,6 @@ WITH distinct_alien_day AS (
 )
 
 , bookings_join_to_time_spine_by_alien_day AS (
-  -- Metric Time Dimension 'ds'
-  -- Join to Custom Granularity Dataset
   SELECT
     mf_time_spine.alien_day AS metric_time__alien_day
     , SUM(fct_bookings_rows.__bookings_join_to_time_spine) AS __bookings_join_to_time_spine
@@ -35,7 +32,7 @@ WITH distinct_alien_day AS (
 )
 
 SELECT
-  distinct_alien_day.metric_time__alien_day AS metric_time__alien_day
+  distinct_alien_day.metric_time__alien_day
   , bookings_join_to_time_spine_by_alien_day.__bookings_join_to_time_spine AS bookings_join_to_time_spine
 FROM distinct_alien_day
 LEFT OUTER JOIN

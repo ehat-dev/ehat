@@ -7,7 +7,7 @@ sql_engine: Databricks
 WITH fct_buys_with_fct_visits AS (
   -- Number the base events of each conversion, starting with the latest one
   SELECT
-    fct_buys_rows.__buys_fill_nulls_with_0 AS __buys_fill_nulls_with_0
+    fct_buys_rows.__buys_fill_nulls_with_0
     , ROW_NUMBER() OVER (
       PARTITION BY fct_buys_rows.mf_internal_uuid
       ORDER BY DATE_TRUNC('day', fct_visits.ds) DESC
@@ -15,8 +15,6 @@ WITH fct_buys_with_fct_visits AS (
   FROM ***************************.fct_visits
   INNER JOIN (
     -- Read Elements From Semantic Model 'buys_source'
-    -- Metric Time Dimension 'ds'
-    -- Add column with generated UUID
     SELECT
       DATE_TRUNC('day', ds) AS metric_time__day
       , user_id AS user

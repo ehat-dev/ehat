@@ -8,7 +8,6 @@ sql_engine: Redshift
 ---
 WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , listing_id AS listing
@@ -19,7 +18,7 @@ WITH fct_bookings_rows AS (
 
 , bookings_fill_nulls_with_0_by_day_and_more AS (
   SELECT
-    fct_bookings_rows.metric_time__day AS metric_time__day
+    fct_bookings_rows.metric_time__day
     , dim_listings_latest.country AS listing__country_latest
     , SUM(fct_bookings_rows.__bookings_fill_nulls_with_0) AS __bookings_fill_nulls_with_0
   FROM fct_bookings_rows
@@ -34,17 +33,15 @@ WITH fct_bookings_rows AS (
 )
 
 , mf_time_spine_rows AS (
-  -- Read From Time Spine 'mf_time_spine'
   SELECT
     ds AS metric_time__day
   FROM ***************************.mf_time_spine
 )
 
 , bookings_fill_nulls_with_0_by_day_and_more_2 AS (
-  -- Join to Time Spine Dataset
   SELECT
-    mf_time_spine_rows.metric_time__day AS metric_time__day
-    , bookings_fill_nulls_with_0_by_day_and_more.listing__country_latest AS listing__country_latest
+    mf_time_spine_rows.metric_time__day
+    , bookings_fill_nulls_with_0_by_day_and_more.listing__country_latest
     , COALESCE(bookings_fill_nulls_with_0_by_day_and_more.__bookings_fill_nulls_with_0, 0) AS bookings_fill_nulls_with_0
   FROM mf_time_spine_rows
   LEFT OUTER JOIN
@@ -54,10 +51,9 @@ WITH fct_bookings_rows AS (
 )
 
 , bookings_2_weeks_ago_by_day_and_more AS (
-  -- Join to Time Spine Dataset
   SELECT
-    mf_time_spine_rows.metric_time__day AS metric_time__day
-    , bookings_fill_nulls_with_0_by_day_and_more.listing__country_latest AS listing__country_latest
+    mf_time_spine_rows.metric_time__day
+    , bookings_fill_nulls_with_0_by_day_and_more.listing__country_latest
     , COALESCE(bookings_fill_nulls_with_0_by_day_and_more.__bookings_fill_nulls_with_0, 0) AS bookings_2_weeks_ago
   FROM mf_time_spine_rows
   LEFT OUTER JOIN

@@ -6,7 +6,6 @@ sql_engine: Redshift
 ---
 WITH fct_visits_rows AS (
   -- Read Elements From Semantic Model 'visits_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , DATE_TRUNC('month', ds) AS metric_time__month
@@ -24,7 +23,7 @@ WITH fct_visits_rows AS (
 , fct_visits_with_fct_buys AS (
   -- Number the base events of each conversion, starting with the latest one
   SELECT
-    fct_buys_rows.__buys_month AS __buys_month
+    fct_buys_rows.__buys_month
     , ROW_NUMBER() OVER (
       PARTITION BY fct_buys_rows.mf_internal_uuid
       ORDER BY fct_visits_rows.metric_time__day DESC
@@ -32,8 +31,6 @@ WITH fct_visits_rows AS (
   FROM fct_visits_rows
   INNER JOIN (
     -- Read Elements From Semantic Model 'buys_source'
-    -- Metric Time Dimension 'ds_month'
-    -- Add column with generated UUID
     SELECT
       DATE_TRUNC('month', ds_month) AS metric_time__month
       , user_id AS "user"

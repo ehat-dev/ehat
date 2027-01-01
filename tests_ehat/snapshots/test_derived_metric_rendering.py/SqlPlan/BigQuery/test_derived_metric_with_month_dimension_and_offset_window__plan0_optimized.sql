@@ -3,7 +3,6 @@ test_filename: test_derived_metric_rendering.py
 sql_engine: BigQuery
 ---
 WITH distinct_month AS (
-  -- Read From Time Spine 'mf_time_spine'
   SELECT
     TIMESTAMP_TRUNC(ds, month) AS metric_time__month
   FROM ***************************.mf_time_spine
@@ -13,7 +12,6 @@ WITH distinct_month AS (
 
 , bookings_monthly_by_month AS (
   -- Read Elements From Semantic Model 'monthly_bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, month) AS metric_time__month
     , SUM(bookings_monthly) AS __bookings_monthly

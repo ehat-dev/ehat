@@ -4,7 +4,6 @@ sql_engine: Databricks
 ---
 WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , listing_id AS listing
@@ -15,7 +14,7 @@ WITH fct_bookings_rows AS (
 
 , fct_bookings_by_day AS (
   SELECT
-    fct_bookings_rows.metric_time__day AS metric_time__day
+    fct_bookings_rows.metric_time__day
     , AVG(fct_bookings_rows.__average_booking_value) AS average_booking_value
     , SUM(fct_bookings_rows.__bookings) AS bookings
   FROM fct_bookings_rows
@@ -30,7 +29,6 @@ WITH fct_bookings_rows AS (
 
 , booking_value_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , SUM(booking_value) AS booking_value

@@ -9,7 +9,6 @@ SELECT
 FROM ***************************.fct_bookings
 LEFT OUTER JOIN (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     listing_id AS listing
     , COUNT(DISTINCT guest_id) AS listing__bookers

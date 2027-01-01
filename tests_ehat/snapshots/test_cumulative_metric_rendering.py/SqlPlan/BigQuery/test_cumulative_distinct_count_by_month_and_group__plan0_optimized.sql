@@ -25,7 +25,6 @@ WITH day_by_month_is_instant_and_has_no_rows AS (
 )
 
 , day_by_month AS (
-  -- Remove Duplicate Times
   SELECT
     metric_time__day
     , metric_time__month
@@ -37,7 +36,6 @@ WITH day_by_month_is_instant_and_has_no_rows AS (
 
 , distinct_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
   FROM ***************************.fct_bookings

@@ -83,6 +83,8 @@ Column names in the generated SQL are the same as in MetricFlow, including `mf_i
 - Filter a table in the same `SELECT` that joins it to other tables, instead of in a separate step before the join
 - Combine metrics with `FULL OUTER JOIN ... USING (day)` instead of a `COALESCE` of every table's `day`, on BigQuery,
   Databricks, DuckDB and PostgreSQL
+- Leave out more comments about internal steps, such as `Combine Aggregated Outputs`. Also write `trips.fare` instead of
+  `trips.fare AS fare` next to joins, except on BigQuery and ClickHouse, and no double brackets in percentiles
 
 ### Fixed
 

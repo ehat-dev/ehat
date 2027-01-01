@@ -10,7 +10,6 @@ SELECT
 FROM ***************************.fct_bookings
 LEFT OUTER JOIN (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     listing_id AS listing
     , SUM(booking_value) * 0.05 AS listing__booking_fees

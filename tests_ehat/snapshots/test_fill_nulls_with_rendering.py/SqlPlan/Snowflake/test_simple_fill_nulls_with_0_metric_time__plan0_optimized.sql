@@ -2,14 +2,12 @@ test_name: test_simple_fill_nulls_with_0_metric_time
 test_filename: test_fill_nulls_with_rendering.py
 sql_engine: Snowflake
 ---
--- Join to Time Spine Dataset
 SELECT
   mf_time_spine.ds AS metric_time__day
   , COALESCE(bookings_fill_nulls_with_0_by_day.__bookings_fill_nulls_with_0, 0) AS bookings_fill_nulls_with_0
 FROM ***************************.mf_time_spine
 LEFT OUTER JOIN (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , SUM(1) AS __bookings_fill_nulls_with_0

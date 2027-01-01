@@ -11,7 +11,7 @@ FROM ***************************.account_month_txns
 LEFT OUTER JOIN (
   SELECT
     DATE_TRUNC('day', bridge_table.ds_partitioned) AS ds_partitioned__day
-    , bridge_table.account_id AS account_id
+    , bridge_table.account_id
     , customer_table.customer_name AS customer_id__customer_name
   FROM ***************************.bridge_table
   LEFT OUTER JOIN

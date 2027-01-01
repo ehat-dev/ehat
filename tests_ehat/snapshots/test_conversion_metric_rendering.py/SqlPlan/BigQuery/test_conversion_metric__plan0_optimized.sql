@@ -6,7 +6,6 @@ sql_engine: BigQuery
 ---
 WITH visits_by_day AS (
   -- Read Elements From Semantic Model 'visits_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , SUM(1) AS __visits
@@ -28,8 +27,6 @@ WITH visits_by_day AS (
   FROM ***************************.fct_visits
   INNER JOIN (
     -- Read Elements From Semantic Model 'buys_source'
-    -- Metric Time Dimension 'ds'
-    -- Add column with generated UUID
     SELECT
       TIMESTAMP_TRUNC(ds, day) AS metric_time__day
       , user_id AS user
@@ -63,7 +60,6 @@ WITH visits_by_day AS (
 )
 
 , visits_and_buys_by_day AS (
-  -- Combine Aggregated Outputs
   SELECT
     metric_time__day
     , MAX(visits_by_day.__visits) AS __visits

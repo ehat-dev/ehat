@@ -52,6 +52,14 @@ _UNHELPFUL_COMMENT_REGEX = re.compile(
     r"|Constrain Time Range to \[.*"
     r"|Join on (?:MIN|MAX)\(.*"
     r"|Change Column Aliases"
+    r"|Metric Time Dimension '.*"
+    r"|Read From Time Spine '.*"
+    r"|Combine Aggregated Outputs"
+    r"|Join to (?:Time Spine|Custom Granularity) Dataset"
+    r"|Window Function for Metric Re-aggregation"
+    r"|Re-aggregate Metric via Group By"
+    r"|Add column with generated UUID"
+    r"|Remove Duplicate Times"
     r"|Order By \[.*)$\n?",
     flags=re.MULTILINE,
 )

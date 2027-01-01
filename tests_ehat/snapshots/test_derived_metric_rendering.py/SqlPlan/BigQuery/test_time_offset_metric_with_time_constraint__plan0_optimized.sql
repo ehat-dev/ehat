@@ -2,14 +2,12 @@ test_name: test_time_offset_metric_with_time_constraint
 test_filename: test_derived_metric_rendering.py
 sql_engine: BigQuery
 ---
--- Join to Time Spine Dataset
 SELECT
   mf_time_spine.ds AS metric_time__day
   , bookings_by_day.__bookings AS bookings_5_day_lag
 FROM ***************************.mf_time_spine
 INNER JOIN (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , SUM(1) AS __bookings

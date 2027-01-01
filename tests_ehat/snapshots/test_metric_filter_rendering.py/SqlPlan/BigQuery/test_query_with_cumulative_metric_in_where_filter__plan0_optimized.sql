@@ -8,7 +8,6 @@ sql_engine: BigQuery
 ---
 WITH dim_listings_latest_rows AS (
   -- Read Elements From Semantic Model 'listings_latest'
-  -- Metric Time Dimension 'ds'
   SELECT
     user_id AS user
     , 1 AS __listings
@@ -17,7 +16,6 @@ WITH dim_listings_latest_rows AS (
 
 , revenue_all_time_by_user AS (
   -- Read Elements From Semantic Model 'revenue'
-  -- Metric Time Dimension 'ds'
   SELECT
     user_id AS user
     , SUM(revenue) AS user__revenue_all_time

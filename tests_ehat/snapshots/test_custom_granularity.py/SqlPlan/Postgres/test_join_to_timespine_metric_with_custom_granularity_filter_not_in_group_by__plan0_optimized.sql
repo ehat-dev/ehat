@@ -3,7 +3,6 @@ test_filename: test_custom_granularity.py
 sql_engine: Postgres
 ---
 WITH filtered_mf_time_spine AS (
-  -- Read From Time Spine 'mf_time_spine'
   SELECT
     ds AS metric_time__day
   FROM ***************************.mf_time_spine
@@ -19,8 +18,6 @@ WITH filtered_mf_time_spine AS (
 )
 
 , bookings_join_to_time_spine_by_day AS (
-  -- Metric Time Dimension 'ds'
-  -- Join to Custom Granularity Dataset
   SELECT
     fct_bookings_rows.ds__day AS metric_time__day
     , SUM(fct_bookings_rows.__bookings_join_to_time_spine) AS __bookings_join_to_time_spine
@@ -35,7 +32,7 @@ WITH filtered_mf_time_spine AS (
 )
 
 SELECT
-  filtered_mf_time_spine.metric_time__day AS metric_time__day
+  filtered_mf_time_spine.metric_time__day
   , bookings_join_to_time_spine_by_day.__bookings_join_to_time_spine AS bookings_join_to_time_spine
 FROM filtered_mf_time_spine
 LEFT OUTER JOIN

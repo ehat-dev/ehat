@@ -5,7 +5,6 @@ docstring:
 sql_engine: DuckDB
 ---
 WITH filtered_mf_time_spine AS (
-  -- Read From Time Spine 'mf_time_spine'
   SELECT
     ds AS metric_time__day
     , DATE_TRUNC('month', ds) AS metric_time__month
@@ -14,9 +13,8 @@ WITH filtered_mf_time_spine AS (
 )
 
 , booking_value_by_month AS (
-  -- Join to Time Spine Dataset
   SELECT
-    filtered_mf_time_spine.metric_time__month AS metric_time__month
+    filtered_mf_time_spine.metric_time__month
     , SUM(fct_bookings.booking_value) AS booking_value
   FROM filtered_mf_time_spine
   INNER JOIN
@@ -29,7 +27,6 @@ WITH filtered_mf_time_spine AS (
 
 , bookers_by_month AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('month', ds) AS metric_time__month
     , COUNT(DISTINCT guest_id) AS bookers

@@ -4,7 +4,6 @@ sql_engine: DuckDB
 ---
 WITH bookings_fill_nulls_with_0_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , SUM(1) AS __bookings_fill_nulls_with_0
@@ -14,7 +13,6 @@ WITH bookings_fill_nulls_with_0_by_day AS (
 )
 
 , bookings_fill_nulls_with_0_by_day_2 AS (
-  -- Join to Time Spine Dataset
   SELECT
     mf_time_spine.ds AS metric_time__day
     , COALESCE(bookings_fill_nulls_with_0_by_day.__bookings_fill_nulls_with_0, 0) AS bookings_fill_nulls_with_0
@@ -26,7 +24,6 @@ WITH bookings_fill_nulls_with_0_by_day AS (
 )
 
 , bookings_2_weeks_ago_by_day AS (
-  -- Join to Time Spine Dataset
   SELECT
     mf_time_spine.ds AS metric_time__day
     , bookings_fill_nulls_with_0_by_day.__bookings_fill_nulls_with_0 AS bookings_2_weeks_ago

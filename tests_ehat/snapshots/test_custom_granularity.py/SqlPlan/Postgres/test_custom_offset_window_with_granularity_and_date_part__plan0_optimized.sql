@@ -3,7 +3,6 @@ test_filename: test_custom_granularity.py
 sql_engine: Postgres
 ---
 WITH mf_time_spine_rows AS (
-  -- Read From Time Spine 'mf_time_spine'
   -- Get Custom Granularity Bounds
   SELECT
     ds AS ds__day
@@ -50,7 +49,7 @@ WITH mf_time_spine_rows AS (
 , mf_time_spine_with_distinct_alien_day AS (
   -- Offset Base Granularity By Custom Granularity Period(s)
   SELECT
-    mf_time_spine_rows.ds__day AS ds__day
+    mf_time_spine_rows.ds__day
     , CASE
       WHEN (distinct_alien_day.ds__alien_day__first_value__lead + MAKE_INTERVAL(days => CAST ((mf_time_spine_rows.ds__day__row_number - 1) AS INTEGER))) <= distinct_alien_day.ds__alien_day__last_value__lead
         THEN distinct_alien_day.ds__alien_day__first_value__lead + MAKE_INTERVAL(days => CAST ((mf_time_spine_rows.ds__day__row_number - 1) AS INTEGER))
@@ -66,7 +65,6 @@ WITH mf_time_spine_rows AS (
 
 , fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , 1 AS __bookings

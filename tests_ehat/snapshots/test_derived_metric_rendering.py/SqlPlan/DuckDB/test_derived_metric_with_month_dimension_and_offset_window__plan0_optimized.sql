@@ -3,7 +3,6 @@ test_filename: test_derived_metric_rendering.py
 sql_engine: DuckDB
 ---
 WITH distinct_month AS (
-  -- Read From Time Spine 'mf_time_spine'
   SELECT
     DATE_TRUNC('month', ds) AS metric_time__month
   FROM ***************************.mf_time_spine
@@ -13,7 +12,6 @@ WITH distinct_month AS (
 
 , bookings_monthly_by_month AS (
   -- Read Elements From Semantic Model 'monthly_bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('month', ds) AS metric_time__month
     , SUM(bookings_monthly) AS __bookings_monthly
@@ -23,7 +21,7 @@ WITH distinct_month AS (
 )
 
 SELECT
-  distinct_month.metric_time__month AS metric_time__month
+  distinct_month.metric_time__month
   , bookings_monthly_by_month.__bookings_monthly AS bookings_last_month
 FROM distinct_month
 INNER JOIN

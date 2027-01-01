@@ -9,7 +9,6 @@ docstring:
 sql_engine: BigQuery
 ---
 WITH filtered_mf_time_spine AS (
-  -- Read From Time Spine 'mf_time_spine'
   SELECT
     ds AS metric_time__day
   FROM ***************************.mf_time_spine
@@ -18,7 +17,6 @@ WITH filtered_mf_time_spine AS (
 
 , revenue_by_day AS (
   -- Read Elements From Semantic Model 'revenue'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(created_at, day) AS metric_time__day
     , SUM(revenue) AS __revenue

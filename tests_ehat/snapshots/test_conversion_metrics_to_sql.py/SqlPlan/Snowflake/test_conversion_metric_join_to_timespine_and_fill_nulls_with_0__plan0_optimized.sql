@@ -6,7 +6,6 @@ sql_engine: Snowflake
 ---
 WITH visits_fill_nulls_with_0_join_to_timespine_by_day AS (
   -- Read Elements From Semantic Model 'visits_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , SUM(1) AS __visits_fill_nulls_with_0_join_to_timespine
@@ -16,10 +15,9 @@ WITH visits_fill_nulls_with_0_join_to_timespine_by_day AS (
 )
 
 , visits_fill_nulls_with_0_join_to_timespine_by_day_2 AS (
-  -- Join to Time Spine Dataset
   SELECT
     mf_time_spine.ds AS metric_time__day
-    , visits_fill_nulls_with_0_join_to_timespine_by_day.__visits_fill_nulls_with_0_join_to_timespine AS __visits_fill_nulls_with_0_join_to_timespine
+    , visits_fill_nulls_with_0_join_to_timespine_by_day.__visits_fill_nulls_with_0_join_to_timespine
   FROM ***************************.mf_time_spine
   LEFT OUTER JOIN
     visits_fill_nulls_with_0_join_to_timespine_by_day
@@ -31,7 +29,7 @@ WITH visits_fill_nulls_with_0_join_to_timespine_by_day AS (
   -- Number the base events of each conversion, starting with the latest one
   SELECT
     DATE_TRUNC('day', fct_visits.ds) AS metric_time__day
-    , fct_buys_rows.__buys_null_filled AS __buys_null_filled
+    , fct_buys_rows.__buys_null_filled
     , ROW_NUMBER() OVER (
       PARTITION BY fct_buys_rows.mf_internal_uuid
       ORDER BY DATE_TRUNC('day', fct_visits.ds) DESC
@@ -39,8 +37,6 @@ WITH visits_fill_nulls_with_0_join_to_timespine_by_day AS (
   FROM ***************************.fct_visits
   INNER JOIN (
     -- Read Elements From Semantic Model 'buys_source'
-    -- Metric Time Dimension 'ds'
-    -- Add column with generated UUID
     SELECT
       DATE_TRUNC('day', ds) AS metric_time__day
       , user_id AS user
@@ -72,10 +68,9 @@ WITH visits_fill_nulls_with_0_join_to_timespine_by_day AS (
 )
 
 , buys_null_filled_by_day_2 AS (
-  -- Join to Time Spine Dataset
   SELECT
     mf_time_spine.ds AS metric_time__day
-    , buys_null_filled_by_day.__buys_null_filled AS __buys_null_filled
+    , buys_null_filled_by_day.__buys_null_filled
   FROM ***************************.mf_time_spine
   LEFT OUTER JOIN
     buys_null_filled_by_day
@@ -84,7 +79,6 @@ WITH visits_fill_nulls_with_0_join_to_timespine_by_day AS (
 )
 
 , visits_fill_nulls_with_0_join_to_timespine_and_more_by_day AS (
-  -- Combine Aggregated Outputs
   SELECT
     COALESCE(visits_fill_nulls_with_0_join_to_timespine_by_day_2.metric_time__day, buys_null_filled_by_day_2.metric_time__day) AS metric_time__day
     , COALESCE(MAX(visits_fill_nulls_with_0_join_to_timespine_by_day_2.__visits_fill_nulls_with_0_join_to_timespine), 0) AS __visits_fill_nulls_with_0_join_to_timespine

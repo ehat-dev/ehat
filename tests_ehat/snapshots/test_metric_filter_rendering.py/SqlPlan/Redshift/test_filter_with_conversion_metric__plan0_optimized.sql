@@ -4,7 +4,6 @@ sql_engine: Redshift
 ---
 WITH fct_visits_rows AS (
   -- Read Elements From Semantic Model 'visits_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , user_id AS "user"
@@ -14,7 +13,6 @@ WITH fct_visits_rows AS (
 
 , dim_listings_latest_rows AS (
   -- Read Elements From Semantic Model 'listings_latest'
-  -- Metric Time Dimension 'ds'
   SELECT
     user_id AS "user"
     , 1 AS __listings
@@ -33,8 +31,8 @@ WITH fct_visits_rows AS (
 , fct_buys_with_fct_visits AS (
   -- Number the base events of each conversion, starting with the latest one
   SELECT
-    fct_visits_rows."user" AS "user"
-    , fct_buys_rows.__buys AS __buys
+    fct_visits_rows."user"
+    , fct_buys_rows.__buys
     , ROW_NUMBER() OVER (
       PARTITION BY fct_buys_rows.mf_internal_uuid
       ORDER BY fct_visits_rows.metric_time__day DESC
@@ -42,8 +40,6 @@ WITH fct_visits_rows AS (
   FROM fct_visits_rows
   INNER JOIN (
     -- Read Elements From Semantic Model 'buys_source'
-    -- Metric Time Dimension 'ds'
-    -- Add column with generated UUID
     SELECT
       DATE_TRUNC('day', ds) AS metric_time__day
       , user_id AS "user"
@@ -73,7 +69,6 @@ WITH fct_visits_rows AS (
 )
 
 , visits_and_buys_by_user AS (
-  -- Combine Aggregated Outputs
   SELECT
     COALESCE(visits_by_user."user", buys_by_user."user") AS "user"
     , MAX(visits_by_user.__visits) AS __visits

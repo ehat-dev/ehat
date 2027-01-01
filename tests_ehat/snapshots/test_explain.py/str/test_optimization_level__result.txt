@@ -13,7 +13,7 @@ O4:
     , MAX(views_by_day_and_country_latest.views) AS views
   FROM (
     SELECT
-      fct_bookings_rows.metric_time__day AS metric_time__day
+      fct_bookings_rows.metric_time__day
       , dim_listings_latest.country AS listing__country_latest
       , SUM(fct_bookings_rows.__bookings) AS bookings
     FROM (
@@ -33,7 +33,7 @@ O4:
   ) bookings_by_day_and_country_latest
   FULL OUTER JOIN (
     SELECT
-      fct_views_rows.metric_time__day AS metric_time__day
+      fct_views_rows.metric_time__day
       , dim_listings_latest.country AS listing__country_latest
       , SUM(fct_views_rows.__views) AS views
     FROM (
@@ -72,7 +72,7 @@ O5:
 
   , bookings_by_day_and_country_latest AS (
     SELECT
-      fct_bookings_rows.metric_time__day AS metric_time__day
+      fct_bookings_rows.metric_time__day
       , dim_listings_latest.country AS listing__country_latest
       , SUM(fct_bookings_rows.__bookings) AS bookings
     FROM fct_bookings_rows
@@ -95,7 +95,7 @@ O5:
 
   , views_by_day_and_country_latest AS (
     SELECT
-      fct_views_rows.metric_time__day AS metric_time__day
+      fct_views_rows.metric_time__day
       , dim_listings_latest.country AS listing__country_latest
       , SUM(fct_views_rows.__views) AS views
     FROM fct_views_rows

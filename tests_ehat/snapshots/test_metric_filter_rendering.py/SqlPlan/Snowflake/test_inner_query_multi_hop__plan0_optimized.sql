@@ -7,7 +7,7 @@ sql_engine: Snowflake
 WITH bridge_table_with_customer_other_data AS (
   SELECT
     DATE_TRUNC('day', bridge_table.ds_partitioned) AS ds_partitioned__day
-    , bridge_table.account_id AS account_id
+    , bridge_table.account_id
     , customer_other_data.customer_third_hop_id AS customer_id__customer_third_hop_id
   FROM ***************************.bridge_table
   LEFT OUTER JOIN

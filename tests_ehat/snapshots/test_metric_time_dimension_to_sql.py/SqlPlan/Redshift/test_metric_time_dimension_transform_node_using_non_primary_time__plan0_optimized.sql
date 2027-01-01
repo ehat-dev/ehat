@@ -5,7 +5,6 @@ docstring:
 sql_engine: Redshift
 ---
 -- Read Elements From Semantic Model 'bookings_source'
--- Metric Time Dimension 'paid_at'
 SELECT
   DATE_TRUNC('day', ds) AS ds__day
   , DATE_TRUNC('week', ds) AS ds__week

@@ -6,7 +6,6 @@ sql_engine: Databricks
 ---
 WITH revenue_by_day_and_user AS (
   -- Read Elements From Semantic Model 'revenue'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', created_at) AS metric_time__day
     , user_id AS user
@@ -37,7 +36,7 @@ WITH revenue_by_day_and_user AS (
 
 SELECT
   mf_time_spine.ds AS metric_time__day
-  , filtered_revenue_by_day_and_user.user AS user
+  , filtered_revenue_by_day_and_user.user
   , SUM(filtered_revenue_by_day_and_user.__revenue) AS revenue_all_time
 FROM ***************************.mf_time_spine
 INNER JOIN

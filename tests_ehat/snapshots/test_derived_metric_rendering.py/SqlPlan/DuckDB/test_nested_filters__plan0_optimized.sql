@@ -6,7 +6,6 @@ sql_engine: DuckDB
 ---
 WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     listing_id AS listing
     , is_instant AS booking__is_instant
@@ -33,7 +32,6 @@ WITH fct_bookings_rows AS (
 
 , overall_booking_value AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     SUM(booking_value) AS booking_value
   FROM ***************************.fct_bookings

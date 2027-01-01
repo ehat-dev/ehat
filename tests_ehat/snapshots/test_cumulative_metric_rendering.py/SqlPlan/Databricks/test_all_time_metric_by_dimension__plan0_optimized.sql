@@ -39,7 +39,7 @@ WITH revenue_by_day_and_home_state_latest AS (
 
 SELECT
   mf_time_spine.ds AS metric_time__day
-  , filtered_revenue_by_day_and_home_state_latest.user__home_state_latest AS user__home_state_latest
+  , filtered_revenue_by_day_and_home_state_latest.user__home_state_latest
   , SUM(filtered_revenue_by_day_and_home_state_latest.__revenue) AS revenue_all_time
 FROM ***************************.mf_time_spine
 INNER JOIN

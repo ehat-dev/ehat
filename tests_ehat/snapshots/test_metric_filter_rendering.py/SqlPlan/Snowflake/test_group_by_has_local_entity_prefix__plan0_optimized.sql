@@ -4,7 +4,6 @@ sql_engine: Snowflake
 ---
 WITH dim_listings_latest_rows AS (
   -- Read Elements From Semantic Model 'listings_latest'
-  -- Metric Time Dimension 'ds'
   SELECT
     user_id AS user
     , 1 AS __listings

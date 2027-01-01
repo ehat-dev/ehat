@@ -3,7 +3,6 @@ test_filename: test_dataflow_to_sql_plan.py
 sql_engine: DuckDB
 ---
 WITH mf_time_spine_rows AS (
-  -- Read From Time Spine 'mf_time_spine'
   -- Get Custom Granularity Bounds
   SELECT
     ds AS ds__day
@@ -50,7 +49,7 @@ WITH mf_time_spine_rows AS (
 , mf_time_spine_with_distinct_alien_day AS (
   -- Offset Base Granularity By Custom Granularity Period(s)
   SELECT
-    mf_time_spine_rows.ds__day AS ds__day
+    mf_time_spine_rows.ds__day
     , CASE
       WHEN (distinct_alien_day.ds__alien_day__first_value__lead + INTERVAL (mf_time_spine_rows.ds__day__row_number - 1) day) <= distinct_alien_day.ds__alien_day__last_value__lead
         THEN distinct_alien_day.ds__alien_day__first_value__lead + INTERVAL (mf_time_spine_rows.ds__day__row_number - 1) day

@@ -6,7 +6,6 @@ sql_engine: Redshift
 ---
 WITH revenue_by_day_and_week AS (
   -- Read Elements From Semantic Model 'revenue'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', created_at) AS metric_time__day
     , DATE_TRUNC('week', created_at) AS metric_time__week
@@ -38,7 +37,6 @@ WITH revenue_by_day_and_week AS (
 )
 
 , t2mr_by_week AS (
-  -- Window Function for Metric Re-aggregation
   SELECT DISTINCT
     metric_time__week
     , AVG(__revenue) OVER (PARTITION BY metric_time__week) AS t2mr

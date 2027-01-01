@@ -4,7 +4,6 @@ sql_engine: Postgres
 ---
 WITH dim_listings_latest_rows AS (
   -- Read Elements From Semantic Model 'listings_latest'
-  -- Metric Time Dimension 'ds'
   SELECT
     user_id AS "user"
     , 1 AS __listings
@@ -13,7 +12,6 @@ WITH dim_listings_latest_rows AS (
 
 , visits_by_user AS (
   -- Read Elements From Semantic Model 'visits_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     user_id AS "user"
     , SUM(1) AS __visits
@@ -26,7 +24,7 @@ WITH dim_listings_latest_rows AS (
   -- Number the base events of each conversion, starting with the latest one
   SELECT
     fct_visits.user_id AS "user"
-    , fct_buys_rows.__buys AS __buys
+    , fct_buys_rows.__buys
     , ROW_NUMBER() OVER (
       PARTITION BY fct_buys_rows.mf_internal_uuid
       ORDER BY DATE_TRUNC('day', fct_visits.ds) DESC
@@ -34,8 +32,6 @@ WITH dim_listings_latest_rows AS (
   FROM ***************************.fct_visits
   INNER JOIN (
     -- Read Elements From Semantic Model 'buys_source'
-    -- Metric Time Dimension 'ds'
-    -- Add column with generated UUID
     SELECT
       DATE_TRUNC('day', ds) AS metric_time__day
       , user_id AS "user"
@@ -65,7 +61,6 @@ WITH dim_listings_latest_rows AS (
 )
 
 , visits_and_buys_by_user AS (
-  -- Combine Aggregated Outputs
   SELECT
     "user"
     , MAX(visits_by_user.__visits) AS __visits

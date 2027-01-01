@@ -4,7 +4,6 @@ sql_engine: BigQuery
 ---
 WITH bookings_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , SUM(1) AS __bookings
@@ -14,7 +13,6 @@ WITH bookings_by_day AS (
 )
 
 , month_start_bookings_by_day AS (
-  -- Join to Time Spine Dataset
   SELECT
     mf_time_spine.ds AS metric_time__day
     , bookings_by_day.__bookings AS month_start_bookings
@@ -26,7 +24,6 @@ WITH bookings_by_day AS (
 )
 
 , bookings_1_month_ago_by_day AS (
-  -- Join to Time Spine Dataset
   SELECT
     mf_time_spine.ds AS metric_time__day
     , bookings_by_day.__bookings AS bookings_1_month_ago

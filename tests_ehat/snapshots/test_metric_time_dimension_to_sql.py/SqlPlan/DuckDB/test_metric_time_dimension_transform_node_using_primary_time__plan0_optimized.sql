@@ -5,7 +5,6 @@ docstring:
 sql_engine: DuckDB
 ---
 -- Read Elements From Semantic Model 'bookings_source'
--- Metric Time Dimension 'ds'
 SELECT
   DATE_TRUNC('day', ds) AS ds__day
   , DATE_TRUNC('week', ds) AS ds__week

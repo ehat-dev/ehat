@@ -4,7 +4,6 @@ docstring:
   Test a query where an offset to grain metric is queried with multiple granularities.
 sql_engine: Snowflake
 ---
--- Join to Time Spine Dataset
 SELECT
   mf_time_spine.ds AS metric_time__day
   , DATE_TRUNC('month', mf_time_spine.ds) AS metric_time__month
@@ -13,7 +12,6 @@ SELECT
 FROM ***************************.mf_time_spine
 INNER JOIN (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , DATE_TRUNC('month', ds) AS metric_time__month

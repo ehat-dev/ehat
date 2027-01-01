@@ -6,7 +6,6 @@ sql_engine: Redshift
 ---
 WITH revenue_by_day_and_year AS (
   -- Read Elements From Semantic Model 'revenue'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', created_at) AS metric_time__day
     , DATE_TRUNC('year', created_at) AS metric_time__year

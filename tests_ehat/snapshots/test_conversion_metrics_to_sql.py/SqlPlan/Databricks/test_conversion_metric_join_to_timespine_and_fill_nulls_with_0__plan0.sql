@@ -22,8 +22,8 @@ FROM (
     FROM (
       -- Join to Time Spine Dataset
       SELECT
-        subq_8.metric_time__day AS metric_time__day
-        , subq_4.__visits_fill_nulls_with_0_join_to_timespine AS __visits_fill_nulls_with_0_join_to_timespine
+        subq_8.metric_time__day
+        , subq_4.__visits_fill_nulls_with_0_join_to_timespine
       FROM (
         -- Select: ['metric_time__day']
         SELECT
@@ -173,8 +173,8 @@ FROM (
     FULL OUTER JOIN (
       -- Join to Time Spine Dataset
       SELECT
-        subq_24.metric_time__day AS metric_time__day
-        , subq_20.__buys_null_filled AS __buys_null_filled
+        subq_24.metric_time__day
+        , subq_20.__buys_null_filled
       FROM (
         -- Select: ['metric_time__day']
         SELECT
@@ -243,10 +243,10 @@ FROM (
               FROM (
                 -- Number the base events of each conversion, starting with the latest one
                 SELECT
-                  subq_12.metric_time__day AS metric_time__day
-                  , subq_12.user AS user
-                  , subq_12.__visits_fill_nulls_with_0_join_to_timespine AS __visits_fill_nulls_with_0_join_to_timespine
-                  , subq_15.__buys_null_filled AS __buys_null_filled
+                  subq_12.metric_time__day
+                  , subq_12.user
+                  , subq_12.__visits_fill_nulls_with_0_join_to_timespine
+                  , subq_15.__buys_null_filled
                   , ROW_NUMBER() OVER (
                     PARTITION BY subq_15.mf_internal_uuid
                     ORDER BY subq_12.metric_time__day DESC

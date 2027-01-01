@@ -4,7 +4,6 @@ sql_engine: Postgres
 ---
 WITH fct_bookings_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , COUNT(referrer_id) AS ref_bookings

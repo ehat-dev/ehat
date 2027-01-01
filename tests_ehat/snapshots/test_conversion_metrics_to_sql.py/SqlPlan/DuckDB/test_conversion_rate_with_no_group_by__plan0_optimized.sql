@@ -6,7 +6,6 @@ sql_engine: DuckDB
 ---
 WITH overall_visits AS (
   -- Read Elements From Semantic Model 'visits_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     SUM(1) AS __visits
   FROM ***************************.fct_visits
@@ -15,7 +14,7 @@ WITH overall_visits AS (
 , fct_buys_with_fct_visits AS (
   -- Number the base events of each conversion, starting with the latest one
   SELECT
-    fct_buys_rows.__buys AS __buys
+    fct_buys_rows.__buys
     , ROW_NUMBER() OVER (
       PARTITION BY fct_buys_rows.mf_internal_uuid
       ORDER BY DATE_TRUNC('day', fct_visits.ds) DESC
@@ -23,8 +22,6 @@ WITH overall_visits AS (
   FROM ***************************.fct_visits
   INNER JOIN (
     -- Read Elements From Semantic Model 'buys_source'
-    -- Metric Time Dimension 'ds'
-    -- Add column with generated UUID
     SELECT
       DATE_TRUNC('day', ds) AS metric_time__day
       , user_id AS user

@@ -2,15 +2,12 @@ test_name: test_offset_metric_with_custom_granularity
 test_filename: test_custom_granularity.py
 sql_engine: Redshift
 ---
--- Join to Time Spine Dataset
--- Join to Custom Granularity Dataset
 SELECT
   mf_time_spine_2.alien_day AS booking__ds__alien_day
   , SUM(fct_bookings_rows.__bookings) AS bookings_5_day_lag
 FROM ***************************.mf_time_spine
 INNER JOIN (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS booking__ds__day
     , 1 AS __bookings

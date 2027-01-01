@@ -20,9 +20,9 @@ FROM (
   FROM (
     -- Join to Time Spine Dataset
     SELECT
-      subq_10.metric_time__day AS metric_time__day
-      , subq_5.booking__is_instant AS booking__is_instant
-      , subq_5.__instant_bookings_with_measure_filter AS __instant_bookings_with_measure_filter
+      subq_10.metric_time__day
+      , subq_5.booking__is_instant
+      , subq_5.__instant_bookings_with_measure_filter
     FROM (
       -- Select: ['metric_time__day']
       SELECT

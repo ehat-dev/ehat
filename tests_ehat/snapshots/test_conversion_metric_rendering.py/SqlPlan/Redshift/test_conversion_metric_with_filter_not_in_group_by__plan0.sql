@@ -42,11 +42,11 @@ FROM (
             FROM (
               -- Number the base events of each conversion, starting with the latest one
               SELECT
-                subq_3.metric_time__day AS metric_time__day
-                , subq_3."user" AS "user"
-                , subq_3.visit__referrer_id AS visit__referrer_id
-                , subq_3.__visits AS __visits
-                , subq_6.__buys_fill_nulls_with_0 AS __buys_fill_nulls_with_0
+                subq_3.metric_time__day
+                , subq_3."user"
+                , subq_3.visit__referrer_id
+                , subq_3.__visits
+                , subq_6.__buys_fill_nulls_with_0
                 , ROW_NUMBER() OVER (
                   PARTITION BY subq_6.mf_internal_uuid
                   ORDER BY

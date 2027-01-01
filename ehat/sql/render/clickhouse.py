@@ -391,6 +391,9 @@ class ClickHouseSqlPlanRenderer(DefaultSqlPlanRenderer):
 
     EXPR_RENDERER = ClickHouseSqlExpressionRenderer()
 
+    # ClickHouse's documentation doesn't say what `SELECT trips.fare` names its column if both joined tables have a `fare`.
+    REQUIRES_COLUMN_ALIAS_WITH_JOINS = True
+
     @override
     def render_sql_plan(self, sql_query_plan: SqlPlan) -> SqlPlanRenderResult:
         result = super().render_sql_plan(sql_query_plan)

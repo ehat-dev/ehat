@@ -6,7 +6,6 @@ sql_engine: Databricks
 ---
 WITH bookings_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , SUM(1) AS bookings
@@ -17,7 +16,6 @@ WITH bookings_by_day AS (
 
 , booking_payments_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'paid_at'
   SELECT
     DATE_TRUNC('day', paid_at) AS metric_time__day
     , SUM(booking_value) AS booking_payments

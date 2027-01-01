@@ -4,7 +4,6 @@ sql_engine: Redshift
 ---
 WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , 1 AS __bookings
@@ -12,7 +11,6 @@ WITH fct_bookings_rows AS (
 )
 
 , mf_time_spine_rows AS (
-  -- Read From Time Spine 'mf_time_spine'
   SELECT
     ds AS metric_time__day
     , DATE_TRUNC('year', ds) AS metric_time__year
@@ -20,9 +18,8 @@ WITH fct_bookings_rows AS (
 )
 
 , month_start_bookings_by_year AS (
-  -- Join to Time Spine Dataset
   SELECT
-    mf_time_spine_rows.metric_time__year AS metric_time__year
+    mf_time_spine_rows.metric_time__year
     , SUM(fct_bookings_rows.__bookings) AS month_start_bookings
   FROM mf_time_spine_rows
   INNER JOIN
@@ -35,9 +32,8 @@ WITH fct_bookings_rows AS (
 )
 
 , bookings_1_month_ago_by_year AS (
-  -- Join to Time Spine Dataset
   SELECT
-    mf_time_spine_rows.metric_time__year AS metric_time__year
+    mf_time_spine_rows.metric_time__year
     , SUM(fct_bookings_rows.__bookings) AS bookings_1_month_ago
   FROM mf_time_spine_rows
   INNER JOIN

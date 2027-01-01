@@ -6,7 +6,6 @@ sql_engine: BigQuery
 ---
 WITH overall_visits AS (
   -- Read Elements From Semantic Model 'visits_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     SUM(1) AS __visits
   FROM ***************************.fct_visits
@@ -25,8 +24,6 @@ WITH overall_visits AS (
   FROM ***************************.fct_visits
   INNER JOIN (
     -- Read Elements From Semantic Model 'buys_source'
-    -- Metric Time Dimension 'ds'
-    -- Add column with generated UUID
     SELECT
       TIMESTAMP_TRUNC(ds, day) AS metric_time__day
       , user_id AS user

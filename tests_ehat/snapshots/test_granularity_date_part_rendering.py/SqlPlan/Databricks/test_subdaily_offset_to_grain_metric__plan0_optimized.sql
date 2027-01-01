@@ -2,14 +2,12 @@ test_name: test_subdaily_offset_to_grain_metric
 test_filename: test_granularity_date_part_rendering.py
 sql_engine: Databricks
 ---
--- Join to Time Spine Dataset
 SELECT
   mf_time_spine_hour.ts AS metric_time__hour
   , archived_users_by_hour.__archived_users AS subdaily_offset_grain_to_date_metric
 FROM ***************************.mf_time_spine_hour
 INNER JOIN (
   -- Read Elements From Semantic Model 'users_ds_source'
-  -- Metric Time Dimension 'archived_at'
   SELECT
     DATE_TRUNC('hour', archived_at) AS metric_time__hour
     , SUM(1) AS __archived_users

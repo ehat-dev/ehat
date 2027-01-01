@@ -8,7 +8,6 @@ sql_engine: DuckDB
 ---
 WITH revenue_by_quarter_year_and_day AS (
   -- Read Elements From Semantic Model 'revenue'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('quarter', created_at) AS revenue_instance__ds__quarter
     , DATE_TRUNC('year', created_at) AS revenue_instance__ds__year

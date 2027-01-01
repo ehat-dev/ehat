@@ -13,7 +13,6 @@ query_4d7d3bdf:
     FROM default_schema.mf_time_spine
     INNER JOIN (
       -- Read Elements From Semantic Model 'revenue'
-      -- Metric Time Dimension 'ds'
       SELECT
         DATE_TRUNC('day', created_at) AS metric_time__day
         , SUM(revenue) AS __revenue
@@ -34,13 +33,12 @@ query_6b2f4c81:
   status: PASS
   explain_sql:
     SELECT
-      fct_bookings_rows.metric_time__day AS metric_time__day
+      fct_bookings_rows.metric_time__day
       , dim_listings_latest.capacity AS listing__capacity_latest
       , SUM(fct_bookings_rows.__bookings) AS bookings
       , SUM(fct_bookings_rows.__instant_bookings) AS instant_bookings
     FROM (
       -- Read Elements From Semantic Model 'bookings_source'
-      -- Metric Time Dimension 'ds'
       SELECT
         DATE_TRUNC('day', ds) AS metric_time__day
         , listing_id AS listing
@@ -75,7 +73,6 @@ query_e8bc1839:
   explain_sql:
     WITH fct_bookings_rows AS (
       -- Read Elements From Semantic Model 'bookings_source'
-      -- Metric Time Dimension 'ds'
       SELECT
         DATE_TRUNC('day', ds) AS metric_time__day
         , listing_id AS listing
@@ -85,7 +82,7 @@ query_e8bc1839:
 
     , bookings_by_day_and_capacity_latest AS (
       SELECT
-        fct_bookings_rows.metric_time__day AS metric_time__day
+        fct_bookings_rows.metric_time__day
         , dim_listings_latest.capacity AS listing__capacity_latest
         , SUM(fct_bookings_rows.__bookings) AS bookings
       FROM fct_bookings_rows
@@ -100,7 +97,6 @@ query_e8bc1839:
 
     , fct_views_rows AS (
       -- Read Elements From Semantic Model 'views_source'
-      -- Metric Time Dimension 'ds'
       SELECT
         DATE_TRUNC('day', ds) AS metric_time__day
         , listing_id AS listing
@@ -110,7 +106,7 @@ query_e8bc1839:
 
     , views_by_day_and_capacity_latest AS (
       SELECT
-        fct_views_rows.metric_time__day AS metric_time__day
+        fct_views_rows.metric_time__day
         , dim_listings_latest.capacity AS listing__capacity_latest
         , SUM(fct_views_rows.__views) AS views
       FROM fct_views_rows
@@ -143,7 +139,6 @@ query_f0a43242:
   explain_sql:
     WITH fct_bookings_rows AS (
       -- Read Elements From Semantic Model 'bookings_source'
-      -- Metric Time Dimension 'ds'
       SELECT
         DATE_TRUNC('day', ds) AS metric_time__day
         , listing_id AS listing
@@ -171,7 +166,6 @@ query_f0a43242:
 
     , fct_views_rows AS (
       -- Read Elements From Semantic Model 'views_source'
-      -- Metric Time Dimension 'ds'
       SELECT
         DATE_TRUNC('day', ds) AS metric_time__day
         , listing_id AS listing
@@ -198,7 +192,6 @@ query_f0a43242:
     )
 
     , bookings_and_views_by_capacity_latest AS (
-      -- Combine Aggregated Outputs
       SELECT
         listing__capacity_latest
         , MAX(bookings_by_capacity_latest.bookings) AS bookings

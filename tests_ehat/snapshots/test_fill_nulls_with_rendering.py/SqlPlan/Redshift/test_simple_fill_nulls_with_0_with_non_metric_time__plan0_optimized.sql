@@ -3,7 +3,6 @@ test_filename: test_fill_nulls_with_rendering.py
 sql_engine: Redshift
 ---
 -- Read Elements From Semantic Model 'bookings_source'
--- Metric Time Dimension 'ds'
 SELECT
   DATE_TRUNC('day', paid_at) AS booking__paid_at__day
   , COALESCE(SUM(1), 0) AS bookings_fill_nulls_with_0

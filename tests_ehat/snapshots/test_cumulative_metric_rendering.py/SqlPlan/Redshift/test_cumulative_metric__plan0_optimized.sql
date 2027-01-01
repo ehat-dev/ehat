@@ -5,7 +5,6 @@ docstring:
 sql_engine: Redshift
 ---
 -- Read Elements From Semantic Model 'revenue'
--- Metric Time Dimension 'ds'
 SELECT
   DATE_TRUNC('day', created_at) AS ds__day
   , SUM(revenue) AS trailing_2_months_revenue

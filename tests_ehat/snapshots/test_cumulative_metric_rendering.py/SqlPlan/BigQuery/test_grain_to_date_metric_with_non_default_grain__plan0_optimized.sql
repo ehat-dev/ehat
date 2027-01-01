@@ -6,7 +6,6 @@ sql_engine: BigQuery
 ---
 WITH revenue_by_day_and_month AS (
   -- Read Elements From Semantic Model 'revenue'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(created_at, day) AS metric_time__day
     , TIMESTAMP_TRUNC(created_at, month) AS metric_time__month

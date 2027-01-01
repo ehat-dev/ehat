@@ -4,7 +4,6 @@ sql_engine: Redshift
 ---
 WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , DATE_TRUNC('week', ds) AS metric_time__week
@@ -22,7 +21,6 @@ WITH fct_bookings_rows AS (
 )
 
 , bookings_at_start_of_month_by_week AS (
-  -- Join to Time Spine Dataset
   SELECT
     DATE_TRUNC('week', mf_time_spine.ds) AS metric_time__week
     , SUM(fct_bookings_rows.__bookings) AS bookings_at_start_of_month

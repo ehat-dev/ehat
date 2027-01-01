@@ -10,7 +10,6 @@ docstring:
 sql_without_cte:
   WITH metric_level_0_index_0_by_day AS (
     -- Read Elements From Semantic Model 'bookings_source'
-    -- Metric Time Dimension 'ds'
     SELECT
       DATE_TRUNC('day', ds) AS metric_time__day
       , SUM(1) AS metric_level_0_index_0
@@ -20,7 +19,6 @@ sql_without_cte:
   )
 
   , metric_level_1_index_0_by_day AS (
-    -- Combine Aggregated Outputs
     SELECT
       metric_time__day
       , MAX(metric_level_0_index_0_by_day.metric_level_0_index_0) + MAX(metric_level_0_index_0_by_day_2.metric_level_0_index_0) AS metric_level_1_index_0
@@ -47,7 +45,6 @@ sql_without_cte:
 sql_with_cte:
   WITH bookings_by_day AS (
     -- Read Elements From Semantic Model 'bookings_source'
-    -- Metric Time Dimension 'ds'
     SELECT
       DATE_TRUNC('day', ds) AS metric_time__day
       , SUM(1) AS bookings
@@ -71,7 +68,6 @@ sql_with_cte:
   )
 
   , metric_level_1_index_0_by_day AS (
-    -- Combine Aggregated Outputs
     SELECT
       metric_time__day
       , MAX(metric_level_0_index_0_by_day.metric_level_0_index_0) + MAX(metric_level_0_index_1_by_day.metric_level_0_index_1) AS metric_level_1_index_0
@@ -98,7 +94,6 @@ sql_with_cte:
   )
 
   , metric_level_1_index_1_by_day AS (
-    -- Combine Aggregated Outputs
     SELECT
       metric_time__day
       , MAX(metric_level_0_index_0_by_day_2.metric_level_0_index_0) + MAX(metric_level_0_index_1_by_day_2.metric_level_0_index_1) AS metric_level_1_index_1

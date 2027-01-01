@@ -3,7 +3,6 @@ test_filename: test_fill_nulls_with_rendering.py
 sql_engine: BigQuery
 ---
 WITH distinct_month AS (
-  -- Read From Time Spine 'mf_time_spine'
   SELECT
     TIMESTAMP_TRUNC(ds, month) AS metric_time__month
   FROM ***************************.mf_time_spine
@@ -13,7 +12,6 @@ WITH distinct_month AS (
 
 , bookings_fill_nulls_with_0_by_month AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, month) AS metric_time__month
     , SUM(1) AS __bookings_fill_nulls_with_0

@@ -4,7 +4,6 @@ sql_engine: Databricks
 ---
 WITH bookings_by_quarter AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('quarter', ds) AS metric_time__quarter
     , SUM(1) AS bookings
@@ -15,7 +14,6 @@ WITH bookings_by_quarter AS (
 
 , fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , 1 AS __bookings
@@ -23,7 +21,6 @@ WITH bookings_by_quarter AS (
 )
 
 , bookings_2_weeks_ago_by_quarter AS (
-  -- Join to Time Spine Dataset
   SELECT
     DATE_TRUNC('quarter', mf_time_spine.ds) AS metric_time__quarter
     , SUM(fct_bookings_rows.__bookings) AS bookings_2_weeks_ago
