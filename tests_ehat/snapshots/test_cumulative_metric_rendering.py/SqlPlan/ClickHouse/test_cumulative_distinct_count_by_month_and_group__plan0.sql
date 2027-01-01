@@ -14,7 +14,7 @@ FROM (
   SELECT DISTINCT
     subq_9.metric_time__month
     , subq_9.booking__is_instant
-    , FIRST_VALUE(subq_9.every_two_days_bookers) OVER (
+    , FIRST_VALUE(subq_9.every_two_days_bookers) RESPECT NULLS OVER (
       PARTITION BY subq_9.booking__is_instant, subq_9.metric_time__month
       ORDER BY subq_9.metric_time__day
       ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING

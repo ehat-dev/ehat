@@ -26,7 +26,7 @@ WITH revenue_by_day_and_week AS (
 
 SELECT DISTINCT
   metric_time__week
-  , LAST_VALUE(revenue_all_time) OVER (
+  , LAST_VALUE(revenue_all_time) RESPECT NULLS OVER (
     PARTITION BY metric_time__week
     ORDER BY metric_time__day
     ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING

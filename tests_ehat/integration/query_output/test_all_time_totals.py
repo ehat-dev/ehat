@@ -38,6 +38,7 @@ _ORDER_ROWS = (
     (8, None, "big", 4, datetime.datetime(2020, 1, 6, 10)),
     (9, "north", "big", 1000, None),
     (10, None, "small", 2000, None),
+    (11, "south", "big", None, datetime.datetime(2020, 2, 5, 10)),
 )
 # The customer 'big' moves to the segment 'later' on a day without orders from 'big'.
 _SEGMENT_ROWS = (
@@ -125,6 +126,11 @@ metric:
   name: revenue_month_to_date
   type: cumulative
   type_params: {cumulative_type_params: {metric: {name: revenue}, grain_to_date: month}}
+---
+metric:
+  name: revenue_month_to_date_on_last_day
+  type: cumulative
+  type_params: {cumulative_type_params: {metric: {name: revenue}, grain_to_date: month, period_agg: last}}
 """
 
 _BOUNDS = ("2020-01-01", "2020-01-08")
@@ -212,6 +218,25 @@ def test_total_by_shop(engine: EhatEngine) -> None:
     ]
     if sorted(totals_by_day) != expected:
         pytest.fail(f"Expected {expected}, got {totals_by_day} from:\n{sql}")
+
+
+@pytest.mark.parametrize("is_optimized", (True, False))
+def test_first_and_last_value_of_a_period(engine: EhatEngine, is_optimized: bool) -> None:
+    """If the first or last day has an empty value, the period has it too, and not the value of another day.
+
+    The first order of the shop 'south' has no amount, and neither has its only order in February.
+    """
+    rows, sql = _query(
+        engine,
+        ("revenue_so_far", "revenue_month_to_date", "revenue_month_to_date_on_last_day"),
+        ("metric_time__quarter", _SHOP),
+        bounds=("2020-01-01", "2020-02-29"),
+        is_optimized=is_optimized,
+    )
+    # Some databases return 15.0 and others 15.
+    values = [" ".join(str(value).removesuffix(".0") for value in row[1:]) for row in rows]
+    if sorted(values) != ["None 3 3 7", "north 15 15 16", "south None None None"]:
+        pytest.fail(f"Expected no values for 'south', got {values} from:\n{sql}")
 
 
 @pytest.mark.parametrize(

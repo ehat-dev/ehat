@@ -27,7 +27,7 @@ WITH revenue_by_day_and_month AS (
 
 SELECT DISTINCT
   metric_time__month
-  , FIRST_VALUE(revenue_mtd) OVER (
+  , FIRST_VALUE(revenue_mtd) RESPECT NULLS OVER (
     PARTITION BY metric_time__month
     ORDER BY metric_time__day
     ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING

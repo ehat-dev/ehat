@@ -6,12 +6,12 @@ WITH mf_time_spine_rows AS (
   SELECT
     ds AS ds__day
     , alien_day AS ds__alien_day
-    , FIRST_VALUE(ds) OVER (
+    , FIRST_VALUE(ds) RESPECT NULLS OVER (
       PARTITION BY alien_day
       ORDER BY ds
       ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
     ) AS ds__alien_day__first_value
-    , LAST_VALUE(ds) OVER (
+    , LAST_VALUE(ds) RESPECT NULLS OVER (
       PARTITION BY alien_day
       ORDER BY ds
       ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING

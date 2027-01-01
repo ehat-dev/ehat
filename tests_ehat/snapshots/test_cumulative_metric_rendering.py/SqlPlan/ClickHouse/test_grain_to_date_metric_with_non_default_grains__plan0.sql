@@ -14,7 +14,7 @@ FROM (
   SELECT DISTINCT
     subq_9.revenue_instance__ds__quarter
     , subq_9.revenue_instance__ds__year
-    , FIRST_VALUE(subq_9.revenue_mtd) OVER (
+    , FIRST_VALUE(subq_9.revenue_mtd) RESPECT NULLS OVER (
       PARTITION BY
         subq_9.revenue_instance__ds__quarter
         , subq_9.revenue_instance__ds__year

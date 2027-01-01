@@ -74,7 +74,11 @@ class ClickHouseSqlExpressionRenderer(DefaultSqlExpressionRenderer):
             # Look through the entire partition and return NULL past its end, even for non-nullable dates.
             nullable_args = (f"toNullable({args[0]})", *args[1:])
             return f"leadInFrame({', '.join(nullable_args)})", True
-        return super()._render_window_call(function, args)
+        call, use_frame_clause = super()._render_window_call(function, args)
+        if function is SqlWindowFunction.FIRST_VALUE or function is SqlWindowFunction.LAST_VALUE:
+            # By default, ClickHouse skips NULLs here, and e.g. returns the value of a later day as the first value.
+            call += " RESPECT NULLS"
+        return call, use_frame_clause
 
     @property
     @override

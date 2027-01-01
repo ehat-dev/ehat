@@ -14,7 +14,7 @@ FROM (
   SELECT DISTINCT
     subq_14.metric_time__week
     , subq_14.booking__ds__month
-    , FIRST_VALUE(subq_14.every_two_days_bookers_fill_nulls_with_0) OVER (
+    , FIRST_VALUE(subq_14.every_two_days_bookers_fill_nulls_with_0) RESPECT NULLS OVER (
       PARTITION BY subq_14.metric_time__week, subq_14.booking__ds__month
       ORDER BY subq_14.metric_time__day
       ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
