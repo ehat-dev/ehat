@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Optional
+from typing import Optional, Tuple
 
 from ehat_semantic_interfaces.implementations.base import (
     HashableBaseModel,
@@ -40,6 +40,18 @@ class PydanticDimensionTypeParams(HashableBaseModel):
     validity_params: Optional[PydanticDimensionValidityParams] = None
 
 
+class PydanticDimensionLookup(HashableBaseModel):
+    """A value from the related rows of another semantic model. See the protocol `DimensionLookup`."""
+
+    name: str
+    exists: Optional[str] = None
+    rows: Optional[str] = None
+    field: Optional[str] = None
+    max_by: Optional[str] = None
+    min_by: Optional[str] = None
+    where: Optional[str] = None
+
+
 class PydanticDimension(HashableBaseModel, ModelWithMetadataParsing):
     """Describes a dimension."""
 
@@ -50,6 +62,7 @@ class PydanticDimension(HashableBaseModel, ModelWithMetadataParsing):
     is_partition: bool = False
     type_params: Optional[PydanticDimensionTypeParams]
     expr: Optional[str] = None
+    lookups: Tuple[PydanticDimensionLookup, ...] = ()
     metadata: Optional[PydanticMetadata]
     label: Optional[str] = None
     config: Optional[PydanticSemanticLayerElementConfig]

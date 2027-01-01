@@ -132,6 +132,38 @@
             },
             "type": "object"
         },
+        "dimension_lookup_schema": {
+            "$id": "dimension_lookup_schema",
+            "additionalProperties": false,
+            "properties": {
+                "exists": {
+                    "type": "string"
+                },
+                "field": {
+                    "type": "string"
+                },
+                "max_by": {
+                    "type": "string"
+                },
+                "min_by": {
+                    "type": "string"
+                },
+                "name": {
+                    "pattern": "(?!.*__).*^[a-z][a-z0-9_]*[a-z0-9]$",
+                    "type": "string"
+                },
+                "rows": {
+                    "type": "string"
+                },
+                "where": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "name"
+            ],
+            "type": "object"
+        },
         "dimension_schema": {
             "$id": "dimension_schema",
             "additionalProperties": false,
@@ -179,6 +211,12 @@
                 },
                 "label": {
                     "type": "string"
+                },
+                "lookups": {
+                    "items": {
+                        "$ref": "#/definitions/dimension_lookup_schema"
+                    },
+                    "type": "array"
                 },
                 "name": {
                     "pattern": "(?!.*__).*^[a-z][a-z0-9_]*[a-z0-9]$",

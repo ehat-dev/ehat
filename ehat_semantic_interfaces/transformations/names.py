@@ -4,6 +4,7 @@ import logging
 
 from typing_extensions import override
 
+from ehat_semantic_interfaces.implementations.elements.dimension import PydanticDimensionLookup
 from ehat_semantic_interfaces.implementations.semantic_manifest import (
     PydanticSemanticManifest,
 )
@@ -47,8 +48,20 @@ class LowerCaseNamesRule(ProtocolHint[SemanticManifestTransformRule[PydanticSema
         if semantic_model.dimensions:
             for dimension in semantic_model.dimensions:
                 dimension.name = dimension.name.lower()
+                for lookup in dimension.lookups:
+                    LowerCaseNamesRule._lowercase_lookup_names(lookup)
         if semantic_model.defaults and semantic_model.defaults.agg_time_dimension:
             semantic_model.defaults.agg_time_dimension = semantic_model.defaults.agg_time_dimension.lower()
+
+    @staticmethod
+    def _lowercase_lookup_names(lookup: PydanticDimensionLookup) -> None:
+        """Names in the condition can have any case, so it's left as it is."""
+        lookup.name = lookup.name.lower()
+        lookup.exists = lookup.exists.lower() if lookup.exists is not None else None
+        lookup.rows = lookup.rows.lower() if lookup.rows is not None else None
+        lookup.field = lookup.field.lower() if lookup.field is not None else None
+        lookup.max_by = lookup.max_by.lower() if lookup.max_by is not None else None
+        lookup.min_by = lookup.min_by.lower() if lookup.min_by is not None else None
 
     @staticmethod
     def _lowercase_top_level_objects(model: PydanticSemanticManifest) -> None:

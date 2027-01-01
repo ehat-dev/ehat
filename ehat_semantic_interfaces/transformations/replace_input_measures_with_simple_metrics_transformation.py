@@ -193,6 +193,13 @@ class ReplaceInputMeasuresWithSimpleMetricsTransformationRule(
     def transform_model(semantic_manifest: PydanticSemanticManifest) -> PydanticSemanticManifest:  # noqa: D102
         mapper = MeasureFeaturesToMetricNameMapper()
         existing_metric_names = set([metric.name for metric in semantic_manifest.metrics])
+        # A new metric can't have the name of a lookup either, as both are read in the same SELECT.
+        existing_metric_names.update(
+            lookup.name
+            for semantic_model in semantic_manifest.semantic_models
+            for dimension in semantic_model.dimensions
+            for lookup in dimension.lookups
+        )
         measure_name_to_model_and_measure_map = semantic_manifest.build_measure_name_to_model_and_measure_map()
 
         for metric in semantic_manifest.metrics:

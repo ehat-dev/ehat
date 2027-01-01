@@ -334,6 +334,25 @@ dimension_config_schema = {
     "additionalProperties": False,
 }
 
+dimension_lookup_schema = {
+    "$id": "dimension_lookup_schema",
+    "type": "object",
+    "properties": {
+        "name": {
+            "type": "string",
+            "pattern": TRANSFORM_OBJECT_NAME_PATTERN,
+        },
+        "exists": {"type": "string"},
+        "rows": {"type": "string"},
+        "field": {"type": "string"},
+        "max_by": {"type": "string"},
+        "min_by": {"type": "string"},
+        "where": {"type": "string"},
+    },
+    "additionalProperties": False,
+    "required": ["name"],
+}
+
 dimension_schema = {
     "$id": "dimension_schema",
     "type": "object",
@@ -347,6 +366,7 @@ dimension_schema = {
         "datatype": {"enum": data_type_values},
         "is_partition": {"type": "boolean"},
         "expr": {"type": ["string", "boolean"]},
+        "lookups": {"type": "array", "items": {"$ref": "dimension_lookup_schema"}},
         "type_params": {"$ref": "dimension_type_params_schema"},
         "label": {"type": "string"},
         "config": {"$ref": "dimension_config_schema"},
@@ -607,6 +627,7 @@ schema_store = {
     entity_schema["$id"]: entity_schema,
     measure_schema["$id"]: measure_schema,
     dimension_schema["$id"]: dimension_schema,
+    dimension_lookup_schema["$id"]: dimension_lookup_schema,
     validity_params_schema["$id"]: validity_params_schema,
     dimension_type_params_schema["$id"]: dimension_type_params_schema,
     aggregation_type_params_schema["$id"]: aggregation_type_params_schema,

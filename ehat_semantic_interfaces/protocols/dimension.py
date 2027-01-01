@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from abc import abstractmethod
-from typing import Optional, Protocol
+from typing import Optional, Protocol, Sequence
 
 from ehat_semantic_interfaces.protocols.meta import SemanticLayerElementConfig
 from ehat_semantic_interfaces.protocols.metadata import Metadata
@@ -47,6 +47,58 @@ class DimensionTypeParams(Protocol):
         pass
 
 
+class DimensionLookup(Protocol):
+    """A value from the related rows of another semantic model, which the `expr` of a dimension uses by its name.
+
+    There are two kinds, and both give one value for each row:
+
+        {name: has_gift, exists: order__tags, where: "tag_name = 'gift'"}
+        {name: latest_status, rows: order__shipments, field: status, max_by: shipped_at}
+    """
+
+    @property
+    @abstractmethod
+    def name(self) -> str:
+        """The name to use in the `expr`."""
+        pass
+
+    @property
+    @abstractmethod
+    def exists(self) -> Optional[str]:
+        """The rows to look for, e.g. `order__tags`. The value is true if there is one, and false otherwise."""
+        pass
+
+    @property
+    @abstractmethod
+    def rows(self) -> Optional[str]:
+        """The rows to pick one from, e.g. `order__shipments`. The value is the `field` of that row."""
+        pass
+
+    @property
+    @abstractmethod
+    def field(self) -> Optional[str]:
+        """The field to read, e.g. `status`, or `carrier__country` for a field that's one link further."""
+        pass
+
+    @property
+    @abstractmethod
+    def max_by(self) -> Optional[str]:
+        """Pick the row with the highest value of this field, e.g. `shipped_at`."""
+        pass
+
+    @property
+    @abstractmethod
+    def min_by(self) -> Optional[str]:
+        """Pick the row with the lowest value of this field."""
+        pass
+
+    @property
+    @abstractmethod
+    def where(self) -> Optional[str]:
+        """Only use the rows that meet this condition. It's the same as in an `EXISTS(order__tags WHERE ...)`."""
+        pass
+
+
 class Dimension(Protocol):
     """Describes a dimension."""
 
@@ -87,7 +139,13 @@ class Dimension(Protocol):
 
     @property
     @abstractmethod
-    def expr(self) -> Optional[str]:  # noqa: D102
+    def expr(self) -> Optional[str]:
+        """SQL for the warehouse, which can use the columns of the table and the names of the `lookups`."""
+        pass
+
+    @property
+    @abstractmethod
+    def lookups(self) -> Sequence[DimensionLookup]:  # noqa: D102
         pass
 
     @property
