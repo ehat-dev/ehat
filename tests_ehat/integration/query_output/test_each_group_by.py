@@ -480,7 +480,14 @@ _ONE_FORM = "Write EACH\\(order__tags.tag_name\\)"
         # A tag would count under each of the tags of its order.
         (("tag_count",), (_TAG,), "`tag_count` already has one(.|\n)* `tag__tag_name`, in a separate query"),
         (("revenue", "tag_count"), (_TAG,), "`tag_count` already has one(.|\n)* `tag__tag_name`, in a separate"),
-        (("tag_count",), ("EACH(order__tags.label)",), "`tag_count` already has one(.|\n)* `label`, in a separate"),
+        (
+            ("tag_count",),
+            ("EACH(order__tags.label)",),
+            "`tag_count` already has one(.|\n)* `tag__label`, in a separate",
+        ),
+        (("tag_count",), ("EACH(order__tags.tag)",), "`tag_count` already has one(.|\n)* `tag`, in a separate"),
+        (("tag_count",), ("EACH(order__tags.tagged_at)",), "`tag_count` already has one(.|\n)* `tag__tagged_at`, in a"),
+        (("views",), ("EACH(tag__order__tags.label__status)",), "`views` already has one(.|\n)* `label__status`, in a"),
         (("views",), ("EACH(tag__order__tags.tag_name)",), "`views` already has one(.|\n)* `tag__tag_name`, in a"),
         (("revenue",), ("EACH(customer__orders.status)",), "`revenue` already has one(.|\n)* `order__status`, in a"),
         ((), (_TAG,), "EACH needs a metric. To list the values, group by `tag__tag_name`"),
@@ -513,6 +520,22 @@ def test_invalid_use(engine: EhatEngine, parameter_name: str, value: str, messag
     with pytest.raises(InvalidQueryException, match=message):
         engine._query_parser.parse_and_validate_query(
             metric_names=("revenue",), group_by_names=(_TAG,), **{parameter_name: (value,)}  # type: ignore[arg-type]
+        )
+
+
+@pytest.mark.parametrize("metric_name", ("tag_count", "views"))
+@pytest.mark.parametrize("name", ("tag", "tag__tag_name", "tag__tagged_at", "tag__label", "label__status"))
+def test_suggested_group_by(engine: EhatEngine, metric_name: str, name: str) -> None:
+    """The names in the errors for these metrics can be used."""
+    engine.query(EhatQueryRequest.create(metric_names=(metric_name,), group_by_names=(name,)))
+
+
+def test_longer_path_in_filter(engine: EhatEngine) -> None:  # noqa: D103
+    with pytest.raises(InvalidQueryException, match="write EXISTS\\(order__customer__reviews WHERE review = ...\\)"):
+        engine.explain(
+            EhatQueryRequest.create(
+                metric_names=("tag_count",), where_constraints=("EACH(order__customer__reviews.review) = 1",)
+            )
         )
 
 

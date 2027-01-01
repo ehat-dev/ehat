@@ -105,6 +105,9 @@ engine.query(EhatQueryRequest.create(metric_names=["revenue"], group_by_names=["
   gift tags counts once.
 - The row with NULL has the orders that are in no other row. They have no tags, or only tags without a name.
 
+A metric that fills missing dates works as in other group-bys: a tag has no row for a date without orders with that tag, and
+a date without any orders is 0 in the row with NULL.
+
 An order with a gift tag and a sale tag is in both rows, so **the rows can add up to more than the total**. Here, they're
 330 and the total is 310. `overlapping_group_by` in the result is the name of this column, so that an app knows not to show
 the rows as parts of a whole.

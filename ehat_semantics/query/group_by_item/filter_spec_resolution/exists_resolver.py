@@ -18,6 +18,7 @@ from ehat_semantic_interfaces.call_parameter_sets import (
     ExistsCallParameterSet,
     InvalidExistsException,
 )
+from ehat_semantic_interfaces.naming.keywords import DUNDER
 from ehat_semantic_interfaces.references import EntityReference
 
 logger = logging.getLogger(__name__)
@@ -46,7 +47,8 @@ class ExistsResolver:
                 raise InvalidExistsException(f"Write EXISTS({path} WHERE ...), without SELECT.")
         for match in _EACH_IN_FILTER.finditer(where_sql_template):
             path, field_name = match[1].lower(), match[2].lower()
-            if self._collection_lookup.has_path(path):
+            # e.g. `order__customer__reviews` -> `customer__reviews`
+            if self._collection_lookup.has_path(DUNDER.join(path.split(DUNDER)[-2:])):
                 raise InvalidExistsException(
                     f"EACH is for a group-by. In a filter, write EXISTS({path} WHERE {field_name} = ...)."
                 )
@@ -67,10 +69,12 @@ class ExistsResolver:
             rows=replace(rows, fields=tuple(dict.fromkeys((field, *rows.fields)))),
         )
 
-    def _find_each_field(self, call: EachCallParameterSet, collection: Collection) -> CollectionField:
+    def _find_each_field(
+        self, call: EachCallParameterSet, collection: Collection, allow_date: bool = False
+    ) -> CollectionField:
         """Return the field that has the groups."""
         fields = self._find_fields(call.text, collection, (call.field_name,))
-        if len(fields) == 0 or self._collection_lookup.is_date(fields[0]):
+        if len(fields) == 0 or (self._collection_lookup.is_date(fields[0]) and not allow_date):
             problem = (
                 f"`{call.rows.path}` has no `{call.field_name}`."
                 if len(fields) == 0
@@ -87,7 +91,8 @@ class ExistsResolver:
     def get_normal_name(self, call: EachCallParameterSet, entity: AnnotatedSpec) -> str:
         """Return the name of the field in a group-by without `EACH`, e.g. `tag__tag_name`."""
         collection = self._find_collection("EACH", call.rows, entity)
-        return self._collection_lookup.get_group_by_name(collection, self._find_each_field(call, collection))
+        field = self._find_each_field(call, collection, allow_date=True)
+        return self._collection_lookup.get_group_by_name(collection, field)
 
     def _find_collection(self, keyword: str, call: ExistsCallParameterSet, entity: AnnotatedSpec) -> Collection:
         path = call.path

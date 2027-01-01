@@ -153,6 +153,7 @@ def test_other_group_by_items(group_by_item: str) -> None:  # noqa: D103
         ("EACH(a__b.c WHERE d = 1 /* x */)", "can't have a comment"),
         ("EACH(a__b.c WHERE {{ Dimension('a__c') }} = 1)", "in EACH by their name, without braces"),
         ("EXISTS(a__b)", "In a group-by, write EACH(a__b"),
+        ("EACH(a__b.c WHERE EXISTS(d__e))", "EACH(a__b.c WHERE ...) can't have another EXISTS"),
     ),
 )
 def test_invalid_each(group_by_item: str, message: str) -> None:  # noqa: D103

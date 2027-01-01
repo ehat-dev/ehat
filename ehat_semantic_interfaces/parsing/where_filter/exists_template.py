@@ -143,13 +143,13 @@ def _parse_body(body: str) -> Optional[ExistsCallParameterSet]:
 
 def parse_each(group_by_item: str) -> Optional[EachCallParameterSet]:
     """Parse e.g. `EACH(order__tags.tag_name WHERE weight > 2)`. Returns `None` if the item is something else."""
-    for exists_call in ExistsTemplate.parse(group_by_item).calls:
-        raise InvalidExistsException(
-            f"EXISTS is for a filter. In a group-by, write EACH({exists_call.path}. ...) with a field of "
-            f"`{exists_call.path}`."
-        )
     start = _EACH_START.match(group_by_item)
     if start is None:
+        for exists_call in ExistsTemplate.parse(group_by_item).calls:
+            raise InvalidExistsException(
+                f"EXISTS is for a filter. In a group-by, write EACH({exists_call.path}. ...) with a field of "
+                f"`{exists_call.path}`."
+            )
         return None
     body_end = _find_closing_parenthesis(group_by_item, start.end())
     match = _EACH_BODY.fullmatch(group_by_item[start.end() : body_end])

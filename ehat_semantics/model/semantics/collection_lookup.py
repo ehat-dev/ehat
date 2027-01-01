@@ -209,9 +209,10 @@ class CollectionLookup:
         """
         model = self._semantic_model_lookup.get_by_reference(collection.model_reference)
         assert model is not None
-        if field.link is not None or any(entity.reference.element_name == field.name for entity in model.entities):
+        primary_entity_name = SemanticModelHelper.resolved_primary_entity(model).element_name
+        if field.link is not None or field.name == primary_entity_name:
             return field.name
-        return DUNDER.join((SemanticModelHelper.resolved_primary_entity(model).element_name, field.name))
+        return DUNDER.join((primary_entity_name, field.name))
 
     def find_field(self, spec_pattern: SpecPattern) -> Optional[Tuple[str, CollectionField]]:
         """Find a field that was used like a normal one, e.g. `order__tag_name` or `order__tags__tag_name`.
