@@ -25,7 +25,11 @@ FROM (
             , subq_12.__bookers AS bookers
           FROM (
             SELECT
-              subq_11.listing__bookers AS listing__bookers
+              COALESCE(subq_11.listing__bookers, CASE
+                WHEN subq_5.listing IS NULL
+                  THEN NULL
+                ELSE 0
+              END) AS listing__bookers
               , subq_5.ds__day AS ds__day
               , subq_5.ds__week AS ds__week
               , subq_5.ds__month AS ds__month

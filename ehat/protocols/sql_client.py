@@ -7,6 +7,7 @@ from typing import Protocol, Set
 from ehat_semantics.sql.sql_bind_parameters import SqlBindParameterSet
 
 from ehat.data_table.ehat_table import EhatDataTable
+from ehat.protocols.sql_engine_features import SqlEngineFeatures
 from ehat.sql.render.sql_plan_renderer import SqlPlanRenderer
 from ehat_semantic_interfaces.enum_extension import assert_values_exhausted
 from ehat_semantic_interfaces.type_enums.time_granularity import TimeGranularity
@@ -47,6 +48,30 @@ class SqlEngine(Enum):
             return {TimeGranularity.NANOSECOND}
         elif self is SqlEngine.CLICKHOUSE:
             return {TimeGranularity.NANOSECOND, TimeGranularity.MICROSECOND}
+        else:
+            assert_values_exhausted(self)
+
+    @property
+    def features(self) -> SqlEngineFeatures:
+        """What this engine can do, and whether ehat's optimizers were tested on it."""
+        if self is SqlEngine.BIGQUERY:
+            return SqlEngineFeatures(
+                has_tested_optimizers=True,
+                use_column_alias_in_group_by=True,
+                # It can't partition by a FLOAT64.
+                can_partition_by_any_type=False,
+            )
+        elif self is SqlEngine.CLICKHOUSE:
+            return SqlEngineFeatures(
+                has_tested_optimizers=True, has_ambiguous_alias_resolution=True, empty_sum_is_null=False
+            )
+        elif self is SqlEngine.DATABRICKS:
+            # Tested on open-source Spark.
+            return SqlEngineFeatures(has_tested_optimizers=True)
+        elif self is SqlEngine.DUCKDB or self is SqlEngine.POSTGRES or self is SqlEngine.SNOWFLAKE:
+            return SqlEngineFeatures(has_tested_optimizers=True)
+        elif self is SqlEngine.REDSHIFT:
+            return SqlEngineFeatures()
         else:
             assert_values_exhausted(self)
 

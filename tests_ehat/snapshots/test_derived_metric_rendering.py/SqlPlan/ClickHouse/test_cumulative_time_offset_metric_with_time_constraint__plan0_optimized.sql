@@ -7,7 +7,7 @@ WITH filtered_fct_bookings AS (
     toStartOfDay(ds) AS metric_time__day
     , guest_id AS __bookers
   FROM ***************************.fct_bookings
-  WHERE toStartOfDay(ds) BETWEEN '2019-12-15' AND '2020-01-02'
+  WHERE toStartOfDay(ds) BETWEEN '2019-12-15' AND '2019-12-31'
 )
 
 , filtered_mf_time_spine AS (
@@ -21,7 +21,7 @@ WITH filtered_fct_bookings AS (
   SELECT
     ds AS metric_time__day
   FROM ***************************.mf_time_spine
-  WHERE ds BETWEEN '2019-12-17' AND '2020-01-02'
+  WHERE ds BETWEEN '2019-12-17' AND '2019-12-31'
 )
 
 , distinct_day AS (
