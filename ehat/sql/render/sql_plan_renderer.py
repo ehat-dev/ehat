@@ -4,7 +4,6 @@ import logging
 import textwrap
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from string import Template
 from typing import List, Optional, Sequence
 
 from ehat_semantics.sql.sql_bind_parameters import SqlBindParameterSet
@@ -19,7 +18,6 @@ from ehat.sql.render.expr_renderer import (
     SqlExpressionRenderResult,
 )
 from ehat.sql.render.rendering_constants import SqlRenderingConstants
-from ehat.sql.sql_ctas_node import SqlCreateTableAsNode
 from ehat.sql.sql_cte_node import SqlCteNode
 from ehat.sql.sql_plan import (
     SqlPlan,
@@ -403,26 +401,6 @@ class DefaultSqlPlanRenderer(SqlPlanRenderer):
         return SqlPlanRenderResult(
             sql=node.select_query.rstrip(),
             bind_parameter_set=SqlBindParameterSet(),
-        )
-
-    def visit_create_table_as_node(self, node: SqlCreateTableAsNode) -> SqlPlanRenderResult:  # noqa: D102
-        inner_sql_render_result = node.parent_node.accept(self)
-        inner_sql = inner_sql_render_result.sql
-        # Using a substitution since inner_sql can have multiple lines, and then dedent() wouldn't dent due to the
-        # short line.
-        sql = Template(
-            textwrap.dedent(
-                f"""\
-                CREATE {node.sql_table.table_type.value.upper()} {node.sql_table.sql} AS (
-                $inner_sql
-                )
-                """
-            ).rstrip()
-        ).substitute({"inner_sql": ehat_indent(inner_sql, indent_prefix=SqlRenderingConstants.INDENT)})
-
-        return SqlPlanRenderResult(
-            sql=sql,
-            bind_parameter_set=inner_sql_render_result.bind_parameter_set,
         )
 
     @property

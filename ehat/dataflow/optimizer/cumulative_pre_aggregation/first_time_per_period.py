@@ -19,7 +19,7 @@ from ehat.dataflow.nodes.join_over_time import JoinOverTimeRangeNode
 from ehat.dataflow.nodes.join_to_base import JoinOnEntitiesNode
 from ehat.dataflow.nodes.where_filter import WhereFilterNode
 from ehat.dataflow.nodes.window_reaggregation_node import WindowReaggregationNode
-from ehat.dataflow.optimizer.cumulative_pre_aggregation.filter_columns import extract_unqualified_column_names
+from ehat.plan_conversion.sql_expression_safety import extract_unqualified_column_names
 
 logger = logging.getLogger(__name__)
 

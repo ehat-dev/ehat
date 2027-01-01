@@ -92,27 +92,14 @@ WITH fct_bookings_rows AS (
     , fct_bookings_rows.booking__is_instant
 )
 
-, every_two_days_bookers_by_month_and_more AS (
-  -- Window Function for Metric Re-aggregation
-  SELECT
-    metric_time__month
-    , booking__is_instant
-    , FIRST_VALUE(every_two_days_bookers) OVER (
-      PARTITION BY
-        booking__is_instant
-        , metric_time__month
-      ORDER BY metric_time__day
-      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-    ) AS every_two_days_bookers
-  FROM every_two_days_bookers_by_day_month_and_more
-)
-
-SELECT
+SELECT DISTINCT
   metric_time__month
   , booking__is_instant
-  , every_two_days_bookers
-FROM every_two_days_bookers_by_month_and_more
-GROUP BY
-  metric_time__month
-  , booking__is_instant
-  , every_two_days_bookers
+  , FIRST_VALUE(every_two_days_bookers) OVER (
+    PARTITION BY
+      booking__is_instant
+      , metric_time__month
+    ORDER BY metric_time__day
+    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+  ) AS every_two_days_bookers
+FROM every_two_days_bookers_by_day_month_and_more

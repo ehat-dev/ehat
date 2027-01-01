@@ -19,25 +19,16 @@ WITH filtered_mf_time_spine AS (
     DATE_TRUNC('day', ds) AS metric_time__day
     , SUM(1) AS __bookings_fill_nulls_with_0
   FROM ***************************.fct_bookings
-  WHERE DATE_TRUNC('day', ds) BETWEEN '2020-01-03' AND '2020-01-05'
+  WHERE ds >= '2020-01-03' AND ds < '2020-01-06'
   GROUP BY
     DATE_TRUNC('day', ds)
 )
 
-, filtered_bookings_fill_nulls_with_0_by_day AS (
-  -- Join to Time Spine Dataset
-  SELECT
-    filtered_mf_time_spine.metric_time__day AS metric_time__day
-    , bookings_fill_nulls_with_0_by_day.__bookings_fill_nulls_with_0 AS __bookings_fill_nulls_with_0
-  FROM filtered_mf_time_spine
-  LEFT OUTER JOIN
-    bookings_fill_nulls_with_0_by_day
-  ON
-    filtered_mf_time_spine.metric_time__day = bookings_fill_nulls_with_0_by_day.metric_time__day
-  WHERE filtered_mf_time_spine.metric_time__day BETWEEN '2020-01-03' AND '2020-01-05'
-)
-
 SELECT
-  metric_time__day
-  , COALESCE(__bookings_fill_nulls_with_0, 0) AS bookings_fill_nulls_with_0
-FROM filtered_bookings_fill_nulls_with_0_by_day
+  filtered_mf_time_spine.metric_time__day AS metric_time__day
+  , COALESCE(bookings_fill_nulls_with_0_by_day.__bookings_fill_nulls_with_0, 0) AS bookings_fill_nulls_with_0
+FROM filtered_mf_time_spine
+LEFT OUTER JOIN
+  bookings_fill_nulls_with_0_by_day
+ON
+  filtered_mf_time_spine.metric_time__day = bookings_fill_nulls_with_0_by_day.metric_time__day

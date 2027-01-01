@@ -7,6 +7,7 @@ from ehat_semantic_interfaces.call_parameter_sets import (
     ParseJinjaObjectException,
 )
 from ehat_semantic_interfaces.enum_extension import assert_values_exhausted
+from ehat_semantic_interfaces.naming.dundered import StructuredDunderedName
 from ehat_semantic_interfaces.parsing.text_input.ti_description import (
     ObjectBuilderItemDescription,
     QueryItemType,
@@ -18,6 +19,7 @@ from ehat_semantic_interfaces.parsing.text_input.valid_method import (
     ConfiguredValidMethodMapping,
     ValidMethodMapping,
 )
+from ehat_semantic_interfaces.parsing.where_filter.exists_template import ExistsTemplate
 from ehat_semantic_interfaces.parsing.where_filter.parameter_set_factory import (
     ParameterSetFactory,
     QueryItemLocation,
@@ -57,13 +59,14 @@ class JinjaObjectParser:
             if query_item_location == QueryItemLocation.ORDER_BY
             else ConfiguredValidMethodMapping.DEFAULT_MAPPING
         )
+        exists_template = ExistsTemplate.parse(where_sql_template)
         descriptions = JinjaObjectParser.parse_item_descriptions(
-            where_sql_template, valid_method_mapping=valid_method_mapping
+            exists_template.render(("TRUE",) * len(exists_template.calls)), valid_method_mapping=valid_method_mapping
         )
 
         """
-        Dimensions that are created with a grain or date_part parameter, for instance Dimension(...).grain(...), are
-        added to time_dimension_call_parameter_sets otherwise they are add to dimension_call_parameter_sets
+        Dimensions with a grain or date_part, for instance Dimension(...).grain(...) or Dimension('metric_time__month'),
+        are added to time_dimension_call_parameter_sets. Otherwise, they are added to dimension_call_parameter_sets.
         """
         dimension_call_parameter_sets = []
         time_dimension_call_parameter_sets = []
@@ -74,7 +77,10 @@ class JinjaObjectParser:
             item_type = description.item_type
 
             if item_type is QueryItemType.DIMENSION:
-                if description.time_granularity_name or description.date_part_name:
+                grain_in_name = StructuredDunderedName.parse_name(
+                    name=description.item_name, custom_granularity_names=custom_granularity_names
+                ).time_granularity
+                if grain_in_name or description.time_granularity_name or description.date_part_name:
                     time_dimension_call_parameter_sets.append(
                         ParameterSetFactory.create_time_dimension(
                             time_dimension_name=description.item_name,
@@ -129,4 +135,5 @@ class JinjaObjectParser:
             time_dimension_call_parameter_sets=tuple(time_dimension_call_parameter_sets),
             entity_call_parameter_sets=tuple(entity_call_parameter_sets),
             metric_call_parameter_sets=tuple(metric_call_parameter_sets),
+            exists_call_parameter_sets=exists_template.calls,
         )

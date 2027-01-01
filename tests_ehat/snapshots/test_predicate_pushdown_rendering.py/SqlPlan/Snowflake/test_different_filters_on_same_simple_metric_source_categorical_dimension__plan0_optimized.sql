@@ -12,20 +12,14 @@ docstring:
   the source input for the latter input must NOT have the filter applied to it.
 sql_engine: Snowflake
 ---
+-- Read Elements From Semantic Model 'bookings_source'
+-- Metric Time Dimension 'ds'
 SELECT
-  metric_time__day
-  , CAST(average_booking_value AS DOUBLE) / CAST(NULLIF(max_booking_value, 0) AS DOUBLE) AS instant_booking_fraction_of_max_value
-FROM (
-  -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
-  SELECT
-    DATE_TRUNC('day', ds) AS metric_time__day
-    , AVG(CASE
-      WHEN is_instant
-        THEN booking_value
-    END) AS average_booking_value
-    , MAX(booking_value) AS max_booking_value
-  FROM ***************************.fct_bookings
-  GROUP BY
-    DATE_TRUNC('day', ds)
-) fct_bookings_by_day
+  DATE_TRUNC('day', ds) AS metric_time__day
+  , CAST(AVG(CASE
+    WHEN is_instant
+      THEN booking_value
+  END) AS DOUBLE) / CAST(NULLIF(MAX(booking_value), 0) AS DOUBLE) AS instant_booking_fraction_of_max_value
+FROM ***************************.fct_bookings
+GROUP BY
+  DATE_TRUNC('day', ds)

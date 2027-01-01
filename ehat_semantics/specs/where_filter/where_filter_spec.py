@@ -10,6 +10,7 @@ from ehat_semantics.semantic_graph.attribute_resolution.group_by_item_set import
 from ehat_semantics.specs.instance_spec import LinkableInstanceSpec
 from ehat_semantics.specs.linkable_spec_set import LinkableSpecSet
 from ehat_semantics.specs.spec_set import InstanceSpecSet
+from ehat_semantics.specs.where_filter.exists_match import ExistsMatch
 from ehat_semantics.sql.sql_bind_parameters import SqlBindParameterSet
 
 from ehat_semantic_interfaces.dataclass_serialization import SerializableDataclass
@@ -48,8 +49,11 @@ class WhereFilterSpec(SerializableDataclass):
     where_sql: str
     bind_parameters: SqlBindParameterSet
     element_set: GroupByItemSet
+    # `where_sql` has a column for each of these. The entities to match are in `element_set`.
+    exists_matches: Tuple[ExistsMatch, ...] = ()
     # `where_sql` split at the names of the columns, e.g. ("", "listing__country", " == 'US'"). The names are the items at
-    # odd positions. Empty if there are no columns, or if it's not certain that each name is used as a column.
+    # odd positions. Empty if there are no columns, if it's not certain that each name is used as a column, or if there's
+    # an `EXISTS`.
     where_sql_split_at_columns: Tuple[str, ...] = field(default=(), compare=False, repr=False)
 
     @cached_property

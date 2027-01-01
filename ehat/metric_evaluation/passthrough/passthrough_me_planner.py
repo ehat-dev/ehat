@@ -491,11 +491,6 @@ class PassThroughMetricEvaluationPlanner(MetricEvaluationPlanner):
                 )
         return row_sources
 
-    @staticmethod
-    def _metric_spec_allows_passthrough(metric_spec: MetricSpec) -> bool:
-        """Return whether a metric spec can be safely passed through by a derived metric query node."""
-        return metric_spec.offset_window is None and metric_spec.offset_to_grain is None and metric_spec.alias is None
-
     def _generate_subplan_for_recursive_metrics_at_single_level(
         self,
         output_query_elements: OrderedSet[MetricQueryElement],
@@ -554,16 +549,14 @@ class PassThroughMetricEvaluationPlanner(MetricEvaluationPlanner):
                 )
 
             passthrough_metric_specs: FrozenOrderedSet[MetricSpec] = FrozenOrderedSet()
-            computed_metric_spec = output_query_element.metric_spec
-
-            if self._metric_spec_allows_passthrough(computed_metric_spec):
+            # A time offset applies to all metrics of the query node.
+            if not output_query_element.metric_spec.has_time_offset:
                 passthrough_metric_specs = FrozenOrderedSet(
                     passthrough_metric_spec
                     for passthrough_metric_spec in itertools.chain.from_iterable(
                         input_node.output_metric_specs
                         for input_node in find_best_query_set_result.input_query_node_to_fulfilled_query_elements
                     )
-                    if self._metric_spec_allows_passthrough(passthrough_metric_spec)
                 )
             derived_metrics_node = DerivedMetricsQueryNode.create(
                 computed_metric_specs=[output_query_element.metric_spec],
@@ -579,7 +572,11 @@ class PassThroughMetricEvaluationPlanner(MetricEvaluationPlanner):
                 fulfilled_query_elements,
             ) in find_best_query_set_result.input_query_node_to_fulfilled_query_elements.items():
                 for input_metric_spec in input_query_node.output_metric_specs:
-                    if input_metric_spec in passthrough_metric_specs:
+                    # Several inputs can have the same metric. One of them is enough.
+                    if (
+                        input_metric_spec in passthrough_metric_specs
+                        and input_metric_spec not in passthrough_metric_specs_with_edge_added
+                    ):
                         edges.add(
                             MetricQueryDependencyEdge.create(
                                 target_node=derived_metrics_node,

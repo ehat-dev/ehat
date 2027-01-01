@@ -28,6 +28,8 @@ class JoinOverTimeRangeNode(DataflowPlanNode):
         last_time_only: If set, join only the last time in the time spine that is in the time range and passes
             `time_spine_filter_specs`.
         time_spine_filter_specs: Filters on `queried_agg_time_dimension_specs` that are applied to the time spine.
+        accumulate_first: If set, calculate the running totals of each group before the join. Then each time is joined to
+            one row per group instead of to all earlier rows. The parent must have one row per time and group.
 
     An optional second parent has the distinct times of the first one. With it, the time range is matched to those few
     times, and rows are then joined with `=`. That returns the same rows, but engines are slow at joining many rows by
@@ -44,6 +46,7 @@ class JoinOverTimeRangeNode(DataflowPlanNode):
     time_range_constraint: Optional[TimeRangeConstraint]
     last_time_only: bool
     time_spine_filter_specs: Tuple[WhereFilterSpec, ...]
+    accumulate_first: bool
 
     def __post_init__(self) -> None:  # noqa: D105
         super().__post_init__()
@@ -59,6 +62,7 @@ class JoinOverTimeRangeNode(DataflowPlanNode):
         last_time_only: bool = False,
         time_spine_filter_specs: Tuple[WhereFilterSpec, ...] = (),
         source_times_node: Optional[DataflowPlanNode] = None,
+        accumulate_first: bool = False,
         first_times_node: Optional[DataflowPlanNode] = None,
     ) -> JoinOverTimeRangeNode:
         if window and grain_to_date:
@@ -75,6 +79,7 @@ class JoinOverTimeRangeNode(DataflowPlanNode):
             time_range_constraint=time_range_constraint,
             last_time_only=last_time_only,
             time_spine_filter_specs=time_spine_filter_specs,
+            accumulate_first=accumulate_first,
         )
 
     @classmethod
@@ -118,6 +123,8 @@ class JoinOverTimeRangeNode(DataflowPlanNode):
             displayed_properties += (DisplayedProperty("last_time_only", self.last_time_only),)
         if self.time_spine_filter_specs:
             displayed_properties += (DisplayedProperty("time_spine_filter_specs", self.time_spine_filter_specs),)
+        if self.accumulate_first:
+            displayed_properties += (DisplayedProperty("accumulate_first", self.accumulate_first),)
         return displayed_properties
 
     def functionally_identical(self, other_node: DataflowPlanNode) -> bool:  # noqa: D102
@@ -129,6 +136,7 @@ class JoinOverTimeRangeNode(DataflowPlanNode):
             and other_node.queried_agg_time_dimension_specs == self.queried_agg_time_dimension_specs
             and other_node.last_time_only == self.last_time_only
             and other_node.time_spine_filter_specs == self.time_spine_filter_specs
+            and other_node.accumulate_first == self.accumulate_first
         )
 
     def with_new_parents(self, new_parent_nodes: Sequence[DataflowPlanNode]) -> JoinOverTimeRangeNode:  # noqa: D102
@@ -142,5 +150,6 @@ class JoinOverTimeRangeNode(DataflowPlanNode):
             last_time_only=self.last_time_only,
             time_spine_filter_specs=self.time_spine_filter_specs,
             source_times_node=new_parent_nodes[1] if len(new_parent_nodes) > 1 else None,
+            accumulate_first=self.accumulate_first,
             first_times_node=new_parent_nodes[2] if len(new_parent_nodes) > 2 else None,
         )

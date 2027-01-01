@@ -22,7 +22,6 @@ from ehat.dataflow.builder.aggregation_helper import NullFillValueMapping
 from ehat.dataflow.dataflow_plan import DataflowPlan, DataflowPlanNode
 from ehat.dataflow.dataflow_plan_visitor import DataflowPlanNodeVisitorWithDefaultHandler
 from ehat.dataflow.nodes.aggregate_simple_metric_inputs import AggregateSimpleMetricInputsNode
-from ehat.dataflow.nodes.compute_metrics import ComputeMetricsNode
 from ehat.dataflow.nodes.constrain_time import ConstrainTimeRangeNode
 from ehat.dataflow.nodes.filter_elements import SelectorNode
 from ehat.dataflow.nodes.join_over_time import JoinOverTimeRangeNode
@@ -33,10 +32,10 @@ from ehat.dataflow.nodes.read_sql_source import ReadSqlSourceNode
 from ehat.dataflow.nodes.semi_additive_join import SemiAdditiveJoinNode
 from ehat.dataflow.nodes.where_filter import WhereFilterNode
 from ehat.dataflow.nodes.window_reaggregation_node import WindowReaggregationNode
-from ehat.dataflow.optimizer.cumulative_pre_aggregation.filter_columns import extract_unqualified_column_names
 from ehat.dataflow.optimizer.cumulative_pre_aggregation.first_time_per_period import join_first_time_per_period_only
 from ehat.dataflow.optimizer.dataflow_plan_optimizer import DataflowPlanOptimizer
 from ehat.dataset.dataset_classes import DataSet
+from ehat.plan_conversion.sql_expression_safety import extract_unqualified_column_names
 from ehat.plan_conversion.to_sql_plan.dataflow_to_subquery import DataflowNodeToSqlSubqueryVisitor
 from ehat.plan_conversion.to_sql_plan.sql_join_builder import SqlPlanJoinBuilder
 from ehat_semantic_interfaces.naming.keywords import METRIC_TIME_ELEMENT_NAME
@@ -190,47 +189,6 @@ class _SourceSubgraphValidator(DataflowPlanNodeVisitorWithDefaultHandler[_Source
         return node.parent_node.accept(self)
 
 
-class _JoinTargetSafetyChecker(DataflowPlanNodeVisitorWithDefaultHandler[bool]):
-    """Returns True iff a `JoinDescription.join_node` subgraph is safe to push below `JoinOverTimeRangeNode`.
-
-    Rejects subgraphs containing:
-      - `ComputeMetricsNode` (group-by `Metric()` filter subqueries)
-      - `JoinOnEntitiesNode` carrying any `validity_window` (multi-hop SCD Type II joins)
-      - `JoinOverTimeRangeNode` (nested cumulative subgraphs)
-    """
-
-    def __init__(self) -> None:
-        """Initializer."""
-        self._cache: Dict[DataflowPlanNode, bool] = {}
-
-    def is_safe(self, node: DataflowPlanNode) -> bool:
-        """Return whether `node` and all its ancestors are safe to push pre-range."""
-        cached = self._cache.get(node)
-        if cached is not None:
-            return cached
-        result = node.accept(self)
-        self._cache[node] = result
-        return result
-
-    @override
-    def _default_handler(self, node: DataflowPlanNode) -> bool:
-        return all(self.is_safe(parent) for parent in node.parent_nodes)
-
-    @override
-    def visit_compute_metrics_node(self, node: ComputeMetricsNode) -> bool:
-        return False
-
-    @override
-    def visit_join_over_time_range_node(self, node: JoinOverTimeRangeNode) -> bool:
-        return False
-
-    @override
-    def visit_join_on_entities_node(self, node: JoinOnEntitiesNode) -> bool:
-        if any(target.validity_window is not None for target in node.join_targets):
-            return False
-        return all(self.is_safe(parent) for parent in node.parent_nodes)
-
-
 @dataclass(frozen=True)
 class _ExtractedCumulativeChain:
     """Linear chain between `AggregateSimpleMetricInputsNode` and `JoinOverTimeRangeNode`."""
@@ -287,7 +245,7 @@ class CumulativePreAggregationOptimizer(
           <- [WhereFilterNode (time / SCD / custom-grain filters)]
           <- [SelectorNode]
           <- [JoinToCustomGranularityNode]
-          <- [JoinOnEntitiesNode (SCD / metric-subquery joins)]
+          <- [JoinOnEntitiesNode (joins that depend on the time)]
           <- JoinOverTimeRangeNode
           <- [AggregateSimpleMetricInputsNode (empty null_fill_value_mapping)]
           <- [SelectorNode (pre-agg grain specs)]
@@ -315,7 +273,6 @@ class CumulativePreAggregationOptimizer(
         self._column_association_resolver = column_association_resolver
         self._classifier = _ChainStepClassifier()
         self._source_validator = _SourceSubgraphValidator()
-        self._join_safety_checker = _JoinTargetSafetyChecker()
         self._node_to_optimized: Dict[DataflowPlanNode, DataflowPlanNode] = {}
         self._working_resolver: DataflowNodeToSqlSubqueryVisitor = node_data_set_resolver
 
@@ -525,14 +482,11 @@ class CumulativePreAggregationOptimizer(
         )
 
     def _is_join_target_pushable(self, join_target: JoinDescription) -> bool:
-        """Returns True iff `join_target` can safely execute before `JoinOverTimeRangeNode`."""
-        if join_target.join_type not in _SAFE_PUSHABLE_JOIN_TYPES or join_target.join_on_entity is None:
-            return False
-        if join_target.validity_window is not None:
-            return False
-        if len(join_target.join_on_partition_time_dimensions) > 0:
-            return False
-        return self._join_safety_checker.is_safe(join_target.join_node)
+        """Returns True iff `join_target` can safely execute before `JoinOverTimeRangeNode`.
+
+        Only the condition of the join matters. What is joined, e.g. a metric in a filter, is the same for every time.
+        """
+        return join_target.validity_window is None and len(join_target.join_on_partition_time_dimensions) == 0
 
     def _local_unique_entity_references(
         self,
@@ -582,8 +536,6 @@ class CumulativePreAggregationOptimizer(
         pre_range_available_spec_set: FrozenSet[InstanceSpec],
     ) -> bool:
         """Returns True iff a fully tracked `filter_spec` can safely execute before `JoinOverTimeRangeNode`."""
-        if len(filter_spec.linkable_spec_set.group_by_metric_specs) > 0:
-            return False
         for time_spec in filter_spec.linkable_spec_set.time_dimension_specs:
             if time_spec.has_custom_grain:
                 return False
@@ -879,8 +831,30 @@ class CumulativePreAggregationOptimizer(
             )
 
         # Rebuild JoinOverTimeRangeNode and verify preserved SCD `metric_time` spec matches the original plan.
+        range_node = chain.join_over_time_range_node
+        time_specs = range_node.queried_agg_time_dimension_specs
+        # A week can be in two months, and then a group has two rows for that week. A day is always in one of each.
+        has_one_row_per_time = len(time_specs) == 1 or any(
+            spec.base_granularity_sort_key <= TimeGranularity.DAY.to_int() for spec in time_specs
+        )
+        # Every earlier row counts in an all-time total, so those are added up once instead of again for each time. Without
+        # groups there is only one row per time, so that isn't worth another step.
+        accumulate_first = (
+            range_node.window is None
+            and range_node.grain_to_date is None
+            and has_one_row_per_time
+            and any(spec not in replaced_agg_time_specs for spec in pre_agg_specs.linkable_specs)
+        )
         post_node: DataflowPlanNode = (
-            chain.join_over_time_range_node.with_new_parents((base_node,))
+            JoinOverTimeRangeNode.create(
+                parent_node=base_node,
+                queried_agg_time_dimension_specs=range_node.queried_agg_time_dimension_specs,
+                window=range_node.window,
+                grain_to_date=range_node.grain_to_date,
+                time_range_constraint=range_node.time_range_constraint,
+                time_spine_filter_specs=range_node.time_spine_filter_specs,
+                accumulate_first=accumulate_first,
+            )
             if should_pre_aggregate
             else self._add_source_times(chain.join_over_time_range_node, base_node)
         )
@@ -924,7 +898,6 @@ class CumulativePreAggregationOptimizer(
     @override
     def optimize(self, dataflow_plan: DataflowPlan) -> DataflowPlan:
         self._node_to_optimized = {}
-        self._join_safety_checker = _JoinTargetSafetyChecker()
         # Use a copied resolver so speculative dataset inspections never pollute the shared LRU cache.
         self._working_resolver = self._node_data_set_resolver.copy()
         optimized_sink = dataflow_plan.sink_node.accept(self)
