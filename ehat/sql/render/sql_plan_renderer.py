@@ -22,6 +22,7 @@ from ehat.sql.render.expr_renderer import (
     DefaultSqlExpressionRenderer,
     SqlExpressionRenderer,
     SqlExpressionRenderResult,
+    render_clause,
 )
 from ehat.sql.render.rendering_constants import SqlRenderingConstants
 from ehat.sql.sql_ctas_node import SqlCreateTableAsNode
@@ -284,35 +285,14 @@ class DefaultSqlPlanRenderer(SqlPlanRenderer):
         return SqlPlanRenderResult(where_section, where_expression_render_result.bind_parameter_set)
 
     def _render_group_by_section(self, group_by_columns: Sequence[SqlSelectColumn]) -> Optional[SqlPlanRenderResult]:
-        """Convert the group by columns into a "GROUP BY" section.
-
-        e.g.
-        GROUP BY
-          a.ds
-
-        Returns a tuple of the "GROUP BY" section as a string and the associated execution parameters.
-        """
+        """Convert the group by columns into a "GROUP BY" section, e.g. `GROUP BY a.ds, a.country`."""
         if len(group_by_columns) == 0:
             return None
-
-        group_by_section_lines: List[str] = []
-        params = SqlBindParameterSet()
-        first = True
-        for group_by_column in group_by_columns:
-            group_by_expr_rendered = self.EXPR_RENDERER.render_group_by_expr(group_by_column)
-            params = params.merge(group_by_expr_rendered.bind_parameter_set)
-            if first:
-                first = False
-                group_by_section_lines.append("GROUP BY")
-                group_by_section_lines.append(
-                    textwrap.indent(group_by_expr_rendered.sql, prefix=SqlRenderingConstants.INDENT)
-                )
-            else:
-                group_by_section_lines.append(
-                    textwrap.indent(f", {group_by_expr_rendered.sql}", prefix=SqlRenderingConstants.INDENT)
-                )
-
-        return SqlPlanRenderResult("\n".join(group_by_section_lines), params)
+        rendered = tuple(self.EXPR_RENDERER.render_group_by_expr(column) for column in group_by_columns)
+        return SqlPlanRenderResult(
+            sql=render_clause("GROUP BY", [x.sql for x in rendered]),
+            bind_parameter_set=SqlBindParameterSet.merge_iterable([x.bind_parameter_set for x in rendered]),
+        )
 
     def _render_order_by_section(self, order_bys: Sequence[SqlOrderByDescription]) -> Optional[SqlPlanRenderResult]:
         """Convert the group by columns into a "GROUP BY" section.

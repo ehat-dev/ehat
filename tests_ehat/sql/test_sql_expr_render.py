@@ -13,6 +13,7 @@ from ehat_semantics.sql.sql_exprs import (
     SqlArithmeticExpression,
     SqlArithmeticOperator,
     SqlBetweenExpression,
+    SqlCaseExpression,
     SqlCastToTimestampExpression,
     SqlColumnReference,
     SqlColumnReferenceExpression,
@@ -148,7 +149,12 @@ def test_null_expr(default_expr_renderer: DefaultSqlExpressionRenderer) -> None:
         (SqlLogicalOperator.AND, "a = 1 or b = 2", "foo AND (a = 1 or b = 2)"),
         (SqlLogicalOperator.AND, "a XOR b", "foo AND (a XOR b)"),
         (SqlLogicalOperator.AND, "a ? b : c", "foo AND (a ? b : c)"),
+        (SqlLogicalOperator.AND, "a = 1OR b = 2", "foo AND (a = 1OR b = 2)"),
+        (SqlLogicalOperator.AND, "a = 1 AS b", "foo AND (a = 1 AS b)"),
         (SqlLogicalOperator.AND, "a = 1 -- b", "foo\n  AND (\n    a = 1 -- b\n  )"),
+        (SqlLogicalOperator.AND, "a = 1 # b", "foo\n  AND (\n    a = 1 # b\n  )"),
+        (SqlLogicalOperator.AND, "a = 1 // b", "foo\n  AND (\n    a = 1 // b\n  )"),
+        (SqlLogicalOperator.AND, "a = 'b\nc'", "foo\n  AND (\na = 'b\nc'\n)"),
         (SqlLogicalOperator.AND, "a = 1\nOR b = 2", "foo\n  AND (\n    a = 1\n    OR b = 2\n  )"),
         (SqlLogicalOperator.OR, "1 < 2", "foo OR 1 < 2"),
         (SqlLogicalOperator.OR, "a = 1 AND b = 2", "foo OR (a = 1 AND b = 2)"),
@@ -178,7 +184,10 @@ def test_nested_conditions(default_expr_renderer: DefaultSqlExpressionRenderer) 
     """An AND in an AND needs no parentheses, but an OR in an AND does."""
     a, b, c = (SqlStringExpression.create(name * 30, requires_parenthesis=False) for name in "abc")
     a_and_b = SqlLogicalExpression.create(SqlLogicalOperator.AND, (a, b))
-    b_or_c = SqlLogicalExpression.create(SqlLogicalOperator.OR, (b, c, a))
+    # An operator with only one condition has no meaning.
+    b_or_c = SqlLogicalExpression.create(
+        SqlLogicalOperator.OR, (SqlLogicalExpression.create(SqlLogicalOperator.OR, (b, c, a)),)
+    )
     actual = default_expr_renderer.render_sql_expr(
         SqlLogicalExpression.create(SqlLogicalOperator.AND, (a_and_b, b_or_c))
     ).sql
@@ -194,6 +203,20 @@ def test_nested_conditions(default_expr_renderer: DefaultSqlExpressionRenderer) 
     )
     if actual != expected_sql:
         pytest.fail(f"Expected:\n{expected_sql}\n\nGot:\n{actual}")
+
+
+def test_comment_in_case(default_expr_renderer: DefaultSqlExpressionRenderer) -> None:
+    """A short CASE is on one line, unless a comment would hide the rest of it."""
+    fare = SqlStringExpression.create("fare", requires_parenthesis=False)
+    for condition, expected_sql in (
+        ("a = 1", "CASE WHEN a = 1 THEN fare END"),
+        ("a = 1 # b", "CASE\n  WHEN a = 1 # b\n    THEN fare\nEND"),
+    ):
+        actual = default_expr_renderer.render_sql_expr(
+            SqlCaseExpression.create({SqlStringExpression.create(condition): fare})
+        ).sql
+        if actual != expected_sql:
+            pytest.fail(f"Expected:\n{expected_sql}\n\nGot:\n{actual}")
 
 
 def test_string_literal_expr(default_expr_renderer: DefaultSqlExpressionRenderer) -> None:  # noqa: D103
