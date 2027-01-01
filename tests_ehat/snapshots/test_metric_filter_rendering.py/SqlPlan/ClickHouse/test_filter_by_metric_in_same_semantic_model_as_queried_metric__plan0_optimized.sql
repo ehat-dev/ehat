@@ -20,13 +20,8 @@ FROM (
   FROM (
     SELECT
       subq_29.guest__booking_value AS guest__booking_value
-      , subq_23.__bookers AS bookers
-    FROM (
-      SELECT
-        guest
-        , __bookers
-      FROM sma_28009_cte
-    ) subq_23
+      , sma_28009_cte.__bookers AS bookers
+    FROM sma_28009_cte
     LEFT OUTER JOIN (
       SELECT
         guest
@@ -36,7 +31,7 @@ FROM (
         guest
     ) subq_29
     ON
-      subq_23.guest = subq_29.guest
+      sma_28009_cte.guest = subq_29.guest
   ) subq_31
   WHERE guest__booking_value > 1.00
 ) subq_32

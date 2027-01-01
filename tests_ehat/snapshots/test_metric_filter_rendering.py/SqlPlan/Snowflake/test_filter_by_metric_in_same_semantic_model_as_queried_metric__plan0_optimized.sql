@@ -26,14 +26,8 @@ FROM (
   -- Select: ['__bookers', 'guest__booking_value']
   SELECT
     subq_29.guest__booking_value AS guest__booking_value
-    , subq_23.__bookers AS bookers
-  FROM (
-    -- Read From CTE For node_id=sma_28009
-    SELECT
-      guest
-      , __bookers
-    FROM sma_28009_cte
-  ) subq_23
+    , sma_28009_cte.__bookers AS bookers
+  FROM sma_28009_cte
   LEFT OUTER JOIN (
     -- Read From CTE For node_id=sma_28009
     -- Select: ['__booking_value', 'guest']
@@ -49,6 +43,6 @@ FROM (
       guest
   ) subq_29
   ON
-    subq_23.guest = subq_29.guest
+    sma_28009_cte.guest = subq_29.guest
 ) subq_31
 WHERE guest__booking_value > 1.00

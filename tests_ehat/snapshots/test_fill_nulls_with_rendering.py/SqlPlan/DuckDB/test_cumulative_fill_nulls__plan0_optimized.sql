@@ -5,14 +5,23 @@ sql_engine: DuckDB
 -- Compute Metrics via Expressions
 -- Compute Metrics via Expressions
 -- Write to DataTable
+WITH sma_28009_cte AS (
+  -- Read Elements From Semantic Model 'bookings_source'
+  -- Metric Time Dimension 'ds'
+  SELECT
+    DATE_TRUNC('day', ds) AS metric_time__day
+    , guest_id AS __bookers_fill_nulls_with_0_join_to_timespine
+  FROM ***************************.fct_bookings bookings_source_src_28000
+)
+
 SELECT
-  metric_time__day
+  metric_time__day AS metric_time__day
   , COALESCE(__bookers_fill_nulls_with_0_join_to_timespine, 0) AS every_two_days_bookers_fill_nulls_with_0
 FROM (
   -- Join to Time Spine Dataset
   SELECT
     time_spine_src_28006.ds AS metric_time__day
-    , subq_22.__bookers_fill_nulls_with_0_join_to_timespine AS __bookers_fill_nulls_with_0_join_to_timespine
+    , subq_24.__bookers_fill_nulls_with_0_join_to_timespine AS __bookers_fill_nulls_with_0_join_to_timespine
   FROM ***************************.mf_time_spine time_spine_src_28006
   LEFT OUTER JOIN (
     -- Join Self Over Time Range
@@ -21,19 +30,30 @@ FROM (
     -- Aggregate Inputs for Simple Metrics
     SELECT
       subq_18.ds AS metric_time__day
-      , COUNT(DISTINCT bookings_source_src_28000.guest_id) AS __bookers_fill_nulls_with_0_join_to_timespine
+      , COUNT(DISTINCT sma_28009_cte.__bookers_fill_nulls_with_0_join_to_timespine) AS __bookers_fill_nulls_with_0_join_to_timespine
     FROM ***************************.mf_time_spine subq_18
-    INNER JOIN
-      ***************************.fct_bookings bookings_source_src_28000
+    INNER JOIN (
+      -- Read From CTE For node_id=sma_28009
+      -- Select: ['metric_time__day']
+      SELECT
+        metric_time__day
+      FROM sma_28009_cte
+      GROUP BY
+        metric_time__day
+    ) subq_20
     ON
       (
-        DATE_TRUNC('day', bookings_source_src_28000.ds) <= subq_18.ds
+        subq_20.metric_time__day <= subq_18.ds
       ) AND (
-        DATE_TRUNC('day', bookings_source_src_28000.ds) > subq_18.ds - INTERVAL 2 day
+        subq_20.metric_time__day > subq_18.ds - INTERVAL 2 day
       )
+    INNER JOIN
+      sma_28009_cte
+    ON
+      subq_20.metric_time__day = sma_28009_cte.metric_time__day
     GROUP BY
       subq_18.ds
-  ) subq_22
+  ) subq_24
   ON
-    time_spine_src_28006.ds = subq_22.metric_time__day
-) subq_27
+    time_spine_src_28006.ds = subq_24.metric_time__day
+) subq_29

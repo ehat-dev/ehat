@@ -33,6 +33,7 @@ from ehat.dataflow.nodes.join_to_base import JoinDescription, JoinOnEntitiesNode
 from ehat.dataflow.nodes.join_to_custom_granularity import JoinToCustomGranularityNode
 from ehat.dataflow.nodes.metric_time_transform import MetricTimeDimensionTransformNode
 from ehat.dataflow.nodes.read_sql_source import ReadSqlSourceNode
+from ehat.dataflow.nodes.semi_additive_join import SemiAdditiveJoinNode
 from ehat.dataflow.nodes.where_filter import WhereFilterNode
 from ehat.dataflow.optimizer.dataflow_plan_optimizer import DataflowPlanOptimizer
 from ehat.dataset.dataset_classes import DataSet
@@ -40,7 +41,7 @@ from ehat.plan_conversion.to_sql_plan.dataflow_to_subquery import DataflowNodeTo
 from ehat.plan_conversion.to_sql_plan.sql_join_builder import SqlPlanJoinBuilder
 from ehat_semantic_interfaces.naming.keywords import METRIC_TIME_ELEMENT_NAME
 from ehat_semantic_interfaces.references import EntityReference, SemanticModelReference
-from ehat_semantic_interfaces.type_enums import AggregationType, EntityType
+from ehat_semantic_interfaces.type_enums import AggregationType, EntityType, TimeGranularity
 
 logger = logging.getLogger(__name__)
 
@@ -471,6 +472,106 @@ class CumulativePreAggregationOptimizer(
         self._node_to_optimized[node] = result
         return result
 
+    @override
+    def visit_join_over_time_range_node(self, node: JoinOverTimeRangeNode) -> DataflowPlanNode:
+        memoized = self._node_to_optimized.get(node)
+        if memoized is not None:
+            return memoized
+        result = self._add_source_times(node, node.parent_node.accept(self))
+        self._node_to_optimized[node] = result
+        return result
+
+    @staticmethod
+    def _add_source_times(node: JoinOverTimeRangeNode, new_parent: DataflowPlanNode) -> JoinOverTimeRangeNode:
+        """Match the time range to the distinct days of `new_parent` instead of to every row.
+
+        Times finer than a day can be as numerous as the rows, so those are left as they are.
+        """
+        time_spec = min(node.queried_agg_time_dimension_specs, key=lambda spec: spec.base_granularity_sort_key)
+        if time_spec.base_granularity is None or time_spec.base_granularity.to_int() < TimeGranularity.DAY.to_int():
+            return node if new_parent is node.parent_node else node.with_new_parents((new_parent,))
+        source_times_node = SelectorNode.create(
+            parent_node=new_parent,
+            include_specs=InstanceSpecSet.create_from_specs((time_spec,)),
+            distinct=True,
+        )
+        return node.with_new_parents((new_parent, source_times_node))
+
+    @override
+    def visit_semi_additive_join_node(self, node: SemiAdditiveJoinNode) -> DataflowPlanNode:
+        memoized = self._node_to_optimized.get(node)
+        if memoized is not None:
+            return memoized
+
+        optimized_node = self._default_handler(node)
+        if (
+            node.agg_by_function is not AggregationType.MAX
+            or node.entity_references
+            or node.queried_time_dimension_specs
+        ):
+            return optimized_node
+
+        result = self._join_last_time_only(optimized_node.parent_nodes[0], node.time_dimension_spec) or optimized_node
+        self._node_to_optimized[node] = result
+        return result
+
+    def _join_last_time_only(
+        self,
+        node: DataflowPlanNode,
+        time_spec: TimeDimensionSpec,
+        time_filter_specs: Tuple[WhereFilterSpec, ...] = (),
+    ) -> Optional[DataflowPlanNode]:
+        """Return `node` with only the rows at the latest `time_spec`, by choosing that time before the range join.
+
+        An all-time total on one day includes every row of the days before it, so if any day in the calendar has rows,
+        the last one does too. That day can be found in the calendar alone. `None` is returned when this isn't certain:
+        for a window, for a filter that also depends on the rows, or for a join that could remove the rows of some days.
+        """
+        step = node.accept(self._classifier)
+        range_node = step.join_over_time_range_node
+        if range_node is not None:
+            range_specs = range_node.queried_agg_time_dimension_specs
+            if (
+                range_node.window is not None
+                or range_node.grain_to_date is not None
+                or time_spec not in range_specs
+                or time_spec.base_granularity_sort_key > min(spec.base_granularity_sort_key for spec in range_specs)
+                or any(
+                    spec not in range_specs for item in time_filter_specs for spec in item.instance_spec_set.all_specs
+                )
+            ):
+                return None
+            return JoinOverTimeRangeNode.create(
+                parent_node=range_node.parent_node,
+                queried_agg_time_dimension_specs=range_specs,
+                time_range_constraint=range_node.time_range_constraint,
+                last_time_only=True,
+                time_spine_filter_specs=time_filter_specs,
+            )
+        if step.where_filter_node is not None:
+            for filter_spec in step.where_filter_node.filter_specs:
+                tracked_columns = {
+                    self._column_association_resolver.resolve_spec(spec).column_name.lower()
+                    for spec in filter_spec.instance_spec_set.all_specs
+                }
+                used_columns = _extract_unqualified_column_names(filter_spec.where_sql)
+                if used_columns is None or not used_columns <= tracked_columns:
+                    return None
+            return self._join_last_time_only(
+                step.where_filter_node.parent_node,
+                time_spec,
+                (*step.where_filter_node.filter_specs, *time_filter_specs),
+            )
+        if step.kind in (_ChainStepKind.UNSUPPORTED, _ChainStepKind.CONSTRAIN_TIME_RANGE) or (
+            step.join_on_entities_node is not None
+            and any(
+                target.join_type is not SqlJoinType.LEFT_OUTER for target in step.join_on_entities_node.join_targets
+            )
+        ):
+            return None
+        new_parent = self._join_last_time_only(node.parent_nodes[0], time_spec, time_filter_specs)
+        return node.with_new_parents((new_parent, *node.parent_nodes[1:])) if new_parent is not None else None
+
     def _extract_chain(self, agg_node: AggregateSimpleMetricInputsNode) -> Optional[_ExtractedCumulativeChain]:
         """Walk upstream from `agg_node` to extract a supported linear chain ending at `JoinOverTimeRangeNode`."""
         first_step = agg_node.parent_node.accept(self._classifier)
@@ -516,6 +617,9 @@ class CumulativePreAggregationOptimizer(
                 join_on_entities_node = step.join_on_entities_node
                 current = step.join_on_entities_node.left_node
             elif step.kind is _ChainStepKind.JOIN_OVER_TIME_RANGE and step.join_over_time_range_node is not None:
+                # Every row joins at most one time, so there is nothing to save by aggregating first.
+                if step.join_over_time_range_node.last_time_only:
+                    return None
                 join_over_time_range_node = step.join_over_time_range_node
                 break
             else:
@@ -620,10 +724,13 @@ class CumulativePreAggregationOptimizer(
 
         agg_time_element_names: Set[str] = {METRIC_TIME_ELEMENT_NAME}
         measure_col_names: Set[str] = set()
+        # Joins and filters can move below the range join for any aggregation, e.g. for a median.
+        is_decomposable = True
         for smi_spec in simple_metric_input_specs:
             simple_metric_input = self._manifest_object_lookup.simple_metric_name_to_input.get(smi_spec.element_name)
-            if simple_metric_input is None or simple_metric_input.agg not in _DECOMPOSABLE_AGGREGATION_TYPES:
+            if simple_metric_input is None:
                 return None
+            is_decomposable = is_decomposable and simple_metric_input.agg in _DECOMPOSABLE_AGGREGATION_TYPES
             agg_time_element_names.add(simple_metric_input.agg_time_dimension_name)
             measure_col_names.add(smi_spec.element_name.lower())
             measure_col_names.add(self._column_association_resolver.resolve_spec(smi_spec).column_name.lower())
@@ -847,7 +954,7 @@ class CumulativePreAggregationOptimizer(
         if any(spec not in pre_range_available_spec_set for spec in pre_agg_specs.all_specs):
             return None
 
-        should_pre_aggregate = not self._has_primary_or_unique_local_entity(
+        should_pre_aggregate = is_decomposable and not self._has_primary_or_unique_local_entity(
             entity_specs=pre_agg_specs.entity_specs,
             local_unique_entity_refs=local_unique_entity_refs,
         )
@@ -882,7 +989,11 @@ class CumulativePreAggregationOptimizer(
             )
 
         # Rebuild JoinOverTimeRangeNode and verify preserved SCD `metric_time` spec matches the original plan.
-        post_node: DataflowPlanNode = chain.join_over_time_range_node.with_new_parents((base_node,))
+        post_node: DataflowPlanNode = (
+            chain.join_over_time_range_node.with_new_parents((base_node,))
+            if should_pre_aggregate
+            else self._add_source_times(chain.join_over_time_range_node, base_node)
+        )
         if has_post_scd_join:
             rebuilt_scd_left_dataset = self._working_resolver.get_output_data_set(post_node)
             if _select_scd_metric_time_spec(rebuilt_scd_left_dataset) != orig_scd_metric_time_spec:

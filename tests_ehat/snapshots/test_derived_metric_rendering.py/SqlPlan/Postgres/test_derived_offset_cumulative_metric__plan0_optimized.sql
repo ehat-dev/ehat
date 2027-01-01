@@ -4,8 +4,17 @@ sql_engine: Postgres
 ---
 -- Compute Metrics via Expressions
 -- Write to DataTable
+WITH sma_28009_cte AS (
+  -- Read Elements From Semantic Model 'bookings_source'
+  -- Metric Time Dimension 'ds'
+  SELECT
+    DATE_TRUNC('day', ds) AS metric_time__day
+    , guest_id AS __bookers
+  FROM ***************************.fct_bookings bookings_source_src_28000
+)
+
 SELECT
-  metric_time__day
+  metric_time__day AS metric_time__day
   , every_2_days_bookers_2_days_ago AS every_2_days_bookers_2_days_ago
 FROM (
   -- Join to Time Spine Dataset
@@ -13,7 +22,7 @@ FROM (
   -- Compute Metrics via Expressions
   SELECT
     time_spine_src_28006.ds AS metric_time__day
-    , subq_23.__bookers AS every_2_days_bookers_2_days_ago
+    , subq_25.__bookers AS every_2_days_bookers_2_days_ago
   FROM ***************************.mf_time_spine time_spine_src_28006
   INNER JOIN (
     -- Join Self Over Time Range
@@ -22,19 +31,30 @@ FROM (
     -- Aggregate Inputs for Simple Metrics
     SELECT
       subq_19.ds AS metric_time__day
-      , COUNT(DISTINCT bookings_source_src_28000.guest_id) AS __bookers
+      , COUNT(DISTINCT sma_28009_cte.__bookers) AS __bookers
     FROM ***************************.mf_time_spine subq_19
-    INNER JOIN
-      ***************************.fct_bookings bookings_source_src_28000
+    INNER JOIN (
+      -- Read From CTE For node_id=sma_28009
+      -- Select: ['metric_time__day']
+      SELECT
+        metric_time__day
+      FROM sma_28009_cte
+      GROUP BY
+        metric_time__day
+    ) subq_21
     ON
       (
-        DATE_TRUNC('day', bookings_source_src_28000.ds) <= subq_19.ds
+        subq_21.metric_time__day <= subq_19.ds
       ) AND (
-        DATE_TRUNC('day', bookings_source_src_28000.ds) > subq_19.ds - MAKE_INTERVAL(days => 2)
+        subq_21.metric_time__day > subq_19.ds - MAKE_INTERVAL(days => 2)
       )
+    INNER JOIN
+      sma_28009_cte
+    ON
+      subq_21.metric_time__day = sma_28009_cte.metric_time__day
     GROUP BY
       subq_19.ds
-  ) subq_23
+  ) subq_25
   ON
-    time_spine_src_28006.ds - MAKE_INTERVAL(days => 2) = subq_23.metric_time__day
-) subq_30
+    time_spine_src_28006.ds - MAKE_INTERVAL(days => 2) = subq_25.metric_time__day
+) subq_32
