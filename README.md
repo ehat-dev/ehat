@@ -32,7 +32,7 @@ The packages have new names, so ehat and MetricFlow can be installed side by sid
 ehat needs Python 3.15 and isn't on PyPI yet. Install it from a commit:
 
 ```sh
-pip install "ehat @ git+https://github.com/nhandel/ehat.git@<commit>"
+pip install "ehat @ git+https://github.com/ehat-dev/ehat.git@<commit>"
 ```
 
 To see how a query is compiled, start with [`EhatEngine.explain`](ehat/engine/ehat_engine.py). It needs a
