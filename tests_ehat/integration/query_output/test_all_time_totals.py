@@ -8,15 +8,18 @@ from collections.abc import Iterator, Sequence
 from typing import Optional
 
 import pytest
+from ehat_semantics.sql.sql_table import SqlTable
 from ehat_semantics.test_helpers.config_helpers import EhatTestConfiguration
 
+from ehat.data_table.ehat_table import EhatDataTable
 from ehat.dataflow.optimizer.dataflow_optimizer_factory import DataflowPlanOptimization
 from ehat.engine.ehat_engine import EhatEngine, EhatQueryRequest
-from ehat.protocols.sql_client import SqlClient, SqlEngine
+from ehat.protocols.sql_client import SqlEngine
 from ehat.sql.optimizer.optimization_levels import SqlOptimizationLevel
 from ehat_semantic_interfaces.parsing.dir_to_model import parse_yaml_files_to_validation_ready_semantic_manifest
 from ehat_semantic_interfaces.parsing.objects import YamlConfigFile
 from tests_ehat.fixtures.manifest_fixtures import EhatEngineTestFixture
+from tests_ehat.fixtures.sql_clients.ddl_sql_client import SqlClientWithDDLMethods
 
 logger = logging.getLogger(__name__)
 
@@ -24,18 +27,24 @@ _ORDERS_TABLE = "eh_test_all_time_orders"
 _SEGMENTS_TABLE = "eh_test_all_time_segments"
 
 # The shop 'north' has two orders on a day, and days without orders in between. Some orders have no shop, amount or time.
-_ORDER_ROWS = """
-    (1, 'north', 'big', 10, TIMESTAMP '2020-01-02 08:00:00'), (2, 'north', 'small', 5, TIMESTAMP '2020-01-02 09:00:00'),
-    (3, 'north', 'big', 1, TIMESTAMP '2020-01-05 10:00:00'), (4, 'north', 'small', NULL, TIMESTAMP '2020-01-06 10:00:00'),
-    (5, 'south', 'big', NULL, TIMESTAMP '2020-01-03 10:00:00'), (6, 'south', 'big', 7, TIMESTAMP '2020-01-04 10:00:00'),
-    (7, NULL, 'small', 3, TIMESTAMP '2020-01-03 10:00:00'), (8, NULL, 'big', 4, TIMESTAMP '2020-01-06 10:00:00'),
-    (9, 'north', 'big', 1000, NULL), (10, NULL, 'small', 2000, NULL)
-"""
+_ORDER_ROWS = (
+    (1, "north", "big", 10, datetime.datetime(2020, 1, 2, 8)),
+    (2, "north", "small", 5, datetime.datetime(2020, 1, 2, 9)),
+    (3, "north", "big", 1, datetime.datetime(2020, 1, 5, 10)),
+    (4, "north", "small", None, datetime.datetime(2020, 1, 6, 10)),
+    (5, "south", "big", None, datetime.datetime(2020, 1, 3, 10)),
+    (6, "south", "big", 7, datetime.datetime(2020, 1, 4, 10)),
+    (7, None, "small", 3, datetime.datetime(2020, 1, 3, 10)),
+    (8, None, "big", 4, datetime.datetime(2020, 1, 6, 10)),
+    (9, "north", "big", 1000, None),
+    (10, None, "small", 2000, None),
+)
 # The customer 'big' moves to the segment 'later' on a day without orders from 'big'.
-_SEGMENT_ROWS = """
-    ('big', 'early', TIMESTAMP '2019-01-01 00:00:00', TIMESTAMP '2020-01-07 00:00:00'),
-    ('big', 'later', TIMESTAMP '2020-01-07 00:00:00', NULL), ('small', 'early', TIMESTAMP '2019-01-01 00:00:00', NULL)
-"""
+_SEGMENT_ROWS = (
+    ("big", "early", datetime.datetime(2019, 1, 1), datetime.datetime(2020, 1, 7)),
+    ("big", "later", datetime.datetime(2020, 1, 7), None),
+    ("small", "early", datetime.datetime(2019, 1, 1), None),
+)
 
 _MANIFEST_YAML = """
 project_configuration:
@@ -125,23 +134,27 @@ _SEGMENT = "customer__segment"
 
 @pytest.fixture(scope="module")
 def engine(
-    sql_client: SqlClient, create_source_tables: None, ehat_test_configuration: EhatTestConfiguration
+    ddl_sql_client: SqlClientWithDDLMethods,
+    create_source_tables: None,
+    ehat_test_configuration: EhatTestConfiguration,
 ) -> Iterator[EhatEngine]:
     """An engine for the manifest above, with its own tables."""
     schema = ehat_test_configuration.ehat_source_schema
-    orders = f"{schema}.{_ORDERS_TABLE}"
-    segments = f"{schema}.{_SEGMENTS_TABLE}"
-    for table, columns, rows in (
-        (orders, "order_id INT, shop VARCHAR, customer_id VARCHAR, amount INT, ordered_at TIMESTAMP", _ORDER_ROWS),
-        (segments, "customer_id VARCHAR, segment VARCHAR, valid_from TIMESTAMP, valid_to TIMESTAMP", _SEGMENT_ROWS),
-    ):
-        sql_client.execute(f"DROP TABLE IF EXISTS {table}")
-        sql_client.execute(f"CREATE TABLE {table} ({columns})")
-        sql_client.execute(f"INSERT INTO {table} VALUES {rows}")
+    tables = {
+        SqlTable(schema, _ORDERS_TABLE): EhatDataTable.create_from_rows(
+            ("order_id", "shop", "customer_id", "amount", "ordered_at"), _ORDER_ROWS
+        ),
+        SqlTable(schema, _SEGMENTS_TABLE): EhatDataTable.create_from_rows(
+            ("customer_id", "segment", "valid_from", "valid_to"), _SEGMENT_ROWS
+        ),
+    }
+    for table, data in tables.items():
+        ddl_sql_client.execute(f"DROP TABLE IF EXISTS {table.sql}")
+        ddl_sql_client.create_table_from_data_table(table, data)
     # Some engines order NULL first. DuckDB doesn't by default, but it can.
-    is_duckdb = sql_client.sql_engine_type is SqlEngine.DUCKDB
+    is_duckdb = ddl_sql_client.sql_engine_type is SqlEngine.DUCKDB
     if is_duckdb:
-        sql_client.execute("SET default_null_order = 'nulls_first'")
+        ddl_sql_client.execute("SET default_null_order = 'nulls_first'")
 
     contents = (
         _MANIFEST_YAML.replace("$schema", schema)
@@ -151,12 +164,12 @@ def engine(
     manifest = parse_yaml_files_to_validation_ready_semantic_manifest(
         [YamlConfigFile(filepath="orders.yaml", contents=contents)]
     ).semantic_manifest
-    yield EhatEngineTestFixture.from_parameters(sql_client, manifest).ehat_engine
+    yield EhatEngineTestFixture.from_parameters(ddl_sql_client, manifest).ehat_engine
 
     if is_duckdb:
-        sql_client.execute("RESET default_null_order")
-    for table in (orders, segments):
-        sql_client.execute(f"DROP TABLE {table}")
+        ddl_sql_client.execute("RESET default_null_order")
+    for table in tables:
+        ddl_sql_client.execute(f"DROP TABLE {table.sql}")
 
 
 def _query(

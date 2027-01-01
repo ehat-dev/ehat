@@ -153,6 +153,9 @@ def test_repeated_range_is_removed(
     expected_count: int,
 ) -> None:
     """A range is removed if the source of the rows already has it, e.g. for a calendar that is filtered before a join."""
+    if create_filter is _random and it_helpers.sql_client.sql_engine_type in (SqlEngine.BIGQUERY, SqlEngine.CLICKHOUSE):
+        pytest.skip("The engine doesn't have RANDOM()")
+
     listings = SqlTableNode.create(SqlTable(it_helpers.source_schema, "dim_listings_latest"))
     column_names = ("created_at", "user_id")
     source = SqlSelectStatementNode.create(

@@ -73,6 +73,7 @@ def _trips_with_stations_and_cities(where: Optional[str], city_join_type: SqlJoi
 
 @pytest.mark.parametrize(
     "where, expected_join_types",
+    # Some engines can't run the filters that are only for DuckDB.
     (
         ("s.name = 'a'", (_INNER, _LEFT)),
         ("'a' = s.name", (_INNER, _LEFT)),
@@ -84,7 +85,7 @@ def _trips_with_stations_and_cities(where: Optional[str], city_join_type: SqlJoi
         ("s.name IS NOT NULL", (_INNER, _LEFT)),
         ("LOWER(s.name) = 'a'", (_INNER, _LEFT)),
         ("s.id - 1 > -5", (_INNER, _LEFT)),
-        ("CAST(s.id AS INT) > 0", (_INNER, _LEFT)),
+        pytest.param("CAST(s.id AS INT) > 0", (_INNER, _LEFT), marks=pytest.mark.duckdb_only),
         ("DATE_TRUNC('day', s.opened) + INTERVAL '1 day' > '2020-01-01'", (_INNER, _LEFT)),
         ("s.is_big", (_INNER, _LEFT)),
         ("s.is_big = TRUE", (_INNER, _LEFT)),
@@ -102,20 +103,20 @@ def _trips_with_stations_and_cities(where: Optional[str], city_join_type: SqlJoi
         ("COALESCE(s.name, 'a') = 'a'", (_LEFT, _LEFT)),
         ("CASE WHEN s.name = 'a' THEN 1 ELSE 2 END = 2", (_LEFT, _LEFT)),
         ("(s.name = 'a') IS NULL", (_LEFT, _LEFT)),
-        ("s.name = 'a' IS NULL", (_LEFT, _LEFT)),
-        ("s.name = 'a' IS NOT TRUE", (_LEFT, _LEFT)),
-        ("s.name IN ('a') IS NOT TRUE", (_LEFT, _LEFT)),
-        ("s.id BETWEEN 1 AND 3 IS NOT TRUE", (_LEFT, _LEFT)),
+        pytest.param("s.name = 'a' IS NULL", (_LEFT, _LEFT), marks=pytest.mark.duckdb_only),
+        pytest.param("s.name = 'a' IS NOT TRUE", (_LEFT, _LEFT), marks=pytest.mark.duckdb_only),
+        pytest.param("s.name IN ('a') IS NOT TRUE", (_LEFT, _LEFT), marks=pytest.mark.duckdb_only),
+        pytest.param("s.id BETWEEN 1 AND 3 IS NOT TRUE", (_LEFT, _LEFT), marks=pytest.mark.duckdb_only),
         ("t.id BETWEEN 1 AND COALESCE(s.id, 5)", (_LEFT, _LEFT)),
         ("t.id NOT BETWEEN 3 AND s.id", (_LEFT, _LEFT)),
-        ("s.name <> ALL (SELECT 'a' WHERE 1 = 2)", (_LEFT, _LEFT)),
+        pytest.param("s.name <> ALL (SELECT 'a' WHERE 1 = 2)", (_LEFT, _LEFT), marks=pytest.mark.duckdb_only),
         # In ClickHouse, a setting can make this true for NULL.
         ("s.name NOT IN ('a', 'z')", (_LEFT, _LEFT)),
         ("s.name IS DISTINCT FROM 'a'", (_LEFT, _LEFT)),
         ("t.id > 1", (_LEFT, _LEFT)),
         (None, (_LEFT, _LEFT)),
         # In some databases, this is the one string `' OR s.name = `, so it isn't certain what it means.
-        (r"t.id = 2 AND s.name = '\'", (_LEFT, _LEFT)),
+        pytest.param(r"t.id = 2 AND s.name = '\'", (_LEFT, _LEFT), marks=pytest.mark.duckdb_only),
     ),
 )
 def test_where(sql_client: SqlClient, where: Optional[str], expected_join_types: Tuple[SqlJoinType, ...]) -> None:
