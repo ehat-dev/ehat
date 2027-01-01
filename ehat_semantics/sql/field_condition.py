@@ -109,7 +109,14 @@ def parse_field_condition(condition_sql: str, field_names: Collection[str]) -> F
         # e.g. `day` is fine in `DATEDIFF(day, created_at, closed_at)`, but not in `day = 1`.
         elif is_date_word and is_argument:
             continue
-        elif name in _WEEKDAYS and is_argument and index >= 2 and tokens[index - 2].text.lower() == "week":
+        elif (
+            name in _WEEKDAYS
+            and token.token_type is TokenType.VAR
+            and index >= 2
+            and tokens[index - 2].text.lower() == "week"
+            and previous_type is TokenType.L_PAREN
+            and next_type is TokenType.R_PAREN
+        ):
             continue
         # A word that's a part of the SQL, e.g. `AT` and `ZONE` in `tagged_at AT TIME ZONE 'UTC'`.
         elif (
