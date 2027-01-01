@@ -28,6 +28,8 @@ _DATE_WORDS = frozenset(
     for suffix in ("", "s")
 )
 _NAME_TOKEN_TYPES = (TokenType.VAR, TokenType.IDENTIFIER)
+# SQL such as `tag_name ~ 'gift'` or `payload:key` is only valid in some of them. The first one is the default dialect.
+_DIALECTS = ("", "postgres", "snowflake", "databricks", "bigquery")
 _LITERAL_TOKEN_TYPES = (TokenType.STRING, TokenType.NUMBER)
 # A name after one of these isn't a column, e.g. `key` in `payload:key` or `text` in `weight::text`.
 _TOKEN_TYPES_BEFORE_OTHER_NAMES = (TokenType.DOT, TokenType.COLON, TokenType.DCOLON, TokenType.ALIAS)
@@ -65,7 +67,7 @@ def parse_field_condition(condition_sql: str, field_names: Collection[str]) -> F
         tokens = _ConditionTokenizer().tokenize(condition_sql)
     except SqlglotError as e:
         raise FieldConditionError(f"ehat can't read this condition: {condition_sql}") from e
-    _check_statement(condition_sql, tokens)
+    _check_statement(tokens)
 
     column_starts = _find_column_starts(condition_sql)
     used_field_names: dict[str, None] = {}
@@ -82,12 +84,13 @@ def parse_field_condition(condition_sql: str, field_names: Collection[str]) -> F
             or previous_type in _TOKEN_TYPES_BEFORE_OTHER_NAMES
         ):
             continue
-        if token.token_type not in _NAME_TOKEN_TYPES:
-            # A word such as `date` can be a field or a part of the SQL.
-            is_argument = previous_type in (TokenType.L_PAREN, TokenType.COMMA) and next_type in (
-                TokenType.R_PAREN,
-                TokenType.COMMA,
-            )
+        is_argument = previous_type in (TokenType.L_PAREN, TokenType.COMMA) and next_type in (
+            TokenType.R_PAREN,
+            TokenType.COMMA,
+        )
+        is_date_word = token.token_type is not TokenType.IDENTIFIER and name in _DATE_WORDS
+        if token.token_type not in _NAME_TOKEN_TYPES or is_date_word:
+            # A word such as `date` or `month` can be a field or a part of the SQL.
             if column_starts is not None:
                 # The third argument of `DATEDIFF(day, created_at, date)` isn't a column in the default dialect.
                 if token.start not in column_starts and not (is_argument and name in field_names):
@@ -101,7 +104,8 @@ def parse_field_condition(condition_sql: str, field_names: Collection[str]) -> F
             used_field_names[name] = None
             sql_parts.extend((condition_sql[sql_part_start : token.start], mark_name_in_filter(name)))
             sql_part_start = token.end + 1
-        elif token.token_type is TokenType.IDENTIFIER or name not in _DATE_WORDS:
+        # e.g. `day` is fine in `DATEDIFF(day, created_at, closed_at)`, but not in `day = 1`.
+        elif not (is_date_word and is_argument):
             unknown_names[condition_sql[token.start : token.end + 1]] = None
 
     if unknown_names:
@@ -114,7 +118,7 @@ def parse_field_condition(condition_sql: str, field_names: Collection[str]) -> F
     )
 
 
-def _check_statement(condition_sql: str, tokens: Sequence[Token]) -> None:
+def _check_statement(tokens: Sequence[Token]) -> None:
     token_types = {token.token_type for token in tokens}
     if TokenType.SELECT in token_types or TokenType.SEMICOLON in token_types:
         raise FieldConditionError("The condition can't have a SELECT or a semicolon.")
@@ -128,13 +132,17 @@ def _is_function(tokens: Sequence[Token], index: int) -> bool:
 
 
 def _find_column_starts(condition_sql: str) -> Optional[Collection[int]]:
-    """Return where the columns are, or `None` if the SQL has something that only some warehouses have.
+    """Return where the columns are, or `None` if the SQL can't be parsed.
 
     The type of a token doesn't tell if it's a column, e.g. for `date = CAST(created_at AS date)`.
     """
-    try:
-        expression = sqlglot.parse_one(condition_sql)
-    except SqlglotError:
+    for dialect in _DIALECTS:
+        try:
+            expression = sqlglot.parse_one(condition_sql, dialect=dialect)
+            break
+        except SqlglotError:
+            pass
+    else:
         return None
     if expression.find(exp.AggFunc) is not None:
         raise FieldConditionError(
