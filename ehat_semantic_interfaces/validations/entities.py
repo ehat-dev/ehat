@@ -88,13 +88,22 @@ class EntityRoleRule(SemanticManifestValidationRule[SemanticManifestT], Generic[
         if entity.type is not EntityType.FOREIGN:
             return f"has the type `{entity.type.value}`, but only a foreign entity can have a role."
         # A `primary_entity` of a semantic model doesn't count since there is no column to join on.
-        if not any(
-            other_entity.name == entity.name and other_entity.is_linkable_entity_type
+        names_in_other_models = {
+            other_entity.name
             for other_model in semantic_models
             if other_model.name != semantic_model.name
             for other_entity in other_model.entities
-        ):
-            return "has a role, but no other semantic model has a primary, unique or natural entity with that name."
+            if other_entity.is_linkable_entity_type
+        }
+        if entity.name not in names_in_other_models:
+            problem = "has a role, but no other semantic model has a primary, unique or natural entity with that name."
+            # e.g. `{name: buyer, role: user}` instead of `{name: user, role: buyer}`.
+            if entity.role in names_in_other_models:
+                problem += (
+                    f" The name and the role look swapped. To join to `{entity.role}`, use `name: {entity.role}` and "
+                    f"`role: {entity.name}`."
+                )
+            return problem
 
         # Queries only use the role, so values for different things would be combined otherwise. e.g. the orders of a
         # `buyer` that is a user, and the refunds of a `buyer` that is a company.
