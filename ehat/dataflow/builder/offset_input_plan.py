@@ -54,20 +54,41 @@ def input_offset_stages(
         yield join, split.filters_without_agg_time_dimension_references + split.filters_with_mixed_references
 
 
-def offset_window_constraint(
+def offset_input_constraint(
     recipe: SimpleMetricRecipe,
     input_grain: TimeGranularity,
     output_constraint: TimeRangeConstraint,
     time_period_adjuster: TimePeriodAdjuster,
 ) -> Optional[TimeRangeConstraint]:
-    """Retain the source periods needed before a post-aggregation shift, or leave the inputs unbounded."""
-    join = recipe.after_aggregation_time_spine_join_description
-    window = join.standard_offset_window if join else None
-    if not window or window.count <= 0 or input_grain is not TimeGranularity.DAY:
+    """Return the dates that the output dates look back to, or None to leave the input unbounded.
+
+    e.g. for the output [2020-02-10, 2020-02-29]
+    * 7 days ago -> [2020-02-03, 2020-02-22]
+    * 1 month ago -> [2020-01-01, 2020-01-31]
+    * the start of the month -> [2020-02-01, 2020-02-29]
+    """
+    if input_grain is not TimeGranularity.DAY:
         return None
-    unit = TimeGranularity(window.granularity)
-    # A February lag needs all 31 January days. A cumulative window also needs
-    # the history of its first lagged day, which the builder expands separately.
-    if recipe.cumulative_description or unit in (TimeGranularity.MONTH, TimeGranularity.QUARTER, TimeGranularity.YEAR):
-        return time_period_adjuster.expand_time_constraint_for_cumulative_metric(output_constraint, unit, window.count)
+    fill_join = recipe.after_aggregation_time_spine_join_description
+    if fill_join and fill_join.join_type is SqlJoinType.LEFT_OUTER and recipe.pre_aggregation_filter_specs:
+        # Dates without input are filled if the filter matches any input row, and that can be on any date.
+        return None
+    for join in (recipe.before_aggregation_time_spine_join_description, fill_join):
+        if join is None:
+            continue
+        if join.offset_to_grain is not None:
+            return TimeRangeConstraint(
+                start_time=time_period_adjuster.adjust_to_start_of_period(
+                    join.offset_to_grain, output_constraint.start_time
+                ),
+                end_time=output_constraint.end_time,
+            )
+        window = join.standard_offset_window
+        if window is not None and window.count > 0:
+            unit = TimeGranularity(window.granularity)
+            shifted = time_period_adjuster.shift_time_constraint_back(output_constraint, unit, window.count)
+            if shifted is not None and unit > TimeGranularity.WEEK:
+                # Months have unequal lengths: a February lag needs all 31 January days.
+                return time_period_adjuster.expand_time_constraint_to_fill_granularity(shifted, TimeGranularity.MONTH)
+            return shifted
     return None

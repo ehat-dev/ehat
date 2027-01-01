@@ -74,7 +74,7 @@ from ehat.dataflow.builder.node_evaluator import (
     LinkableInstanceSatisfiabilityEvaluation,
     NodeEvaluatorForLinkableInstances,
 )
-from ehat.dataflow.builder.offset_input_plan import ShiftedInput, input_offset_stages, offset_window_constraint
+from ehat.dataflow.builder.offset_input_plan import ShiftedInput, input_offset_stages, offset_input_constraint
 from ehat.dataflow.builder.offset_spine_filter import OffsetSpineFilter
 from ehat.dataflow.builder.simple_metric_input_spec_properties import SimpleMetricInputSpecProperties
 from ehat.dataflow.builder.source_node import SourceNodeBuilder, SourceNodeSet
@@ -2332,7 +2332,7 @@ class DataflowPlanBuilder:
         output_constraint = predicate_pushdown_state.time_range_constraint
         window_constraint = None if uses_offset else output_constraint
         if uses_offset and output_constraint and not input_offsets:
-            window_constraint = offset_window_constraint(
+            window_constraint = offset_input_constraint(
                 simple_metric_recipe,
                 spec_properties.agg_time_dimension_grain,
                 output_constraint,

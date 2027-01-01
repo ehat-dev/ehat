@@ -210,10 +210,10 @@ FROM (
                     SELECT
                       subq_6.ds AS metric_time__day
                     FROM ***************************.mf_time_spine subq_6
-                    WHERE subq_6.ds BETWEEN '2019-12-17' AND '2020-01-02'
+                    WHERE subq_6.ds BETWEEN '2019-12-17' AND '2019-12-31'
                   ) subq_5
                   INNER JOIN (
-                    -- Constrain Time Range to [2019-12-15T00:00:00, 2020-01-02T00:00:00]
+                    -- Constrain Time Range to [2019-12-15T00:00:00, 2019-12-31T00:00:00]
                     SELECT
                       subq_3.ds__day
                       , subq_3.ds__week
@@ -535,7 +535,7 @@ FROM (
                         FROM ***************************.fct_bookings bookings_source_src_28000
                       ) subq_2
                     ) subq_3
-                    WHERE subq_3.metric_time__day BETWEEN '2019-12-15' AND '2020-01-02'
+                    WHERE subq_3.metric_time__day BETWEEN '2019-12-15' AND '2019-12-31'
                   ) subq_4
                   ON
                     (
