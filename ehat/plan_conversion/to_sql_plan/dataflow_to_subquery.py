@@ -30,6 +30,7 @@ from ehat_semantics.specs.metadata_spec import MetadataSpec
 from ehat_semantics.specs.metric_spec import MetricSpec
 from ehat_semantics.specs.spec_set import InstanceSpecSet
 from ehat_semantics.specs.time_dimension_spec import TimeDimensionSpec
+from ehat_semantics.specs.where_filter.exists_match import ExistsMatch
 from ehat_semantics.specs.where_filter.where_filter_spec import WhereFilterSpec
 from ehat_semantics.sql.sql_exprs import (
     NonPercentileAggregationType,
@@ -463,7 +464,18 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         if node.join_targets and node.join_targets[0].join_type is SqlJoinType.SEMI:
             # Existence is a filter. It preserves every left-hand column and its aggregation state.
             (target,) = node.join_targets
-            row_filters, exists_filters = self._split_filters(target.existence_filters)
+            left_node = from_data_set.checked_sql_select_node
+            right_node = self.get_output_data_set(target.join_node).checked_sql_select_node
+            # A filter can use columns of both sides, so it has to stay in one piece.
+            exists_matches = self._get_exists_matches(target.existence_filters)
+            right_column_names = {column.column_alias for column in right_node.select_columns}
+            left_matches = tuple(
+                match
+                for match in exists_matches
+                if self._column_association_resolver.resolve_spec(match.row_entity).column_name
+                not in right_column_names
+            )
+            right_matches = tuple(match for match in exists_matches if match not in left_matches)
             return SqlDataSet(
                 instance_set=from_data_set.instance_set,
                 sql_select_node=SqlSelectStatementNode.create(
@@ -473,18 +485,17 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                             from_data_set_alias, self._intermediate_column_resolver(from_data_set.instance_set)
                         )
                     ).get_columns(),
-                    from_source=from_data_set.checked_sql_select_node,
+                    from_source=self._add_match_columns(left_node, left_matches),
                     from_source_alias=from_data_set_alias,
                     join_descs=(
                         SqlJoinDescription(
-                            right_source=self._apply_exists_filters(
-                                self.get_output_data_set(target.join_node).checked_sql_select_node, exists_filters
-                            ),
+                            right_source=self._add_match_columns(right_node, right_matches),
                             right_source_alias=self._next_unique_table_alias(),
                             join_type=target.join_type,
-                            # Without a condition, any remaining row on the right side is a match.
-                            on_condition=self._render_where_constraint_expr(row_filters)
-                            or SqlStringExpression.create("TRUE", requires_parenthesis=False, used_columns=()),
+                            on_condition=self._render_where_constraint_expr(
+                                target.existence_filters,
+                                exists_column_names=tuple(match.column_name for match in exists_matches),
+                            ),
                         ),
                     ),
                 ),
@@ -1384,21 +1395,30 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             tuple(filter_spec for filter_spec in filter_specs if len(filter_spec.exists_matches) > 0),
         )
 
-    def _apply_exists_filters(
-        self, select_node: SqlSelectStatementNode, filter_specs: Sequence[WhereFilterSpec]
+    @staticmethod
+    def _get_exists_matches(filter_specs: Sequence[WhereFilterSpec]) -> Sequence[ExistsMatch]:
+        return tuple(dict.fromkeys(match for filter_spec in filter_specs for match in filter_spec.exists_matches))
+
+    def _add_match_columns(
+        self, select_node: SqlSelectStatementNode, exists_matches: Sequence[ExistsMatch]
     ) -> SqlSelectStatementNode:
-        """Apply filters with an `EXISTS`. See `ExistsMatchSqlBuilder` for an example."""
-        exists_matches = tuple(
-            dict.fromkeys(match for filter_spec in filter_specs for match in filter_spec.exists_matches)
-        )
         if len(exists_matches) == 0:
             return select_node
-
-        source_node = ExistsMatchSqlBuilder(
+        return ExistsMatchSqlBuilder(
             column_association_resolver=self._column_association_resolver,
             semantic_manifest_lookup=self._semantic_manifest_lookup,
             next_table_alias=self._next_unique_table_alias,
         ).add_match_columns(select_node, exists_matches)
+
+    def _apply_exists_filters(
+        self, select_node: SqlSelectStatementNode, filter_specs: Sequence[WhereFilterSpec]
+    ) -> SqlSelectStatementNode:
+        """Apply filters with an `EXISTS`. See `ExistsMatchSqlBuilder` for an example."""
+        exists_matches = self._get_exists_matches(filter_specs)
+        if len(exists_matches) == 0:
+            return select_node
+
+        source_node = self._add_match_columns(select_node, exists_matches)
         source_alias = self._next_unique_table_alias()
         return SqlSelectStatementNode.create(
             description="Constrain Output with EXISTS",

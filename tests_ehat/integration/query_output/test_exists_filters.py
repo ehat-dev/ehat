@@ -512,8 +512,12 @@ def test_time_range(  # noqa: D103
             f"{_IS_GIFT} OR {{{{ TimeDimension('metric_time', 'day') }}}} = '2020-01-03'",
             "{{ Entity('order') }} IN (1, 2) OR {{ TimeDimension('metric_time', 'day') }} = '2020-01-03'",
         ),
+        (
+            f"{_IS_GIFT} OR {{{{ Dimension('order__status') }}}} = 'closed'",
+            "{{ Entity('order') }} IN (1, 2) OR {{ Dimension('order__status') }} = 'closed'",
+        ),
     ),
-    ids=("gift", "no_match", "gift_or_day_3"),
+    ids=("gift", "no_match", "gift_or_day_3", "gift_or_closed"),
 )
 def test_same_as_filter_on_the_entity(
     engine: EhatEngine,
