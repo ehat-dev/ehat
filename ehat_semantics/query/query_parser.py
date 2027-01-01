@@ -613,11 +613,6 @@ class EhatQueryParser:
             for group_by_input in resolver_inputs_for_group_by_items
             if group_by_input.each_call is not None
         )
-        try:
-            EachCallParameterSet.check_conditions(group_by_each_calls)
-        except InvalidExistsException as e:
-            raise InvalidQueryException(str(e)) from e
-
         resolver_inputs_for_order_by: List[ResolverInputForOrderByItem] = []
         resolver_inputs_for_order_by.extend(
             self._parse_order_by_names(order_by_names=order_by_names, group_by_each_calls=group_by_each_calls)

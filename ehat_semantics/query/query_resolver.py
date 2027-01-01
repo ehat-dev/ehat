@@ -30,6 +30,7 @@ from ehat_semantics.query.group_by_item.resolution_dag.resolution_nodes.query_re
     QueryGroupByItemResolutionNode,
 )
 from ehat_semantics.query.group_by_item.resolution_path import EhatQueryResolutionPath
+from ehat_semantics.query.issues.group_by_item_resolver.collection_issue import CollectionIssue
 from ehat_semantics.query.issues.issues_base import (
     EhatQueryResolutionIssueSet,
 )
@@ -294,7 +295,7 @@ class EhatQueryResolver:
             )
         )
         # By what's the same for fields of the same rows, e.g. `EACH(order__tags.tag_name)` and `EACH(order__tags.color)`.
-        rows_key_to_each: Dict[Hashable, EachGroupBy] = {}
+        rows_key_to_each: Dict[Hashable, Tuple[EachCallParameterSet, EachGroupBy]] = {}
 
         for group_by_item_input in group_by_item_inputs:
             each_call = group_by_item_input.each_call
@@ -317,11 +318,24 @@ class EhatQueryResolver:
                         rows.row_entity,
                         rows.model_reference,
                         rows.entity_reference,
-                        each_call.rows.condition,
+                        each_call.rows.simplified_condition,
                     )
-                    each_with_same_rows = rows_key_to_each.get(rows_key)
+                    other_call, each_with_same_rows = rows_key_to_each.get(rows_key, (each_call, None))
+                    if other_call.rows.condition != each_call.rows.condition:
+                        issue = CollectionIssue.create(
+                            description=f"The conditions in {other_call.text} and {each_call.text} only differ in spaces, or "
+                            f"in upper and lower case. Write them the same way.",
+                            query_resolution_path=EhatQueryResolutionPath.from_path_item(resolution_dag.sink_node),
+                        )
+                        input_to_issue_set_mapping_items.append(
+                            InputToIssueSetMappingItem(
+                                resolver_input=group_by_item_input,
+                                issue_set=EhatQueryResolutionIssueSet.from_issue(issue),
+                            )
+                        )
                     rows_key_to_each[rows_key] = (
-                        each if each_with_same_rows is None else each_with_same_rows.with_fields_of(each)
+                        each_call,
+                        each if each_with_same_rows is None else each_with_same_rows.with_fields_of(each),
                     )
                     group_by_item_specs.extend(each.specs)
                     linkable_element_sets.append(each_resolution.entity_resolution.linkable_element_set)
@@ -350,7 +364,7 @@ class EhatQueryResolver:
             group_by_item_specs=tuple(group_by_item_specs),
             input_to_issue_set_mapping=InputToIssueSetMapping(tuple(input_to_issue_set_mapping_items)),
             linkable_element_set=linkable_element_set,
-            each_group_bys=tuple(rows_key_to_each.values()),
+            each_group_bys=tuple(each for _, each in rows_key_to_each.values()),
         )
 
     @staticmethod

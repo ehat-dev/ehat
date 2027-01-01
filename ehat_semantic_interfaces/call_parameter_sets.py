@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-import re
 from collections import Counter
 from dataclasses import dataclass
-from typing import Hashable, Mapping, Optional, Sequence, Tuple
+from typing import Mapping, Optional, Sequence, Tuple
 
 from ehat_semantic_interfaces.naming.keywords import DUNDER
 from ehat_semantic_interfaces.references import (
@@ -14,9 +13,6 @@ from ehat_semantic_interfaces.references import (
     TimeDimensionReference,
 )
 from ehat_semantic_interfaces.type_enums.date_part import DatePart
-
-# Texts and quoted names in a condition, e.g. `'Gift'` and `"Name"`.
-_QUOTED_PART = re.compile(r"""('(?:[^']|'')*'|"[^"]*"|`[^`]*`)""")
 
 
 @dataclass(frozen=True)
@@ -85,9 +81,12 @@ class ExistsCallParameterSet:
 
     @property
     def simplified_condition(self) -> str:
-        """The condition without spaces and in lower case, except for texts and quoted names."""
-        parts = _QUOTED_PART.split(self.condition or "")
-        return "".join(part if i % 2 == 1 else "".join(part.split()).lower() for i, part in enumerate(parts))
+        """The condition in lower case and without spaces.
+
+        If it's the same for two conditions that aren't the same, it depends on the SQL and the warehouse if the difference
+        matters, e.g. for `Key` in `payload:Key`. So that's an error for an `EACH`, and not a guess.
+        """
+        return "".join((self.condition or "").split()).lower()
 
 
 @dataclass(frozen=True)
@@ -114,24 +113,6 @@ class EachCallParameterSet:
         return f"EACH({self.rows.path}.{self.field_name}" + (f" WHERE {condition})" if condition is not None else ")")
 
     @staticmethod
-    def check_conditions(calls: Sequence[EachCallParameterSet]) -> None:
-        """Raise an `InvalidExistsException` if two conditions for a table are almost the same.
-
-        Fields are about the same row of the table if their conditions are written the same. If two conditions only differ in
-        spaces, or in upper and lower case, it depends on the warehouse if that matters, e.g. for `Key` in `payload:Key`.
-        """
-        key_to_call: dict[Hashable, EachCallParameterSet] = {}
-        for call in calls:
-            # Two paths can lead to the same rows, so this only has the last entity.
-            key = (call.rows.entity.entity_reference, call.rows.collection_name, call.rows.simplified_condition)
-            other_call = key_to_call.setdefault(key, call)
-            if other_call.rows.condition != call.rows.condition:
-                raise InvalidExistsException(
-                    f"The conditions in {other_call.text} and {call.text} only differ in spaces, or in upper and lower case. "
-                    f"Write them the same way."
-                )
-
-    @staticmethod
     def get_column_names(group_by_calls: Sequence[EachCallParameterSet]) -> Mapping[EachCallParameterSet, str]:
         """Return the columns of all calls in a group-by.
 
@@ -154,17 +135,17 @@ class EachCallParameterSet:
         """
         if self in group_by_calls:
             return self
-        EachCallParameterSet.check_conditions((*group_by_calls, self))
-        if self.rows.condition is not None:
-            return None
         calls = tuple(
             call
             for call in dict.fromkeys(group_by_calls)
-            if call.field_name == self.field_name and call.rows.path == self.rows.path
+            if call.field_name == self.field_name
+            and call.rows.path == self.rows.path
+            and (self.rows.condition is None or call.rows.simplified_condition == self.rows.simplified_condition)
         )
-        if len(calls) > 1:
+        if len(calls) > 1 or (len(calls) == 1 and self.rows.condition is not None):
             raise InvalidExistsException(
-                f"{self.text} in the order-by isn't clear. Write one of: {', '.join(call.text for call in calls)}."
+                f"{self.text} in the order-by isn't clear. Write it as in the group-by: "
+                f"{' or '.join(call.text for call in calls)}."
             )
         return calls[0] if len(calls) == 1 else None
 

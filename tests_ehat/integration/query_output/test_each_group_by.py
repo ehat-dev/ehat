@@ -362,12 +362,6 @@ def _create_manifest_yaml() -> str:
             (),
             (("gift", "gift", 10), ("gift", "sale", 20), ("sale", "sale", 20), ("sale", None, 40), (None, None, 240)),
         ),
-        (
-            ("revenue",),
-            ("EACH(order__tags.label WHERE tag_name = 'gift')", "EACH(order__tags.label WHERE tag_name = 'Gift')"),
-            (),
-            (("gift", None, 30), (None, None, 280)),
-        ),
         # Three of them, with a normal group-by. The two fields of a tag don't have to be next to each other.
         (
             ("revenue",),
@@ -611,6 +605,21 @@ def test_roles(
     _check_rows(roles_engine, it_helpers.sql_client, (metric_name,), (), expected_rows, (each,))
 
 
+def test_roles_with_different_rows(roles_engine: EhatEngine, it_helpers: IntegrationTestHelpers) -> None:  # noqa: F811
+    """Both are notes of an inviter, but of different people, so the conditions can be written in different ways."""
+    _check_rows(
+        roles_engine,
+        it_helpers.sql_client,
+        ("sale_count",),
+        (),
+        (("red", "red", 1), ("red", None, 1)),
+        (
+            "EACH(buyer__inviter__notes.color WHERE color = 'red')",
+            "EACH(seller__inviter__notes.color WHERE color='red')",
+        ),
+    )
+
+
 @pytest.mark.parametrize(
     "metric_name, each, name",
     (
@@ -761,10 +770,13 @@ _ONE_FORM = "Write EACH\\(order__tags.tag_name\\)"
                 ("weight > 1.E-3", "weight > 1.e-3"),
                 ("weight > 0. AND weight < 6", "weight > 0. and weight < 6"),
                 ("NET.HOST(tag_name) = 'x'", "net.host(tag_name) = 'x'"),
+                ("tag_name NOT IN ($$men's$$, $$women's$$)", "tag_name NOT IN ($$men's$$,$$women's$$)"),
+                ('"Weight" > 0', '"weight" > 0'),
+                ("tag_name = 'gift'", "tag_name = 'Gift'"),
             )
         ),
         (
-            ("tag_count",),
+            ("views",),
             (
                 "EACH(tag__order__customer__visits.page WHERE page <> 'x')",
                 "EACH(order__customer__visits.device WHERE page<>'x')",
@@ -832,7 +844,9 @@ def test_suggested_group_by(engine: EhatEngine, metric_name: str, name: str) -> 
 def test_unclear_order_by(engine: EhatEngine) -> None:
     """Without the condition, it could be both of them."""
     light_tag = "EACH(order__tags.tag_name WHERE weight < 2)"
-    message = re.escape(f"{_TAG} in the order-by isn't clear. Write one of: {_HEAVY_TAG}, {light_tag}.")
+    message = re.escape(
+        f"{_TAG} in the order-by isn't clear. Write it as in the group-by: {_HEAVY_TAG} or {light_tag}."
+    )
     with pytest.raises(InvalidQueryException, match=message):
         engine.explain(
             EhatQueryRequest.create(
@@ -842,9 +856,9 @@ def test_unclear_order_by(engine: EhatEngine) -> None:
 
 
 def test_almost_the_same_condition_in_order_by(engine: EhatEngine) -> None:
-    """The message has both, so it's clear what to write."""
+    """The error says what to write."""
     order_by_name = "EACH(order__tags.tag_name WHERE Weight>2)"
-    message = re.escape(f"The conditions in {_HEAVY_TAG} and {order_by_name} only differ in spaces")
+    message = re.escape(f"{order_by_name} in the order-by isn't clear. Write it as in the group-by: {_HEAVY_TAG}.")
     with pytest.raises(InvalidQueryException, match=message):
         engine.explain(
             EhatQueryRequest.create(

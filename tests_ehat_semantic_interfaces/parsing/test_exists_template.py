@@ -166,70 +166,35 @@ def test_invalid_each(group_by_item: str, message: str) -> None:  # noqa: D103
     assert message in str(exception_info.value)
 
 
-def _parse_two_each(condition: str, other_condition: Optional[str]) -> Sequence[EachCallParameterSet]:
-    """Parse two fields of the same table. The other path has the same last entity."""
-    calls = (
-        parse_each(f"EACH(order__tags.tag_name WHERE {condition})"),
-        parse_each("EACH(item__order__tags.weight" + (f" WHERE {other_condition})" if other_condition else ")")),
-    )
-    return tuple(call for call in calls if call is not None)
-
-
 @pytest.mark.parametrize(
-    "condition, other_condition",
-    (
-        ("weight > 2", "weight > 3"),
-        ("weight > 2", "2 < weight"),
-        ("weight > 2", None),
-        # Only the spaces at the start and end are left out.
-        ("weight > 2", "  weight > 2 "),
-        # In texts and quoted names, all characters matter.
-        ("tag_name = 'gift'", "tag_name = 'Gift'"),
-        ("tag_name = 'a b'", "tag_name = 'ab'"),
-        ("tag_name = 'it''s A'", "tag_name = 'it''s a'"),
-        ('"Key" = 1', '"key" = 1'),
-        ("`Key` = 1", "`key` = 1"),
-    ),
-)
-def test_clear_conditions(condition: str, other_condition: Optional[str]) -> None:  # noqa: D103
-    EachCallParameterSet.check_conditions(_parse_two_each(condition, other_condition))
-
-
-@pytest.mark.parametrize(
-    "condition, other_condition",
+    "condition, order_by_condition",
     (
         ("weight > 2", "weight>2"),
         ("weight > 2 AND tag_name = 'A'", "Weight > 2 and tag_name = 'A'"),
         ("weight > 1.E-3", "weight > 1.e-3"),
-        ("weight > 0. AND weight < 6", "weight > 0. and weight < 6"),
         ("payload.Score > 0", "payload. Score > 0"),
-        ("weight::INT > 0", "weight::int > 0"),
-        ("NET.HOST(tag_name) = 'x'", "net.host(tag_name) = 'x'"),
-        # Here, the case matters in some warehouses.
         ("payload:Key = 1", "payload:key = 1"),
+        ("tag_name = 'gift'", "tag_name = 'Gift'"),
+        ("tag_name IN ($$men's$$, $$women's$$)", "tag_name IN ($$men's$$,$$women's$$)"),
+        ('"Weight" = 1', '"weight" = 1'),
     ),
 )
-def test_almost_the_same_conditions(condition: str, other_condition: str) -> None:
-    """It's an error in a group-by, and if the second one is in the order-by."""
-    call, other_call = _parse_two_each(condition, other_condition)
-    for check in (
-        lambda: EachCallParameterSet.check_conditions((call, other_call)),
-        lambda: other_call.find_for_order_by((call,)),
-    ):
-        with pytest.raises(
-            InvalidExistsException, match="only differ in spaces, or in upper and lower case"
-        ) as exception_info:
-            check()
-        for text in (condition, other_condition):
-            assert f"WHERE {text})" in str(exception_info.value)
+def test_almost_the_same_condition_in_order_by(condition: str, order_by_condition: str) -> None:
+    """The error says what to write."""
+    call, order_by_call = (parse_each(f"EACH(a__b.c WHERE {text})") for text in (condition, order_by_condition))
+    assert call is not None and order_by_call is not None
+    with pytest.raises(InvalidExistsException) as exception_info:
+        order_by_call.find_for_order_by((call,))
+    assert str(exception_info.value).endswith(f"Write it as in the group-by: EACH(a__b.c WHERE {condition}).")
 
 
-def test_conditions_of_different_tables() -> None:
-    """These are independent, so it doesn't matter how the conditions are written."""
-    calls = tuple(
-        parse_each(f"EACH({path}.a WHERE {b} > 2)") for path, b in (("a__b", "x"), ("a__c", "X"), ("b__b", "X"))
-    )
-    EachCallParameterSet.check_conditions([call for call in calls if call is not None])
+@pytest.mark.parametrize(
+    "group_by_item", ("EACH(a__b.c WHERE d > 3)", "EACH(a__b.c)", "EACH(a__b.d WHERE d>2)", "EACH(a__c.c WHERE d>2)")
+)
+def test_order_by_something_else(group_by_item: str) -> None:  # noqa: D103
+    call, order_by_call = parse_each(group_by_item), parse_each("EACH(a__b.c WHERE d > 2)")
+    assert call is not None and order_by_call is not None
+    assert order_by_call.find_for_order_by((call,)) is None
 
 
 def test_each_column_names() -> None:
