@@ -56,8 +56,8 @@ Column names in the generated SQL are the same as in MetricFlow, including `mf_i
 
 ### Fixed
 
-- Shift each day when a metric with an `offset_window` is grouped by a custom period and a month or another standard period.
-  Such a query could return no rows, or the value of another period
+- Fix metrics with an `offset_window` that are grouped by a custom period. With a month or another standard period as well,
+  the query could return no rows, several rows, or the value of another period. Shifts by months counted some days twice
 - Keep a metric apart from the same metric with a filter or a time offset when metrics share a query. One could take the other's values, or PostgreSQL could reject the query
 - Keep all snapshot dates when grouping a semi-additive metric by multiple time dimensions in any order, and keep rows whose window grouping is NULL. The source is now read once
 - Include the full final day in calendar ranges on subdaily data, down to the last fractional second supported by the source (with [@akuttig-block](https://github.com/akuttig-block))

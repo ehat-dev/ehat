@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
+from typing import Optional
 
 import pytest
 from ehat_semantics.errors.error_classes import UnableToSatisfyQueryError
@@ -204,6 +205,7 @@ def calendar_engine(
         ("filled_quarter", "bookings_fill_nulls_with_0", 1, "fiscal_quarter"),
         ("nested_period", "bookings_offset_one_alien_day", 2, "day"),
         ("bookings_2_weeks_ago", "bookings", 2, "week"),
+        ("archived_users_1_week_ago", "archived_users", 1, "week"),
         ("moved_ratio", "bookings_per_booker", 1, "alien_day"),
         ("shifted_ratio", "moved_ratio", 2, "day"),
         ("monthly_ratio", "moved_ratio", 1, "month"),
@@ -497,36 +499,58 @@ def test_offset_past_last_period(calendar_engine: EhatEngine, level: SqlOptimiza
         pytest.fail(f"Expected {expected}, got {result}")
 
 
-@pytest.mark.parametrize("second_grain", ("day", "week", "month", "quarter", "year"))
+@pytest.mark.parametrize("second_grain", (None, "day", "week", "month", "quarter", "year"))
 @pytest.mark.parametrize(
     ("metric_name", "interval"), (("bookings_2_weeks_ago", "14 days"), ("bookings_1_month_ago", "1 month"))
 )
-def test_shift_by_custom_and_standard_period(
+def test_shift_by_custom_period(
     it_helpers: IntegrationTestHelpers,
     calendar_engine: EhatEngine,
     level: SqlOptimizationLevel,
     metric_name: str,
     interval: str,
-    second_grain: str,
+    second_grain: Optional[str],
 ) -> None:
-    """Each day is shifted on its own, as a month can have days of two fiscal quarters."""
+    """Each booking counts once, also in a week with days of two fiscal quarters."""
+    group_by_names = ("metric_time__fiscal_quarter",) + ((f"metric_time__{second_grain}",) if second_grain else ())
     result = calendar_engine.query(
         EhatQueryRequest.create(
             metric_names=(metric_name,),
-            group_by_names=("metric_time__fiscal_quarter", f"metric_time__{second_grain}"),
-            order_by_names=("metric_time__fiscal_quarter", f"metric_time__{second_grain}"),
+            group_by_names=group_by_names,
+            order_by_names=group_by_names,
             sql_optimization_level=level,
         )
     ).result_df
+    # By day, March 29 to 31 all look back to February 29. In longer periods, those bookings would count three times.
+    join_condition = (
+        f"days.ds - INTERVAL {interval} = DATE_TRUNC('day', bookings.ds)"
+        if second_grain == "day"
+        else f"days.ds = DATE_TRUNC('day', bookings.ds) + INTERVAL {interval}"
+    )
+    keys = "days.fiscal_quarter" + (f", DATE_TRUNC('{second_grain}', days.ds)" if second_grain else "")
     expected = it_helpers.sql_client.query(
         f"""
-        SELECT days.fiscal_quarter, DATE_TRUNC('{second_grain}', days.ds), COUNT(*)
+        SELECT {keys}, COUNT(*)
         FROM {it_helpers.source_schema}.mf_time_spine days
-        JOIN {it_helpers.source_schema}.fct_bookings bookings
-          ON DATE_TRUNC('day', bookings.ds) = days.ds - INTERVAL {interval}
-        GROUP BY 1, 2
-        ORDER BY 1, 2
+        JOIN {it_helpers.source_schema}.fct_bookings bookings ON {join_condition}
+        GROUP BY {keys}
+        ORDER BY {keys}
         """
     )
     if result is None or expected.row_count == 0 or result.rows != expected.rows:
         pytest.fail(f"Expected {expected.rows}, got {result and result.rows}")
+
+
+def test_shift_hourly_rows_by_custom_period(calendar_engine: EhatEngine, level: SqlOptimizationLevel) -> None:
+    """The calendar by hour ends on January 3, but the day is enough to find the fiscal quarter."""
+    result = calendar_engine.query(
+        EhatQueryRequest.create(
+            metric_names=("archived_users_1_week_ago",),
+            group_by_names=("metric_time__fiscal_quarter", "metric_time__week"),
+            order_by_names=("metric_time__week",),
+            sql_optimization_level=level,
+        )
+    ).result_df
+    expected = (("FQ4 2020", dt.datetime(2020, 1, 6), 12),)
+    if result is None or result.rows != expected:
+        pytest.fail(f"Expected {expected}, got {result and result.rows}")
