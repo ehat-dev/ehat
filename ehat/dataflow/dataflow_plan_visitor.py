@@ -21,6 +21,7 @@ if typing.TYPE_CHECKING:
     from ehat.dataflow.nodes.join_over_time import JoinOverTimeRangeNode
     from ehat.dataflow.nodes.join_to_base import JoinOnEntitiesNode
     from ehat.dataflow.nodes.join_to_custom_granularity import JoinToCustomGranularityNode
+    from ehat.dataflow.nodes.join_to_each import JoinToEachNode
     from ehat.dataflow.nodes.join_to_time_spine import JoinToTimeSpineNode
     from ehat.dataflow.nodes.metric_time_transform import MetricTimeDimensionTransformNode
     from ehat.dataflow.nodes.min_max import MinMaxNode
@@ -32,7 +33,6 @@ if typing.TYPE_CHECKING:
     from ehat.dataflow.nodes.where_filter import WhereFilterNode
     from ehat.dataflow.nodes.window_reaggregation_node import WindowReaggregationNode
     from ehat.dataflow.nodes.write_to_data_table import WriteToResultDataTableNode
-    from ehat.dataflow.nodes.write_to_table import WriteToResultTableNode
 
 
 class DataflowPlanNodeVisitor(Generic[VisitorOutputT], ABC):
@@ -84,10 +84,6 @@ class DataflowPlanNodeVisitor(Generic[VisitorOutputT], ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def visit_write_to_result_table_node(self, node: WriteToResultTableNode) -> VisitorOutputT:  # noqa: D102
-        raise NotImplementedError
-
-    @abstractmethod
     def visit_selector_node(self, node: SelectorNode) -> VisitorOutputT:  # noqa: D102
         raise NotImplementedError
 
@@ -131,6 +127,10 @@ class DataflowPlanNodeVisitor(Generic[VisitorOutputT], ABC):
 
     @abstractmethod
     def visit_join_to_custom_granularity_node(self, node: JoinToCustomGranularityNode) -> VisitorOutputT:  # noqa: D102
+        raise NotImplementedError
+
+    @abstractmethod
+    def visit_join_to_each_node(self, node: JoinToEachNode) -> VisitorOutputT:  # noqa: D102
         raise NotImplementedError
 
     @abstractmethod
@@ -199,10 +199,6 @@ class DataflowPlanNodeVisitorWithDefaultHandler(DataflowPlanNodeVisitor[VisitorO
         return self._default_handler(node)
 
     @override
-    def visit_write_to_result_table_node(self, node: WriteToResultTableNode) -> VisitorOutputT:  # noqa: D102
-        return self._default_handler(node)
-
-    @override
     def visit_selector_node(self, node: SelectorNode) -> VisitorOutputT:  # noqa: D102
         return self._default_handler(node)
 
@@ -246,6 +242,10 @@ class DataflowPlanNodeVisitorWithDefaultHandler(DataflowPlanNodeVisitor[VisitorO
 
     @override
     def visit_join_to_custom_granularity_node(self, node: JoinToCustomGranularityNode) -> VisitorOutputT:  # noqa: D102
+        return self._default_handler(node)
+
+    @override
+    def visit_join_to_each_node(self, node: JoinToEachNode) -> VisitorOutputT:  # noqa: D102
         return self._default_handler(node)
 
     @override

@@ -40,7 +40,7 @@ FROM (
         , 1 AS __bookings_join_to_time_spine_with_tiered_filters
         , bookings_source_src_28000.guest_id AS __bookers_fill_nulls_with_0_join_to_timespine
         , bookings_source_src_28000.booking_value AS __booking_payments
-        , bookings_source_src_28000.is_instant AS is_instant
+        , bookings_source_src_28000.is_instant
         , DATE_TRUNC('day', bookings_source_src_28000.ds) AS ds__day
         , DATE_TRUNC('week', bookings_source_src_28000.ds) AS ds__week
         , DATE_TRUNC('month', bookings_source_src_28000.ds) AS ds__month

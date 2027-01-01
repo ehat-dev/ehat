@@ -6,7 +6,6 @@ sql_engine: Databricks
 ---
 WITH revenue_by_day_and_month AS (
   -- Read Elements From Semantic Model 'revenue'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', created_at) AS metric_time__day
     , DATE_TRUNC('month', created_at) AS metric_time__month
@@ -30,29 +29,18 @@ WITH revenue_by_day_and_month AS (
     (
       revenue_by_day_and_month.metric_time__day <= mf_time_spine.ds
     ) AND (
-      revenue_by_day_and_month.metric_time__day >= DATE_TRUNC('month', mf_time_spine.ds)
+      DATE_TRUNC('month', revenue_by_day_and_month.metric_time__day) = DATE_TRUNC('month', mf_time_spine.ds)
     )
   GROUP BY
     mf_time_spine.ds
     , DATE_TRUNC('month', mf_time_spine.ds)
 )
 
-, revenue_mtd_by_month AS (
-  -- Window Function for Metric Re-aggregation
-  SELECT
-    metric_time__month
-    , FIRST_VALUE(revenue_mtd) OVER (
-      PARTITION BY metric_time__month
-      ORDER BY metric_time__day
-      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-    ) AS revenue_mtd
-  FROM revenue_mtd_by_day_and_month
-)
-
-SELECT
+SELECT DISTINCT
   metric_time__month
-  , revenue_mtd
-FROM revenue_mtd_by_month
-GROUP BY
-  metric_time__month
-  , revenue_mtd
+  , FIRST_VALUE(revenue_mtd) OVER (
+    PARTITION BY metric_time__month
+    ORDER BY metric_time__day
+    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+  ) AS revenue_mtd
+FROM revenue_mtd_by_day_and_month

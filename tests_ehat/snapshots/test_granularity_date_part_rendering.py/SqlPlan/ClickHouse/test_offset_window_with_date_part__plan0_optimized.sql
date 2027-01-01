@@ -2,21 +2,20 @@ test_name: test_offset_window_with_date_part
 test_filename: test_granularity_date_part_rendering.py
 sql_engine: ClickHouse
 ---
-WITH fct_bookings_rows AS (
+WITH bookings_by_extract_dow AS (
   SELECT
-    toStartOfDay(ds) AS metric_time__day
-    , toDayOfWeek(ds, 0) AS metric_time__extract_dow
-    , 1 AS __bookings
+    toDayOfWeek(ds, 0) AS metric_time__extract_dow
+    , SUM(1) AS bookings
   FROM ***************************.fct_bookings
+  GROUP BY
+    toDayOfWeek(ds, 0)
 )
 
-, bookings_by_extract_dow AS (
+, fct_bookings_rows AS (
   SELECT
-    metric_time__extract_dow
-    , SUM(__bookings) AS bookings
-  FROM fct_bookings_rows
-  GROUP BY
-    metric_time__extract_dow
+    toStartOfDay(ds) AS metric_time__day
+    , 1 AS __bookings
+  FROM ***************************.fct_bookings
 )
 
 , bookings_2_weeks_ago_by_extract_dow AS (
@@ -32,22 +31,14 @@ WITH fct_bookings_rows AS (
     toDayOfWeek(mf_time_spine.ds, 0)
 )
 
-, bookings_and_more_by_extract_dow AS (
-  SELECT
-    COALESCE(bookings_by_extract_dow.metric_time__extract_dow, bookings_2_weeks_ago_by_extract_dow.metric_time__extract_dow) AS metric_time__extract_dow
-    , MAX(bookings_by_extract_dow.bookings) AS bookings
-    , MAX(bookings_2_weeks_ago_by_extract_dow.bookings_2_weeks_ago) AS bookings_2_weeks_ago
-  FROM bookings_by_extract_dow
-  FULL OUTER JOIN
-    bookings_2_weeks_ago_by_extract_dow
-  ON
-    bookings_by_extract_dow.metric_time__extract_dow = bookings_2_weeks_ago_by_extract_dow.metric_time__extract_dow
-  GROUP BY
-    COALESCE(bookings_by_extract_dow.metric_time__extract_dow, bookings_2_weeks_ago_by_extract_dow.metric_time__extract_dow)
-)
-
 SELECT
-  metric_time__extract_dow
-  , bookings - bookings_2_weeks_ago AS bookings_growth_2_weeks
-FROM bookings_and_more_by_extract_dow
+  COALESCE(bookings_by_extract_dow.metric_time__extract_dow, bookings_2_weeks_ago_by_extract_dow.metric_time__extract_dow) AS metric_time__extract_dow
+  , MAX(bookings_by_extract_dow.bookings) - MAX(bookings_2_weeks_ago_by_extract_dow.bookings_2_weeks_ago) AS bookings_growth_2_weeks
+FROM bookings_by_extract_dow
+FULL OUTER JOIN
+  bookings_2_weeks_ago_by_extract_dow
+ON
+  bookings_by_extract_dow.metric_time__extract_dow = bookings_2_weeks_ago_by_extract_dow.metric_time__extract_dow
+GROUP BY
+  COALESCE(bookings_by_extract_dow.metric_time__extract_dow, bookings_2_weeks_ago_by_extract_dow.metric_time__extract_dow)
 SETTINGS join_use_nulls = 1

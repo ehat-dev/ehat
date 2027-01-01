@@ -19,8 +19,8 @@ FROM (
     -- Join Standard Outputs
     SELECT
       subq_3.country_latest AS listing__country_latest
-      , subq_1.listing AS listing
-      , subq_1.__booking_value AS __booking_value
+      , subq_1.listing
+      , subq_1.__booking_value
     FROM (
       -- Select: ['__booking_value', 'listing']
       SELECT

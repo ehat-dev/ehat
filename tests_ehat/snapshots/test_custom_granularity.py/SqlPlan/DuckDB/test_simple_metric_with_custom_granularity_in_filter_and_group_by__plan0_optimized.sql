@@ -4,8 +4,6 @@ docstring:
   Simple metric queried with a filter on a custom grain, where that grain is also used in the group by.
 sql_engine: DuckDB
 ---
--- Metric Time Dimension 'ds'
--- Join to Custom Granularity Dataset
 SELECT
   mf_time_spine.alien_day AS metric_time__alien_day
   , SUM(fct_bookings_rows.__bookings) AS bookings

@@ -50,15 +50,21 @@ from ehat_semantics.toolkit.ehat_logging.pretty_print import ehat_pformat
 from ehat_semantics.toolkit.performance_helpers import ehat_log_duration
 from ehat_semantics.toolkit.string_helpers import ehat_indent
 
+from ehat_semantic_interfaces.call_parameter_sets import (
+    DimensionCallParameterSet,
+    EachCallParameterSet,
+    InvalidExistsException,
+)
 from ehat_semantic_interfaces.implementations.filters.where_filter import (
     PydanticWhereFilter,
     PydanticWhereFilterIntersection,
 )
 from ehat_semantic_interfaces.parsing.text_input.ti_description import QueryItemType
+from ehat_semantic_interfaces.parsing.where_filter.exists_template import parse_each
 from ehat_semantic_interfaces.parsing.where_filter.jinja_object_parser import JinjaObjectParser
 from ehat_semantic_interfaces.protocols import SavedQuery
 from ehat_semantic_interfaces.protocols.where_filter import WhereFilter
-from ehat_semantic_interfaces.references import SemanticModelReference
+from ehat_semantic_interfaces.references import DimensionReference, SemanticModelReference
 from ehat_semantic_interfaces.type_enums import TimeGranularity
 
 logger = logging.getLogger(__name__)
@@ -216,11 +222,21 @@ class EhatQueryParser:
             granularity=metric_time_granularity,
         )
 
+    @staticmethod
+    def _parse_each(name: str) -> Optional[EachCallParameterSet]:
+        """Parse an item such as `EACH(order__tags.tag_name)`, or return `None` if it's something else."""
+        try:
+            return parse_each(name)
+        except InvalidExistsException as e:
+            raise InvalidQueryException(str(e)) from e
+
     def _parse_order_by_names(
         self,
         order_by_names: Sequence[str],
+        group_by_each_calls: Sequence[EachCallParameterSet],
     ) -> Sequence[ResolverInputForOrderByItem]:
         resolver_inputs: List[ResolverInputForOrderByItem] = []
+        each_column_names = EachCallParameterSet.get_column_names(group_by_each_calls)
 
         for order_by_name in order_by_names:
             possible_inputs: List[Union[ResolverInputForMetric, ResolverInputForGroupByItem]] = []
@@ -230,6 +246,35 @@ class EhatQueryParser:
                 order_by_name_without_prefix = order_by_name[1:]
             else:
                 order_by_name_without_prefix = order_by_name
+
+            each_call = self._parse_each(order_by_name_without_prefix)
+            if each_call is not None:
+                try:
+                    group_by_each_call = each_call.find_for_order_by(group_by_each_calls)
+                except InvalidExistsException as e:
+                    raise InvalidQueryException(str(e)) from e
+                resolver_inputs.append(
+                    ResolverInputForOrderByItem(
+                        input_obj=order_by_name,
+                        possible_inputs=(
+                            ResolverInputForGroupByItem(
+                                input_obj=order_by_name,
+                                input_obj_naming_scheme=ObjectBuilderNamingScheme(),
+                                spec_pattern=self._where_filter_pattern_factory.create_for_dimension_call_parameter_set(
+                                    DimensionCallParameterSet(
+                                        entity_path=(),
+                                        dimension_reference=DimensionReference(each_column_names[group_by_each_call]),
+                                    )
+                                ),
+                                each_call=each_call,
+                            ),
+                        )
+                        if group_by_each_call is not None
+                        else (),
+                        descending=descending,
+                    )
+                )
+                continue
 
             # Aside from the string syntax parsed above, object is the only naming scheme that supports `descending`.
             # Parse objects here to determine `descending` value before moving on to the other naming schemes.
@@ -473,6 +518,20 @@ class EhatQueryParser:
 
         resolver_inputs_for_group_by_items: List[ResolverInputForGroupByItem] = []
         for group_by_name in group_by_names:
+            each_call = self._parse_each(group_by_name)
+            if each_call is not None:
+                resolver_inputs_for_group_by_items.append(
+                    ResolverInputForGroupByItem(
+                        input_obj=group_by_name,
+                        input_obj_naming_scheme=ObjectBuilderNamingScheme(),
+                        spec_pattern=self._where_filter_pattern_factory.create_for_entity_call_parameter_set(
+                            each_call.rows.entity
+                        ),
+                        each_call=each_call,
+                    )
+                )
+                continue
+
             resolver_input_for_group_by_item: Optional[EhatQueryResolverInput] = None
             for group_by_item_naming_scheme in self._group_by_item_naming_schemes:
                 if group_by_item_naming_scheme.input_str_follows_scheme(
@@ -549,8 +608,15 @@ class EhatQueryParser:
             manifest_lookup=self._manifest_lookup, where_filter_pattern_factory=self._where_filter_pattern_factory
         )
 
+        group_by_each_calls = tuple(
+            group_by_input.each_call
+            for group_by_input in resolver_inputs_for_group_by_items
+            if group_by_input.each_call is not None
+        )
         resolver_inputs_for_order_by: List[ResolverInputForOrderByItem] = []
-        resolver_inputs_for_order_by.extend(self._parse_order_by_names(order_by_names=order_by_names))
+        resolver_inputs_for_order_by.extend(
+            self._parse_order_by_names(order_by_names=order_by_names, group_by_each_calls=group_by_each_calls)
+        )
         resolver_inputs_for_order_by.extend(self._parse_order_by(order_by=order_by))
 
         resolver_input_for_limit = ResolverInputForLimit(limit=limit)

@@ -35,13 +35,26 @@ ehat needs Python 3.15 and isn't on PyPI yet. Install it from a commit:
 pip install "ehat @ git+https://github.com/ehat-dev/ehat.git@<commit>"
 ```
 
-To see how a query is compiled, start with [`EhatEngine.explain`](ehat/engine/ehat_engine.py). It needs a
-[`SqlClient`](ehat/protocols/sql_client.py) to choose the SQL dialect. Only `EhatEngine.query` runs SQL.
+Compile a query to SQL. This doesn't need a connection to a warehouse:
+
+```python
+from pathlib import Path
+
+from ehat import EhatCompiler
+
+compiler = EhatCompiler.from_manifest_json(Path("target/semantic_manifest.json").read_text(), "duckdb")
+result = compiler.compile(["revenue"], group_by=["metric_time__month"], where=["{{ Dimension('user__country') }} = 'US'"])
+print(result.sql)
+```
+
+[`EhatCompiler`](ehat/compiler.py) also validates a manifest, lists its names and saved queries, and returns the tables
+that a query reads. To run the SQL too, use [`EhatEngine.query`](ehat/engine/ehat_engine.py) with a
+[`SqlClient`](ehat/protocols/sql_client.py) for your warehouse.
 
 ## Filter by rows in another table
 
 An order can have many tags. Joining them would count an order once per tag, so `order__tag_name` can't be used like a
-normal field. Use `EXISTS` in a filter instead:
+normal field. Use `EXISTS` in a filter instead, or [`EACH`](#group-by-rows-in-another-table) in a group-by:
 
 ```
 EXISTS(order__tags WHERE tag_name = 'gift')
@@ -87,6 +100,132 @@ field of its order. The time range of a query is about the metric, and not about
 validity windows or partitions, and an `EXISTS` in another one. `EXISTS (SELECT ...)` goes to the warehouse unchanged.
 
 To filter by a number of rows, use a metric: `{{ Metric('tag_count', ['order']) }} >= 3`.
+
+## Group by rows in another table
+
+There are two ways. A dimension such as `is_gift` splits the orders into two groups that add up to the total, and `EACH` has a
+row for each tag, where an order can be in many of them.
+
+### Compare gift orders with the rest
+
+Define a dimension in the model of the orders. `EXISTS` means the same there as in a filter:
+
+```yaml
+semantic_model:
+  name: orders
+  dimensions:
+    - {name: is_gift, type: categorical, expr: "EXISTS(order__tags WHERE tag_name = 'gift')"}
+```
+
+`order__is_gift` is always true or false, so it works like any other field, in a group-by and in a filter, and the groups add
+up to the total. It's false for a row without an order, such as an item that was sold without one. That's the same as in a
+filter: `NOT order__is_gift` keeps that item, like `NOT EXISTS(...)`.
+
+`EXISTS` can also be a part of the `expr`, such as
+`CASE WHEN EXISTS(order__tags WHERE tag_name = 'gift') THEN 'gift' ELSE 'other' END`. Outside of the parentheses, the `expr`
+has the columns of the table, as always. If it depends on nothing but `EXISTS(...)`, it has a value without an order too,
+`other` in this case. If it uses anything else, such as `ELSE status`, it's empty without an order, like other fields of the
+order. "Nothing but `EXISTS(...)`" allows true, false, text in single quotes, numbers, minus, comparisons, `AND`, `OR`, `NOT`, and
+`CASE` with an `ELSE`. A function or a name isn't allowed.
+
+`EXISTS` has to start with an entity of the model. It can't be in the `expr` of entities, time dimensions, measures or
+metrics. For those, use the dimension in a filter. Mistakes are found when the engine is created.
+
+### One row for each tag
+
+For the revenue of the orders with each tag, use `EACH` in the group-by. It needs nothing in the manifest:
+
+```python
+engine.query(EhatQueryRequest.create(metric_names=["revenue"], group_by_names=["EACH(order__tags.tag_name)"]))
+```
+
+| each_order__tags__tag_name | revenue |
+| --- | --- |
+| gift | 30 |
+| sale | 60 |
+| NULL | 240 |
+
+- The row for `gift` is the same query with the filter `EXISTS(order__tags WHERE tag_name = 'gift')`. An order with three
+  gift tags counts once.
+- The row with NULL has the orders that are in no other row. They have no tags, or only tags without a name. A row without
+  an order is there too, such as an item that was sold without one.
+
+A metric that fills missing dates works as in other group-bys: a tag has no row for a date without orders with that tag, and
+a date without any orders is 0 in the row with NULL.
+
+An order with a gift tag and a sale tag is in both rows, so **the rows can add up to more than the total**. Here, they're
+330 and the total is 310. `overlapping_group_bys` in the result has the names of these columns, so that an app knows not to
+show the rows as parts of a whole. It's empty if nothing can overlap.
+
+To use only some of the tags, add a condition: `EACH(order__tags.tag_name WHERE weight > 2)`. It works like the one in
+`EXISTS`. Orders without such a tag are in the row with NULL. A filter of the query is different, as it selects orders: with
+`EXISTS(order__tags WHERE tag_name = 'gift')`, the result still has a row for the other tags of these orders.
+
+The fields are the same as in `EXISTS`, so those of models with validity windows or partitions aren't available.
+
+`EACH` works together with other group-bys, several metrics and in saved queries. To order by it, repeat it in the order-by,
+such as `-EACH(order__tags.tag_name)`.
+
+`list_group_bys(metric_names)` also returns the `EACH(...)` that these metrics can use. The name is the text for the query, and
+`groups_can_overlap` is true for those.
+
+It can't group by a date of the tags yet. Every metric needs the order, and can't be about the tags themselves. Group the
+number of tags by `tag__tag_name`, in a separate query.
+
+### More than one `EACH`
+
+With two tables, there's a row for each combination that an order has, and the order counts once in each:
+
+```
+EACH(order__tags.tag_name), EACH(order__items.product__category)
+```
+
+The row for `gift` and `toys` is the same query with both filters: `EXISTS(order__tags WHERE tag_name = 'gift')` and
+`EXISTS(order__items WHERE product__category = 'toys')`. NULL in one column means that the order has no value there.
+
+Two fields of the same table are about the same tag:
+
+```
+EACH(order__tags.tag_name), EACH(order__tags.color)
+```
+
+The row for `gift` and `red` has the orders with a red gift tag: `EXISTS(order__tags WHERE tag_name = 'gift' AND color = 'red')`.
+An order with a blue gift tag and a red sale tag isn't in it.
+
+This needs the same rows and the same condition. Two paths to the same entity have the same rows, such as
+`order__customer__visits` and `tag__order__customer__visits`. The exception is a longer name through a role: use
+`buyer__inviter__notes` for both fields, not `buyer__user__inviter__notes` for one of them. Write the condition the same way
+each time: `weight > 2` and `2 < weight` are different conditions, and it's an error if two only differ in spaces or in upper
+and lower case. This includes texts in quotes, such as `'Gift'` and `'gift'`. With different conditions, the tags can be
+different ones, as with two tables.
+
+If a field is used with two conditions, the second column is called `each_order__tags__tag_name__2`. The condition can be left
+out in the order-by if only one of them is possible.
+
+PostgreSQL cuts column names after 63 characters, as for any group-by. A long name in `overlapping_group_bys` is then longer
+than the column in the result. Two long names that start the same, such as one field with two conditions, are an error there,
+or two columns with the same name.
+
+### Split an amount instead
+
+If a deal has two owners, `EACH` counts the full amount for both. To give each of them a share, the shares have to be data.
+Make a table with one row for each owner of a deal, and a row without an owner for what's left:
+
+```yaml
+semantic_model:
+  name: deal_shares
+  defaults: {agg_time_dimension: closed_at}
+  entities:
+    - {name: deal_share, type: primary, expr: id}
+    - {name: deal, type: foreign, expr: deal_id}
+  measures:
+    - {name: allocated_amount, agg: sum, create_metric: true}
+  dimensions:
+    - {name: person, type: categorical}
+    - {name: closed_at, type: time, type_params: {time_granularity: day}}
+```
+
+`allocated_amount` by `deal_share__person` adds up to the total.
 
 ## Work on it
 

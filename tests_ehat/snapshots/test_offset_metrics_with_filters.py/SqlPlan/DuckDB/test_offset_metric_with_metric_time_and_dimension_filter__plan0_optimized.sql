@@ -7,7 +7,6 @@ expectation_description:
 ---
 WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , listing_id AS listing
@@ -18,8 +17,8 @@ WITH fct_bookings_rows AS (
 , fct_bookings_with_dim_listings_latest AS (
   SELECT
     dim_listings_latest.country AS listing__country_latest
-    , fct_bookings_rows.metric_time__day AS metric_time__day
-    , fct_bookings_rows.__bookings AS __bookings
+    , fct_bookings_rows.metric_time__day
+    , fct_bookings_rows.__bookings
   FROM fct_bookings_rows
   LEFT OUTER JOIN
     ***************************.dim_listings_latest
@@ -27,22 +26,14 @@ WITH fct_bookings_rows AS (
     fct_bookings_rows.listing = dim_listings_latest.listing_id
 )
 
-, bookings_by_day AS (
-  -- Join to Time Spine Dataset
-  SELECT
-    mf_time_spine.ds AS metric_time__day
-    , SUM(fct_bookings_with_dim_listings_latest.__bookings) AS bookings
-  FROM ***************************.mf_time_spine
-  INNER JOIN
-    fct_bookings_with_dim_listings_latest
-  ON
-    mf_time_spine.ds - INTERVAL 5 day = fct_bookings_with_dim_listings_latest.metric_time__day
-  WHERE mf_time_spine.ds = '2020-01-01' AND fct_bookings_with_dim_listings_latest.listing__country_latest == 'us'
-  GROUP BY
-    mf_time_spine.ds
-)
-
 SELECT
-  metric_time__day
-  , 2 * bookings AS bookings_offset_once
-FROM bookings_by_day
+  mf_time_spine.ds AS metric_time__day
+  , 2 * SUM(fct_bookings_with_dim_listings_latest.__bookings) AS bookings_offset_once
+FROM ***************************.mf_time_spine
+INNER JOIN
+  fct_bookings_with_dim_listings_latest
+ON
+  mf_time_spine.ds - INTERVAL 5 day = fct_bookings_with_dim_listings_latest.metric_time__day
+WHERE mf_time_spine.ds = '2020-01-01' AND fct_bookings_with_dim_listings_latest.listing__country_latest == 'us'
+GROUP BY
+  mf_time_spine.ds

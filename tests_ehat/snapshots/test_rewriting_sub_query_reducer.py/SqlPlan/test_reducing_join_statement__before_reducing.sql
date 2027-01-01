@@ -5,8 +5,8 @@ docstring:
 ---
 -- query
 SELECT
-  src2.bookings AS bookings
-  , src3.listings AS listings
+  src2.bookings
+  , src3.listings
 FROM (
   -- src2
   SELECT

@@ -4,7 +4,6 @@ import logging
 import textwrap
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from string import Template
 from typing import List, Optional, Sequence
 
 from ehat_semantics.sql.sql_bind_parameters import SqlBindParameterSet
@@ -19,7 +18,6 @@ from ehat.sql.render.expr_renderer import (
     SqlExpressionRenderResult,
 )
 from ehat.sql.render.rendering_constants import SqlRenderingConstants
-from ehat.sql.sql_ctas_node import SqlCreateTableAsNode
 from ehat.sql.sql_cte_node import SqlCteNode
 from ehat.sql.sql_plan import (
     SqlPlan,
@@ -81,6 +79,9 @@ class DefaultSqlPlanRenderer(SqlPlanRenderer):
 
     # The renderer that is used to render the SQL expressions.
     EXPR_RENDERER = DefaultSqlExpressionRenderer()
+
+    # Whether a SELECT with joins needs `src.foo AS foo` instead of `src.foo`.
+    REQUIRES_COLUMN_ALIAS_WITH_JOINS = False
 
     def _render_description_section(self, description: str) -> Optional[SqlPlanRenderResult]:
         """Render the description section as a comment.
@@ -161,18 +162,17 @@ class DefaultSqlPlanRenderer(SqlPlanRenderer):
             )
 
             # For cases where the alias is the same as column like "src.foo AS foo", just render it as "src.foo"
-            # SQLite throws an ambiguous column error with something like
-            #
-            # SELECT a.ds
-            # FROM fct_bookings a
-            # JOIN dim_users b
-            # on a.ds = b.ds
-            #
-            # so don't do this if it has joins.
-            if num_parents <= 1 and select_column.expr.as_column_reference_expression:
-                column_reference = select_column.expr.as_column_reference_expression.col_ref
-                if column_reference.column_name == select_column.column_alias:
-                    column_select_str = expr_rendered.sql
+            column_reference_expression = select_column.expr.as_column_reference_expression
+            if (
+                column_reference_expression is not None
+                and column_reference_expression.col_ref.column_name == select_column.column_alias
+                and (
+                    num_parents <= 1
+                    or not column_reference_expression.should_render_table_alias
+                    or not self.REQUIRES_COLUMN_ALIAS_WITH_JOINS
+                )
+            ):
+                column_select_str = expr_rendered.sql
 
             if first_column:
                 first_column = False
@@ -274,6 +274,11 @@ class DefaultSqlPlanRenderer(SqlPlanRenderer):
                 join_section_lines.append(
                     textwrap.indent(on_condition_rendered.sql, prefix=SqlRenderingConstants.INDENT)
                 )
+            if join_description.using_column_names:
+                column_names = ", ".join(
+                    self.EXPR_RENDERER.render_column_name(name) for name in join_description.using_column_names
+                )
+                join_section_lines.append(f"USING ({column_names})")
 
         return SqlPlanRenderResult("\n".join(join_section_lines), params)
 
@@ -403,26 +408,6 @@ class DefaultSqlPlanRenderer(SqlPlanRenderer):
         return SqlPlanRenderResult(
             sql=node.select_query.rstrip(),
             bind_parameter_set=SqlBindParameterSet(),
-        )
-
-    def visit_create_table_as_node(self, node: SqlCreateTableAsNode) -> SqlPlanRenderResult:  # noqa: D102
-        inner_sql_render_result = node.parent_node.accept(self)
-        inner_sql = inner_sql_render_result.sql
-        # Using a substitution since inner_sql can have multiple lines, and then dedent() wouldn't dent due to the
-        # short line.
-        sql = Template(
-            textwrap.dedent(
-                f"""\
-                CREATE {node.sql_table.table_type.value.upper()} {node.sql_table.sql} AS (
-                $inner_sql
-                )
-                """
-            ).rstrip()
-        ).substitute({"inner_sql": ehat_indent(inner_sql, indent_prefix=SqlRenderingConstants.INDENT)})
-
-        return SqlPlanRenderResult(
-            sql=sql,
-            bind_parameter_set=inner_sql_render_result.bind_parameter_set,
         )
 
     @property

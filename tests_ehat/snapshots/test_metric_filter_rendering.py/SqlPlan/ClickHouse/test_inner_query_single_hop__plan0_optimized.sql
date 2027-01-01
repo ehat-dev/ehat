@@ -7,7 +7,7 @@ sql_engine: ClickHouse
 SELECT
   COUNT(DISTINCT third_hop_table.customer_third_hop_id) AS third_hop_count
 FROM ***************************.third_hop_table
-INNER JOIN (
+LEFT OUTER JOIN (
   SELECT
     customer_third_hop_id AS customer_id__customer_third_hop_id
     , SUM(1) AS customer_id__customer_third_hop_id__paraguayan_customers
@@ -18,5 +18,9 @@ INNER JOIN (
 ) paraguayan_customers_by_customer_third_hop_id
 ON
   third_hop_table.customer_third_hop_id = paraguayan_customers_by_customer_third_hop_id.customer_id__customer_third_hop_id
-WHERE paraguayan_customers_by_customer_third_hop_id.customer_id__customer_third_hop_id__paraguayan_customers > 0
+WHERE COALESCE(paraguayan_customers_by_customer_third_hop_id.customer_id__customer_third_hop_id__paraguayan_customers, CASE
+  WHEN third_hop_table.customer_third_hop_id IS NULL
+    THEN NULL
+  ELSE 0
+END) > 0
 SETTINGS join_use_nulls = 1

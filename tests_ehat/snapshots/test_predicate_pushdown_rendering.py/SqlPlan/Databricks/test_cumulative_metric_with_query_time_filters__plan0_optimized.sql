@@ -29,7 +29,7 @@ WITH fct_bookings_with_dim_listings_latest AS (
 
 SELECT
   mf_time_spine.ds AS metric_time__day
-  , fct_bookings_with_dim_listings_latest.listing__country_latest AS listing__country_latest
+  , fct_bookings_with_dim_listings_latest.listing__country_latest
   , COUNT(DISTINCT fct_bookings_with_dim_listings_latest.__bookers) AS every_two_days_bookers
 FROM ***************************.mf_time_spine
 INNER JOIN

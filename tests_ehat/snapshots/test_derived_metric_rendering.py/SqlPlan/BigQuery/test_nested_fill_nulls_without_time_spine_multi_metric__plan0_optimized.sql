@@ -2,41 +2,18 @@ test_name: test_nested_fill_nulls_without_time_spine_multi_metric
 test_filename: test_derived_metric_rendering.py
 sql_engine: BigQuery
 ---
-WITH bookings_fill_nulls_with_0_without_time_spine_by_day AS (
+WITH nested_fill_nulls_without_time_spine_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
-    , SUM(1) AS __bookings_fill_nulls_with_0_without_time_spine
+    , 3 * (2 * COALESCE(SUM(1), 0)) AS nested_fill_nulls_without_time_spine
   FROM ***************************.fct_bookings
   GROUP BY
     metric_time__day
 )
 
-, bookings_fill_nulls_with_0_without_time_spine_by_day_2 AS (
-  SELECT
-    metric_time__day
-    , COALESCE(__bookings_fill_nulls_with_0_without_time_spine, 0) AS bookings_fill_nulls_with_0_without_time_spine
-  FROM bookings_fill_nulls_with_0_without_time_spine_by_day
-)
-
-, twice_bookings_fill_nulls_with_0_without_time_spine_by_day AS (
-  SELECT
-    metric_time__day
-    , 2 * bookings_fill_nulls_with_0_without_time_spine AS twice_bookings_fill_nulls_with_0_without_time_spine
-  FROM bookings_fill_nulls_with_0_without_time_spine_by_day_2
-)
-
-, nested_fill_nulls_without_time_spine_by_day AS (
-  SELECT
-    metric_time__day
-    , 3 * twice_bookings_fill_nulls_with_0_without_time_spine AS nested_fill_nulls_without_time_spine
-  FROM twice_bookings_fill_nulls_with_0_without_time_spine_by_day
-)
-
 , listings_by_day AS (
   -- Read Elements From Semantic Model 'listings_latest'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(created_at, day) AS metric_time__day
     , SUM(1) AS listings
@@ -46,13 +23,12 @@ WITH bookings_fill_nulls_with_0_without_time_spine_by_day AS (
 )
 
 SELECT
-  COALESCE(nested_fill_nulls_without_time_spine_by_day.metric_time__day, listings_by_day.metric_time__day) AS metric_time__day
+  metric_time__day
   , MAX(nested_fill_nulls_without_time_spine_by_day.nested_fill_nulls_without_time_spine) AS nested_fill_nulls_without_time_spine
   , MAX(listings_by_day.listings) AS listings
 FROM nested_fill_nulls_without_time_spine_by_day
 FULL OUTER JOIN
   listings_by_day
-ON
-  nested_fill_nulls_without_time_spine_by_day.metric_time__day = listings_by_day.metric_time__day
+USING (metric_time__day)
 GROUP BY
   metric_time__day

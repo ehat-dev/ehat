@@ -4,8 +4,6 @@ docstring:
   Simple metric queried with a filter on a custom grain, where that grain is not used in the group by.
 sql_engine: BigQuery
 ---
--- Metric Time Dimension 'ds'
--- Join to Custom Granularity Dataset
 SELECT
   SUM(fct_bookings_rows.__bookings) AS bookings
 FROM (

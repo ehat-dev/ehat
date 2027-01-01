@@ -2,8 +2,6 @@ test_name: test_no_metric_custom_granularity_metric_time
 test_filename: test_custom_granularity.py
 sql_engine: Postgres
 ---
--- Metric Time Dimension 'ds'
--- Join to Custom Granularity Dataset
 SELECT
   mf_time_spine_2.alien_day AS metric_time__alien_day
 FROM ***************************.mf_time_spine

@@ -2,8 +2,6 @@ test_name: test_metric_custom_granularity_joined_to_non_default_grain
 test_filename: test_custom_granularity.py
 sql_engine: BigQuery
 ---
--- Metric Time Dimension 'ds'
--- Join to Custom Granularity Dataset
 SELECT
   mf_time_spine.alien_day AS metric_time__alien_day
   , dim_listings_latest_rows.listing__ds__month AS listing__ds__month

@@ -5,7 +5,6 @@ docstring:
 sql_engine: Postgres
 ---
 -- Read Elements From Semantic Model 'listings_latest'
--- Join to Custom Granularity Dataset
 SELECT
   DATE_TRUNC('day', dim_listings_latest.created_at) AS listing__ds__day
 FROM ***************************.dim_listings_latest

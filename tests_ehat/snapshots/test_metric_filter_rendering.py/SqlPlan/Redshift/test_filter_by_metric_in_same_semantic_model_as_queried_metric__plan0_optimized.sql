@@ -6,7 +6,6 @@ sql_engine: Redshift
 ---
 WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     guest_id AS guest
     , booking_value AS __booking_value
@@ -26,8 +25,12 @@ WITH fct_bookings_rows AS (
 SELECT
   COUNT(DISTINCT fct_bookings_rows.__bookers) AS bookers
 FROM fct_bookings_rows
-INNER JOIN
+LEFT OUTER JOIN
   booking_value_by_guest
 ON
   fct_bookings_rows.guest = booking_value_by_guest.guest
-WHERE booking_value_by_guest.guest__booking_value > 1.00
+WHERE COALESCE(booking_value_by_guest.guest__booking_value, CASE
+  WHEN fct_bookings_rows.guest IS NULL
+    THEN NULL
+  ELSE 0
+END) > 1.00

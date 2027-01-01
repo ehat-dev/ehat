@@ -6,7 +6,6 @@ sql_engine: Redshift
 ---
 WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     listing_id AS listing
     , is_instant AS booking__is_instant
@@ -21,7 +20,7 @@ WITH fct_bookings_rows AS (
     AVG(fct_bookings_rows.__average_booking_value) AS average_booking_value
     , SUM(fct_bookings_rows.__bookings) AS bookings
   FROM fct_bookings_rows
-  INNER JOIN
+  LEFT OUTER JOIN
     ***************************.dim_listings_latest
   ON
     fct_bookings_rows.listing = dim_listings_latest.listing_id
@@ -39,23 +38,8 @@ WITH fct_bookings_rows AS (
   WHERE booking__is_instant
 )
 
-, overall_fct_bookings_and_booking_value AS (
-  -- Combine Aggregated Outputs
-  SELECT
-    MAX(overall_fct_bookings.average_booking_value) AS average_booking_value
-    , MAX(overall_fct_bookings.bookings) AS bookings
-    , MAX(overall_booking_value.booking_value) AS booking_value
-  FROM overall_fct_bookings
-  CROSS JOIN
-    overall_booking_value
-)
-
-, overall_instant_lux_booking_value_rate AS (
-  SELECT
-    average_booking_value * bookings / NULLIF(booking_value, 0) AS instant_lux_booking_value_rate
-  FROM overall_fct_bookings_and_booking_value
-)
-
 SELECT
-  instant_lux_booking_value_rate AS instant_lux_booking_value_rate
-FROM overall_instant_lux_booking_value_rate
+  (MAX(overall_fct_bookings.average_booking_value) * MAX(overall_fct_bookings.bookings) / NULLIF(MAX(overall_booking_value.booking_value), 0)) AS instant_lux_booking_value_rate
+FROM overall_fct_bookings
+CROSS JOIN
+  overall_booking_value

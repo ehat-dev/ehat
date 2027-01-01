@@ -48,3 +48,13 @@ class TimePeriodAdjuster(ABC):
         e.g. if the metric is weekly-active-users (window = 1 week) it moves time_constraint.start one week earlier
         """
         raise NotImplementedError
+
+    @abstractmethod
+    def shift_time_constraint_back(
+        self, time_constraint: TimeRangeConstraint, granularity: TimeGranularity, count: int
+    ) -> Optional[TimeRangeConstraint]:
+        """Move both ends of the time range to an earlier time, or return None if `datetime` can't represent it.
+
+        e.g. [2020-03-01, 2020-03-31] and 1 MONTH -> [2020-02-01, 2020-02-29]
+        """
+        raise NotImplementedError

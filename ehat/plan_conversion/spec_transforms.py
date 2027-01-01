@@ -6,7 +6,7 @@ from ehat_semantics.specs.column_assoc import ColumnAssociation, ColumnAssociati
 from ehat_semantics.specs.spec_set import InstanceSpecSet, InstanceSpecSetTransform
 
 from ehat.plan_conversion.select_column_gen import SelectColumnSet
-from ehat.plan_conversion.sql_expression_builders import make_coalesced_expr
+from ehat.sql.sql_expression_builders import make_coalesced_expr
 from ehat.sql.sql_plan import SqlSelectColumn
 
 

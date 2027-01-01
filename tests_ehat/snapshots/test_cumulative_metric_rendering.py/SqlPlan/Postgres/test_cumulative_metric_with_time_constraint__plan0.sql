@@ -40,42 +40,42 @@ FROM (
           FROM (
             -- Join Self Over Time Range
             SELECT
-              subq_4.metric_time__day AS metric_time__day
-              , subq_3.ds__day AS ds__day
-              , subq_3.ds__week AS ds__week
-              , subq_3.ds__month AS ds__month
-              , subq_3.ds__quarter AS ds__quarter
-              , subq_3.ds__year AS ds__year
-              , subq_3.ds__extract_year AS ds__extract_year
-              , subq_3.ds__extract_quarter AS ds__extract_quarter
-              , subq_3.ds__extract_month AS ds__extract_month
-              , subq_3.ds__extract_day AS ds__extract_day
-              , subq_3.ds__extract_dow AS ds__extract_dow
-              , subq_3.ds__extract_doy AS ds__extract_doy
-              , subq_3.revenue_instance__ds__day AS revenue_instance__ds__day
-              , subq_3.revenue_instance__ds__week AS revenue_instance__ds__week
-              , subq_3.revenue_instance__ds__month AS revenue_instance__ds__month
-              , subq_3.revenue_instance__ds__quarter AS revenue_instance__ds__quarter
-              , subq_3.revenue_instance__ds__year AS revenue_instance__ds__year
-              , subq_3.revenue_instance__ds__extract_year AS revenue_instance__ds__extract_year
-              , subq_3.revenue_instance__ds__extract_quarter AS revenue_instance__ds__extract_quarter
-              , subq_3.revenue_instance__ds__extract_month AS revenue_instance__ds__extract_month
-              , subq_3.revenue_instance__ds__extract_day AS revenue_instance__ds__extract_day
-              , subq_3.revenue_instance__ds__extract_dow AS revenue_instance__ds__extract_dow
-              , subq_3.revenue_instance__ds__extract_doy AS revenue_instance__ds__extract_doy
-              , subq_3.metric_time__week AS metric_time__week
-              , subq_3.metric_time__month AS metric_time__month
-              , subq_3.metric_time__quarter AS metric_time__quarter
-              , subq_3.metric_time__year AS metric_time__year
-              , subq_3.metric_time__extract_year AS metric_time__extract_year
-              , subq_3.metric_time__extract_quarter AS metric_time__extract_quarter
-              , subq_3.metric_time__extract_month AS metric_time__extract_month
-              , subq_3.metric_time__extract_day AS metric_time__extract_day
-              , subq_3.metric_time__extract_dow AS metric_time__extract_dow
-              , subq_3.metric_time__extract_doy AS metric_time__extract_doy
-              , subq_3."user" AS "user"
-              , subq_3.revenue_instance__user AS revenue_instance__user
-              , subq_3.__revenue AS __revenue
+              subq_4.metric_time__day
+              , subq_3.ds__day
+              , subq_3.ds__week
+              , subq_3.ds__month
+              , subq_3.ds__quarter
+              , subq_3.ds__year
+              , subq_3.ds__extract_year
+              , subq_3.ds__extract_quarter
+              , subq_3.ds__extract_month
+              , subq_3.ds__extract_day
+              , subq_3.ds__extract_dow
+              , subq_3.ds__extract_doy
+              , subq_3.revenue_instance__ds__day
+              , subq_3.revenue_instance__ds__week
+              , subq_3.revenue_instance__ds__month
+              , subq_3.revenue_instance__ds__quarter
+              , subq_3.revenue_instance__ds__year
+              , subq_3.revenue_instance__ds__extract_year
+              , subq_3.revenue_instance__ds__extract_quarter
+              , subq_3.revenue_instance__ds__extract_month
+              , subq_3.revenue_instance__ds__extract_day
+              , subq_3.revenue_instance__ds__extract_dow
+              , subq_3.revenue_instance__ds__extract_doy
+              , subq_3.metric_time__week
+              , subq_3.metric_time__month
+              , subq_3.metric_time__quarter
+              , subq_3.metric_time__year
+              , subq_3.metric_time__extract_year
+              , subq_3.metric_time__extract_quarter
+              , subq_3.metric_time__extract_month
+              , subq_3.metric_time__extract_day
+              , subq_3.metric_time__extract_dow
+              , subq_3.metric_time__extract_doy
+              , subq_3."user"
+              , subq_3.revenue_instance__user
+              , subq_3.__revenue
             FROM (
               -- Read From Time Spine 'mf_time_spine'
               SELECT

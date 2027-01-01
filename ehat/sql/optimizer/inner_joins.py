@@ -9,7 +9,6 @@ from typing_extensions import override
 
 from ehat.sql.condition_columns import find_columns_with_value
 from ehat.sql.optimizer.sql_query_plan_optimizer import SqlPlanOptimizer
-from ehat.sql.sql_ctas_node import SqlCreateTableAsNode
 from ehat.sql.sql_cte_node import SqlCteNode
 from ehat.sql.sql_plan import SqlPlanNode, SqlPlanNodeVisitor
 from ehat.sql.sql_select_node import SqlJoinDescription, SqlSelectStatementNode
@@ -79,10 +78,6 @@ class SqlInnerJoinVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
     @override
     def visit_query_from_clause_node(self, node: SqlSelectTextNode) -> SqlPlanNode:
         return node
-
-    @override
-    def visit_create_table_as_node(self, node: SqlCreateTableAsNode) -> SqlPlanNode:
-        return SqlCreateTableAsNode.create(sql_table=node.sql_table, parent_node=node.parent_node.accept(self))
 
 
 class SqlInnerJoinOptimizer(SqlPlanOptimizer):

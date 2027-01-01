@@ -2,21 +2,13 @@ test_name: test_derived_offset_metric_with_agg_time_dim
 test_filename: test_derived_metric_rendering.py
 sql_engine: ClickHouse
 ---
-WITH fct_bookings_rows AS (
+WITH booking_value_by_day AS (
   SELECT
     toStartOfDay(ds) AS booking__ds__day
-    , booking_value AS __booking_value
-    , guest_id AS __bookers
+    , SUM(booking_value) AS __booking_value
   FROM ***************************.fct_bookings
-)
-
-, booking_value_by_day AS (
-  SELECT
-    booking__ds__day
-    , SUM(__booking_value) AS __booking_value
-  FROM fct_bookings_rows
   GROUP BY
-    booking__ds__day
+    toStartOfDay(ds)
 )
 
 , booking_value_by_day_2 AS (
@@ -32,29 +24,21 @@ WITH fct_bookings_rows AS (
 
 , bookers_by_day AS (
   SELECT
-    booking__ds__day
-    , COUNT(DISTINCT __bookers) AS bookers
-  FROM fct_bookings_rows
+    toStartOfDay(ds) AS booking__ds__day
+    , COUNT(DISTINCT guest_id) AS bookers
+  FROM ***************************.fct_bookings
   GROUP BY
-    booking__ds__day
-)
-
-, booking_value_and_bookers_by_day AS (
-  SELECT
-    COALESCE(booking_value_by_day_2.booking__ds__day, bookers_by_day.booking__ds__day) AS booking__ds__day
-    , MAX(booking_value_by_day_2.booking_value) AS booking_value
-    , MAX(bookers_by_day.bookers) AS bookers
-  FROM booking_value_by_day_2
-  FULL OUTER JOIN
-    bookers_by_day
-  ON
-    booking_value_by_day_2.booking__ds__day = bookers_by_day.booking__ds__day
-  GROUP BY
-    COALESCE(booking_value_by_day_2.booking__ds__day, bookers_by_day.booking__ds__day)
+    toStartOfDay(ds)
 )
 
 SELECT
-  booking__ds__day
-  , booking_value * 0.05 / bookers AS booking_fees_last_week_per_booker_this_week
-FROM booking_value_and_bookers_by_day
+  COALESCE(booking_value_by_day_2.booking__ds__day, bookers_by_day.booking__ds__day) AS booking__ds__day
+  , MAX(booking_value_by_day_2.booking_value) * 0.05 / MAX(bookers_by_day.bookers) AS booking_fees_last_week_per_booker_this_week
+FROM booking_value_by_day_2
+FULL OUTER JOIN
+  bookers_by_day
+ON
+  booking_value_by_day_2.booking__ds__day = bookers_by_day.booking__ds__day
+GROUP BY
+  COALESCE(booking_value_by_day_2.booking__ds__day, bookers_by_day.booking__ds__day)
 SETTINGS join_use_nulls = 1

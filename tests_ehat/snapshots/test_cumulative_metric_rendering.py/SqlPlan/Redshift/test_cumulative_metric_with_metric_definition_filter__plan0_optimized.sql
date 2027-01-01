@@ -14,7 +14,7 @@ INNER JOIN (
     DATE_TRUNC('day', fct_revenue.created_at) AS metric_time__day
     , SUM(fct_revenue.revenue) AS __revenue
   FROM ***************************.fct_revenue
-  INNER JOIN
+  LEFT OUTER JOIN
     ***************************.dim_users_latest
   ON
     fct_revenue.user_id = dim_users_latest.user_id

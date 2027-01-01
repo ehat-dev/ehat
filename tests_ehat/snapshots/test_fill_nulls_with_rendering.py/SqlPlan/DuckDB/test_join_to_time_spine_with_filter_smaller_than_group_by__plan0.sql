@@ -14,8 +14,8 @@ FROM (
   FROM (
     -- Join to Time Spine Dataset
     SELECT
-      subq_10.metric_time__day AS metric_time__day
-      , subq_5.__archived_users_join_to_time_spine AS __archived_users_join_to_time_spine
+      subq_10.metric_time__day
+      , subq_5.__archived_users_join_to_time_spine
     FROM (
       -- Select: ['metric_time__day']
       SELECT

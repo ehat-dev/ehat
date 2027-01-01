@@ -36,9 +36,13 @@ WITH bridge_table_with_customer_other_data AS (
 SELECT
   COUNT(DISTINCT third_hop_table.customer_third_hop_id) AS third_hop_count
 FROM ***************************.third_hop_table
-INNER JOIN
+LEFT OUTER JOIN
   txn_count_by_customer_third_hop_id
 ON
   third_hop_table.customer_third_hop_id = txn_count_by_customer_third_hop_id.account_id__customer_id__customer_third_hop_id
-WHERE txn_count_by_customer_third_hop_id.account_id__customer_id__customer_third_hop_id__txn_count > 2
+WHERE COALESCE(txn_count_by_customer_third_hop_id.account_id__customer_id__customer_third_hop_id__txn_count, CASE
+  WHEN third_hop_table.customer_third_hop_id IS NULL
+    THEN NULL
+  ELSE 0
+END) > 2
 SETTINGS join_use_nulls = 1

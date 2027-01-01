@@ -4,8 +4,6 @@ docstring:
   Tests querying only metric time.
 sql_engine: Redshift
 ---
--- Read From Time Spine 'mf_time_spine'
--- Metric Time Dimension 'ds'
 SELECT
   ds AS metric_time__day
 FROM ***************************.mf_time_spine

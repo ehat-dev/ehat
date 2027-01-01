@@ -3,7 +3,6 @@ test_filename: test_custom_granularity.py
 sql_engine: Redshift
 ---
 WITH mf_time_spine_rows AS (
-  -- Read From Time Spine 'mf_time_spine'
   SELECT
     ds AS ds__day
     , alien_day AS ds__alien_day
@@ -23,7 +22,7 @@ WITH mf_time_spine_rows AS (
 , mf_time_spine_by_day AS (
   -- Join Offset Custom Granularity to Base Granularity
   SELECT
-    mf_time_spine_rows.ds__day AS ds__day
+    mf_time_spine_rows.ds__day
     , lead_by_alien_day.ds__alien_day__lead AS metric_time__alien_day
     , lead_by_alien_day.ds__alien_day__lead AS booking__ds__alien_day
   FROM mf_time_spine_rows
@@ -36,31 +35,21 @@ WITH mf_time_spine_rows AS (
 
 , fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , 1 AS __bookings
   FROM ***************************.fct_bookings
 )
 
-, bookings_by_alien_day AS (
-  -- Join to Time Spine Dataset
-  SELECT
-    mf_time_spine_by_day.metric_time__alien_day AS metric_time__alien_day
-    , mf_time_spine_by_day.booking__ds__alien_day AS booking__ds__alien_day
-    , SUM(fct_bookings_rows.__bookings) AS bookings
-  FROM mf_time_spine_by_day
-  INNER JOIN
-    fct_bookings_rows
-  ON
-    mf_time_spine_by_day.ds__day = fct_bookings_rows.metric_time__day
-  GROUP BY
-    mf_time_spine_by_day.metric_time__alien_day
-    , mf_time_spine_by_day.booking__ds__alien_day
-)
-
 SELECT
-  metric_time__alien_day
-  , booking__ds__alien_day
-  , bookings AS bookings_offset_one_alien_day
-FROM bookings_by_alien_day
+  mf_time_spine_by_day.metric_time__alien_day
+  , mf_time_spine_by_day.booking__ds__alien_day
+  , SUM(fct_bookings_rows.__bookings) AS bookings_offset_one_alien_day
+FROM mf_time_spine_by_day
+INNER JOIN
+  fct_bookings_rows
+ON
+  mf_time_spine_by_day.ds__day = fct_bookings_rows.metric_time__day
+GROUP BY
+  mf_time_spine_by_day.metric_time__alien_day
+  , mf_time_spine_by_day.booking__ds__alien_day

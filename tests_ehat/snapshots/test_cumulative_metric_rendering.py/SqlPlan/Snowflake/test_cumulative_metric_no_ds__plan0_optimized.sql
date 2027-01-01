@@ -5,7 +5,6 @@ docstring:
 sql_engine: Snowflake
 ---
 -- Read Elements From Semantic Model 'revenue'
--- Metric Time Dimension 'ds'
 SELECT
   SUM(revenue) AS trailing_2_months_revenue
 FROM ***************************.fct_revenue

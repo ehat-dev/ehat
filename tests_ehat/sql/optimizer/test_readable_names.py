@@ -20,7 +20,6 @@ from ehat_semantics.sql.sql_table import SqlTable
 from ehat.engine.ehat_engine import EhatQueryRequest
 from ehat.protocols.sql_client import SqlClient
 from ehat.sql.optimizer.readable_names import SqlReadableNameOptimizer
-from ehat.sql.sql_ctas_node import SqlCreateTableAsNode
 from ehat.sql.sql_cte_node import SqlCteNode
 from ehat.sql.sql_plan import SqlPlan, SqlPlanNode, SqlSelectColumn
 from ehat.sql.sql_select_node import SqlJoinDescription, SqlSelectStatementNode
@@ -75,6 +74,23 @@ def test_table_name_that_is_also_a_column(sql_client: SqlClient, orders_table: S
     sql = _check_rows(sql_client, node, allow_cte=True, expected=[(700,), (800,)])
     if f"{_TABLE_NAME} {_TABLE_NAME}_table" not in sql:
         pytest.fail(f"Expected an alias that says it's a table in:\n{sql}")
+
+
+def test_comments(sql_client: SqlClient, orders_table: SqlTableNode) -> None:
+    """Only the comment that says where the columns are defined is left."""
+    node = SqlSelectStatementNode.create(
+        description="Read Elements From Semantic Model 'orders'\nMetric Time Dimension 'ordered_at'\n"
+        "Read From Time Spine 'all_days'\nCombine Aggregated Outputs\nJoin to Time Spine Dataset\n"
+        "Join to Custom Granularity Dataset\nWindow Function for Metric Re-aggregation\n"
+        "Re-aggregate Metric via Group By\nAdd column with generated UUID\nRemove Duplicate Times",
+        select_columns=(SqlSelectColumn(_column("s", "amount"), column_alias="total"),),
+        from_source=orders_table,
+        from_source_alias="s",
+    )
+    sql = _check_rows(sql_client, node, allow_cte=True, expected=[(5,), (6,)])
+    comments = [line for line in sql.splitlines() if line.startswith("--")]
+    if comments != ["-- Read Elements From Semantic Model 'orders'"]:
+        pytest.fail(f"Unexpected comments in:\n{sql}")
 
 
 def test_random_values_stay_in_a_subquery(sql_client: SqlClient, orders_table: SqlTableNode) -> None:
@@ -149,15 +165,6 @@ def test_sources_with_the_same_contents(sql_client: SqlClient, orders_table: Sql
     sql = _check_rows(sql_client, node, allow_cte=allow_cte, expected=expected)
     if ("WITH total_by_customer AS (" in sql) != allow_cte:
         pytest.fail(f"Expected CTEs only when they're allowed, but {allow_cte=}:\n{sql}")
-
-    # CREATE TABLE has the same query inside.
-    result_table = SqlTable(schema_name=orders_table.sql_table.schema_name, table_name="eh_test_order_results")
-    create_node = SqlReadableNameOptimizer(allow_cte).optimize(SqlCreateTableAsNode.create(result_table, node))
-    sql_client.execute(sql_client.sql_plan_renderer.render_sql_plan(SqlPlan(render_node=create_node)).sql)
-    rows = [tuple(row) for row in sql_client.query(f"SELECT * FROM {result_table.sql}").rows]
-    sql_client.execute(f"DROP TABLE {result_table.sql}")
-    if rows != expected:
-        pytest.fail(f"Expected {expected} but the table has {rows}")
 
 
 def _total_by_customer(orders_table: SqlTableNode, sql_function: SqlFunction) -> SqlSelectStatementNode:
