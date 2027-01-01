@@ -36,22 +36,13 @@ WITH bookings_by_quarter AS (
     metric_time__quarter
 )
 
-, bookings_and_more_by_quarter AS (
-  -- Combine Aggregated Outputs
-  SELECT
-    COALESCE(bookings_by_quarter.metric_time__quarter, bookings_2_weeks_ago_by_quarter.metric_time__quarter) AS metric_time__quarter
-    , MAX(bookings_by_quarter.bookings) AS bookings
-    , MAX(bookings_2_weeks_ago_by_quarter.bookings_2_weeks_ago) AS bookings_2_weeks_ago
-  FROM bookings_by_quarter
-  FULL OUTER JOIN
-    bookings_2_weeks_ago_by_quarter
-  ON
-    bookings_by_quarter.metric_time__quarter = bookings_2_weeks_ago_by_quarter.metric_time__quarter
-  GROUP BY
-    metric_time__quarter
-)
-
 SELECT
+  COALESCE(bookings_by_quarter.metric_time__quarter, bookings_2_weeks_ago_by_quarter.metric_time__quarter) AS metric_time__quarter
+  , MAX(bookings_by_quarter.bookings) - MAX(bookings_2_weeks_ago_by_quarter.bookings_2_weeks_ago) AS bookings_growth_2_weeks
+FROM bookings_by_quarter
+FULL OUTER JOIN
+  bookings_2_weeks_ago_by_quarter
+ON
+  bookings_by_quarter.metric_time__quarter = bookings_2_weeks_ago_by_quarter.metric_time__quarter
+GROUP BY
   metric_time__quarter
-  , bookings - bookings_2_weeks_ago AS bookings_growth_2_weeks
-FROM bookings_and_more_by_quarter

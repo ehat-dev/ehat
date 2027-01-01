@@ -35,7 +35,7 @@ WITH revenue_by_quarter_year_and_day AS (
     (
       revenue_by_quarter_year_and_day.metric_time__day <= mf_time_spine.ds
     ) AND (
-      revenue_by_quarter_year_and_day.metric_time__day >= DATE_TRUNC('month', mf_time_spine.ds)
+      DATE_TRUNC('month', revenue_by_quarter_year_and_day.metric_time__day) = DATE_TRUNC('month', mf_time_spine.ds)
     )
   GROUP BY
     DATE_TRUNC('quarter', mf_time_spine.ds)
@@ -43,27 +43,14 @@ WITH revenue_by_quarter_year_and_day AS (
     , mf_time_spine.ds
 )
 
-, revenue_mtd_by_quarter_and_year AS (
-  -- Window Function for Metric Re-aggregation
-  SELECT
-    revenue_instance__ds__quarter
-    , revenue_instance__ds__year
-    , FIRST_VALUE(revenue_mtd) OVER (
-      PARTITION BY
-        revenue_instance__ds__quarter
-        , revenue_instance__ds__year
-      ORDER BY metric_time__day
-      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-    ) AS revenue_mtd
-  FROM revenue_mtd_by_quarter_year_and_day
-)
-
-SELECT
+SELECT DISTINCT
   revenue_instance__ds__quarter
   , revenue_instance__ds__year
-  , revenue_mtd
-FROM revenue_mtd_by_quarter_and_year
-GROUP BY
-  revenue_instance__ds__quarter
-  , revenue_instance__ds__year
-  , revenue_mtd
+  , FIRST_VALUE(revenue_mtd) OVER (
+    PARTITION BY
+      revenue_instance__ds__quarter
+      , revenue_instance__ds__year
+    ORDER BY metric_time__day
+    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+  ) AS revenue_mtd
+FROM revenue_mtd_by_quarter_year_and_day

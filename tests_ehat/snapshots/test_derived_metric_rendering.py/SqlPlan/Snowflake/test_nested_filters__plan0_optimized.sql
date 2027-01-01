@@ -40,23 +40,8 @@ WITH fct_bookings_rows AS (
   WHERE is_instant
 )
 
-, overall_fct_bookings_and_booking_value AS (
-  -- Combine Aggregated Outputs
-  SELECT
-    MAX(overall_fct_bookings.average_booking_value) AS average_booking_value
-    , MAX(overall_fct_bookings.bookings) AS bookings
-    , MAX(overall_booking_value.booking_value) AS booking_value
-  FROM overall_fct_bookings
-  CROSS JOIN
-    overall_booking_value
-)
-
-, overall_instant_lux_booking_value_rate AS (
-  SELECT
-    average_booking_value * bookings / NULLIF(booking_value, 0) AS instant_lux_booking_value_rate
-  FROM overall_fct_bookings_and_booking_value
-)
-
 SELECT
-  instant_lux_booking_value_rate AS instant_lux_booking_value_rate
-FROM overall_instant_lux_booking_value_rate
+  (MAX(overall_fct_bookings.average_booking_value) * MAX(overall_fct_bookings.bookings) / NULLIF(MAX(overall_booking_value.booking_value), 0)) AS instant_lux_booking_value_rate
+FROM overall_fct_bookings
+CROSS JOIN
+  overall_booking_value

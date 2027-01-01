@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import datetime as dt
 from typing import Collection
 
 from ehat_semantics.errors.error_classes import UnsupportedEngineFeatureError
@@ -30,6 +31,11 @@ class DatabricksSqlExpressionRenderer(DefaultSqlExpressionRenderer):
     @override
     def supported_percentile_function_types(self) -> Collection[SqlPercentileFunctionType]:
         return {SqlPercentileFunctionType.CONTINUOUS, SqlPercentileFunctionType.APPROXIMATE_DISCRETE}
+
+    @override
+    def _render_start_of_day(self, day: dt.date) -> str:
+        """DATE_TRUNC also accepts text columns. Without the cast, those would be compared as text."""
+        return f"CAST('{day.isoformat()}' AS {self.timestamp_data_type})"
 
     @override
     def render_date_part(self, date_part: DatePart) -> str:

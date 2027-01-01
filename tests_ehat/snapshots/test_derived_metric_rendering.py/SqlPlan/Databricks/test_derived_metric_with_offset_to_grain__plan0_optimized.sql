@@ -25,22 +25,13 @@ WITH bookings_by_day AS (
     DATE_TRUNC('month', mf_time_spine.ds) = bookings_by_day.metric_time__day
 )
 
-, bookings_and_more_by_day AS (
-  -- Combine Aggregated Outputs
-  SELECT
-    COALESCE(bookings_by_day.metric_time__day, bookings_at_start_of_month_by_day.metric_time__day) AS metric_time__day
-    , MAX(bookings_by_day.__bookings) AS bookings
-    , MAX(bookings_at_start_of_month_by_day.bookings_at_start_of_month) AS bookings_at_start_of_month
-  FROM bookings_by_day
-  FULL OUTER JOIN
-    bookings_at_start_of_month_by_day
-  ON
-    bookings_by_day.metric_time__day = bookings_at_start_of_month_by_day.metric_time__day
-  GROUP BY
-    COALESCE(bookings_by_day.metric_time__day, bookings_at_start_of_month_by_day.metric_time__day)
-)
-
 SELECT
-  metric_time__day
-  , bookings - bookings_at_start_of_month AS bookings_growth_since_start_of_month
-FROM bookings_and_more_by_day
+  COALESCE(bookings_by_day.metric_time__day, bookings_at_start_of_month_by_day.metric_time__day) AS metric_time__day
+  , MAX(bookings_by_day.__bookings) - MAX(bookings_at_start_of_month_by_day.bookings_at_start_of_month) AS bookings_growth_since_start_of_month
+FROM bookings_by_day
+FULL OUTER JOIN
+  bookings_at_start_of_month_by_day
+ON
+  bookings_by_day.metric_time__day = bookings_at_start_of_month_by_day.metric_time__day
+GROUP BY
+  COALESCE(bookings_by_day.metric_time__day, bookings_at_start_of_month_by_day.metric_time__day)

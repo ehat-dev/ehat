@@ -34,19 +34,11 @@ WITH distinct_day AS (
     mf_time_spine.ds
 )
 
-, every_2_days_bookers_2_days_ago_by_day AS (
-  -- Join to Time Spine Dataset
-  SELECT
-    mf_time_spine.ds AS metric_time__day
-    , bookers_by_day.__bookers AS every_2_days_bookers_2_days_ago
-  FROM ***************************.mf_time_spine
-  INNER JOIN
-    bookers_by_day
-  ON
-    DATEADD(day, -2, mf_time_spine.ds) = bookers_by_day.metric_time__day
-)
-
 SELECT
-  metric_time__day
-  , every_2_days_bookers_2_days_ago AS every_2_days_bookers_2_days_ago
-FROM every_2_days_bookers_2_days_ago_by_day
+  mf_time_spine.ds AS metric_time__day
+  , bookers_by_day.__bookers AS every_2_days_bookers_2_days_ago
+FROM ***************************.mf_time_spine
+INNER JOIN
+  bookers_by_day
+ON
+  DATEADD(day, -2, mf_time_spine.ds) = bookers_by_day.metric_time__day

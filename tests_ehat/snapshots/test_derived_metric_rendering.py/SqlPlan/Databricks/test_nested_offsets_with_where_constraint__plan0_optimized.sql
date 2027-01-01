@@ -2,7 +2,14 @@ test_name: test_nested_offsets_with_where_constraint
 test_filename: test_derived_metric_rendering.py
 sql_engine: Databricks
 ---
-WITH bookings_by_day AS (
+WITH mf_time_spine_rows AS (
+  -- Read From Time Spine 'mf_time_spine'
+  SELECT
+    ds AS metric_time__day
+  FROM ***************************.mf_time_spine
+)
+
+, bookings_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
@@ -13,11 +20,11 @@ WITH bookings_by_day AS (
     DATE_TRUNC('day', ds)
 )
 
-, bookings_by_day_2 AS (
+, bookings_offset_once_by_day AS (
   -- Join to Time Spine Dataset
   SELECT
     mf_time_spine.ds AS metric_time__day
-    , bookings_by_day.__bookings AS bookings
+    , 2 * bookings_by_day.__bookings AS bookings_offset_once
   FROM ***************************.mf_time_spine
   INNER JOIN
     bookings_by_day
@@ -25,27 +32,12 @@ WITH bookings_by_day AS (
     DATEADD(day, -5, mf_time_spine.ds) = bookings_by_day.metric_time__day
 )
 
-, bookings_offset_once_by_day AS (
-  SELECT
-    metric_time__day
-    , 2 * bookings AS bookings_offset_once
-  FROM bookings_by_day_2
-)
-
-, filtered_bookings_offset_once_by_day AS (
-  -- Join to Time Spine Dataset
-  SELECT
-    mf_time_spine.ds AS metric_time__day
-    , bookings_offset_once_by_day.bookings_offset_once AS bookings_offset_once
-  FROM ***************************.mf_time_spine
-  INNER JOIN
-    bookings_offset_once_by_day
-  ON
-    DATEADD(day, -2, mf_time_spine.ds) = bookings_offset_once_by_day.metric_time__day
-  WHERE mf_time_spine.ds = '2020-01-12' or mf_time_spine.ds = '2020-01-13'
-)
-
 SELECT
-  metric_time__day
-  , 2 * bookings_offset_once AS bookings_offset_twice
-FROM filtered_bookings_offset_once_by_day
+  mf_time_spine_rows.metric_time__day AS metric_time__day
+  , 2 * bookings_offset_once_by_day.bookings_offset_once AS bookings_offset_twice
+FROM mf_time_spine_rows
+INNER JOIN
+  bookings_offset_once_by_day
+ON
+  DATEADD(day, -2, mf_time_spine_rows.metric_time__day) = bookings_offset_once_by_day.metric_time__day
+WHERE mf_time_spine_rows.metric_time__day = '2020-01-12' or mf_time_spine_rows.metric_time__day = '2020-01-13'

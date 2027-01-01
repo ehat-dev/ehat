@@ -27,5 +27,4 @@ LEFT OUTER JOIN
   subdaily_join_to_time_spine_metric_by_hour
 ON
   filtered_mf_time_spine_hour.metric_time__hour = subdaily_join_to_time_spine_metric_by_hour.metric_time__hour
-WHERE filtered_mf_time_spine_hour.metric_time__hour BETWEEN '2020-01-01 02:00:00' AND '2020-01-01 05:00:00'
 SETTINGS join_use_nulls = 1

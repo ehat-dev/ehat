@@ -12,6 +12,7 @@ WITH fct_bookings_rows AS (
     , is_instant AS booking__is_instant
     , 1 AS __bookings
     , booking_value AS __average_booking_value
+    , booking_value AS __booking_value
   FROM ***************************.fct_bookings
 )
 
@@ -32,31 +33,14 @@ WITH fct_bookings_rows AS (
 )
 
 , overall_booking_value AS (
-  -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
-    SUM(booking_value) AS booking_value
-  FROM ***************************.fct_bookings
-  WHERE is_instant
-)
-
-, overall_fct_bookings_and_booking_value AS (
-  -- Combine Aggregated Outputs
-  SELECT
-    MAX(overall_fct_bookings.average_booking_value) AS average_booking_value
-    , MAX(overall_fct_bookings.bookings) AS bookings
-    , MAX(overall_booking_value.booking_value) AS booking_value
-  FROM overall_fct_bookings
-  CROSS JOIN
-    overall_booking_value
-)
-
-, overall_instant_lux_booking_value_rate AS (
-  SELECT
-    average_booking_value * bookings / NULLIF(booking_value, 0) AS instant_lux_booking_value_rate
-  FROM overall_fct_bookings_and_booking_value
+    SUM(__booking_value) AS booking_value
+  FROM fct_bookings_rows
+  WHERE booking__is_instant
 )
 
 SELECT
-  instant_lux_booking_value_rate AS instant_lux_booking_value_rate
-FROM overall_instant_lux_booking_value_rate
+  (MAX(overall_fct_bookings.average_booking_value) * MAX(overall_fct_bookings.bookings) / NULLIF(MAX(overall_booking_value.booking_value), 0)) AS instant_lux_booking_value_rate
+FROM overall_fct_bookings
+CROSS JOIN
+  overall_booking_value

@@ -2,24 +2,23 @@ test_name: test_derived_metric_with_offset_window_and_granularity
 test_filename: test_derived_metric_rendering.py
 sql_engine: Redshift
 ---
-WITH bookings_by_quarter AS (
-  -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
-  SELECT
-    DATE_TRUNC('quarter', ds) AS metric_time__quarter
-    , SUM(1) AS bookings
-  FROM ***************************.fct_bookings
-  GROUP BY
-    DATE_TRUNC('quarter', ds)
-)
-
-, fct_bookings_rows AS (
+WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
+    , DATE_TRUNC('quarter', ds) AS metric_time__quarter
     , 1 AS __bookings
   FROM ***************************.fct_bookings
+)
+
+, bookings_by_quarter AS (
+  SELECT
+    metric_time__quarter
+    , SUM(__bookings) AS bookings
+  FROM fct_bookings_rows
+  GROUP BY
+    metric_time__quarter
 )
 
 , bookings_2_weeks_ago_by_quarter AS (
@@ -36,22 +35,13 @@ WITH bookings_by_quarter AS (
     DATE_TRUNC('quarter', mf_time_spine.ds)
 )
 
-, bookings_and_more_by_quarter AS (
-  -- Combine Aggregated Outputs
-  SELECT
-    COALESCE(bookings_by_quarter.metric_time__quarter, bookings_2_weeks_ago_by_quarter.metric_time__quarter) AS metric_time__quarter
-    , MAX(bookings_by_quarter.bookings) AS bookings
-    , MAX(bookings_2_weeks_ago_by_quarter.bookings_2_weeks_ago) AS bookings_2_weeks_ago
-  FROM bookings_by_quarter
-  FULL OUTER JOIN
-    bookings_2_weeks_ago_by_quarter
-  ON
-    bookings_by_quarter.metric_time__quarter = bookings_2_weeks_ago_by_quarter.metric_time__quarter
-  GROUP BY
-    COALESCE(bookings_by_quarter.metric_time__quarter, bookings_2_weeks_ago_by_quarter.metric_time__quarter)
-)
-
 SELECT
-  metric_time__quarter
-  , bookings - bookings_2_weeks_ago AS bookings_growth_2_weeks
-FROM bookings_and_more_by_quarter
+  COALESCE(bookings_by_quarter.metric_time__quarter, bookings_2_weeks_ago_by_quarter.metric_time__quarter) AS metric_time__quarter
+  , MAX(bookings_by_quarter.bookings) - MAX(bookings_2_weeks_ago_by_quarter.bookings_2_weeks_ago) AS bookings_growth_2_weeks
+FROM bookings_by_quarter
+FULL OUTER JOIN
+  bookings_2_weeks_ago_by_quarter
+ON
+  bookings_by_quarter.metric_time__quarter = bookings_2_weeks_ago_by_quarter.metric_time__quarter
+GROUP BY
+  COALESCE(bookings_by_quarter.metric_time__quarter, bookings_2_weeks_ago_by_quarter.metric_time__quarter)

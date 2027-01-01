@@ -21,11 +21,11 @@ WITH filtered_mf_time_spine AS (
     DATE_TRUNC('day', ds)
 )
 
-, bookings_by_day_2 AS (
+, bookings_offset_once_by_day AS (
   -- Join to Time Spine Dataset
   SELECT
     mf_time_spine.ds AS metric_time__day
-    , bookings_by_day.__bookings AS bookings
+    , 2 * bookings_by_day.__bookings AS bookings_offset_once
   FROM ***************************.mf_time_spine
   INNER JOIN
     bookings_by_day
@@ -33,26 +33,11 @@ WITH filtered_mf_time_spine AS (
     DATEADD(day, -5, mf_time_spine.ds) = bookings_by_day.metric_time__day
 )
 
-, bookings_offset_once_by_day AS (
-  SELECT
-    metric_time__day
-    , 2 * bookings AS bookings_offset_once
-  FROM bookings_by_day_2
-)
-
-, bookings_offset_once_by_day_2 AS (
-  -- Join to Time Spine Dataset
-  SELECT
-    filtered_mf_time_spine.metric_time__day AS metric_time__day
-    , bookings_offset_once_by_day.bookings_offset_once AS bookings_offset_once
-  FROM filtered_mf_time_spine
-  INNER JOIN
-    bookings_offset_once_by_day
-  ON
-    DATEADD(day, -2, filtered_mf_time_spine.metric_time__day) = bookings_offset_once_by_day.metric_time__day
-)
-
 SELECT
-  metric_time__day
-  , 2 * bookings_offset_once AS bookings_offset_twice
-FROM bookings_offset_once_by_day_2
+  filtered_mf_time_spine.metric_time__day AS metric_time__day
+  , 2 * bookings_offset_once_by_day.bookings_offset_once AS bookings_offset_twice
+FROM filtered_mf_time_spine
+INNER JOIN
+  bookings_offset_once_by_day
+ON
+  DATEADD(day, -2, filtered_mf_time_spine.metric_time__day) = bookings_offset_once_by_day.metric_time__day

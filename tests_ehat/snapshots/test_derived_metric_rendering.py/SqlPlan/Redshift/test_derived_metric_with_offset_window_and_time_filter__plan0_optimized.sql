@@ -2,16 +2,23 @@ test_name: test_derived_metric_with_offset_window_and_time_filter
 test_filename: test_derived_metric_rendering.py
 sql_engine: Redshift
 ---
-WITH bookings_by_day AS (
+WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
-    , SUM(1) AS bookings
+    , 1 AS __bookings
   FROM ***************************.fct_bookings
-  WHERE DATE_TRUNC('day', ds) = '2020-01-01' or DATE_TRUNC('day', ds) = '2020-01-14'
+)
+
+, bookings_by_day AS (
+  SELECT
+    metric_time__day
+    , SUM(__bookings) AS bookings
+  FROM fct_bookings_rows
+  WHERE metric_time__day = '2020-01-01' or metric_time__day = '2020-01-14'
   GROUP BY
-    DATE_TRUNC('day', ds)
+    metric_time__day
 )
 
 , filtered_mf_time_spine AS (
@@ -23,14 +30,12 @@ WITH bookings_by_day AS (
 )
 
 , bookings_by_day_2 AS (
-  -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
-    DATE_TRUNC('day', ds) AS metric_time__day
-    , SUM(1) AS __bookings
-  FROM ***************************.fct_bookings
+    metric_time__day
+    , SUM(__bookings) AS __bookings
+  FROM fct_bookings_rows
   GROUP BY
-    DATE_TRUNC('day', ds)
+    metric_time__day
 )
 
 , bookings_2_weeks_ago_by_day AS (
@@ -45,22 +50,13 @@ WITH bookings_by_day AS (
     DATEADD(day, -14, filtered_mf_time_spine.metric_time__day) = bookings_by_day_2.metric_time__day
 )
 
-, bookings_and_more_by_day AS (
-  -- Combine Aggregated Outputs
-  SELECT
-    COALESCE(bookings_by_day.metric_time__day, bookings_2_weeks_ago_by_day.metric_time__day) AS metric_time__day
-    , MAX(bookings_by_day.bookings) AS bookings
-    , MAX(bookings_2_weeks_ago_by_day.bookings_2_weeks_ago) AS bookings_2_weeks_ago
-  FROM bookings_by_day
-  FULL OUTER JOIN
-    bookings_2_weeks_ago_by_day
-  ON
-    bookings_by_day.metric_time__day = bookings_2_weeks_ago_by_day.metric_time__day
-  GROUP BY
-    COALESCE(bookings_by_day.metric_time__day, bookings_2_weeks_ago_by_day.metric_time__day)
-)
-
 SELECT
-  metric_time__day
-  , bookings - bookings_2_weeks_ago AS bookings_growth_2_weeks
-FROM bookings_and_more_by_day
+  COALESCE(bookings_by_day.metric_time__day, bookings_2_weeks_ago_by_day.metric_time__day) AS metric_time__day
+  , MAX(bookings_by_day.bookings) - MAX(bookings_2_weeks_ago_by_day.bookings_2_weeks_ago) AS bookings_growth_2_weeks
+FROM bookings_by_day
+FULL OUTER JOIN
+  bookings_2_weeks_ago_by_day
+ON
+  bookings_by_day.metric_time__day = bookings_2_weeks_ago_by_day.metric_time__day
+GROUP BY
+  COALESCE(bookings_by_day.metric_time__day, bookings_2_weeks_ago_by_day.metric_time__day)

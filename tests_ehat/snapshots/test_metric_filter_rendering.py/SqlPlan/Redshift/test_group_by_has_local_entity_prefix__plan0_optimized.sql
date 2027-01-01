@@ -6,22 +6,23 @@ WITH dim_listings_latest_rows AS (
   -- Read Elements From Semantic Model 'listings_latest'
   -- Metric Time Dimension 'ds'
   SELECT
-    user_id AS "user"
+    listing_id AS listing
+    , user_id AS "user"
     , 1 AS __listings
   FROM ***************************.dim_listings_latest
 )
 
 , average_booking_value_by_user AS (
   SELECT
-    dim_listings_latest.user_id AS listing__user
+    dim_listings_latest_rows."user" AS listing__user
     , AVG(fct_bookings.booking_value) AS listing__user__average_booking_value
   FROM ***************************.fct_bookings
   LEFT OUTER JOIN
-    ***************************.dim_listings_latest
+    dim_listings_latest_rows
   ON
-    fct_bookings.listing_id = dim_listings_latest.listing_id
+    fct_bookings.listing_id = dim_listings_latest_rows.listing
   GROUP BY
-    dim_listings_latest.user_id
+    dim_listings_latest_rows."user"
 )
 
 SELECT

@@ -31,19 +31,12 @@ WITH distinct_day AS (
     mf_time_spine.ds
 )
 
-, every_2_days_bookers_2_days_ago_by_day AS (
-  SELECT
-    mf_time_spine.ds AS metric_time__day
-    , bookers_by_day.__bookers AS every_2_days_bookers_2_days_ago
-  FROM ***************************.mf_time_spine
-  INNER JOIN
-    bookers_by_day
-  ON
-    addDays(mf_time_spine.ds, -2) = bookers_by_day.metric_time__day
-)
-
 SELECT
-  metric_time__day
-  , every_2_days_bookers_2_days_ago AS every_2_days_bookers_2_days_ago
-FROM every_2_days_bookers_2_days_ago_by_day
+  mf_time_spine.ds AS metric_time__day
+  , bookers_by_day.__bookers AS every_2_days_bookers_2_days_ago
+FROM ***************************.mf_time_spine
+INNER JOIN
+  bookers_by_day
+ON
+  addDays(mf_time_spine.ds, -2) = bookers_by_day.metric_time__day
 SETTINGS join_use_nulls = 1

@@ -7,6 +7,7 @@ WITH fct_bookings_by_day AS (
   -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
+    , COUNT(referrer_id) AS ref_bookings
     , SUM(1) AS bookings
     , SUM(CASE WHEN is_instant THEN 1 ELSE 0 END) AS instant
   FROM ***************************.fct_bookings
@@ -15,41 +16,20 @@ WITH fct_bookings_by_day AS (
 )
 
 , fct_bookings_by_day_2 AS (
-  -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
-  SELECT
-    TIMESTAMP_TRUNC(ds, day) AS metric_time__day
-    , COUNT(referrer_id) AS ref_bookings
-    , SUM(1) AS bookings
-  FROM ***************************.fct_bookings
-  GROUP BY
-    metric_time__day
-)
-
-, non_referred_by_day AS (
   SELECT
     metric_time__day
+    , bookings
     , (bookings - ref_bookings) * 1.0 / bookings AS non_referred
-  FROM fct_bookings_by_day_2
-)
-
-, fct_bookings_and_non_referred_by_day AS (
-  -- Combine Aggregated Outputs
-  SELECT
-    COALESCE(fct_bookings_by_day.metric_time__day, non_referred_by_day.metric_time__day) AS metric_time__day
-    , MAX(fct_bookings_by_day.bookings) AS bookings
-    , MAX(fct_bookings_by_day.instant) AS instant
-    , MAX(non_referred_by_day.non_referred) AS non_referred
   FROM fct_bookings_by_day
-  FULL OUTER JOIN
-    non_referred_by_day
-  ON
-    fct_bookings_by_day.metric_time__day = non_referred_by_day.metric_time__day
-  GROUP BY
-    metric_time__day
 )
 
 SELECT
+  COALESCE(fct_bookings_by_day_2.metric_time__day, fct_bookings_by_day.metric_time__day) AS metric_time__day
+  , MAX(fct_bookings_by_day_2.non_referred) + (MAX(fct_bookings_by_day.instant) * 1.0 / MAX(fct_bookings_by_day_2.bookings)) AS instant_plus_non_referred_bookings_pct
+FROM fct_bookings_by_day_2
+FULL OUTER JOIN
+  fct_bookings_by_day
+ON
+  fct_bookings_by_day_2.metric_time__day = fct_bookings_by_day.metric_time__day
+GROUP BY
   metric_time__day
-  , non_referred + (instant * 1.0 / bookings) AS instant_plus_non_referred_bookings_pct
-FROM fct_bookings_and_non_referred_by_day

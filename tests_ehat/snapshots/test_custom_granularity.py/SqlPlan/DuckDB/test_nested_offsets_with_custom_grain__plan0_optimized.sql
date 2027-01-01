@@ -34,33 +34,17 @@ WITH mf_time_spine_rows AS (
     mf_time_spine.ds - INTERVAL 5 day = fct_bookings_rows.metric_time__day
 )
 
-, bookings_by_alien_day AS (
-  -- Join to Time Spine Dataset
-  -- Join to Custom Granularity Dataset
-  SELECT
-    mf_time_spine.alien_day AS metric_time__alien_day
-    , SUM(fct_bookings_with_mf_time_spine.__bookings) AS bookings
-  FROM mf_time_spine_rows
-  INNER JOIN
-    fct_bookings_with_mf_time_spine
-  ON
-    mf_time_spine_rows.metric_time__day - INTERVAL 2 day = fct_bookings_with_mf_time_spine.metric_time__day
-  LEFT OUTER JOIN
-    ***************************.mf_time_spine
-  ON
-    mf_time_spine_rows.metric_time__day = mf_time_spine.ds
-  GROUP BY
-    mf_time_spine.alien_day
-)
-
-, bookings_offset_once_by_alien_day AS (
-  SELECT
-    metric_time__alien_day
-    , 2 * bookings AS bookings_offset_once
-  FROM bookings_by_alien_day
-)
-
 SELECT
-  metric_time__alien_day
-  , 2 * bookings_offset_once AS bookings_offset_twice
-FROM bookings_offset_once_by_alien_day
+  mf_time_spine.alien_day AS metric_time__alien_day
+  , 2 * (2 * SUM(fct_bookings_with_mf_time_spine.__bookings)) AS bookings_offset_twice
+FROM mf_time_spine_rows
+INNER JOIN
+  fct_bookings_with_mf_time_spine
+ON
+  mf_time_spine_rows.metric_time__day - INTERVAL 2 day = fct_bookings_with_mf_time_spine.metric_time__day
+LEFT OUTER JOIN
+  ***************************.mf_time_spine
+ON
+  mf_time_spine_rows.metric_time__day = mf_time_spine.ds
+GROUP BY
+  mf_time_spine.alien_day

@@ -14,22 +14,15 @@ WITH fct_bookings_rows AS (
   FROM ***************************.fct_bookings
 )
 
-, booking_value_by_listing AS (
+, booking_fees_by_listing AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     listing_id AS listing
-    , SUM(booking_value) AS booking_value
+    , SUM(booking_value) * 0.05 AS listing__booking_fees
   FROM ***************************.fct_bookings
   GROUP BY
     listing_id
-)
-
-, booking_fees_by_listing AS (
-  SELECT
-    listing
-    , booking_value * 0.05 AS listing__booking_fees
-  FROM booking_value_by_listing
 )
 
 SELECT

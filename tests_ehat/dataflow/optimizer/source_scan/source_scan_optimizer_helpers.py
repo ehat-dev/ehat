@@ -25,6 +25,7 @@ from ehat.dataflow.nodes.join_conversion_events import JoinConversionEventsNode
 from ehat.dataflow.nodes.join_over_time import JoinOverTimeRangeNode
 from ehat.dataflow.nodes.join_to_base import JoinOnEntitiesNode
 from ehat.dataflow.nodes.join_to_custom_granularity import JoinToCustomGranularityNode
+from ehat.dataflow.nodes.join_to_each import JoinToEachNode
 from ehat.dataflow.nodes.join_to_time_spine import JoinToTimeSpineNode
 from ehat.dataflow.nodes.metric_time_transform import MetricTimeDimensionTransformNode
 from ehat.dataflow.nodes.min_max import MinMaxNode
@@ -36,7 +37,6 @@ from ehat.dataflow.nodes.semi_additive_join import SemiAdditiveJoinNode
 from ehat.dataflow.nodes.where_filter import WhereFilterNode
 from ehat.dataflow.nodes.window_reaggregation_node import WindowReaggregationNode
 from ehat.dataflow.nodes.write_to_data_table import WriteToResultDataTableNode
-from ehat.dataflow.nodes.write_to_table import WriteToResultTableNode
 from ehat.dataflow.optimizer.source_scan.source_scan_optimizer import SourceScanOptimizer
 from tests_ehat.dataflow_plan_to_svg import display_graph_if_requested
 
@@ -139,9 +139,6 @@ class _ReadSqlSourceNodeCounter(DataflowPlanNodeVisitor[int]):
     def visit_write_to_result_data_table_node(self, node: WriteToResultDataTableNode) -> int:  # noqa: D102
         return self._sum_parents(node)
 
-    def visit_write_to_result_table_node(self, node: WriteToResultTableNode) -> int:  # noqa: D102
-        return self._sum_parents(node)
-
     def visit_selector_node(self, node: SelectorNode) -> int:  # noqa: D102
         return self._sum_parents(node)
 
@@ -173,6 +170,9 @@ class _ReadSqlSourceNodeCounter(DataflowPlanNodeVisitor[int]):
         return self._sum_parents(node)
 
     def visit_join_to_custom_granularity_node(self, node: JoinToCustomGranularityNode) -> int:  # noqa: D102
+        return self._sum_parents(node)
+
+    def visit_join_to_each_node(self, node: JoinToEachNode) -> int:  # noqa: D102
         return self._sum_parents(node)
 
     def visit_alias_specs_node(self, node: AliasSpecsNode) -> int:  # noqa: D102

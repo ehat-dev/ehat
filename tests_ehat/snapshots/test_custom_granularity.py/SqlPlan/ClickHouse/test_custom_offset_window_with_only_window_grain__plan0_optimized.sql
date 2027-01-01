@@ -41,24 +41,16 @@ WITH mf_time_spine_rows AS (
   FROM ***************************.fct_bookings
 )
 
-, bookings_by_alien_day AS (
-  SELECT
-    mf_time_spine_by_day.metric_time__alien_day AS metric_time__alien_day
-    , mf_time_spine_by_day.booking__ds__alien_day AS booking__ds__alien_day
-    , SUM(fct_bookings_rows.__bookings) AS bookings
-  FROM mf_time_spine_by_day
-  INNER JOIN
-    fct_bookings_rows
-  ON
-    mf_time_spine_by_day.ds__day = fct_bookings_rows.metric_time__day
-  GROUP BY
-    mf_time_spine_by_day.metric_time__alien_day
-    , mf_time_spine_by_day.booking__ds__alien_day
-)
-
 SELECT
-  metric_time__alien_day
-  , booking__ds__alien_day
-  , bookings AS bookings_offset_one_alien_day
-FROM bookings_by_alien_day
+  mf_time_spine_by_day.metric_time__alien_day AS metric_time__alien_day
+  , mf_time_spine_by_day.booking__ds__alien_day AS booking__ds__alien_day
+  , SUM(fct_bookings_rows.__bookings) AS bookings_offset_one_alien_day
+FROM mf_time_spine_by_day
+INNER JOIN
+  fct_bookings_rows
+ON
+  mf_time_spine_by_day.ds__day = fct_bookings_rows.metric_time__day
+GROUP BY
+  mf_time_spine_by_day.metric_time__alien_day
+  , mf_time_spine_by_day.booking__ds__alien_day
 SETTINGS join_use_nulls = 1
