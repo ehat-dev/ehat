@@ -91,7 +91,7 @@ def _columns_with_value(condition: exp.Expr) -> FrozenSet[SqlColumnReference]:
 
 def _columns_in_values(*values: exp.Expr) -> FrozenSet[SqlColumnReference]:
     """Return the columns in the values, or nothing if one of the values isn't understood."""
-    if any(node.key not in _VALUE_KEYS for value in values for node in value.walk()):
+    if any(node.key not in _VALUE_KEYS for value in values for node in value.find_all(exp.Expression)):
         return frozenset()
     return frozenset(
         SqlColumnReference(table_alias=column.text("table"), column_name=column.text("this"))
