@@ -20,12 +20,15 @@ from tests_ehat.fixtures.manifest_fixtures import EhatEngineTestFixture
 logger = logging.getLogger(__name__)
 
 _TABLE = "eh_test_shifted_orders"
+_HOURS_TABLE = "eh_test_shifted_hours"
 
 _MANIFEST_YAML = """
 project_configuration:
   time_spines:
     - node_relation: {schema_name: $schema, alias: mf_time_spine}
       primary_column: {name: ds, time_granularity: day}
+    - node_relation: {schema_name: $schema, alias: $hours}
+      primary_column: {name: ts, time_granularity: hour}
 ---
 semantic_model:
   name: orders
@@ -36,6 +39,7 @@ semantic_model:
   dimensions:
     - {name: ordered_at, type: time, type_params: {time_granularity: day}}
     - {name: paid_at, type: time, type_params: {time_granularity: day}}
+    - {name: paid_at_hour, type: time, expr: paid_at, type_params: {time_granularity: hour}}
     - {name: shop, type: categorical}
 ---
 metric:
@@ -66,6 +70,13 @@ metric:
       semantic_model: orders
       agg: sum
       non_additive_dimension: {name: paid_at, window_choice: max}
+---
+metric:
+  name: hourly_revenue
+  type: simple
+  type_params:
+    expr: amount
+    metric_aggregation_params: {semantic_model: orders, agg: sum, agg_time_dimension: paid_at_hour}
 """
 
 _SHIFTS = {
@@ -76,7 +87,7 @@ _SHIFTS = {
     "a_year_ago": "offset_window: 1 year",
     "at_start_of_month": "offset_to_grain: month",
 }
-_INPUT_METRICS = ("revenue", "filled_revenue", "weekly_revenue", "last_paid_revenue")
+_INPUT_METRICS = ("revenue", "filled_revenue", "weekly_revenue", "last_paid_revenue", "hourly_revenue")
 _FEBRUARY = (datetime.datetime(2020, 2, 1), datetime.datetime(2020, 2, 29))
 
 
@@ -86,13 +97,13 @@ def engine(
 ) -> Iterator[EhatEngine]:
     """An engine for a table with one order per day from 2019-01-01 until 2020-12-30. Each has a different amount.
 
-    Each order is paid on the same day. Only the first one is from the shop 'closed'.
+    Each order is paid at 23:00 on the same day. The calendar of hours has only February 2020. Only the first one is from the shop 'closed'.
     """
     schema = ehat_test_configuration.ehat_source_schema
     table = f"{schema}.{_TABLE}"
     first_day = datetime.date(2019, 1, 1)
     rows = ", ".join(
-        f"({i}, {i * i + 1}, '{'open' if i else 'closed'}', TIMESTAMP '{day} 00:00:00', TIMESTAMP '{day} 00:00:00')"
+        f"({i}, {i * i + 1}, '{'open' if i else 'closed'}', TIMESTAMP '{day} 00:00:00', TIMESTAMP '{day} 23:00:00')"
         for i, day in ((i, first_day + datetime.timedelta(days=i)) for i in range(730))
     )
     sql_client.execute(f"DROP TABLE IF EXISTS {table}")
@@ -100,6 +111,11 @@ def engine(
         f"CREATE TABLE {table} (order_id INT, amount INT, shop VARCHAR, ordered_at TIMESTAMP, paid_at TIMESTAMP)"
     )
     sql_client.execute(f"INSERT INTO {table} VALUES {rows}")
+    hours_table = f"{schema}.{_HOURS_TABLE}"
+    hours = ", ".join(f"(TIMESTAMP '{_FEBRUARY[0] + datetime.timedelta(hours=i)}')" for i in range(29 * 24))
+    sql_client.execute(f"DROP TABLE IF EXISTS {hours_table}")
+    sql_client.execute(f"CREATE TABLE {hours_table} (ts TIMESTAMP)")
+    sql_client.execute(f"INSERT INTO {hours_table} VALUES {hours}")
     shifted_metrics = "".join(
         f"""
 ---
@@ -111,12 +127,15 @@ metric:
         for input_metric in _INPUT_METRICS
         for name, shift in _SHIFTS.items()
     )
-    contents = (_MANIFEST_YAML + shifted_metrics).replace("$schema", schema).replace("$orders", _TABLE)
+    contents = _MANIFEST_YAML + shifted_metrics
+    for name, value in {"$schema": schema, "$orders": _TABLE, "$hours": _HOURS_TABLE}.items():
+        contents = contents.replace(name, value)
     manifest = parse_yaml_files_to_validation_ready_semantic_manifest(
         [YamlConfigFile(filepath="orders.yaml", contents=contents)]
     ).semantic_manifest
     yield EhatEngineTestFixture.from_parameters(sql_client, manifest).ehat_engine
     sql_client.execute(f"DROP TABLE {table}")
+    sql_client.execute(f"DROP TABLE {hours_table}")
 
 
 def _query(
@@ -180,6 +199,19 @@ def test_limit_on_the_table(engine: EhatEngine, metric_name: str, first_date: st
     _, sql = _query(engine, metric_name, "day", bounds)
     if f"BETWEEN '{first_date}' AND '{last_date}'" not in sql:
         pytest.fail(f"Expected a limit from {first_date} until {last_date} in:\n{sql}")
+
+
+@pytest.mark.parametrize("grain", ["hour", "day", "month"])
+def test_data_by_hour(engine: EhatEngine, grain: str) -> None:
+    """The limit includes the last hours of the month before."""
+    metric_name = "hourly_revenue_a_month_ago"
+    values, sql = _query(engine, metric_name, grain, (_FEBRUARY[0], _FEBRUARY[1].replace(hour=23)))
+    all_values, _ = _query(engine, metric_name, grain, None)
+    expected = {period: value for period, value in all_values.items() if period.startswith("2020-02")}
+    if not expected or values != expected:
+        pytest.fail(f"Expected {expected}, got {values} from:\n{sql}")
+    if "BETWEEN '2020-01-01 00:00:00' AND '2020-01-31 23:59:59'" not in sql:
+        pytest.fail(f"Expected a limit to January in:\n{sql}")
 
 
 def test_last_week_of_the_supported_dates(engine: EhatEngine) -> None:

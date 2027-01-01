@@ -68,8 +68,6 @@ def offset_input_constraint(
     * 1 month ago -> [2020-01-01, 2020-01-31]
     * the start of the month -> [2020-02-01, 2020-02-29]
     """
-    if spec_properties.agg_time_dimension_grain is not TimeGranularity.DAY:
-        return None
     non_additive_spec = spec_properties.non_additive_dimension_spec
     if non_additive_spec and non_additive_spec.name != spec_properties.agg_time_dimension.element_name:
         # The latest row by another date can be outside of the dates.
@@ -83,7 +81,7 @@ def offset_input_constraint(
         return None
     window = join.standard_offset_window
     grain = TimeGranularity(window.granularity) if window else join.offset_to_grain
-    if grain is None or grain < TimeGranularity.DAY or (window and window.count <= 0):
+    if grain is None or grain < TimeGranularity.DAY:
         return None
     if window is None:
         return TimeRangeConstraint(
