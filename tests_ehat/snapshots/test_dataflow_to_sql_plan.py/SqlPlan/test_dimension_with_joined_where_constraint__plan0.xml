@@ -8,7 +8,7 @@ docstring:
         <!-- description = 'Write to DataTable' -->
         <!-- node_id = NodeId(id_str='ss_76') -->
         <!-- col0 =                                                                                                      -->
-        <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_68), column_alias='user__home_state_latest') -->
+        <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_69), column_alias='user__home_state_latest') -->
         <!-- from_source = SqlSelectStatementNode(node_id=ss_75) -->
         <!-- where = None -->
         <!-- distinct = False -->
@@ -17,13 +17,13 @@ docstring:
             <!-- node_id = NodeId(id_str='ss_75') -->
             <!-- col0 =                                                -->
             <!--   SqlSelectColumn(                                    -->
-            <!--     expr=SqlColumnReferenceExpression(node_id=cr_67), -->
+            <!--     expr=SqlColumnReferenceExpression(node_id=cr_68), -->
             <!--     column_alias='user__home_state_latest',           -->
             <!--   )                                                   -->
             <!-- from_source = SqlSelectStatementNode(node_id=ss_74) -->
             <!-- group_by0 =                                           -->
             <!--   SqlSelectColumn(                                    -->
-            <!--     expr=SqlColumnReferenceExpression(node_id=cr_67), -->
+            <!--     expr=SqlColumnReferenceExpression(node_id=cr_68), -->
             <!--     column_alias='user__home_state_latest',           -->
             <!--   )                                                   -->
             <!-- where = None -->
@@ -362,12 +362,12 @@ docstring:
                             <!--   )                                                         -->
                             <!-- col2 =                                                   -->
                             <!--   SqlSelectColumn(                                       -->
-                            <!--     expr=SqlColumnReferenceExpression(node_id=cr_28065), -->
+                            <!--     expr=SqlColumnReferenceExpression(node_id=cr_28066), -->
                             <!--     column_alias='__smallest_listing',                   -->
                             <!--   )                                                      -->
                             <!-- col3 =                                                   -->
                             <!--   SqlSelectColumn(                                       -->
-                            <!--     expr=SqlColumnReferenceExpression(node_id=cr_28066), -->
+                            <!--     expr=SqlColumnReferenceExpression(node_id=cr_28067), -->
                             <!--     column_alias='__largest_listing',                    -->
                             <!--   )                                                      -->
                             <!-- col4 =                                                      -->
@@ -478,17 +478,17 @@ docstring:
                             <!--   )                                              -->
                             <!-- col27 =                                                  -->
                             <!--   SqlSelectColumn(                                       -->
-                            <!--     expr=SqlColumnReferenceExpression(node_id=cr_28069), -->
+                            <!--     expr=SqlColumnReferenceExpression(node_id=cr_28070), -->
                             <!--     column_alias='country_latest',                       -->
                             <!--   )                                                      -->
                             <!-- col28 =                                                  -->
                             <!--   SqlSelectColumn(                                       -->
-                            <!--     expr=SqlColumnReferenceExpression(node_id=cr_28070), -->
+                            <!--     expr=SqlColumnReferenceExpression(node_id=cr_28071), -->
                             <!--     column_alias='is_lux_latest',                        -->
                             <!--   )                                                      -->
                             <!-- col29 =                                                  -->
                             <!--   SqlSelectColumn(                                       -->
-                            <!--     expr=SqlColumnReferenceExpression(node_id=cr_28071), -->
+                            <!--     expr=SqlColumnReferenceExpression(node_id=cr_28072), -->
                             <!--     column_alias='capacity_latest',                      -->
                             <!--   )                                                      -->
                             <!-- col30 =                                            -->
@@ -603,32 +603,32 @@ docstring:
                             <!--   )                                                  -->
                             <!-- col52 =                                                  -->
                             <!--   SqlSelectColumn(                                       -->
-                            <!--     expr=SqlColumnReferenceExpression(node_id=cr_28074), -->
+                            <!--     expr=SqlColumnReferenceExpression(node_id=cr_28075), -->
                             <!--     column_alias='listing__country_latest',              -->
                             <!--   )                                                      -->
                             <!-- col53 =                                                  -->
                             <!--   SqlSelectColumn(                                       -->
-                            <!--     expr=SqlColumnReferenceExpression(node_id=cr_28075), -->
+                            <!--     expr=SqlColumnReferenceExpression(node_id=cr_28076), -->
                             <!--     column_alias='listing__is_lux_latest',               -->
                             <!--   )                                                      -->
                             <!-- col54 =                                                  -->
                             <!--   SqlSelectColumn(                                       -->
-                            <!--     expr=SqlColumnReferenceExpression(node_id=cr_28076), -->
+                            <!--     expr=SqlColumnReferenceExpression(node_id=cr_28077), -->
                             <!--     column_alias='listing__capacity_latest',             -->
                             <!--   )                                                      -->
                             <!-- col55 =                                                  -->
                             <!--   SqlSelectColumn(                                       -->
-                            <!--     expr=SqlColumnReferenceExpression(node_id=cr_28077), -->
+                            <!--     expr=SqlColumnReferenceExpression(node_id=cr_28078), -->
                             <!--     column_alias='listing',                              -->
                             <!--   )                                                      -->
                             <!-- col56 =                                                  -->
                             <!--   SqlSelectColumn(                                       -->
-                            <!--     expr=SqlColumnReferenceExpression(node_id=cr_28078), -->
+                            <!--     expr=SqlColumnReferenceExpression(node_id=cr_28079), -->
                             <!--     column_alias='user',                                 -->
                             <!--   )                                                      -->
                             <!-- col57 =                                                  -->
                             <!--   SqlSelectColumn(                                       -->
-                            <!--     expr=SqlColumnReferenceExpression(node_id=cr_28079), -->
+                            <!--     expr=SqlColumnReferenceExpression(node_id=cr_28080), -->
                             <!--     column_alias='listing__user',                        -->
                             <!--   )                                                      -->
                             <!-- from_source = SqlTableNode(node_id=tfc_66) -->
@@ -713,7 +713,7 @@ docstring:
                                 <!--   )                                              -->
                                 <!-- col11 =                                                  -->
                                 <!--   SqlSelectColumn(                                       -->
-                                <!--     expr=SqlColumnReferenceExpression(node_id=cr_28106), -->
+                                <!--     expr=SqlColumnReferenceExpression(node_id=cr_28107), -->
                                 <!--     column_alias='home_state_latest',                    -->
                                 <!--   )                                                      -->
                                 <!-- col12 =                                            -->
@@ -773,12 +773,12 @@ docstring:
                                 <!--   )                                              -->
                                 <!-- col23 =                                                  -->
                                 <!--   SqlSelectColumn(                                       -->
-                                <!--     expr=SqlColumnReferenceExpression(node_id=cr_28108), -->
+                                <!--     expr=SqlColumnReferenceExpression(node_id=cr_28109), -->
                                 <!--     column_alias='user__home_state_latest',              -->
                                 <!--   )                                                      -->
                                 <!-- col24 =                                                  -->
                                 <!--   SqlSelectColumn(                                       -->
-                                <!--     expr=SqlColumnReferenceExpression(node_id=cr_28109), -->
+                                <!--     expr=SqlColumnReferenceExpression(node_id=cr_28110), -->
                                 <!--     column_alias='user',                                 -->
                                 <!--   )                                                      -->
                                 <!-- from_source = SqlTableNode(node_id=tfc_67) -->

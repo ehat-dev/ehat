@@ -4,60 +4,58 @@ docstring:
   Tests a query with a derived metric in the query-level where filter.
 sql_engine: ClickHouse
 ---
-SELECT
-  SUM(__listings) AS listings
-FROM (
+WITH dim_listings_latest_rows AS (
   SELECT
-    listings AS __listings
-  FROM (
-    SELECT
-      subq_61.listing__views_times_booking_value AS listing__views_times_booking_value
-      , subq_46.__listings AS listings
-    FROM (
-      SELECT
-        listing_id AS listing
-        , 1 AS __listings
-      FROM ***************************.dim_listings_latest listings_latest_src_28000
-    ) subq_46
-    LEFT OUTER JOIN (
-      SELECT
-        listing
-        , booking_value * views AS listing__views_times_booking_value
-      FROM (
-        SELECT
-          COALESCE(subq_52.listing, subq_58.listing) AS listing
-          , MAX(subq_52.booking_value) AS booking_value
-          , MAX(subq_58.views) AS views
-        FROM (
-          SELECT
-            listing_id AS listing
-            , SUM(booking_value) AS booking_value
-          FROM ***************************.fct_bookings bookings_source_src_28000
-          GROUP BY
-            listing_id
-        ) subq_52
-        FULL OUTER JOIN (
-          SELECT
-            listing
-            , SUM(__views) AS views
-          FROM (
-            SELECT
-              listing_id AS listing
-              , 1 AS __views
-            FROM ***************************.fct_views views_source_src_28000
-          ) subq_56
-          GROUP BY
-            listing
-        ) subq_58
-        ON
-          subq_52.listing = subq_58.listing
-        GROUP BY
-          COALESCE(subq_52.listing, subq_58.listing)
-      ) subq_59
-    ) subq_61
-    ON
-      subq_46.listing = subq_61.listing
-  ) subq_63
-  WHERE listing__views_times_booking_value > 1
-) subq_64
+    listing_id AS listing
+    , 1 AS __listings
+  FROM ***************************.dim_listings_latest
+)
+
+, booking_value_by_listing AS (
+  SELECT
+    listing_id AS listing
+    , SUM(booking_value) AS booking_value
+  FROM ***************************.fct_bookings
+  GROUP BY
+    listing_id
+)
+
+, views_by_listing AS (
+  SELECT
+    listing_id AS listing
+    , SUM(1) AS views
+  FROM ***************************.fct_views
+  GROUP BY
+    listing_id
+)
+
+, booking_value_and_views_by_listing AS (
+  SELECT
+    COALESCE(booking_value_by_listing.listing, views_by_listing.listing) AS listing
+    , MAX(booking_value_by_listing.booking_value) AS booking_value
+    , MAX(views_by_listing.views) AS views
+  FROM booking_value_by_listing
+  FULL OUTER JOIN
+    views_by_listing
+  ON
+    booking_value_by_listing.listing = views_by_listing.listing
+  GROUP BY
+    COALESCE(booking_value_by_listing.listing, views_by_listing.listing)
+)
+
+, views_times_booking_value_by_listing AS (
+  SELECT
+    listing
+    , booking_value * views AS listing__views_times_booking_value
+  FROM booking_value_and_views_by_listing
+)
+
+SELECT
+  SUM(dim_listings_latest_rows.__listings) AS listings
+FROM dim_listings_latest_rows
+LEFT OUTER JOIN
+  views_times_booking_value_by_listing
+ON
+  dim_listings_latest_rows.listing = views_times_booking_value_by_listing.listing
+WHERE views_times_booking_value_by_listing.listing__views_times_booking_value > 1
 SETTINGS join_use_nulls = 1

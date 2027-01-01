@@ -4,69 +4,62 @@ docstring:
   Test a query where an offset window metric is queried with one granularity and filtered by a different one.
 sql_engine: ClickHouse
 ---
-WITH sma_28009_cte AS (
+WITH fct_bookings_rows AS (
   SELECT
     toStartOfDay(ds) AS metric_time__day
     , toStartOfMonth(ds) AS metric_time__month
     , booking_value AS __booking_value
     , guest_id AS __bookers
-  FROM ***************************.fct_bookings bookings_source_src_28000
+  FROM ***************************.fct_bookings
+)
+
+, filtered_mf_time_spine AS (
+  SELECT
+    ds AS metric_time__day
+    , toStartOfMonth(ds) AS metric_time__month
+  FROM ***************************.mf_time_spine
+  WHERE ds = '2020-01-01'
+)
+
+, booking_value_by_month AS (
+  SELECT
+    filtered_mf_time_spine.metric_time__month AS metric_time__month
+    , SUM(fct_bookings_rows.__booking_value) AS booking_value
+  FROM filtered_mf_time_spine
+  INNER JOIN
+    fct_bookings_rows
+  ON
+    addDays(filtered_mf_time_spine.metric_time__day, -7) = fct_bookings_rows.metric_time__day
+  GROUP BY
+    filtered_mf_time_spine.metric_time__month
+)
+
+, bookers_by_month AS (
+  SELECT
+    metric_time__month
+    , COUNT(DISTINCT __bookers) AS bookers
+  FROM fct_bookings_rows
+  WHERE metric_time__day = '2020-01-01'
+  GROUP BY
+    metric_time__month
+)
+
+, booking_value_and_bookers_by_month AS (
+  SELECT
+    COALESCE(booking_value_by_month.metric_time__month, bookers_by_month.metric_time__month) AS metric_time__month
+    , MAX(booking_value_by_month.booking_value) AS booking_value
+    , MAX(bookers_by_month.bookers) AS bookers
+  FROM booking_value_by_month
+  FULL OUTER JOIN
+    bookers_by_month
+  ON
+    booking_value_by_month.metric_time__month = bookers_by_month.metric_time__month
+  GROUP BY
+    COALESCE(booking_value_by_month.metric_time__month, bookers_by_month.metric_time__month)
 )
 
 SELECT
-  metric_time__month AS metric_time__month
+  metric_time__month
   , booking_value * 0.05 / bookers AS booking_fees_last_week_per_booker_this_week
-FROM (
-  SELECT
-    COALESCE(subq_37.metric_time__month, subq_43.metric_time__month) AS metric_time__month
-    , MAX(subq_37.booking_value) AS booking_value
-    , MAX(subq_43.bookers) AS bookers
-  FROM (
-    SELECT
-      subq_31.metric_time__month AS metric_time__month
-      , SUM(sma_28009_cte.__booking_value) AS booking_value
-    FROM (
-      SELECT
-        metric_time__day
-        , metric_time__month
-      FROM (
-        SELECT
-          ds AS metric_time__day
-          , toStartOfMonth(ds) AS metric_time__month
-        FROM ***************************.mf_time_spine time_spine_src_28006
-      ) subq_30
-      WHERE metric_time__day = '2020-01-01'
-    ) subq_31
-    INNER JOIN
-      sma_28009_cte
-    ON
-      addDays(subq_31.metric_time__day, -7) = sma_28009_cte.metric_time__day
-    GROUP BY
-      subq_31.metric_time__month
-  ) subq_37
-  FULL OUTER JOIN (
-    SELECT
-      metric_time__month
-      , COUNT(DISTINCT __bookers) AS bookers
-    FROM (
-      SELECT
-        bookers AS __bookers
-        , metric_time__month
-      FROM (
-        SELECT
-          metric_time__day
-          , metric_time__month
-          , __bookers AS bookers
-        FROM sma_28009_cte
-      ) subq_39
-      WHERE metric_time__day = '2020-01-01'
-    ) subq_40
-    GROUP BY
-      metric_time__month
-  ) subq_43
-  ON
-    subq_37.metric_time__month = subq_43.metric_time__month
-  GROUP BY
-    COALESCE(subq_37.metric_time__month, subq_43.metric_time__month)
-) subq_44
+FROM booking_value_and_bookers_by_month
 SETTINGS join_use_nulls = 1

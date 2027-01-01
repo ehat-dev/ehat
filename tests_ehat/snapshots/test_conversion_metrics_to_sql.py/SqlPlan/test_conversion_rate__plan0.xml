@@ -394,7 +394,7 @@ docstring:
                                     <!--   )                                              -->
                                     <!-- col13 =                                                  -->
                                     <!--   SqlSelectColumn(                                       -->
-                                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_28119), -->
+                                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_28120), -->
                                     <!--     column_alias='referrer_id',                          -->
                                     <!--   )                                                      -->
                                     <!-- col14 =                                            -->
@@ -454,27 +454,27 @@ docstring:
                                     <!--   )                                              -->
                                     <!-- col25 =                                                  -->
                                     <!--   SqlSelectColumn(                                       -->
-                                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_28121), -->
+                                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_28122), -->
                                     <!--     column_alias='visit__referrer_id',                   -->
                                     <!--   )                                                      -->
                                     <!-- col26 =                                                  -->
                                     <!--   SqlSelectColumn(                                       -->
-                                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_28122), -->
+                                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_28123), -->
                                     <!--     column_alias='user',                                 -->
                                     <!--   )                                                      -->
                                     <!-- col27 =                                                  -->
                                     <!--   SqlSelectColumn(                                       -->
-                                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_28123), -->
+                                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_28124), -->
                                     <!--     column_alias='session',                              -->
                                     <!--   )                                                      -->
                                     <!-- col28 =                                                  -->
                                     <!--   SqlSelectColumn(                                       -->
-                                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_28124), -->
+                                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_28125), -->
                                     <!--     column_alias='visit__user',                          -->
                                     <!--   )                                                      -->
                                     <!-- col29 =                                                  -->
                                     <!--   SqlSelectColumn(                                       -->
-                                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_28125), -->
+                                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_28126), -->
                                     <!--     column_alias='visit__session',                       -->
                                     <!--   )                                                      -->
                                     <!-- from_source = SqlTableNode(node_id=tfc_109) -->
@@ -952,7 +952,7 @@ docstring:
                                                     <!--   )                                              -->
                                                     <!-- col13 =                                                  -->
                                                     <!--   SqlSelectColumn(                                       -->
-                                                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_28119), -->
+                                                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_28120), -->
                                                     <!--     column_alias='referrer_id',                          -->
                                                     <!--   )                                                      -->
                                                     <!-- col14 =                                            -->
@@ -1012,27 +1012,27 @@ docstring:
                                                     <!--   )                                              -->
                                                     <!-- col25 =                                                  -->
                                                     <!--   SqlSelectColumn(                                       -->
-                                                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_28121), -->
+                                                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_28122), -->
                                                     <!--     column_alias='visit__referrer_id',                   -->
                                                     <!--   )                                                      -->
                                                     <!-- col26 =                                                  -->
                                                     <!--   SqlSelectColumn(                                       -->
-                                                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_28122), -->
+                                                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_28123), -->
                                                     <!--     column_alias='user',                                 -->
                                                     <!--   )                                                      -->
                                                     <!-- col27 =                                                  -->
                                                     <!--   SqlSelectColumn(                                       -->
-                                                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_28123), -->
+                                                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_28124), -->
                                                     <!--     column_alias='session',                              -->
                                                     <!--   )                                                      -->
                                                     <!-- col28 =                                                  -->
                                                     <!--   SqlSelectColumn(                                       -->
-                                                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_28124), -->
+                                                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_28125), -->
                                                     <!--     column_alias='visit__user',                          -->
                                                     <!--   )                                                      -->
                                                     <!-- col29 =                                                  -->
                                                     <!--   SqlSelectColumn(                                       -->
-                                                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_28125), -->
+                                                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_28126), -->
                                                     <!--     column_alias='visit__session',                       -->
                                                     <!--   )                                                      -->
                                                     <!-- from_source = SqlTableNode(node_id=tfc_110) -->
@@ -1780,22 +1780,22 @@ docstring:
                                                 <!--   )                                              -->
                                                 <!-- col38 =                                                  -->
                                                 <!--   SqlSelectColumn(                                       -->
-                                                <!--     expr=SqlColumnReferenceExpression(node_id=cr_28045), -->
+                                                <!--     expr=SqlColumnReferenceExpression(node_id=cr_28046), -->
                                                 <!--     column_alias='user',                                 -->
                                                 <!--   )                                                      -->
                                                 <!-- col39 =                                                  -->
                                                 <!--   SqlSelectColumn(                                       -->
-                                                <!--     expr=SqlColumnReferenceExpression(node_id=cr_28046), -->
+                                                <!--     expr=SqlColumnReferenceExpression(node_id=cr_28047), -->
                                                 <!--     column_alias='session_id',                           -->
                                                 <!--   )                                                      -->
                                                 <!-- col40 =                                                  -->
                                                 <!--   SqlSelectColumn(                                       -->
-                                                <!--     expr=SqlColumnReferenceExpression(node_id=cr_28047), -->
+                                                <!--     expr=SqlColumnReferenceExpression(node_id=cr_28048), -->
                                                 <!--     column_alias='buy__user',                            -->
                                                 <!--   )                                                      -->
                                                 <!-- col41 =                                                  -->
                                                 <!--   SqlSelectColumn(                                       -->
-                                                <!--     expr=SqlColumnReferenceExpression(node_id=cr_28048), -->
+                                                <!--     expr=SqlColumnReferenceExpression(node_id=cr_28049), -->
                                                 <!--     column_alias='buy__session_id',                      -->
                                                 <!--   )                                                      -->
                                                 <!-- from_source = SqlTableNode(node_id=tfc_111) -->

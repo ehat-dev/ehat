@@ -10,8 +10,8 @@ SELECT
 FROM (
   SELECT
     toStartOfWeek(ds, 1) AS metric_time__week
-  FROM ***************************.mf_time_spine time_spine_src_28006
+  FROM ***************************.mf_time_spine
   GROUP BY
     toStartOfWeek(ds, 1)
-) subq_8
+) distinct_week
 SETTINGS join_use_nulls = 1

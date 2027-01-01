@@ -360,10 +360,12 @@ def test_clickhouse_shadowed_date_column(level: SqlOptimizationLevel) -> None:
         order_bys=(SqlOrderByDescription(expr=month.expr, desc=False),),
     )
     sql = _render_optimized_clickhouse(statement, level)
-    assert "toStartOfMonth(src.event_date) AS event_month" in sql
-    assert "WHERE src.event_date IS NULL" in sql
-    assert "GROUP BY\n  toStartOfMonth(src.event_date)" in sql
-    assert "ORDER BY toStartOfMonth(src.event_date)" in sql
+    # The highest levels name the table by what it holds.
+    table_alias = "events" if level >= SqlOptimizationLevel.O4 else "src"
+    assert f"toStartOfMonth({table_alias}.event_date) AS event_month" in sql
+    assert f"WHERE {table_alias}.event_date IS NULL" in sql
+    assert f"GROUP BY\n  toStartOfMonth({table_alias}.event_date)" in sql
+    assert f"ORDER BY toStartOfMonth({table_alias}.event_date)" in sql
 
 
 @pytest.mark.parametrize("level", [SqlOptimizationLevel.O3, SqlOptimizationLevel.O5])

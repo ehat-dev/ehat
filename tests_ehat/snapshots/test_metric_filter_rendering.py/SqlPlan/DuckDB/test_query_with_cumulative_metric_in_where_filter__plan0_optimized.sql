@@ -6,48 +6,35 @@ docstring:
   Note this cumulative metric has no window / grain to date.
 sql_engine: DuckDB
 ---
--- Constrain Output with WHERE
--- Select: ['__listings']
--- Aggregate Inputs for Simple Metrics
--- Compute Metrics via Expressions
--- Write to DataTable
-SELECT
-  SUM(listings) AS listings
-FROM (
-  -- Join Standard Outputs
-  -- Select: ['__listings', 'user__revenue_all_time']
+WITH dim_listings_latest_rows AS (
+  -- Read Elements From Semantic Model 'listings_latest'
+  -- Metric Time Dimension 'ds'
   SELECT
-    COALESCE(subq_35.user__revenue_all_time, CASE
-      WHEN subq_27.user IS NULL
-        THEN NULL
-      ELSE 0
-    END) AS user__revenue_all_time
-    , subq_27.__listings AS listings
-  FROM (
-    -- Read Elements From Semantic Model 'listings_latest'
-    -- Metric Time Dimension 'ds'
-    SELECT
-      user_id AS user
-      , 1 AS __listings
-    FROM ***************************.dim_listings_latest listings_latest_src_28000
-  ) subq_27
-  LEFT OUTER JOIN (
-    -- Read Elements From Semantic Model 'revenue'
-    -- Metric Time Dimension 'ds'
-    -- Select: ['__revenue', 'user']
-    -- Select: ['__revenue', 'user']
-    -- Aggregate Inputs for Simple Metrics
-    -- Compute Metrics via Expressions
-    -- Compute Metrics via Expressions
-    -- Select: ['user', 'user__revenue_all_time']
-    SELECT
-      user_id AS user
-      , SUM(revenue) AS user__revenue_all_time
-    FROM ***************************.fct_revenue revenue_src_28000
-    GROUP BY
-      user_id
-  ) subq_35
-  ON
-    subq_27.user = subq_35.user
-) subq_37
-WHERE user__revenue_all_time > 1
+    user_id AS user
+    , 1 AS __listings
+  FROM ***************************.dim_listings_latest
+)
+
+, revenue_all_time_by_user AS (
+  -- Read Elements From Semantic Model 'revenue'
+  -- Metric Time Dimension 'ds'
+  SELECT
+    user_id AS user
+    , SUM(revenue) AS user__revenue_all_time
+  FROM ***************************.fct_revenue
+  GROUP BY
+    user_id
+)
+
+SELECT
+  SUM(dim_listings_latest_rows.__listings) AS listings
+FROM dim_listings_latest_rows
+LEFT OUTER JOIN
+  revenue_all_time_by_user
+ON
+  dim_listings_latest_rows.user = revenue_all_time_by_user.user
+WHERE COALESCE(revenue_all_time_by_user.user__revenue_all_time, CASE
+  WHEN dim_listings_latest_rows.user IS NULL
+    THEN NULL
+  ELSE 0
+END) > 1

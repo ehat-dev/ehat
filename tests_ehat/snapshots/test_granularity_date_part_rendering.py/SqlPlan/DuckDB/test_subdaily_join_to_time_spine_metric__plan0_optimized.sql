@@ -3,29 +3,19 @@ test_filename: test_granularity_date_part_rendering.py
 sql_engine: DuckDB
 ---
 -- Join to Time Spine Dataset
--- Compute Metrics via Expressions
--- Write to DataTable
 SELECT
-  time_spine_src_28005.ts AS metric_time__hour
-  , subq_15.__subdaily_join_to_time_spine_metric AS subdaily_join_to_time_spine_metric
-FROM ***************************.mf_time_spine_hour time_spine_src_28005
+  mf_time_spine_hour.ts AS metric_time__hour
+  , subdaily_join_to_time_spine_metric_by_hour.__subdaily_join_to_time_spine_metric AS subdaily_join_to_time_spine_metric
+FROM ***************************.mf_time_spine_hour
 LEFT OUTER JOIN (
-  -- Aggregate Inputs for Simple Metrics
+  -- Read Elements From Semantic Model 'users_ds_source'
+  -- Metric Time Dimension 'archived_at'
   SELECT
-    metric_time__hour
-    , SUM(__subdaily_join_to_time_spine_metric) AS __subdaily_join_to_time_spine_metric
-  FROM (
-    -- Read Elements From Semantic Model 'users_ds_source'
-    -- Metric Time Dimension 'archived_at'
-    -- Select: ['__subdaily_join_to_time_spine_metric', 'metric_time__hour']
-    -- Select: ['__subdaily_join_to_time_spine_metric', 'metric_time__hour']
-    SELECT
-      DATE_TRUNC('hour', archived_at) AS metric_time__hour
-      , 1 AS __subdaily_join_to_time_spine_metric
-    FROM ***************************.dim_users users_ds_source_src_28000
-  ) subq_14
+    DATE_TRUNC('hour', archived_at) AS metric_time__hour
+    , SUM(1) AS __subdaily_join_to_time_spine_metric
+  FROM ***************************.dim_users
   GROUP BY
-    metric_time__hour
-) subq_15
+    DATE_TRUNC('hour', archived_at)
+) subdaily_join_to_time_spine_metric_by_hour
 ON
-  time_spine_src_28005.ts = subq_15.metric_time__hour
+  mf_time_spine_hour.ts = subdaily_join_to_time_spine_metric_by_hour.metric_time__hour

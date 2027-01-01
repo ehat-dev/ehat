@@ -7,6 +7,7 @@ from typing import List, Mapping, Tuple
 import pytest
 from ehat_semantics.dag.ehat_dag import DagId
 from ehat_semantics.dag.id_prefix import StaticIdPrefix
+from ehat_semantics.filters.time_constraint import TimeRangeConstraint
 from ehat_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 from ehat_semantics.query.query_parser import EhatQueryParser
 from ehat_semantics.specs.dunder_column_association_resolver import DunderColumnAssociationResolver
@@ -23,6 +24,8 @@ from ehat.dataflow.builder.source_node import SourceNodeBuilder
 from ehat.dataflow.dataflow_plan import DataflowPlan, DataflowPlanNode
 from ehat.dataflow.dataflow_plan_visitor import DataflowPlanNodeVisitorWithDefaultHandler
 from ehat.dataflow.nodes.aggregate_simple_metric_inputs import AggregateSimpleMetricInputsNode
+from ehat.dataflow.nodes.combine_aggregated_outputs import CombineAggregatedOutputsNode
+from ehat.dataflow.nodes.constrain_time import ConstrainTimeRangeNode
 from ehat.dataflow.nodes.filter_elements import SelectorNode
 from ehat.dataflow.nodes.join_over_time import JoinOverTimeRangeNode
 from ehat.dataflow.nodes.join_to_base import (
@@ -141,6 +144,17 @@ def collect_subgraph(node: DataflowPlanNode) -> SubgraphNodeCollector:
     collector = SubgraphNodeCollector()
     node.accept(collector)
     return collector
+
+
+def _assert_not_pre_aggregated(base_node: DataflowPlanNode, optimized_node: DataflowPlanNode) -> None:
+    """Fail if anything moved below the range join. Adding the distinct source times to that join is allowed."""
+    base_nodes, optimized_nodes = collect_subgraph(base_node), collect_subgraph(optimized_node)
+    base_sources = [node.parent_node for node in base_nodes.join_over_time_nodes]
+    optimized_sources = [node.parent_node for node in optimized_nodes.join_over_time_nodes]
+    if optimized_sources != base_sources or any(node.last_time_only for node in optimized_nodes.join_over_time_nodes):
+        pytest.fail(f"Expected the range join to read the same rows: {base_sources} -> {optimized_sources}")
+    if len(optimized_nodes.where_nodes) != len(base_nodes.where_nodes):
+        pytest.fail(f"Expected the same filters: {base_nodes.where_nodes} -> {optimized_nodes.where_nodes}")
 
 
 def _make_optimizer(fixture: EhatEngineTestFixture) -> CumulativePreAggregationOptimizer:
@@ -349,7 +363,7 @@ def test_non_default_grain_with_window_reaggregation_preserves_window_node(
 def test_count_distinct_cumulative_is_skipped(
     ehat_engine_test_fixture_mapping: Mapping[SemanticManifestSetup, EhatEngineTestFixture],
 ) -> None:
-    """COUNT_DISTINCT cumulative metrics (every_two_days_bookers) are left untouched."""
+    """COUNT_DISTINCT cumulative metrics (every_two_days_bookers) are not aggregated before the range join."""
     fixture = ehat_engine_test_fixture_mapping[SemanticManifestSetup.SIMPLE_MANIFEST]
     query_spec = fixture.query_parser.parse_and_validate_query(
         metric_names=("every_two_days_bookers",),
@@ -357,13 +371,13 @@ def test_count_distinct_cumulative_is_skipped(
     ).query_spec
 
     base_plan, opt_plan = _run_optimizer_directly(fixture, query_spec)
-    assert opt_plan.sink_node is base_plan.sink_node
+    _assert_not_pre_aggregated(base_plan.sink_node, opt_plan.sink_node)
 
 
 def test_average_cumulative_metric_is_skipped(
     ehat_engine_test_fixture_mapping: Mapping[SemanticManifestSetup, EhatEngineTestFixture],
 ) -> None:
-    """Non-decomposable AVERAGE cumulative metrics are left untouched."""
+    """AVERAGE cumulative metrics are not aggregated before the range join."""
     fixture = ehat_engine_test_fixture_mapping[SemanticManifestSetup.SIMPLE_MANIFEST]
     avg_cumulative_metric = PydanticMetric(
         name="trailing_7_days_avg_booking_value",
@@ -394,7 +408,7 @@ def test_average_cumulative_metric_is_skipped(
         column_association_resolver=resolver,
     )
     opt_plan = optimizer.optimize(base_plan)
-    assert opt_plan.sink_node is base_plan.sink_node
+    _assert_not_pre_aggregated(base_plan.sink_node, opt_plan.sink_node)
 
 
 def test_primary_key_grain_skips_redundant_pre_aggregation(
@@ -486,7 +500,7 @@ def test_raw_sql_measure_filter_and_split_raw_sibling_abort_safely(
         where_constraints=(PydanticWhereFilter(where_sql_template="bookings > 1"),),
     ).query_spec
     base_measure, opt_measure = _run_optimizer_directly(fixture, q_measure)
-    assert opt_measure.sink_node is base_measure.sink_node
+    _assert_not_pre_aggregated(base_measure.sink_node, opt_measure.sink_node)
 
     # Case 2: two filters where one is Jinja and the sibling is raw dim SQL must abort rather than dropping the col.
     q_split = fixture.query_parser.parse_and_validate_query(
@@ -498,7 +512,7 @@ def test_raw_sql_measure_filter_and_split_raw_sibling_abort_safely(
         ),
     ).query_spec
     base_split, opt_split = _run_optimizer_directly(fixture, q_split)
-    assert opt_split.sink_node is base_split.sink_node
+    _assert_not_pre_aggregated(base_split.sink_node, opt_split.sink_node)
 
 
 def test_mixed_jinja_and_raw_metric_time_filter_stays_post_range(
@@ -605,7 +619,7 @@ def test_selector_distinct_and_metadata_specs_fall_back_untouched(
             sink_nodes=[distinct_agg],
         )
     )
-    assert opt_distinct.sink_node is distinct_agg
+    _assert_not_pre_aggregated(distinct_agg, opt_distinct.sink_node)
 
     # Case 2: metadata_specs present
     meta_specs = InstanceSpecSet(
@@ -625,7 +639,7 @@ def test_selector_distinct_and_metadata_specs_fall_back_untouched(
             sink_nodes=[meta_agg],
         )
     )
-    assert opt_meta.sink_node is meta_agg
+    _assert_not_pre_aggregated(meta_agg, opt_meta.sink_node)
 
 
 def test_where_filter_always_apply_is_preserved(
@@ -708,14 +722,14 @@ def test_unsupported_join_types_and_chain_nodes_fall_back_untouched(
         ),
     )
     sink_full_outer = agg_node.with_new_parents((SelectorNode.create(full_outer_join, outer_selector.include_specs),))
-    assert (
+    _assert_not_pre_aggregated(
+        sink_full_outer,
         optimizer.optimize(
             DataflowPlan(
                 plan_id=DagId.from_id_prefix(StaticIdPrefix.DATAFLOW_PLAN_PREFIX),
                 sink_nodes=[sink_full_outer],
             )
-        ).sink_node
-        is sink_full_outer
+        ).sink_node,
     )
 
     # Case 2: CROSS_JOIN -> abort entire branch.
@@ -733,14 +747,14 @@ def test_unsupported_join_types_and_chain_nodes_fall_back_untouched(
         ),
     )
     sink_cross = agg_node.with_new_parents((SelectorNode.create(cross_join, outer_selector.include_specs),))
-    assert (
+    _assert_not_pre_aggregated(
+        sink_cross,
         optimizer.optimize(
             DataflowPlan(
                 plan_id=DagId.from_id_prefix(StaticIdPrefix.DATAFLOW_PLAN_PREFIX),
                 sink_nodes=[sink_cross],
             )
-        ).sink_node
-        is sink_cross
+        ).sink_node,
     )
 
     # Case 3: partition time-dimension join -> target stays post-range (not pushed below JOTR).
@@ -783,14 +797,14 @@ def test_unsupported_join_types_and_chain_nodes_fall_back_untouched(
         agg_by_function=AggregationType.MAX,
     )
     sink_semi = agg_node.with_new_parents((SelectorNode.create(semi_additive_node, outer_selector.include_specs),))
-    assert (
+    _assert_not_pre_aggregated(
+        sink_semi,
         optimizer.optimize(
             DataflowPlan(
                 plan_id=DagId.from_id_prefix(StaticIdPrefix.DATAFLOW_PLAN_PREFIX),
                 sink_nodes=[sink_semi],
             )
-        ).sink_node
-        is sink_semi
+        ).sink_node,
     )
 
     # Case 5: JoinToTimeSpineNode (pre-agg offset) in chain -> abort cleanly.
@@ -802,14 +816,14 @@ def test_unsupported_join_types_and_chain_nodes_fall_back_untouched(
         join_type=SqlJoinType.INNER,
     )
     sink_ts = agg_node.with_new_parents((SelectorNode.create(time_spine_node, outer_selector.include_specs),))
-    assert (
+    _assert_not_pre_aggregated(
+        sink_ts,
         optimizer.optimize(
             DataflowPlan(
                 plan_id=DagId.from_id_prefix(StaticIdPrefix.DATAFLOW_PLAN_PREFIX),
                 sink_nodes=[sink_ts],
             )
-        ).sink_node
-        is sink_ts
+        ).sink_node,
     )
 
 
@@ -908,7 +922,7 @@ def test_date_diff_columns_volatile_and_homonymous_alias_filters_abort_safely(
             where_constraints=(PydanticWhereFilter(where_sql_template=unsafe_where),),
         ).query_spec
         base_plan, opt_plan = _run_optimizer_directly(fixture, query_spec)
-        assert opt_plan.sink_node is base_plan.sink_node, f"Expected safe bailout for: {unsafe_where}"
+        _assert_not_pre_aggregated(base_plan.sink_node, opt_plan.sink_node)
 
     # Sibling filter where `DATE_TRUNC` takes a raw dimension identifier as its first argument must abort cleanly.
     q_date_trunc_sibling = fixture.query_parser.parse_and_validate_query(
@@ -922,7 +936,7 @@ def test_date_diff_columns_volatile_and_homonymous_alias_filters_abort_safely(
         ),
     ).query_spec
     base_dt, opt_dt = _run_optimizer_directly(fixture, q_date_trunc_sibling)
-    assert opt_dt.sink_node is base_dt.sink_node
+    _assert_not_pre_aggregated(base_dt.sink_node, opt_dt.sink_node)
 
     # Homonymous measure + retained SCD join entity (`listing` metric + `listing` entity + pushed filter).
     scd_fixture = ehat_engine_test_fixture_mapping[SemanticManifestSetup.SCD_MANIFEST]
@@ -959,7 +973,7 @@ def test_date_diff_columns_volatile_and_homonymous_alias_filters_abort_safely(
         node_data_set_resolver=node_output_resolver,
         column_association_resolver=resolver,
     ).optimize(base_hom)
-    assert opt_hom.sink_node is base_hom.sink_node
+    _assert_not_pre_aggregated(base_hom.sink_node, opt_hom.sink_node)
 
 
 def test_shared_parent_and_unchanged_branch_preserve_node_identity(
@@ -968,16 +982,53 @@ def test_shared_parent_and_unchanged_branch_preserve_node_identity(
     """Optimizing a plan with one eligible and one ineligible branch preserves exact identity of unchanged nodes."""
     fixture = ehat_engine_test_fixture_mapping[SemanticManifestSetup.SIMPLE_MANIFEST]
     query_spec = fixture.query_parser.parse_and_validate_query(
-        metric_names=("trailing_7_days_bookings", "every_two_days_bookers"),
+        metric_names=("trailing_7_days_bookings", "bookers"),
         group_by_names=(METRIC_TIME_ELEMENT_NAME,),
     ).query_spec
     base_plan, opt_plan = _run_optimizer_directly(fixture, query_spec)
 
     # CombineAggregatedOutputsNode has 2 branches: eligible SUM (`trailing_7_days_bookings`) and
-    # ineligible COUNT_DISTINCT (`every_two_days_bookers`). The ineligible branch must keep its exact identity.
+    # `bookers`, which has no range join. The ineligible branch must keep its exact identity.
     base_combine_parents = base_plan.sink_node.parent_nodes[0].parent_nodes
     opt_combine_parents = opt_plan.sink_node.parent_nodes[0].parent_nodes
     assert len(base_combine_parents) == 2
     assert len(opt_combine_parents) == 2
     assert any(opt_p is base_p for base_p, opt_p in zip(base_combine_parents, opt_combine_parents))
     assert any(opt_p is not base_p for base_p, opt_p in zip(base_combine_parents, opt_combine_parents))
+
+
+def test_choosing_the_last_day_first_keeps_every_time_limit(
+    ehat_engine_test_fixture_mapping: Mapping[SemanticManifestSetup, EhatEngineTestFixture],
+) -> None:
+    """The last day is chosen in the calendar, so a limit on the days has to apply there too, or nothing may change."""
+    fixture = ehat_engine_test_fixture_mapping[SemanticManifestSetup.SIMPLE_MANIFEST]
+    query_spec = fixture.query_parser.parse_and_validate_query(
+        metric_names=("revenue_all_time",),
+        where_constraints=(
+            PydanticWhereFilter(where_sql_template="{{ TimeDimension('metric_time', 'day') }} <= '2020-01-02'"),
+        ),
+    ).query_spec
+    base_plan, _ = _run_optimizer_directly(fixture, query_spec)
+    aggregate_node = collect_subgraph(base_plan.sink_node).aggregate_nodes[0]
+    semi_additive_node = aggregate_node.parent_node.parent_nodes[0]
+
+    def range_joins_after_optimizing(*parents: DataflowPlanNode) -> List[JoinOverTimeRangeNode]:
+        plan = DataflowPlan(
+            plan_id=DagId.from_id_prefix(StaticIdPrefix.DATAFLOW_PLAN_PREFIX),
+            sink_nodes=[CombineAggregatedOutputsNode.create(parents)],
+        )
+        return collect_subgraph(_make_optimizer(fixture).optimize(plan).sink_node).join_over_time_nodes
+
+    # Two metrics that use the same step: the second visit must not lose the filter.
+    shared = range_joins_after_optimizing(aggregate_node, semi_additive_node)
+    if [(node.last_time_only, len(node.time_spine_filter_specs)) for node in shared] != [(True, 1)]:
+        pytest.fail(f"Expected one range join that keeps the time filter: {shared}")
+
+    # A time range above the range join isn't known to the calendar.
+    limited_node = ConstrainTimeRangeNode.create(
+        parent_node=semi_additive_node.parent_nodes[0],
+        time_range_constraint=TimeRangeConstraint(as_datetime("2020-01-01"), as_datetime("2020-01-10")),
+    )
+    limited = range_joins_after_optimizing(semi_additive_node.with_new_parents((limited_node,)), aggregate_node)
+    if sorted(node.last_time_only for node in limited) != [False, True]:
+        pytest.fail(f"Expected only the join without a time range to choose the last day first: {limited}")

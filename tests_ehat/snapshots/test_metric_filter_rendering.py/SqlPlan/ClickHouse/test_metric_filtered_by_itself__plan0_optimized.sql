@@ -4,43 +4,32 @@ docstring:
   Tests a query for a metric that filters by the same metric.
 sql_engine: ClickHouse
 ---
-WITH sma_28009_cte AS (
+WITH fct_bookings_rows AS (
   SELECT
     listing_id AS listing
     , guest_id AS __bookers
-  FROM ***************************.fct_bookings bookings_source_src_28000
+  FROM ***************************.fct_bookings
+)
+
+, bookers_by_listing AS (
+  SELECT
+    listing
+    , COUNT(DISTINCT __bookers) AS listing__bookers
+  FROM fct_bookings_rows
+  GROUP BY
+    listing
 )
 
 SELECT
-  COUNT(DISTINCT __bookers) AS bookers
-FROM (
-  SELECT
-    bookers AS __bookers
-  FROM (
-    SELECT
-      COALESCE(subq_29.listing__bookers, CASE
-        WHEN subq_23.listing IS NULL
-          THEN NULL
-        ELSE 0
-      END) AS listing__bookers
-      , subq_23.__bookers AS bookers
-    FROM (
-      SELECT
-        listing
-        , __bookers
-      FROM sma_28009_cte
-    ) subq_23
-    LEFT OUTER JOIN (
-      SELECT
-        listing
-        , COUNT(DISTINCT __bookers) AS listing__bookers
-      FROM sma_28009_cte
-      GROUP BY
-        listing
-    ) subq_29
-    ON
-      subq_23.listing = subq_29.listing
-  ) subq_31
-  WHERE listing__bookers > 1.00
-) subq_32
+  COUNT(DISTINCT fct_bookings_rows.__bookers) AS bookers
+FROM fct_bookings_rows
+LEFT OUTER JOIN
+  bookers_by_listing
+ON
+  fct_bookings_rows.listing = bookers_by_listing.listing
+WHERE COALESCE(bookers_by_listing.listing__bookers, CASE
+  WHEN fct_bookings_rows.listing IS NULL
+    THEN NULL
+  ELSE 0
+END) > 1.00
 SETTINGS join_use_nulls = 1

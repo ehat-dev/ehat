@@ -59,7 +59,7 @@ Query for a derived metric and one of its input metrics.
       SELECT
         DATE_TRUNC('day', ds) AS metric_time__day
         , SUM(booking_value) AS booking_value
-      FROM ***************************.fct_bookings bookings_source_src_28000
+      FROM ***************************.fct_bookings
       GROUP BY
         DATE_TRUNC('day', ds)
-    ) subq_5
+    ) booking_value_by_day

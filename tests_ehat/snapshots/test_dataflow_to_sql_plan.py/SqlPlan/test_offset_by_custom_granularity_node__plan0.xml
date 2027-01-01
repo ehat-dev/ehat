@@ -117,7 +117,7 @@ test_filename: test_dataflow_to_sql_plan.py
                         <!-- node_id = NodeId(id_str='ss_0') -->
                         <!-- col0 =                                                   -->
                         <!--   SqlSelectColumn(                                       -->
-                        <!--     expr=SqlColumnReferenceExpression(node_id=cr_28132), -->
+                        <!--     expr=SqlColumnReferenceExpression(node_id=cr_28133), -->
                         <!--     column_alias='ds__day',                              -->
                         <!--   )                                                      -->
                         <!-- col1 =                                                                                    -->
@@ -160,7 +160,7 @@ test_filename: test_dataflow_to_sql_plan.py
                         <!--   )                                              -->
                         <!-- col11 =                                                  -->
                         <!--   SqlSelectColumn(                                       -->
-                        <!--     expr=SqlColumnReferenceExpression(node_id=cr_28133), -->
+                        <!--     expr=SqlColumnReferenceExpression(node_id=cr_28134), -->
                         <!--     column_alias='ds__alien_day',                        -->
                         <!--   )                                                      -->
                         <!-- from_source = SqlTableNode(node_id=tfc_0) -->

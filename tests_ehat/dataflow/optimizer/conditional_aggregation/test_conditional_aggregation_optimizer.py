@@ -345,8 +345,8 @@ def test_clickhouse_and_bigquery_rendering_and_shadowing_guard(
     assert "FULL OUTER JOIN" not in bq_sql.upper()
     assert "GROUP BY" in bq_sql.upper()
 
-    # ClickHouse reused measure input (`instant_booking_value_ratio`): retains `__booking_value` so the
-    # denominator alias `AS booking_value` never shadows the measure column inside the sibling aggregate.
+    # ClickHouse reused measure input (`instant_booking_value_ratio`): names the table so the denominator alias
+    # `AS booking_value` never shadows the measure column inside the sibling aggregate.
     ex_ratio = fixture.ehat_engine.explain(
         EhatQueryRequest.create(
             metric_names=("instant_booking_value_ratio",),
@@ -361,7 +361,7 @@ def test_clickhouse_and_bigquery_rendering_and_shadowing_guard(
     ).sql_plan
     ch_ratio_sql = ClickHouseSqlPlanRenderer().render_sql_plan(ch_ratio_plan).sql
     assert "FULL OUTER JOIN" not in ch_ratio_sql.upper()
-    assert "__booking_value" in ch_ratio_sql
+    assert "THEN fct_bookings.booking_value" in ch_ratio_sql
 
     # ClickHouse scalar totals (`group_by=()`): avoids `CASE WHEN` Nullable promotion via `CROSS JOIN` fallback
     # so empty non-nullable aggregates preserve ClickHouse's `0` empty-input semantics.

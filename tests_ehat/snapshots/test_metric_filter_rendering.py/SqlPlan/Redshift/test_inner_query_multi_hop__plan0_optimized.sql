@@ -4,58 +4,44 @@ docstring:
   Tests rendering for a metric filter using a two-hop join in the inner query.
 sql_engine: Redshift
 ---
--- Constrain Output with WHERE
--- Select: ['__third_hop_count']
--- Aggregate Inputs for Simple Metrics
--- Compute Metrics via Expressions
--- Write to DataTable
-SELECT
-  COUNT(DISTINCT third_hop_count) AS third_hop_count
-FROM (
-  -- Join Standard Outputs
-  -- Select: ['__third_hop_count', 'customer_third_hop_id__account_id__customer_id__customer_third_hop_id__txn_count']
+WITH bridge_table_with_customer_other_data AS (
   SELECT
-    COALESCE(subq_59.account_id__customer_id__customer_third_hop_id__txn_count, CASE
-      WHEN third_hop_table_src_22000.customer_third_hop_id IS NULL
-        THEN NULL
-      ELSE 0
-    END) AS customer_third_hop_id__account_id__customer_id__customer_third_hop_id__txn_count
-    , third_hop_table_src_22000.customer_third_hop_id AS third_hop_count
-  FROM ***************************.third_hop_table third_hop_table_src_22000
-  LEFT OUTER JOIN (
-    -- Join Standard Outputs
-    -- Select: ['__txn_count', 'account_id__customer_id__customer_third_hop_id']
-    -- Select: ['__txn_count', 'account_id__customer_id__customer_third_hop_id']
-    -- Aggregate Inputs for Simple Metrics
-    -- Compute Metrics via Expressions
-    -- Select: ['account_id__customer_id__customer_third_hop_id', 'account_id__customer_id__customer_third_hop_id__txn_count']
-    SELECT
-      subq_53.customer_id__customer_third_hop_id AS account_id__customer_id__customer_third_hop_id
-      , SUM(account_month_txns_src_22000.txn_count) AS account_id__customer_id__customer_third_hop_id__txn_count
-    FROM ***************************.account_month_txns account_month_txns_src_22000
-    LEFT OUTER JOIN (
-      -- Join Standard Outputs
-      -- Select: ['ds_partitioned__day', 'account_id', 'customer_id__customer_third_hop_id']
-      SELECT
-        DATE_TRUNC('day', bridge_table_src_22000.ds_partitioned) AS ds_partitioned__day
-        , bridge_table_src_22000.account_id AS account_id
-        , customer_other_data_src_22000.customer_third_hop_id AS customer_id__customer_third_hop_id
-      FROM ***************************.bridge_table bridge_table_src_22000
-      LEFT OUTER JOIN
-        ***************************.customer_other_data customer_other_data_src_22000
-      ON
-        bridge_table_src_22000.customer_id = customer_other_data_src_22000.customer_id
-    ) subq_53
-    ON
-      (
-        account_month_txns_src_22000.account_id = subq_53.account_id
-      ) AND (
-        DATE_TRUNC('day', account_month_txns_src_22000.ds_partitioned) = subq_53.ds_partitioned__day
-      )
-    GROUP BY
-      subq_53.customer_id__customer_third_hop_id
-  ) subq_59
+    DATE_TRUNC('day', bridge_table.ds_partitioned) AS ds_partitioned__day
+    , bridge_table.account_id AS account_id
+    , customer_other_data.customer_third_hop_id AS customer_id__customer_third_hop_id
+  FROM ***************************.bridge_table
+  LEFT OUTER JOIN
+    ***************************.customer_other_data
   ON
-    third_hop_table_src_22000.customer_third_hop_id = subq_59.account_id__customer_id__customer_third_hop_id
-) subq_61
-WHERE customer_third_hop_id__account_id__customer_id__customer_third_hop_id__txn_count > 2
+    bridge_table.customer_id = customer_other_data.customer_id
+)
+
+, txn_count_by_customer_third_hop_id AS (
+  SELECT
+    bridge_table_with_customer_other_data.customer_id__customer_third_hop_id AS account_id__customer_id__customer_third_hop_id
+    , SUM(account_month_txns.txn_count) AS account_id__customer_id__customer_third_hop_id__txn_count
+  FROM ***************************.account_month_txns
+  LEFT OUTER JOIN
+    bridge_table_with_customer_other_data
+  ON
+    (
+      account_month_txns.account_id = bridge_table_with_customer_other_data.account_id
+    ) AND (
+      DATE_TRUNC('day', account_month_txns.ds_partitioned) = bridge_table_with_customer_other_data.ds_partitioned__day
+    )
+  GROUP BY
+    bridge_table_with_customer_other_data.customer_id__customer_third_hop_id
+)
+
+SELECT
+  COUNT(DISTINCT third_hop_table.customer_third_hop_id) AS third_hop_count
+FROM ***************************.third_hop_table
+LEFT OUTER JOIN
+  txn_count_by_customer_third_hop_id
+ON
+  third_hop_table.customer_third_hop_id = txn_count_by_customer_third_hop_id.account_id__customer_id__customer_third_hop_id
+WHERE COALESCE(txn_count_by_customer_third_hop_id.account_id__customer_id__customer_third_hop_id__txn_count, CASE
+  WHEN third_hop_table.customer_third_hop_id IS NULL
+    THEN NULL
+  ELSE 0
+END) > 2

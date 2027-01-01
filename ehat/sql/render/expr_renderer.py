@@ -140,6 +140,15 @@ class DefaultSqlExpressionRenderer(SqlExpressionRenderer):
 
     def visit_string_expr(self, node: SqlStringExpression) -> SqlExpressionRenderResult:
         """Renders an arbitrary string expression like 1+1=2."""
+        if node.has_known_columns:
+            sql = node.text_around_columns[0]
+            bind_parameter_set = node.bind_parameter_set
+            for column, text in zip(node.parent_nodes, node.text_around_columns[1:]):
+                rendered = self.render_sql_expr(column)
+                sql += (f"({rendered.sql})" if column.requires_parenthesis else rendered.sql) + text
+                bind_parameter_set = bind_parameter_set.merge(rendered.bind_parameter_set)
+            return SqlExpressionRenderResult(sql=sql, bind_parameter_set=bind_parameter_set)
+
         sql = node.sql_expr
         for column_name in node.used_columns or ():
             marked_name = mark_name_in_filter(column_name)
@@ -202,11 +211,13 @@ class DefaultSqlExpressionRenderer(SqlExpressionRenderer):
             return SqlExpressionRenderResult(
                 sql=self._custom_period_date(*(arg.sql for arg in args_rendered)), bind_parameter_set=combined_params
             )
-        distinct_prefix = "DISTINCT " if SqlFunction.is_distinct_aggregation(node.sql_function) else ""
+        is_distinct = SqlFunction.is_distinct_aggregation(node.sql_function)
+        function_name = SqlFunction.COUNT.value if is_distinct else node.sql_function.value
+        distinct_prefix = "DISTINCT " if is_distinct else ""
         args_string = ", ".join([x.sql for x in args_rendered])
 
         return SqlExpressionRenderResult(
-            sql=f"{node.sql_function.value}({distinct_prefix}{args_string})",
+            sql=f"{function_name}({distinct_prefix}{args_string})",
             bind_parameter_set=combined_params,
         )
 

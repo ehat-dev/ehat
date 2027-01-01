@@ -4,44 +4,33 @@ docstring:
   Tests a query with a simple metric in the query-level where filter.
 sql_engine: ClickHouse
 ---
-WITH sma_28009_cte AS (
+WITH fct_bookings_rows AS (
   SELECT
     guest_id AS guest
     , booking_value AS __booking_value
     , guest_id AS __bookers
-  FROM ***************************.fct_bookings bookings_source_src_28000
+  FROM ***************************.fct_bookings
+)
+
+, booking_value_by_guest AS (
+  SELECT
+    guest
+    , SUM(__booking_value) AS guest__booking_value
+  FROM fct_bookings_rows
+  GROUP BY
+    guest
 )
 
 SELECT
-  COUNT(DISTINCT __bookers) AS bookers
-FROM (
-  SELECT
-    bookers AS __bookers
-  FROM (
-    SELECT
-      COALESCE(subq_29.guest__booking_value, CASE
-        WHEN subq_23.guest IS NULL
-          THEN NULL
-        ELSE 0
-      END) AS guest__booking_value
-      , subq_23.__bookers AS bookers
-    FROM (
-      SELECT
-        guest
-        , __bookers
-      FROM sma_28009_cte
-    ) subq_23
-    LEFT OUTER JOIN (
-      SELECT
-        guest
-        , SUM(__booking_value) AS guest__booking_value
-      FROM sma_28009_cte
-      GROUP BY
-        guest
-    ) subq_29
-    ON
-      subq_23.guest = subq_29.guest
-  ) subq_31
-  WHERE guest__booking_value > 1.00
-) subq_32
+  COUNT(DISTINCT fct_bookings_rows.__bookers) AS bookers
+FROM fct_bookings_rows
+LEFT OUTER JOIN
+  booking_value_by_guest
+ON
+  fct_bookings_rows.guest = booking_value_by_guest.guest
+WHERE COALESCE(booking_value_by_guest.guest__booking_value, CASE
+  WHEN fct_bookings_rows.guest IS NULL
+    THEN NULL
+  ELSE 0
+END) > 1.00
 SETTINGS join_use_nulls = 1

@@ -8,31 +8,39 @@ docstring:
   input data in order to ensure the cumulative metric is correct.
 sql_engine: BigQuery
 ---
--- Constrain Output with WHERE
--- Select: ['__bookers', 'metric_time__day']
--- Aggregate Inputs for Simple Metrics
--- Compute Metrics via Expressions
--- Compute Metrics via Expressions
--- Write to DataTable
-SELECT
-  metric_time__day
-  , COUNT(DISTINCT bookers) AS every_two_days_bookers
-FROM (
-  -- Join Self Over Time Range
-  -- Select: ['__bookers', 'metric_time__day']
+WITH fct_bookings_rows AS (
+  -- Read Elements From Semantic Model 'bookings_source'
+  -- Metric Time Dimension 'ds'
   SELECT
-    subq_14.ds AS metric_time__day
-    , bookings_source_src_28000.guest_id AS bookers
-  FROM ***************************.mf_time_spine subq_14
-  INNER JOIN
-    ***************************.fct_bookings bookings_source_src_28000
-  ON
-    (
-      TIMESTAMP_TRUNC(bookings_source_src_28000.ds, day) <= subq_14.ds
-    ) AND (
-      TIMESTAMP_TRUNC(bookings_source_src_28000.ds, day) > DATE_SUB(CAST(subq_14.ds AS DATETIME), INTERVAL 2 day)
-    )
-) subq_16
-WHERE metric_time__day = '2020-01-03' or metric_time__day = '2020-01-07'
+    TIMESTAMP_TRUNC(ds, day) AS metric_time__day
+    , guest_id AS __bookers
+  FROM ***************************.fct_bookings
+)
+
+, distinct_day AS (
+  SELECT
+    metric_time__day
+  FROM fct_bookings_rows
+  GROUP BY
+    metric_time__day
+)
+
+SELECT
+  mf_time_spine.ds AS metric_time__day
+  , COUNT(DISTINCT fct_bookings_rows.__bookers) AS every_two_days_bookers
+FROM ***************************.mf_time_spine
+INNER JOIN
+  distinct_day
+ON
+  (
+    distinct_day.metric_time__day <= mf_time_spine.ds
+  ) AND (
+    distinct_day.metric_time__day > DATE_SUB(CAST(mf_time_spine.ds AS DATETIME), INTERVAL 2 day)
+  )
+INNER JOIN
+  fct_bookings_rows
+ON
+  distinct_day.metric_time__day = fct_bookings_rows.metric_time__day
+WHERE mf_time_spine.ds = '2020-01-03' or mf_time_spine.ds = '2020-01-07'
 GROUP BY
   metric_time__day

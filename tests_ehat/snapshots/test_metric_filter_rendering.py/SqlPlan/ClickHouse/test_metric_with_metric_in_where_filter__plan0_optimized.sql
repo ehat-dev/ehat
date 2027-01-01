@@ -4,47 +4,36 @@ docstring:
   Tests a query with a metric in the metric-level where filter.
 sql_engine: ClickHouse
 ---
-SELECT
-  metric_time__day
-  , SUM(__active_listings) AS active_listings
-FROM (
+WITH dim_listings_latest_rows AS (
   SELECT
-    active_listings AS __active_listings
-    , metric_time__day
-  FROM (
-    SELECT
-      subq_24.metric_time__day AS metric_time__day
-      , COALESCE(subq_31.listing__bookings, CASE
-        WHEN subq_24.listing IS NULL
-          THEN NULL
-        ELSE 0
-      END) AS listing__bookings
-      , subq_24.__active_listings AS active_listings
-    FROM (
-      SELECT
-        toStartOfDay(created_at) AS metric_time__day
-        , listing_id AS listing
-        , 1 AS __active_listings
-      FROM ***************************.dim_listings_latest listings_latest_src_28000
-    ) subq_24
-    LEFT OUTER JOIN (
-      SELECT
-        listing
-        , SUM(__bookings) AS listing__bookings
-      FROM (
-        SELECT
-          listing_id AS listing
-          , 1 AS __bookings
-        FROM ***************************.fct_bookings bookings_source_src_28000
-      ) subq_28
-      GROUP BY
-        listing
-    ) subq_31
-    ON
-      subq_24.listing = subq_31.listing
-  ) subq_33
-  WHERE listing__bookings > 2
-) subq_34
+    toStartOfDay(created_at) AS metric_time__day
+    , listing_id AS listing
+    , 1 AS __active_listings
+  FROM ***************************.dim_listings_latest
+)
+
+, bookings_by_listing AS (
+  SELECT
+    listing_id AS listing
+    , SUM(1) AS listing__bookings
+  FROM ***************************.fct_bookings
+  GROUP BY
+    listing_id
+)
+
+SELECT
+  dim_listings_latest_rows.metric_time__day AS metric_time__day
+  , SUM(dim_listings_latest_rows.__active_listings) AS active_listings
+FROM dim_listings_latest_rows
+LEFT OUTER JOIN
+  bookings_by_listing
+ON
+  dim_listings_latest_rows.listing = bookings_by_listing.listing
+WHERE COALESCE(bookings_by_listing.listing__bookings, CASE
+  WHEN dim_listings_latest_rows.listing IS NULL
+    THEN NULL
+  ELSE 0
+END) > 2
 GROUP BY
-  metric_time__day
+  dim_listings_latest_rows.metric_time__day
 SETTINGS join_use_nulls = 1

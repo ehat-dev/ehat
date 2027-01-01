@@ -12,31 +12,20 @@ docstring:
   the source input for the latter input must NOT have the filter applied to it.
 sql_engine: Redshift
 ---
--- Compute Metrics via Expressions
--- Write to DataTable
 SELECT
   metric_time__day
   , CAST(average_booking_value AS DOUBLE PRECISION) / CAST(NULLIF(max_booking_value, 0) AS DOUBLE PRECISION) AS instant_booking_fraction_of_max_value
 FROM (
-  -- Compute Conditional Simple Metrics
+  -- Read Elements From Semantic Model 'bookings_source'
+  -- Metric Time Dimension 'ds'
   SELECT
-    metric_time__day
+    DATE_TRUNC('day', ds) AS metric_time__day
     , AVG(CASE
-      WHEN booking__is_instant
-        THEN __average_booking_value
+      WHEN is_instant
+        THEN booking_value
     END) AS average_booking_value
-    , MAX(__max_booking_value) AS max_booking_value
-  FROM (
-    -- Read Elements From Semantic Model 'bookings_source'
-    -- Metric Time Dimension 'ds'
-    -- Select: ['__average_booking_value', '__max_booking_value', 'booking__is_instant', 'metric_time__day']
-    SELECT
-      DATE_TRUNC('day', ds) AS metric_time__day
-      , is_instant AS booking__is_instant
-      , booking_value AS __average_booking_value
-      , booking_value AS __max_booking_value
-    FROM ***************************.fct_bookings bookings_source_src_28000
-  ) subq_17
+    , MAX(booking_value) AS max_booking_value
+  FROM ***************************.fct_bookings
   GROUP BY
-    metric_time__day
-) subq_18
+    DATE_TRUNC('day', ds)
+) fct_bookings_by_day

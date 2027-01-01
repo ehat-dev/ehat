@@ -308,6 +308,18 @@ def _assert_equivalent_with_guards(
             False,
         ),
         (
+            "count_distinct_filters_before_range_join",
+            ("every_two_days_bookers",),
+            (METRIC_TIME_ELEMENT_NAME,),
+            ("{{ Dimension('listing__country_latest') }} = 'us'",),
+            None,
+            None,
+            False,
+            1,
+            0,
+            False,
+        ),
+        (
             "raw_measure_filter_fallback",
             ("bookings_all_time",),
             (METRIC_TIME_ELEMENT_NAME,),

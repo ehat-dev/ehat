@@ -309,6 +309,9 @@ def test_order_without_tags(  # noqa: D103
         ("{{ Metric('reviewed_orders', ['customer']) }} = 0", 120),
         ("{{ Metric('review_rate', ['customer']) }} > 0", 30),
         ("{{ Metric('review_rate', ['customer']) }} IS NULL", 280),
+        # A metric that is used twice, and two metrics in one formula.
+        ("{{ Metric('tag_count', ['order']) }} = 0 OR {{ Metric('tag_count', ['order']) }} >= 3", 90),
+        ("{{ Metric('tag_count', ['order']) }} + {{ Metric('reviews', ['customer']) }} = 1", 40),
     ),
 )
 def test_order_without_customer(  # noqa: D103
