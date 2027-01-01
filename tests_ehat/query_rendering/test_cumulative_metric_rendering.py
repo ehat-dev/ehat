@@ -231,13 +231,13 @@ def test_cumulative_metric_no_window_with_time_constraint(
     )
 
 
-@pytest.mark.parametrize("sql_engine", (SqlEngine.DATABRICKS, SqlEngine.SNOWFLAKE))
+@pytest.mark.parametrize("sql_engine", tuple(SqlEngine))
 def test_month_to_date_condition(
     dataflow_plan_builder: DataflowPlanBuilder,
     dataflow_to_sql_converter: DataflowToSqlPlanConverter,
     sql_engine: SqlEngine,
 ) -> None:
-    """In Snowflake, equal months can have different starts, as each time can have its own UTC offset."""
+    """In ClickHouse and Snowflake, equal months can have different starts, as the time zones can differ."""
     query_spec = EhatQuerySpec(
         metric_specs=(MetricSpec.create(element_name="revenue_mtd"),), time_dimension_specs=(MTD_SPEC_DAY,)
     )
@@ -246,9 +246,10 @@ def test_month_to_date_condition(
         dataflow_plan_node=dataflow_plan_builder.build_plan(query_spec).sink_node,
     ).sql_plan
     sql = DefaultSqlPlanRenderer().render_sql_plan(sql_plan).sql
+    has_time_zones = sql_engine in (SqlEngine.CLICKHOUSE, SqlEngine.SNOWFLAKE)
     compares_months = len(re.findall(r"DATE_TRUNC\('month', \S+\) = DATE_TRUNC\('month', ", sql)) == 1
     compares_range = len(re.findall(r">= DATE_TRUNC\('month', ", sql)) == 1
-    if (compares_months, compares_range) != (sql_engine is not SqlEngine.SNOWFLAKE, sql_engine is SqlEngine.SNOWFLAKE):
+    if (compares_months, compares_range) != (not has_time_zones, has_time_zones):
         pytest.fail(f"Unexpected condition for {sql_engine} in:\n{sql}")
 
 

@@ -480,11 +480,12 @@ class SqlPlanJoinBuilder:
                 arg=time_comparison_column_expr, time_granularity=grain_to_date
             )
             # Databases can use a hash join for an equality, but not for `a.ds >= DATE_TRUNC('month', b.ds)`.
-            # In Snowflake, the start of a month can differ between two times because each can have its own UTC offset.
+            # In ClickHouse and Snowflake, `a.ds` and `b.ds` can have different time zones. The start of a month then differs.
             # Some engines can't truncate `a.ds` to a grain that is finer than its own, e.g. an hour to a second.
-            can_compare_periods = sql_engine_type is not SqlEngine.SNOWFLAKE and not grain_to_date.is_smaller_than(
-                TimeGranularity.DAY
-            )
+            can_compare_periods = sql_engine_type not in (
+                SqlEngine.CLICKHOUSE,
+                SqlEngine.SNOWFLAKE,
+            ) and not grain_to_date.is_smaller_than(TimeGranularity.DAY)
             comparison_expressions.append(
                 SqlComparisonExpression.create(
                     left_expr=SqlDateTruncExpression.create(arg=base_column_expr, time_granularity=grain_to_date),
