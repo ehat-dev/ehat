@@ -25,7 +25,6 @@ logger = logging.getLogger(__name__)
 # e.g. `EXISTS (SELECT 1 FROM order__tags WHERE` -> `order__tags`. Not for a name with a schema.
 _EXISTS_WITH_SELECT = re.compile(r"\bEXISTS\s*\(\s*SELECT\b.*?\bFROM\s+(\w+)\b(?!\s*\.)", re.IGNORECASE | re.DOTALL)
 
-
 # e.g. `EACH(order__tags.tag_name) = 'gift'` -> `order__tags`, `tag_name`.
 _EACH_IN_FILTER = re.compile(r"\bEACH\s*\(\s*(\w+)\s*\.\s*(\w+)", re.IGNORECASE)
 

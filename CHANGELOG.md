@@ -40,6 +40,9 @@ Names in the generated SQL are the same as in MetricFlow, including `mf_internal
 - Filters with `EXISTS(order__tags WHERE tag_name = 'gift')`, for models that have many rows for each row of the metric's
   model. Each order still counts once. `EhatEngine.list_collections()` lists what can be used, and `related_name` of a
   foreign entity sets the name. See the README
+- Group by `EACH(order__tags.tag_name)` to get a metric for the orders with each tag. An order counts once for each of its
+  tags, so the rows can add up to more than the total. `overlapping_group_by` of a result is the name of that column, and
+  `list_collections()` returns the fields that can be used. See the README
 
 ### Changed
 

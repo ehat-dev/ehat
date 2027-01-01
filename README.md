@@ -41,7 +41,7 @@ To see how a query is compiled, start with [`EhatEngine.explain`](ehat/engine/eh
 ## Filter by rows in another table
 
 An order can have many tags. Joining them would count an order once per tag, so `order__tag_name` can't be used like a
-normal field. Use `EXISTS` in a filter instead:
+normal field. Use `EXISTS` in a filter instead, or [`EACH`](#group-by-rows-in-another-table) in a group-by:
 
 ```
 EXISTS(order__tags WHERE tag_name = 'gift')
@@ -86,6 +86,59 @@ field of its order. The time range of a query is about the metric, and not about
 validity windows or partitions, and an `EXISTS` in another one. `EXISTS (SELECT ...)` goes to the warehouse unchanged.
 
 To filter by a number of rows, use a metric: `{{ Metric('tag_count', ['order']) }} >= 3`.
+
+## Group by rows in another table
+
+For the revenue of the orders with each tag, use `EACH` in the group-by:
+
+```python
+engine.query(EhatQueryRequest.create(metric_names=["revenue"], group_by_names=["EACH(order__tags.tag_name)"]))
+```
+
+| each_order__tags__tag_name | revenue |
+| --- | --- |
+| gift | 30 |
+| sale | 60 |
+| NULL | 240 |
+
+- The row for `gift` is the same query with the filter `EXISTS(order__tags WHERE tag_name = 'gift')`. An order with three
+  gift tags counts once.
+- The row with NULL has the orders that are in no other row. They have no tags, or only tags without a name.
+
+An order with a gift tag and a sale tag is in both rows, so **the rows can add up to more than the total**. Here, they're
+330 and the total is 310. `overlapping_group_by` in the result is the name of this column, so that an app knows not to show
+the rows as parts of a whole.
+
+To use only some of the tags, add a condition: `EACH(order__tags.tag_name WHERE weight > 2)`. It works like the one in
+`EXISTS`. Orders without such a tag are in the row with NULL. A filter of the query is different, as it selects orders: with
+`EXISTS(order__tags WHERE tag_name = 'gift')`, the result still has a row for the other tags of these orders.
+
+`EACH` works together with other group-bys, several metrics and in saved queries. To order by it, repeat it in the order-by,
+such as `-EACH(order__tags.tag_name)`. `list_collections` returns the fields that can be used.
+
+A query can have one `EACH`, and it can't group by a date of the tags yet. Every metric needs the order, and can't be about
+the tags themselves. Group the number of tags by `tag__tag_name`, in a separate query.
+
+### Split an amount instead
+
+If a deal has two owners, `EACH` counts the full amount for both. To give each of them a share, the shares have to be data.
+Make a table with one row for each owner of a deal, and a row without an owner for what's left:
+
+```yaml
+semantic_model:
+  name: deal_shares
+  defaults: {agg_time_dimension: closed_at}
+  entities:
+    - {name: deal_share, type: primary, expr: id}
+    - {name: deal, type: foreign, expr: deal_id}
+  measures:
+    - {name: allocated_amount, agg: sum, create_metric: true}
+  dimensions:
+    - {name: person, type: categorical}
+    - {name: closed_at, type: time, type_params: {time_granularity: day}}
+```
+
+`allocated_amount` by `deal_share__person` adds up to the total.
 
 ## Work on it
 

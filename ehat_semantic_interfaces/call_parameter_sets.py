@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional, Tuple
+from typing import Optional, Sequence, Tuple
 
 from ehat_semantic_interfaces.naming.keywords import DUNDER
 from ehat_semantic_interfaces.references import (
@@ -101,6 +101,12 @@ class EachCallParameterSet:
         """The call as written in a query."""
         condition = self.rows.condition
         return f"EACH({self.rows.path}.{self.field_name}" + (f" WHERE {condition})" if condition is not None else ")")
+
+    def can_order_by(self, group_by_calls: Sequence[EachCallParameterSet]) -> bool:
+        """Whether this is one of the group-by items. The condition can be left out, as a query has one `EACH`."""
+        return self in group_by_calls or (
+            self.rows.condition is None and any(self.column_name == call.column_name for call in group_by_calls)
+        )
 
 
 @dataclass(frozen=True)

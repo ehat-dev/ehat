@@ -248,11 +248,6 @@ class EhatQueryParser:
 
             each_call = self._parse_each(order_by_name_without_prefix)
             if each_call is not None:
-                # The condition can be left out, as a query has one `EACH`.
-                is_in_group_by = each_call in group_by_each_calls or (
-                    each_call.rows.condition is None
-                    and any(each_call.column_name == call.column_name for call in group_by_each_calls)
-                )
                 resolver_inputs.append(
                     ResolverInputForOrderByItem(
                         input_obj=order_by_name,
@@ -269,7 +264,7 @@ class EhatQueryParser:
                                 each_call=each_call,
                             ),
                         )
-                        if is_in_group_by
+                        if each_call.can_order_by(group_by_each_calls)
                         else (),
                         descending=descending,
                     )

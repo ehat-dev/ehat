@@ -9,7 +9,7 @@ import pytest
 
 from ehat_semantic_interfaces.call_parameter_sets import InvalidExistsException
 from ehat_semantic_interfaces.implementations.filters.where_filter import PydanticWhereFilter
-from ehat_semantic_interfaces.parsing.where_filter.exists_template import ExistsTemplate
+from ehat_semantic_interfaces.parsing.where_filter.exists_template import ExistsTemplate, parse_each
 
 logger = logging.getLogger(__name__)
 
@@ -100,3 +100,62 @@ def test_call_parameter_sets() -> None:
     assert [entity.element_name for entity in exists_call.entity.entity_path] == ["order"]
     assert exists_call.collection_name == "tags"
     assert len(call_parameter_sets.dimension_call_parameter_sets) == 1
+
+
+@pytest.mark.parametrize(
+    "group_by_item, expected_path, expected_field_name, expected_condition, expected_text",
+    (
+        ("EACH(order__tags.tag_name)", "order__tags", "tag_name", None, "EACH(order__tags.tag_name)"),
+        (
+            " each ( Order__Tags . Tag_Name\n where a = ')' ) ",
+            "order__tags",
+            "tag_name",
+            "a = ')'",
+            "EACH(order__tags.tag_name WHERE a = ')')",
+        ),
+        # A field of a model that the tag links to
+        ("EACH(a__b__c.d__e)", "a__b__c", "d__e", None, "EACH(a__b__c.d__e)"),
+    ),
+)
+def test_valid_each(
+    group_by_item: str,
+    expected_path: str,
+    expected_field_name: str,
+    expected_condition: Optional[str],
+    expected_text: str,
+) -> None:
+    """The path and the name of the field are in lower case, like in the manifest."""
+    call = parse_each(group_by_item)
+    assert call is not None
+    assert (call.rows.path, call.field_name, call.rows.condition) == (
+        expected_path,
+        expected_field_name,
+        expected_condition,
+    )
+    assert call.text == expected_text
+
+
+@pytest.mark.parametrize("group_by_item", ("order__each", "each", "Dimension('order__status')", "metric_time__day"))
+def test_other_group_by_items(group_by_item: str) -> None:  # noqa: D103
+    assert parse_each(group_by_item) is None
+
+
+@pytest.mark.parametrize(
+    "group_by_item, message",
+    (
+        ("EACH(tags.a)", "needs the entity"),
+        ("EACH(a__b)", "Can't read EACH(a__b). Write EACH("),
+        ("EACH(a__b.c.d)", "Can't read EACH("),
+        ("EACH(a__b.c) DESC", "Can't read EACH("),
+        ("EACH(a__b.c", "no closing parenthesis"),
+        ("EACH(a__b.c WHERE )", "needs a condition after WHERE"),
+        ("EACH(a__b.c WHERE d = 'x)", "Can't find the end of a text in EXISTS or EACH"),
+        ("EACH(a__b.c WHERE d = 1 /* x */)", "can't have a comment"),
+        ("EACH(a__b.c WHERE {{ Dimension('a__c') }} = 1)", "in EACH by their name, without braces"),
+        ("EXISTS(a__b)", "In a group-by, write EACH(a__b"),
+    ),
+)
+def test_invalid_each(group_by_item: str, message: str) -> None:  # noqa: D103
+    with pytest.raises(InvalidExistsException) as exception_info:
+        parse_each(group_by_item)
+    assert message in str(exception_info.value)

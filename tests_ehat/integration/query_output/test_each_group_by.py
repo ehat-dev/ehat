@@ -20,6 +20,7 @@ from typing import Optional, Tuple
 import pytest
 from ehat_semantics.errors.error_classes import InvalidQueryException
 
+from ehat.dataflow.nodes.join_to_each import JoinToEachNode
 from ehat.dataflow.optimizer.dataflow_optimizer_factory import DataflowPlanOptimization
 from ehat.engine.ehat_engine import EhatEngine, EhatQueryRequest
 from ehat.sql.optimizer.optimization_levels import SqlOptimizationLevel
@@ -58,10 +59,10 @@ _CATEGORY = "EACH(order__items.product__category)"
 
 _MORE_TABLES_SQL = """
 CREATE TABLE $schema.fo_items AS SELECT * FROM (VALUES
-    (1, 1, 'ball'), (2, 1, 'doll'), (3, 2, 'ball'), (4, 2, 'pen'), (5, 3, 'pen')
+    (1, 1, 'ball'), (2, 1, 'doll'), (3, 2, 'ball'), (4, 2, 'pen'), (5, 3, 'pen'), (6, 1, 'box')
 ) AS t (item_id, order_id, product_id);
 CREATE TABLE $schema.fo_products AS SELECT * FROM (VALUES
-    ('ball', 'toys'), ('doll', 'toys'), ('pen', 'office')
+    ('ball', 'toys'), ('doll', 'toys'), ('pen', 'office'), ('box', NULL)
 ) AS t (product_id, category);
 CREATE TABLE $schema.fo_tag_views AS SELECT * FROM (VALUES (1, 1), (2, 1), (3, 6)) AS t (view_id, tag_id);
 """
@@ -184,11 +185,17 @@ def _create_manifest_yaml() -> str:
         ),
         (("revenue",), ("EACH(order__tags.tag_name WHERE label__status = 'old')",), (), (("sale", 60), (None, 250))),
         (("orders",), ("EACH(order__tags.tag_name WHERE weight = 99)",), (), ((None, 5),)),
-        # One link further. Order 1 has two toys.
+        # One link further. Order 1 has two toys, and a box without a category. NULL is only for orders that have none.
         (("revenue",), (_CATEGORY,), (), (("toys", 30), ("office", 60), (None, 240))),
         (
             ("revenue",),
             ("EACH(order__items.product__category WHERE product = 'doll')",),
+            (),
+            (("toys", 10), (None, 300)),
+        ),
+        (
+            ("revenue",),
+            ("EACH(order__items.product__category WHERE product = 'box' OR product = 'doll')",),
             (),
             (("toys", 10), (None, 300)),
         ),
@@ -617,3 +624,29 @@ def test_dimension_values(engine: EhatEngine) -> None:  # noqa: D103
     values = engine.get_dimension_values(metric_names=["revenue"], get_group_by_values=_TAG)
     if set(values) != {"None", "gift", "sale"}:
         pytest.fail(f"Unexpected values: {values}")
+
+
+def test_different_groups_are_not_combined(engine: EhatEngine) -> None:
+    """Optimizers combine nodes that are functionally identical."""
+    nodes = []
+    for each in (_TAG, _TAG, _HEAVY_TAG):
+        plan = engine.explain(
+            EhatQueryRequest.create(
+                metric_names=("revenue",), group_by_names=(each,), dataflow_plan_optimizations=frozenset()
+            )
+        ).dataflow_plan
+        node = plan.sink_node
+        while node.id_prefix() is not JoinToEachNode.id_prefix():
+            (node,) = node.parent_nodes
+        nodes.append(node)
+    if not nodes[0].functionally_identical(nodes[1]) or nodes[0].functionally_identical(nodes[2]):
+        pytest.fail("Only nodes with the same condition are identical")
+
+
+def test_time_range_of_a_parsed_query(engine: EhatEngine) -> None:
+    """The time range can be changed after the query is parsed."""
+    query_spec = engine._query_parser.parse_and_validate_query(
+        metric_names=("revenue",), group_by_names=(_TAG,)
+    ).query_spec
+    if query_spec.each is None or query_spec.with_time_range_constraint(None) != query_spec:
+        pytest.fail(f"Unexpected query: {query_spec}")
