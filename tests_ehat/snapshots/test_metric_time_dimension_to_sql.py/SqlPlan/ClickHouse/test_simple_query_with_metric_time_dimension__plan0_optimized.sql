@@ -4,31 +4,22 @@ docstring:
   Tests building a query that uses simple-metric inputs defined from 2 different time dimensions.
 sql_engine: ClickHouse
 ---
-WITH fct_bookings_rows AS (
+WITH bookings_by_day AS (
   SELECT
-    1 AS __bookings
-    , booking_value AS __booking_payments
-    , toStartOfDay(ds) AS ds__day
-    , toStartOfDay(paid_at) AS paid_at__day
+    toStartOfDay(ds) AS metric_time__day
+    , SUM(1) AS bookings
   FROM ***************************.fct_bookings
-)
-
-, bookings_by_day AS (
-  SELECT
-    ds__day AS metric_time__day
-    , SUM(__bookings) AS bookings
-  FROM fct_bookings_rows
   GROUP BY
-    ds__day
+    toStartOfDay(ds)
 )
 
 , booking_payments_by_day AS (
   SELECT
-    paid_at__day AS metric_time__day
-    , SUM(__booking_payments) AS booking_payments
-  FROM fct_bookings_rows
+    toStartOfDay(paid_at) AS metric_time__day
+    , SUM(booking_value) AS booking_payments
+  FROM ***************************.fct_bookings
   GROUP BY
-    paid_at__day
+    toStartOfDay(paid_at)
 )
 
 SELECT

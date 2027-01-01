@@ -2,16 +2,7 @@ test_name: test_saved_query_override_order_by_and_limit
 test_filename: test_query_rendering.py
 sql_engine: DuckDB
 ---
-WITH dim_listings_latest_rows AS (
-  -- Read Elements From Semantic Model 'listings_latest'
-  -- Metric Time Dimension 'ds'
-  SELECT
-    listing_id AS listing
-    , capacity AS capacity_latest
-  FROM ***************************.dim_listings_latest
-)
-
-, fct_bookings_rows AS (
+WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
@@ -24,16 +15,16 @@ WITH dim_listings_latest_rows AS (
 , bookings_by_day_and_capacity_latest AS (
   SELECT
     fct_bookings_rows.metric_time__day AS metric_time__day
-    , dim_listings_latest_rows.capacity_latest AS listing__capacity_latest
+    , dim_listings_latest.capacity AS listing__capacity_latest
     , SUM(fct_bookings_rows.__bookings) AS bookings
   FROM fct_bookings_rows
   LEFT OUTER JOIN
-    dim_listings_latest_rows
+    ***************************.dim_listings_latest
   ON
-    fct_bookings_rows.listing = dim_listings_latest_rows.listing
+    fct_bookings_rows.listing = dim_listings_latest.listing_id
   GROUP BY
     fct_bookings_rows.metric_time__day
-    , dim_listings_latest_rows.capacity_latest
+    , dim_listings_latest.capacity
 )
 
 , fct_views_rows AS (
@@ -49,16 +40,16 @@ WITH dim_listings_latest_rows AS (
 , views_by_day_and_capacity_latest AS (
   SELECT
     fct_views_rows.metric_time__day AS metric_time__day
-    , dim_listings_latest_rows.capacity_latest AS listing__capacity_latest
+    , dim_listings_latest.capacity AS listing__capacity_latest
     , SUM(fct_views_rows.__views) AS views
   FROM fct_views_rows
   LEFT OUTER JOIN
-    dim_listings_latest_rows
+    ***************************.dim_listings_latest
   ON
-    fct_views_rows.listing = dim_listings_latest_rows.listing
+    fct_views_rows.listing = dim_listings_latest.listing_id
   GROUP BY
     fct_views_rows.metric_time__day
-    , dim_listings_latest_rows.capacity_latest
+    , dim_listings_latest.capacity
 )
 
 SELECT

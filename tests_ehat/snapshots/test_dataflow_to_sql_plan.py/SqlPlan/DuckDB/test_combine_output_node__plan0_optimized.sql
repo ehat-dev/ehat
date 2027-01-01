@@ -4,31 +4,23 @@ docstring:
   Tests combining AggregateSimpleMetricInputsNode.
 sql_engine: DuckDB
 ---
-WITH fct_bookings_rows AS (
+WITH bookings_by_is_instant AS (
   -- Read Elements From Semantic Model 'bookings_source'
   SELECT
-    1 AS __bookings
-    , CASE WHEN is_instant THEN 1 ELSE 0 END AS __instant_bookings
-    , guest_id AS __bookers
-    , is_instant
-  FROM ***************************.fct_bookings
-)
-
-, bookings_by_is_instant AS (
-  SELECT
     is_instant
-    , SUM(__bookings) AS __bookings
-  FROM fct_bookings_rows
+    , SUM(1) AS __bookings
+  FROM ***************************.fct_bookings
   GROUP BY
     is_instant
 )
 
 , fct_bookings_by_is_instant AS (
+  -- Read Elements From Semantic Model 'bookings_source'
   SELECT
     is_instant
-    , SUM(__instant_bookings) AS __instant_bookings
-    , COUNT(DISTINCT __bookers) AS __bookers
-  FROM fct_bookings_rows
+    , SUM(CASE WHEN is_instant THEN 1 ELSE 0 END) AS __instant_bookings
+    , COUNT(DISTINCT guest_id) AS __bookers
+  FROM ***************************.fct_bookings
   GROUP BY
     is_instant
 )

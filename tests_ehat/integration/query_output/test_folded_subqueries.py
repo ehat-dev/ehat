@@ -93,9 +93,9 @@ def test_filter_on_joined_column(it_helpers: IntegrationTestHelpers, where: str,
 
 
 def test_filter_on_ratio_keeps_order_of_operations(it_helpers: IntegrationTestHelpers) -> None:
-    """`1.0 / ratio` must not become `1.0 / bookings / bookers`."""
-    ratio = "{{ Metric('bookings_per_booker', group_by=['listing']) }}"
-    sql, row_count = _query_and_check_rows(it_helpers, ("listing",), f"1.0 / {ratio} > 0.3")
+    """`1.0 / ratio` must not become `1.0 / bookings / listings`."""
+    ratio = "{{ Metric('bookings_per_listing', group_by=['listing']) }}"
+    sql, row_count = _query_and_check_rows(it_helpers, ("listing",), f"1.0 / {ratio} > 0.03")
     if "WHERE 1.0 / (CAST" not in sql or row_count == 0:
         pytest.fail(f"Expected brackets around the ratio and some rows, got {row_count} rows from:\n{sql}")
 

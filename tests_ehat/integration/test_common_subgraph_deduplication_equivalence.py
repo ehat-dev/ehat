@@ -45,7 +45,7 @@ def _assert_no_nested_ctes(sql_plan_root: SqlPlanNode) -> None:
         "group_by",
         "time_start",
         "time_end",
-        "expect_fewer_group_bys",
+        "expect_fewer_aggregations",
     ),
     [
         (
@@ -115,7 +115,7 @@ def test_common_subgraph_deduplication_output_equivalence(
     group_by: Sequence[str],
     time_start: Optional[str],
     time_end: Optional[str],
-    expect_fewer_group_bys: bool,
+    expect_fewer_aggregations: bool,
 ) -> None:
     """Verifies identical ordered outputs, zero errors, no nested CTEs, distinct UUIDs, and GROUP BY reduction."""
     fixture = ehat_engine_test_fixture_mapping[SemanticManifestSetup.SIMPLE_MANIFEST]
@@ -162,10 +162,10 @@ def test_common_subgraph_deduplication_output_equivalence(
         _collect(explain_base.dataflow_plan.sink_node).uuid_nodes
     )
 
-    if expect_fewer_group_bys:
-        before_gb = explain_base.sql_statement.sql.upper().count("GROUP BY")
-        after_gb = explain_opt.sql_statement.sql.upper().count("GROUP BY")
-        assert after_gb < before_gb, f"Expected fewer GROUP BY clauses for {case_name}: {before_gb} -> {after_gb}"
+    if expect_fewer_aggregations:
+        # The SQL has as many GROUP BYs for both, as equal steps are also shared when the SQL is optimized.
+        before, after = (len(_collect(x.dataflow_plan.sink_node).aggregate_nodes) for x in (explain_base, explain_opt))
+        assert after < before, f"Expected fewer aggregations for {case_name}: {before} -> {after}"
 
     assert base_result.result_df is not None
     assert opt_result.result_df is not None
@@ -373,10 +373,7 @@ def test_mixed_consumer_global_aggregate_cte_preserves_cardinality_in_duckdb(
 
         renderer = DuckDbSqlPlanRenderer()
         unoptimized_sql = renderer.render_sql_plan(SqlPlan(render_node=top)).sql
-        option_set = SqlGenerationOptionSet.options_for_level(
-            level=SqlOptimizationLevel.O5,
-            use_column_alias_in_group_by=False,
-        )
+        option_set = SqlGenerationOptionSet.options_for_level(SqlOptimizationLevel.O5, SqlEngine.DUCKDB.features)
         optimized_node: SqlPlanNode = top
         for optimizer in option_set.optimizers:
             optimized_node = optimizer.optimize(optimized_node)

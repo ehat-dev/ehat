@@ -356,7 +356,7 @@ integration_test:
       listing
     FROM (
       SELECT
-        l.listing_id AS listing
+        COALESCE(l.listing_id, a.listing) AS listing
         , a.bookings AS listing__bookings
       FROM {{ source_schema }}.dim_lux_listing_id_mapping l
       FULL OUTER JOIN (

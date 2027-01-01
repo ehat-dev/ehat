@@ -9,7 +9,7 @@ WITH filtered_fct_bookings AS (
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , guest_id AS __bookers
   FROM ***************************.fct_bookings
-  WHERE TIMESTAMP_TRUNC(ds, day) BETWEEN '2019-12-15' AND '2020-01-02'
+  WHERE ds >= '2019-12-15' AND ds < '2020-01-01'
 )
 
 , filtered_mf_time_spine AS (
@@ -17,7 +17,7 @@ WITH filtered_fct_bookings AS (
   SELECT
     ds AS metric_time__day
   FROM ***************************.mf_time_spine
-  WHERE ds BETWEEN '2019-12-17' AND '2020-01-02'
+  WHERE ds BETWEEN '2019-12-17' AND '2019-12-31'
 )
 
 , distinct_day AS (
@@ -50,20 +50,12 @@ WITH filtered_fct_bookings AS (
     metric_time__day
 )
 
-, every_2_days_bookers_2_days_ago_by_day AS (
-  -- Join to Time Spine Dataset
-  SELECT
-    mf_time_spine.ds AS metric_time__day
-    , bookers_by_day.__bookers AS every_2_days_bookers_2_days_ago
-  FROM ***************************.mf_time_spine
-  INNER JOIN
-    bookers_by_day
-  ON
-    DATE_SUB(CAST(mf_time_spine.ds AS DATETIME), INTERVAL 2 day) = bookers_by_day.metric_time__day
-  WHERE mf_time_spine.ds BETWEEN '2019-12-19' AND '2020-01-02'
-)
-
 SELECT
-  metric_time__day
-  , every_2_days_bookers_2_days_ago AS every_2_days_bookers_2_days_ago
-FROM every_2_days_bookers_2_days_ago_by_day
+  mf_time_spine.ds AS metric_time__day
+  , bookers_by_day.__bookers AS every_2_days_bookers_2_days_ago
+FROM ***************************.mf_time_spine
+INNER JOIN
+  bookers_by_day
+ON
+  DATE_SUB(CAST(mf_time_spine.ds AS DATETIME), INTERVAL 2 day) = bookers_by_day.metric_time__day
+WHERE mf_time_spine.ds BETWEEN '2019-12-19' AND '2020-01-02'

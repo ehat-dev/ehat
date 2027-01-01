@@ -7,14 +7,14 @@ WITH filtered_fct_bookings AS (
     toStartOfDay(ds) AS metric_time__day
     , guest_id AS __bookers
   FROM ***************************.fct_bookings
-  WHERE toStartOfDay(ds) BETWEEN '2019-12-15' AND '2020-01-02'
+  WHERE toStartOfDay(ds) BETWEEN '2019-12-15' AND '2019-12-31'
 )
 
 , filtered_mf_time_spine AS (
   SELECT
     ds AS metric_time__day
   FROM ***************************.mf_time_spine
-  WHERE ds BETWEEN '2019-12-17' AND '2020-01-02'
+  WHERE ds BETWEEN '2019-12-17' AND '2019-12-31'
 )
 
 , distinct_day AS (
@@ -46,20 +46,13 @@ WITH filtered_fct_bookings AS (
     filtered_mf_time_spine.metric_time__day
 )
 
-, every_2_days_bookers_2_days_ago_by_day AS (
-  SELECT
-    mf_time_spine.ds AS metric_time__day
-    , bookers_by_day.__bookers AS every_2_days_bookers_2_days_ago
-  FROM ***************************.mf_time_spine
-  INNER JOIN
-    bookers_by_day
-  ON
-    addDays(mf_time_spine.ds, -2) = bookers_by_day.metric_time__day
-  WHERE mf_time_spine.ds BETWEEN '2019-12-19' AND '2020-01-02'
-)
-
 SELECT
-  metric_time__day
-  , every_2_days_bookers_2_days_ago AS every_2_days_bookers_2_days_ago
-FROM every_2_days_bookers_2_days_ago_by_day
+  mf_time_spine.ds AS metric_time__day
+  , bookers_by_day.__bookers AS every_2_days_bookers_2_days_ago
+FROM ***************************.mf_time_spine
+INNER JOIN
+  bookers_by_day
+ON
+  addDays(mf_time_spine.ds, -2) = bookers_by_day.metric_time__day
+WHERE mf_time_spine.ds BETWEEN '2019-12-19' AND '2020-01-02'
 SETTINGS join_use_nulls = 1

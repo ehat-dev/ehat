@@ -6,9 +6,12 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Tuple
 
+from ehat.protocols.sql_engine_features import SqlEngineFeatures
 from ehat.sql.optimizer.column_pruning.column_pruner import SqlColumnPrunerOptimizer
+from ehat.sql.optimizer.plain_cte_inliner import SqlPlainCteInliner
 from ehat.sql.optimizer.readable_names import SqlReadableNameOptimizer
 from ehat.sql.optimizer.rewriting_sub_query_reducer import SqlRewritingSubQueryReducer
+from ehat.sql.optimizer.shared_steps import SqlSharedStepOptimizer
 from ehat.sql.optimizer.sql_query_plan_optimizer import SqlPlanOptimizer
 from ehat.sql.optimizer.table_alias_simplifier import SqlTableAliasSimplifier
 from ehat_semantic_interfaces.enum_extension import assert_values_exhausted
@@ -49,12 +52,12 @@ class SqlGenerationOptionSet:
 
     @staticmethod
     def options_for_level(  # noqa: D102
-        level: SqlOptimizationLevel,
-        use_column_alias_in_group_by: bool,
-        has_ambiguous_alias_resolution: bool = False,
+        level: SqlOptimizationLevel, engine_features: SqlEngineFeatures
     ) -> SqlGenerationOptionSet:
         optimizers: Tuple[SqlPlanOptimizer, ...] = ()
-        alias_simplifier = SqlTableAliasSimplifier(has_ambiguous_alias_resolution=has_ambiguous_alias_resolution)
+        alias_simplifier = SqlTableAliasSimplifier(
+            has_ambiguous_alias_resolution=engine_features.has_ambiguous_alias_resolution
+        )
         allow_cte = False
         if level is SqlOptimizationLevel.O0:
             pass
@@ -68,21 +71,29 @@ class SqlGenerationOptionSet:
             optimizers = (
                 SqlColumnPrunerOptimizer(),
                 SqlRewritingSubQueryReducer(
-                    use_column_alias_in_group_bys=use_column_alias_in_group_by,
-                    has_ambiguous_alias_resolution=has_ambiguous_alias_resolution,
+                    use_column_alias_in_group_bys=engine_features.use_column_alias_in_group_by,
+                    has_ambiguous_alias_resolution=engine_features.has_ambiguous_alias_resolution,
                 ),
                 alias_simplifier,
                 SqlReadableNameOptimizer(allow_cte=False),
             )
         elif level is SqlOptimizationLevel.O5:
+            name_optimizer = SqlReadableNameOptimizer(allow_cte=True)
             optimizers = (
                 SqlColumnPrunerOptimizer(),
+                *((SqlPlainCteInliner(), SqlColumnPrunerOptimizer()) if engine_features.has_tested_optimizers else ()),
                 SqlRewritingSubQueryReducer(
-                    use_column_alias_in_group_bys=use_column_alias_in_group_by,
-                    has_ambiguous_alias_resolution=has_ambiguous_alias_resolution,
+                    use_column_alias_in_group_bys=engine_features.use_column_alias_in_group_by,
+                    has_ambiguous_alias_resolution=engine_features.has_ambiguous_alias_resolution,
                 ),
                 alias_simplifier,
-                SqlReadableNameOptimizer(allow_cte=True),
+                name_optimizer,
+                *(
+                    # A step that has more columns than before can need other aliases and names.
+                    (SqlSharedStepOptimizer(next_optimizers=(alias_simplifier, name_optimizer)),)
+                    if engine_features.has_tested_optimizers
+                    else ()
+                ),
             )
             allow_cte = True
         else:
