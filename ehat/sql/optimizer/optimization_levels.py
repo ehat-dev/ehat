@@ -9,6 +9,7 @@ from typing import Tuple
 from ehat.sql.optimizer.column_pruning.column_pruner import SqlColumnPrunerOptimizer
 from ehat.sql.optimizer.readable_names import SqlReadableNameOptimizer
 from ehat.sql.optimizer.rewriting_sub_query_reducer import SqlRewritingSubQueryReducer
+from ehat.sql.optimizer.shared_steps import SqlSharedStepOptimizer
 from ehat.sql.optimizer.sql_query_plan_optimizer import SqlPlanOptimizer
 from ehat.sql.optimizer.table_alias_simplifier import SqlTableAliasSimplifier
 from ehat_semantic_interfaces.enum_extension import assert_values_exhausted
@@ -75,6 +76,7 @@ class SqlGenerationOptionSet:
                 SqlReadableNameOptimizer(allow_cte=False),
             )
         elif level is SqlOptimizationLevel.O5:
+            name_optimizer = SqlReadableNameOptimizer(allow_cte=True)
             optimizers = (
                 SqlColumnPrunerOptimizer(),
                 SqlRewritingSubQueryReducer(
@@ -82,7 +84,9 @@ class SqlGenerationOptionSet:
                     has_ambiguous_alias_resolution=has_ambiguous_alias_resolution,
                 ),
                 alias_simplifier,
-                SqlReadableNameOptimizer(allow_cte=True),
+                name_optimizer,
+                # A step that has more columns than before can need other aliases and names.
+                SqlSharedStepOptimizer(next_optimizers=(alias_simplifier, name_optimizer)),
             )
             allow_cte = True
         else:
