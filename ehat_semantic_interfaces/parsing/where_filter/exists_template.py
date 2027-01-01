@@ -13,7 +13,9 @@ logger = logging.getLogger(__name__)
 
 # The start of what ehat reads between the parentheses, e.g. `order__tags` or `order__tags WHERE weight > 2`. Anything else is
 # SQL for the warehouse, e.g. `SELECT 1 FROM tags`, `FROM tags` in DuckDB, or `tags, tag -> tag = 'gift'` in Databricks.
-_EXISTS_BODY_START = r"\s*(?!(?:SELECT|WITH|VALUES|TABLE|FROM|CASE)\b)[A-Za-z_]\w*\b(?!\s*[,.(:\[|])"
+_EXISTS_BODY_START = r"\s*(?!(?:SELECT|WITH|VALUES|TABLE|FROM|CASE)\b)[A-Za-z_]\w*\b"
+# Also if there's a comment before the comma.
+_EXISTS_BODY_START += r"(?!(?:\s|--[^\n]*\n|/\*[\s\S]*?\*/)*[,.(:\[|])"
 _EXISTS_START = re.compile(rf"\bEXISTS\s*\({_EXISTS_BODY_START}", re.IGNORECASE)
 
 # The parts of a template that matter to find the end of an `EXISTS`. Parentheses in text, quoted names and comments don't

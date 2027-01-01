@@ -152,22 +152,18 @@ def _is_function(tokens: Sequence[Token], index: int) -> bool:
     return index + 1 < len(tokens) and tokens[index + 1].token_type is TokenType.L_PAREN
 
 
-def _parse_expression(sql: str) -> Optional[exp.Expr]:
-    for dialect in _DIALECTS:
-        try:
-            return sqlglot.parse_one(sql, dialect=dialect)
-        except SqlglotError:
-            pass
-    return None
-
-
 def _find_column_starts(condition_sql: str) -> Optional[Collection[int]]:
     """Return where the columns are, or `None` if the SQL can't be parsed.
 
     The type of a token doesn't tell if it's a column, e.g. for `date = CAST(created_at AS date)`.
     """
-    expression = _parse_expression(condition_sql)
-    if expression is None:
+    for dialect in _DIALECTS:
+        try:
+            expression = sqlglot.parse_one(condition_sql, dialect=dialect)
+            break
+        except SqlglotError:
+            pass
+    else:
         return None
     if expression.find(exp.AggFunc) is not None:
         raise FieldConditionError(
@@ -181,60 +177,3 @@ def _find_column_starts(condition_sql: str) -> Optional[Collection[int]]:
         for part in column.parts
         if "start" in part.meta
     )
-
-
-def replace_columns_with_null(expr_sql: str) -> Optional[str]:
-    """Return the SQL for a row where all columns are NULL, or `None` if the value is NULL then.
-
-    e.g. `CASE WHEN FALSE THEN 'gift' WHEN status = 'open' THEN 'open' ELSE 'other' END`
-        -> `CASE WHEN FALSE THEN 'gift' WHEN NULL = 'open' THEN 'open' ELSE 'other' END`
-
-    Raises a `FieldConditionError` if it's not certain which names are columns.
-    """
-    try:
-        tokens = _ConditionTokenizer().tokenize(expr_sql)
-    except SqlglotError as e:
-        raise FieldConditionError("ehat can't read the SQL.") from e
-    _check_statement(tokens)
-    expression = _parse_expression(expr_sql)
-    if expression is None:
-        raise FieldConditionError("ehat can't read the SQL.")
-
-    columns = tuple(expression.find_all(exp.Column))
-    for column in columns:
-        if any("start" not in part.meta for part in column.parts):
-            raise FieldConditionError(f"ehat can't tell where `{column.name}` is in the SQL.")
-    column_ranges = sorted((column.parts[0].meta["start"], column.parts[-1].meta["end"] + 1) for column in columns)
-    for index, token in enumerate(tokens):
-        if token.token_type not in _NAME_TOKEN_TYPES or _is_function(tokens, index):
-            continue
-        name = expr_sql[token.start : token.end + 1]
-        # BigQuery and Databricks read it as a text, and others as a column.
-        if name.startswith('"'):
-            raise FieldConditionError(
-                f"{name} can be a text or a column. Use single quotes for a text, such as 'gift'."
-            )
-        # e.g. in `DATEDIFF(day, created_at, closed_at)`, which some parsers read in another way.
-        if not any(start <= token.start < end for start, end in column_ranges):
-            raise FieldConditionError(f"ehat can't tell if `{name}` is a column.")
-
-    if _is_null_without_columns(expression):
-        return None
-    sql_parts: list[str] = []
-    sql_part_start = 0
-    for start, end in column_ranges:
-        sql_parts.extend((expr_sql[sql_part_start:start], "NULL"))
-        sql_part_start = end
-    return "".join((*sql_parts, expr_sql[sql_part_start:]))
-
-
-def _is_null_without_columns(expression: exp.Expr) -> bool:
-    """e.g. for `CASE WHEN ... THEN status END`. Some warehouses would use the wrong type for a `CASE` with only NULL."""
-    if expression.key == "paren":
-        return _is_null_without_columns(expression.this)
-    if expression.key == "case":
-        default = expression.args.get("default")
-        return all(_is_null_without_columns(branch.args["true"]) for branch in expression.args["ifs"]) and (
-            default is None or _is_null_without_columns(default)
-        )
-    return expression.key in ("column", "null")

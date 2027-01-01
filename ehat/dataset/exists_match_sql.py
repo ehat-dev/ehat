@@ -13,14 +13,14 @@ from ehat_semantics.model.semantics.exists_dimension_lookup import ExistsDimensi
 from ehat_semantics.specs.column_assoc import ColumnAssociationResolver
 from ehat_semantics.specs.where_filter.exists_match import ExistsMatch
 from ehat_semantics.sql.sql_exprs import (
+    SqlAggregateFunctionExpression,
     SqlCaseExpression,
     SqlColumnReferenceExpression,
     SqlComparison,
     SqlComparisonExpression,
     SqlExpressionNode,
+    SqlFunction,
     SqlIsNullExpression,
-    SqlLogicalExpression,
-    SqlLogicalOperator,
     SqlStringExpression,
 )
 from ehat_semantics.sql.sql_join_type import SqlJoinType
@@ -36,42 +36,19 @@ if typing.TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def create_joined_column_expr(
-    exists_dimension: Optional[ExistsDimension],
-    table_alias: str,
-    column_name: str,
-    key_column_names: Sequence[str],
-) -> SqlExpressionNode:
-    """Select a dimension from the side of an outer join that can have no row.
+def create_joined_column(
+    table_alias: str, column_name: str, column_alias: str, exists_dimension: Optional[ExistsDimension]
+) -> SqlSelectColumn:
+    """Select a column from the side of an outer join that can have no row.
 
-    A dimension with an `EXISTS` has a value without a row too. e.g. for an item without an order:
-
-        CASE WHEN subq_1.order IS NULL THEN FALSE ELSE subq_1.is_gift END
-
-    Args:
-        exists_dimension: The definition, or `None` for other dimensions. Those are NULL without a row.
-        table_alias: The alias of that side.
-        column_name: The column with the dimension.
-        key_column_names: There's no row if all of these are NULL.
+    If it's a dimension that only depends on an `EXISTS`, NULL means that there's no row, so use the value for that. e.g.
+    `COALESCE(subq_1.is_gift, FALSE)`.
     """
-    column_expr = SqlColumnReferenceExpression.from_column_reference(table_alias=table_alias, column_name=column_name)
-    if exists_dimension is None or exists_dimension.sql_expr_without_row is None:
-        return column_expr
-    is_null_exprs = tuple(
-        SqlIsNullExpression.create(
-            SqlColumnReferenceExpression.from_column_reference(table_alias=table_alias, column_name=key_column_name)
-        )
-        for key_column_name in key_column_names
-    )
-    has_no_row_expr = (
-        SqlLogicalExpression.create(operator=SqlLogicalOperator.AND, args=is_null_exprs)
-        if len(is_null_exprs) > 1
-        else is_null_exprs[0]
-    )
-    return SqlCaseExpression.create(
-        {has_no_row_expr: SqlStringExpression.create(exists_dimension.sql_expr_without_row, used_columns=())},
-        else_expr=column_expr,
-    )
+    expr: SqlExpressionNode = SqlColumnReferenceExpression.from_column_reference(table_alias, column_name)
+    if exists_dimension is not None and exists_dimension.sql_expr_without_row is not None:
+        value_expr = SqlStringExpression.create(exists_dimension.sql_expr_without_row, used_columns=())
+        expr = SqlAggregateFunctionExpression.create(SqlFunction.COALESCE, (expr, value_expr))
+    return SqlSelectColumn(expr=expr, column_alias=column_alias)
 
 
 class ExistsMatchSqlBuilder:
@@ -224,21 +201,19 @@ class ExistsMatchSqlBuilder:
         entity_column_name = self._find_column_name(row_data_set, exists_match.entity_reference.element_name)
         select_columns = [self._create_column(row_alias, entity_column_name, entity_column_name)]
         join_descs: list[SqlJoinDescription] = []
-        # The data set, its alias, and the column that it's joined on.
-        link_to_data_set: dict[Tuple[EntityReference, SemanticModelReference], Tuple[SqlDataSet, str, str]] = {}
+        link_to_data_set: dict[Tuple[EntityReference, SemanticModelReference], Tuple[SqlDataSet, str]] = {}
         for field in exists_match.fields:
             if field.link is None:
-                column_name = self._find_column_name(row_data_set, field.element_name)
-                select_columns.append(self._create_column(row_alias, column_name, field.name))
-                continue
-            if (field.link, field.model_reference) not in link_to_data_set:
+                data_set, alias = row_data_set, row_alias
+            elif (field.link, field.model_reference) in link_to_data_set:
+                data_set, alias = link_to_data_set[(field.link, field.model_reference)]
+            else:
                 data_set = self._create_data_set(exists_match, field.link, field.model_reference)
                 alias = self._next_table_alias()
+                link_to_data_set[(field.link, field.model_reference)] = (data_set, alias)
                 linked_entity = self._semantic_model_lookup.get_joined_entity_reference(
                     SemanticModelElementReference.create_from_references(exists_match.model_reference, field.link)
                 )
-                key_column_name = self._find_column_name(data_set, linked_entity.element_name)
-                link_to_data_set[(field.link, field.model_reference)] = (data_set, alias, key_column_name)
                 join_descs.append(
                     self._create_join(
                         left_expr=SqlColumnReferenceExpression.from_column_reference(
@@ -247,19 +222,16 @@ class ExistsMatchSqlBuilder:
                         ),
                         right_source=data_set.checked_sql_select_node,
                         right_alias=alias,
-                        right_column_name=key_column_name,
+                        right_column_name=self._find_column_name(data_set, linked_entity.element_name),
                     )
                 )
-            data_set, alias, key_column_name = link_to_data_set[(field.link, field.model_reference)]
+            exists_dimension = self._exists_dimension_lookup.get(field.model_reference, field.element_name)
             select_columns.append(
-                SqlSelectColumn(
-                    expr=create_joined_column_expr(
-                        self._exists_dimension_lookup.get(field.model_reference, field.element_name),
-                        table_alias=alias,
-                        column_name=self._find_column_name(data_set, field.element_name),
-                        key_column_names=(key_column_name,),
-                    ),
+                create_joined_column(
+                    alias,
+                    self._find_column_name(data_set, field.element_name),
                     column_alias=field.name,
+                    exists_dimension=exists_dimension if field.link is not None else None,
                 )
             )
         return SqlSelectStatementNode.create(
