@@ -1472,5 +1472,5 @@ def test_group_by_renamed_column(expr: SqlExpressionNode) -> None:
     )
     reduced_node = SqlRewritingSubQueryReducer(use_column_alias_in_group_bys=True).optimize(renamed_node)
     sql = BigQuerySqlPlanRenderer().render_sql_plan(SqlPlan(reduced_node)).sql
-    if not sql.endswith("GROUP BY\n  booked_on") or sql.count("SELECT") != 1:
+    if not sql.endswith("GROUP BY booked_on") or sql.count("SELECT") != 1:
         pytest.fail(f"Expected GROUP BY with the new name in:\n{sql}")
