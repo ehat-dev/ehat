@@ -237,10 +237,6 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         )
 
     @staticmethod
-    def _select_columns_with_window_functions(select_columns: Tuple[SqlSelectColumn, ...]) -> List[SqlSelectColumn]:
-        return [select_column for select_column in select_columns if select_column.expr.as_window_function_expression]
-
-    @staticmethod
     def _select_column_for_alias(column_alias: str, select_columns: Sequence[SqlSelectColumn]) -> SqlSelectColumn:
         for select_column in select_columns:
             if select_column.column_alias == column_alias:
@@ -407,6 +403,14 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         if any(col.expr.is_verbose for col in from_source_node_as_select_node.select_columns):
             return False
 
+        # A window function needs all rows of the parent, so a filter or a group can't be in the same SELECT.
+        if any(
+            function_expr.as_window_function_expression
+            for col in from_source_node_as_select_node.select_columns
+            for function_expr in col.expr.lineage.function_exprs
+        ):
+            return False
+
         # Reducing substitutes the parent's select expressions into the places that
         # reference them. A non-deterministic expression (e.g. GEN_RANDOM_UUID() selected
         # as a de-duplication key) would then be re-evaluated at every reference site
@@ -460,35 +464,6 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         if len(
             from_source_node_as_select_node.group_bys
         ) > 0 and not SqlRewritingSubQueryReducerVisitor._select_columns_are_column_references(node.select_columns):
-            return False
-
-        # If the group by is referencing a window function in the parent node, it can't be reduced.
-        # Window functions can't be included in group by.
-        parent_column_aliases_with_window_functions = {
-            select_column.column_alias
-            for select_column in SqlRewritingSubQueryReducerVisitor._select_columns_with_window_functions(
-                from_source_node_as_select_node.select_columns
-            )
-        }
-        # WHERE is evaluated before window functions, so a filter on one has to stay outside the subquery.
-        if node.where and parent_column_aliases_with_window_functions:
-            return False
-        if len(node.group_bys) > 0 and [
-            group_by
-            for group_by in node.group_bys
-            if (
-                group_by.column_alias in parent_column_aliases_with_window_functions
-                or (
-                    group_by.expr.as_column_reference_expression
-                    and group_by.expr.as_column_reference_expression.col_ref.column_name
-                    in parent_column_aliases_with_window_functions
-                )
-                or (
-                    group_by.expr.as_string_expression
-                    and group_by.expr.as_string_expression.sql_expr in parent_column_aliases_with_window_functions
-                )
-            )
-        ]:
             return False
 
         # If this has a GROUP BY that uses string columns from the parent select node, don't reduce as string columns can

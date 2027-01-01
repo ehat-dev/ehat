@@ -18,6 +18,8 @@ from ehat_semantics.sql.sql_exprs import (
     SqlIntegerExpression,
     SqlStringExpression,
     SqlStringLiteralExpression,
+    SqlWindowFunction,
+    SqlWindowFunctionExpression,
 )
 from ehat_semantics.sql.sql_join_type import SqlJoinType
 from ehat_semantics.sql.sql_table import SqlTable
@@ -1378,3 +1380,44 @@ def test_copy_of_a_distinct_select(
         pytest.fail(f"Expected {expected_rows}, got {rows} from:\n{sql}")
     if (sql.count("SELECT") == 1) is not is_one_select:
         pytest.fail(f"Expected {is_one_select=} for:\n{sql}")
+
+
+@pytest.mark.parametrize("distinct", [False, True])
+def test_filter_on_the_rows_of_a_window_function(distinct: bool) -> None:
+    """The average of a visitor includes the pages that a later step removes, also if the average is in a COALESCE."""
+    average = SqlWindowFunctionExpression.create(
+        sql_function=SqlWindowFunction.AVERAGE,
+        sql_function_args=[SqlColumnReferenceExpression.from_column_reference("v", "amount")],
+        partition_by_args=[SqlColumnReferenceExpression.from_column_reference("v", "visitor")],
+        order_by_args=[],
+    )
+    averages = SqlSelectStatementNode.create(
+        description="Average per visitor",
+        select_columns=(
+            SqlSelectColumn.from_column_reference("v", "page"),
+            SqlSelectColumn(
+                expr=SqlAggregateFunctionExpression.create(
+                    SqlFunction.COALESCE, [average, SqlIntegerExpression.create(0)]
+                ),
+                column_alias="average_amount",
+            ),
+        ),
+        from_source=SqlTableNode.create(sql_table=SqlTable(schema_name=None, table_name="visits")),
+        from_source_alias="v",
+    )
+    query = SqlSelectStatementNode.create(
+        description="Averages of the second page",
+        select_columns=(SqlSelectColumn.from_column_reference("d", "average_amount"),),
+        from_source=averages,
+        from_source_alias="d",
+        where=SqlComparisonExpression.create(_PAGE, SqlComparison.GREATER_THAN, SqlIntegerExpression.create(1)),
+        distinct=distinct,
+    )
+    sql = DuckDbSqlPlanRenderer().render_sql_plan(SqlPlan(SqlRewritingSubQueryReducer().optimize(query))).sql
+    with duckdb.connect(":memory:") as connection:
+        connection.execute(
+            "CREATE TABLE visits AS SELECT * FROM (VALUES (7, 1, 20), (7, 2, 10)) v(visitor, page, amount)"
+        )
+        rows = connection.execute(sql).fetchall()
+    if rows != [(15,)]:
+        pytest.fail(f"Expected an average of 15, got {rows} from:\n{sql}")
