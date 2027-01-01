@@ -4,51 +4,44 @@ docstring:
   Tests building a query that uses simple-metric inputs defined from 2 different time dimensions.
 sql_engine: BigQuery
 ---
--- Combine Aggregated Outputs
--- Write to DataTable
-WITH rss_28020_cte AS (
+WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
   SELECT
     1 AS __bookings
     , booking_value AS __booking_payments
     , TIMESTAMP_TRUNC(ds, day) AS ds__day
     , TIMESTAMP_TRUNC(paid_at, day) AS paid_at__day
-  FROM ***************************.fct_bookings bookings_source_src_28000
+  FROM ***************************.fct_bookings
 )
 
-SELECT
-  COALESCE(subq_18.metric_time__day, subq_24.metric_time__day) AS metric_time__day
-  , MAX(subq_18.bookings) AS bookings
-  , MAX(subq_24.booking_payments) AS booking_payments
-FROM (
-  -- Read From CTE For node_id=rss_28020
+, bookings_by_day AS (
   -- Metric Time Dimension 'ds'
-  -- Select: ['__bookings', 'metric_time__day']
-  -- Select: ['__bookings', 'metric_time__day']
-  -- Aggregate Inputs for Simple Metrics
-  -- Compute Metrics via Expressions
   SELECT
     ds__day AS metric_time__day
     , SUM(__bookings) AS bookings
-  FROM rss_28020_cte
+  FROM fct_bookings_rows
   GROUP BY
     metric_time__day
-) subq_18
-FULL OUTER JOIN (
-  -- Read From CTE For node_id=rss_28020
+)
+
+, booking_payments_by_day AS (
   -- Metric Time Dimension 'paid_at'
-  -- Select: ['__booking_payments', 'metric_time__day']
-  -- Select: ['__booking_payments', 'metric_time__day']
-  -- Aggregate Inputs for Simple Metrics
-  -- Compute Metrics via Expressions
   SELECT
     paid_at__day AS metric_time__day
     , SUM(__booking_payments) AS booking_payments
-  FROM rss_28020_cte
+  FROM fct_bookings_rows
   GROUP BY
     metric_time__day
-) subq_24
+)
+
+SELECT
+  COALESCE(bookings_by_day.metric_time__day, booking_payments_by_day.metric_time__day) AS metric_time__day
+  , MAX(bookings_by_day.bookings) AS bookings
+  , MAX(booking_payments_by_day.booking_payments) AS booking_payments
+FROM bookings_by_day
+FULL OUTER JOIN
+  booking_payments_by_day
 ON
-  subq_18.metric_time__day = subq_24.metric_time__day
+  bookings_by_day.metric_time__day = booking_payments_by_day.metric_time__day
 GROUP BY
   metric_time__day

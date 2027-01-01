@@ -4,49 +4,32 @@ docstring:
   Tests a query with a ratio metric in the query-level where filter.
 sql_engine: Redshift
 ---
--- Constrain Output with WHERE
--- Select: ['__listings']
--- Aggregate Inputs for Simple Metrics
--- Compute Metrics via Expressions
--- Write to DataTable
-SELECT
-  SUM(listings) AS listings
-FROM (
-  -- Join Standard Outputs
-  -- Select: ['__listings', 'listing__bookings_per_booker']
+WITH dim_listings_latest_rows AS (
+  -- Read Elements From Semantic Model 'listings_latest'
+  -- Metric Time Dimension 'ds'
   SELECT
-    CAST(subq_51.bookings AS DOUBLE PRECISION) / CAST(NULLIF(subq_51.bookers, 0) AS DOUBLE PRECISION) AS listing__bookings_per_booker
-    , subq_45.__listings AS listings
-  FROM (
-    -- Read Elements From Semantic Model 'listings_latest'
-    -- Metric Time Dimension 'ds'
-    SELECT
-      listing_id AS listing
-      , 1 AS __listings
-    FROM ***************************.dim_listings_latest listings_latest_src_28000
-  ) subq_45
-  LEFT OUTER JOIN (
-    -- Aggregate Inputs for Simple Metrics
-    -- Compute Metrics via Expressions
-    SELECT
-      listing
-      , SUM(__bookings) AS bookings
-      , COUNT(DISTINCT __bookers) AS bookers
-    FROM (
-      -- Read Elements From Semantic Model 'bookings_source'
-      -- Metric Time Dimension 'ds'
-      -- Select: ['__bookings', '__bookers', 'listing']
-      -- Select: ['__bookings', '__bookers', 'listing']
-      SELECT
-        listing_id AS listing
-        , 1 AS __bookings
-        , guest_id AS __bookers
-      FROM ***************************.fct_bookings bookings_source_src_28000
-    ) subq_49
-    GROUP BY
-      listing
-  ) subq_51
-  ON
-    subq_45.listing = subq_51.listing
-) subq_55
-WHERE listing__bookings_per_booker > 1
+    listing_id AS listing
+    , 1 AS __listings
+  FROM ***************************.dim_listings_latest
+)
+
+, fct_bookings_by_listing AS (
+  -- Read Elements From Semantic Model 'bookings_source'
+  -- Metric Time Dimension 'ds'
+  SELECT
+    listing_id AS listing
+    , SUM(1) AS bookings
+    , COUNT(DISTINCT guest_id) AS bookers
+  FROM ***************************.fct_bookings
+  GROUP BY
+    listing_id
+)
+
+SELECT
+  SUM(dim_listings_latest_rows.__listings) AS listings
+FROM dim_listings_latest_rows
+LEFT OUTER JOIN
+  fct_bookings_by_listing
+ON
+  dim_listings_latest_rows.listing = fct_bookings_by_listing.listing
+WHERE (CAST(fct_bookings_by_listing.bookings AS DOUBLE PRECISION) / CAST(NULLIF(fct_bookings_by_listing.bookers, 0) AS DOUBLE PRECISION)) > 1

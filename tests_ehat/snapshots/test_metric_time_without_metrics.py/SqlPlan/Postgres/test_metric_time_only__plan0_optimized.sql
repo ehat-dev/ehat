@@ -6,11 +6,8 @@ sql_engine: Postgres
 ---
 -- Read From Time Spine 'mf_time_spine'
 -- Metric Time Dimension 'ds'
--- Select: ['metric_time__day']
--- Select: ['metric_time__day']
--- Write to DataTable
 SELECT
   ds AS metric_time__day
-FROM ***************************.mf_time_spine time_spine_src_28006
+FROM ***************************.mf_time_spine
 GROUP BY
   ds

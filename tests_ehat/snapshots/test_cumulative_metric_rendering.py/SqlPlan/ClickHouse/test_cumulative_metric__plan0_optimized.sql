@@ -7,7 +7,7 @@ sql_engine: ClickHouse
 SELECT
   toStartOfDay(created_at) AS ds__day
   , SUM(revenue) AS trailing_2_months_revenue
-FROM ***************************.fct_revenue revenue_src_28000
+FROM ***************************.fct_revenue
 GROUP BY
   toStartOfDay(created_at)
 SETTINGS join_use_nulls = 1

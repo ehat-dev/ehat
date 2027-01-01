@@ -6,15 +6,9 @@ sql_engine: BigQuery
 ---
 -- Read Elements From Semantic Model 'revenue'
 -- Metric Time Dimension 'ds'
--- Select: ['__revenue', 'ds__month']
--- Select: ['__revenue', 'ds__month']
--- Aggregate Inputs for Simple Metrics
--- Compute Metrics via Expressions
--- Compute Metrics via Expressions
--- Write to DataTable
 SELECT
   TIMESTAMP_TRUNC(created_at, month) AS ds__month
   , SUM(revenue) AS revenue_mtd
-FROM ***************************.fct_revenue revenue_src_28000
+FROM ***************************.fct_revenue
 GROUP BY
   ds__month

@@ -7,11 +7,9 @@ docstring:
 sql_engine: DuckDB
 ---
 -- Read Elements From Semantic Model 'bookings_source'
--- Select: ['__bookings', '__instant_bookings', '__average_booking_value', '__bookers']
--- Aggregate Inputs for Simple Metrics
 SELECT
   SUM(1) AS __bookings
   , AVG(booking_value) AS __average_booking_value
   , SUM(CASE WHEN is_instant THEN 1 ELSE 0 END) AS __instant_bookings
   , COUNT(DISTINCT guest_id) AS __bookers
-FROM ***************************.fct_bookings bookings_source_src_28000
+FROM ***************************.fct_bookings

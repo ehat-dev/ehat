@@ -5,36 +5,29 @@ docstring:
 sql_engine: Redshift
 ---
 -- Join Self Over Time Range
--- Select: ['__revenue', 'metric_time__day', 'metric_time__month']
--- Aggregate Inputs for Simple Metrics
--- Compute Metrics via Expressions
--- Compute Metrics via Expressions
--- Write to DataTable
 SELECT
-  subq_15.ds AS metric_time__day
-  , DATE_TRUNC('month', subq_15.ds) AS metric_time__month
-  , SUM(subq_13.__revenue) AS trailing_2_months_revenue
-FROM ***************************.mf_time_spine subq_15
+  mf_time_spine.ds AS metric_time__day
+  , DATE_TRUNC('month', mf_time_spine.ds) AS metric_time__month
+  , SUM(revenue_by_day_and_month.__revenue) AS trailing_2_months_revenue
+FROM ***************************.mf_time_spine
 INNER JOIN (
   -- Read Elements From Semantic Model 'revenue'
   -- Metric Time Dimension 'ds'
-  -- Select: ['__revenue', 'metric_time__day', 'metric_time__month']
-  -- Aggregate Inputs for Simple Metrics
   SELECT
     DATE_TRUNC('day', created_at) AS metric_time__day
     , DATE_TRUNC('month', created_at) AS metric_time__month
     , SUM(revenue) AS __revenue
-  FROM ***************************.fct_revenue revenue_src_28000
+  FROM ***************************.fct_revenue
   GROUP BY
     DATE_TRUNC('day', created_at)
     , DATE_TRUNC('month', created_at)
-) subq_13
+) revenue_by_day_and_month
 ON
   (
-    subq_13.metric_time__day <= subq_15.ds
+    revenue_by_day_and_month.metric_time__day <= mf_time_spine.ds
   ) AND (
-    subq_13.metric_time__day > DATEADD(month, -2, subq_15.ds)
+    revenue_by_day_and_month.metric_time__day > DATEADD(month, -2, mf_time_spine.ds)
   )
 GROUP BY
-  subq_15.ds
-  , DATE_TRUNC('month', subq_15.ds)
+  mf_time_spine.ds
+  , DATE_TRUNC('month', mf_time_spine.ds)

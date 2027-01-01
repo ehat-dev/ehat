@@ -17,21 +17,14 @@ SELECT
   , CAST(average_booking_value AS Nullable(Float64)) / CAST(NULLIF(max_booking_value, 0) AS Nullable(Float64)) AS instant_booking_fraction_of_max_value
 FROM (
   SELECT
-    metric_time__day
+    toStartOfDay(ds) AS metric_time__day
     , AVG(CASE
-      WHEN booking__is_instant
-        THEN __average_booking_value
+      WHEN is_instant
+        THEN booking_value
     END) AS average_booking_value
-    , MAX(__max_booking_value) AS max_booking_value
-  FROM (
-    SELECT
-      toStartOfDay(ds) AS metric_time__day
-      , is_instant AS booking__is_instant
-      , booking_value AS __average_booking_value
-      , booking_value AS __max_booking_value
-    FROM ***************************.fct_bookings bookings_source_src_28000
-  ) subq_17
+    , MAX(booking_value) AS max_booking_value
+  FROM ***************************.fct_bookings
   GROUP BY
-    metric_time__day
-) subq_18
+    toStartOfDay(ds)
+) fct_bookings_by_day
 SETTINGS join_use_nulls = 1

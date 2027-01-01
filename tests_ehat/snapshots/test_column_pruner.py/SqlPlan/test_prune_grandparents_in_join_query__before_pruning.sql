@@ -18,7 +18,7 @@ INNER JOIN (
       src0.col0
       , src0.col1
       , src0.join_col
-    FROM demo.src0 src0
+    FROM demo.src0
   ) src1
 ) src4
 ON

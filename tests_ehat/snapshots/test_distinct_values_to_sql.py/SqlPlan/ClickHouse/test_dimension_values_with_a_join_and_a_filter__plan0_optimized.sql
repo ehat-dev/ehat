@@ -5,25 +5,15 @@ docstring:
 sql_engine: ClickHouse
 ---
 SELECT
-  listing__is_lux_latest
-  , user__home_state_latest
-FROM (
-  SELECT
-    listing__is_lux_latest
-    , user__home_state_latest
-  FROM (
-    SELECT
-      listings_latest_src_28000.is_lux AS listing__is_lux_latest
-      , users_latest_src_28000.home_state_latest AS user__home_state_latest
-    FROM ***************************.dim_listings_latest listings_latest_src_28000
-    FULL OUTER JOIN
-      ***************************.dim_users_latest users_latest_src_28000
-    ON
-      listings_latest_src_28000.user_id = users_latest_src_28000.user_id
-  ) subq_11
-  WHERE user__home_state_latest = 'us'
-) subq_12
+  dim_listings_latest.is_lux AS listing__is_lux_latest
+  , dim_users_latest.home_state_latest AS user__home_state_latest
+FROM ***************************.dim_listings_latest
+FULL OUTER JOIN
+  ***************************.dim_users_latest
+ON
+  dim_listings_latest.user_id = dim_users_latest.user_id
+WHERE dim_users_latest.home_state_latest = 'us'
 GROUP BY
-  listing__is_lux_latest
-  , user__home_state_latest
+  dim_listings_latest.is_lux
+  , dim_users_latest.home_state_latest
 SETTINGS join_use_nulls = 1

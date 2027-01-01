@@ -17,6 +17,6 @@ FROM (
       src0.col0
       , src0.col1
       , src0.col2
-    FROM demo.src0 src0
+    FROM demo.src0
   ) src1
 ) src2

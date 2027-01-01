@@ -16,6 +16,6 @@ FROM (
     SELECT
       src0.col0
       , src0.col1
-    FROM demo.src0 src0
+    FROM demo.src0
   ) src1
 ) src2

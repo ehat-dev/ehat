@@ -10,64 +10,51 @@ expectation_description:
   dimension portion (`{{ Dimension('listing__country_latest') }} == 'us'`) should
   stay on the pre-offset metric input.
 ---
--- Compute Metrics via Expressions
--- Write to DataTable
+WITH filtered_mf_time_spine AS (
+  -- Read From Time Spine 'mf_time_spine'
+  SELECT
+    ds AS metric_time__day
+  FROM ***************************.mf_time_spine
+  WHERE ds = '2020-01-01'
+)
+
+, fct_bookings_rows AS (
+  -- Read Elements From Semantic Model 'bookings_source'
+  -- Metric Time Dimension 'ds'
+  SELECT
+    DATE_TRUNC('day', ds) AS metric_time__day
+    , listing_id AS listing
+    , 1 AS __bookings
+  FROM ***************************.fct_bookings
+)
+
+, bookings_by_day AS (
+  SELECT
+    fct_bookings_rows.metric_time__day AS metric_time__day
+    , SUM(fct_bookings_rows.__bookings) AS __bookings
+  FROM fct_bookings_rows
+  LEFT OUTER JOIN
+    ***************************.dim_listings_latest
+  ON
+    fct_bookings_rows.listing = dim_listings_latest.listing_id
+  WHERE dim_listings_latest.country == 'us'
+  GROUP BY
+    fct_bookings_rows.metric_time__day
+)
+
+, bookings_by_day_2 AS (
+  -- Join to Time Spine Dataset
+  SELECT
+    filtered_mf_time_spine.metric_time__day AS metric_time__day
+    , bookings_by_day.__bookings AS bookings
+  FROM filtered_mf_time_spine
+  INNER JOIN
+    bookings_by_day
+  ON
+    filtered_mf_time_spine.metric_time__day - INTERVAL 5 day = bookings_by_day.metric_time__day
+)
+
 SELECT
   metric_time__day
   , 2 * bookings AS bookings_offset_once
-FROM (
-  -- Join to Time Spine Dataset
-  -- Compute Metrics via Expressions
-  SELECT
-    subq_32.metric_time__day AS metric_time__day
-    , subq_27.__bookings AS bookings
-  FROM (
-    -- Constrain Output with WHERE
-    -- Select: ['metric_time__day']
-    SELECT
-      metric_time__day
-    FROM (
-      -- Read From Time Spine 'mf_time_spine'
-      -- Change Column Aliases
-      -- Select: ['metric_time__day']
-      SELECT
-        ds AS metric_time__day
-      FROM ***************************.mf_time_spine time_spine_src_28006
-    ) subq_30
-    WHERE metric_time__day = '2020-01-01'
-  ) subq_32
-  INNER JOIN (
-    -- Constrain Output with WHERE
-    -- Select: ['__bookings', 'metric_time__day']
-    -- Aggregate Inputs for Simple Metrics
-    SELECT
-      metric_time__day
-      , SUM(bookings) AS __bookings
-    FROM (
-      -- Join Standard Outputs
-      -- Select: ['__bookings', 'listing__country_latest', 'metric_time__day']
-      SELECT
-        subq_19.metric_time__day AS metric_time__day
-        , listings_latest_src_28000.country AS listing__country_latest
-        , subq_19.__bookings AS bookings
-      FROM (
-        -- Read Elements From Semantic Model 'bookings_source'
-        -- Metric Time Dimension 'ds'
-        SELECT
-          DATE_TRUNC('day', ds) AS metric_time__day
-          , listing_id AS listing
-          , 1 AS __bookings
-        FROM ***************************.fct_bookings bookings_source_src_28000
-      ) subq_19
-      LEFT OUTER JOIN
-        ***************************.dim_listings_latest listings_latest_src_28000
-      ON
-        subq_19.listing = listings_latest_src_28000.listing_id
-    ) subq_24
-    WHERE listing__country_latest == 'us'
-    GROUP BY
-      metric_time__day
-  ) subq_27
-  ON
-    subq_32.metric_time__day - INTERVAL 5 day = subq_27.metric_time__day
-) subq_34
+FROM bookings_by_day_2
