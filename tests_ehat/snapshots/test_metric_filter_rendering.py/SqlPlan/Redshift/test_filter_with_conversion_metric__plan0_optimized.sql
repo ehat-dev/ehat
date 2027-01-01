@@ -109,7 +109,7 @@ WITH fct_visits_rows AS (
 SELECT
   SUM(dim_listings_latest_rows.__listings) AS listings
 FROM dim_listings_latest_rows
-INNER JOIN
+LEFT OUTER JOIN
   visits_and_more_by_user
 ON
   dim_listings_latest_rows."user" = visits_and_more_by_user."user"

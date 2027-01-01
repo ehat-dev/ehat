@@ -31,7 +31,7 @@ WITH dim_listings_latest_rows AS (
     dim_listings_latest_rows.capacity_latest AS listing__capacity_latest
     , SUM(fct_bookings_rows.__bookings) AS bookings
   FROM fct_bookings_rows
-  LEFT OUTER JOIN
+  INNER JOIN
     dim_listings_latest_rows
   ON
     fct_bookings_rows.listing = dim_listings_latest_rows.listing
@@ -59,7 +59,7 @@ WITH dim_listings_latest_rows AS (
     dim_listings_latest_rows.capacity_latest AS listing__capacity_latest
     , SUM(fct_views_rows.__views) AS views
   FROM fct_views_rows
-  LEFT OUTER JOIN
+  INNER JOIN
     dim_listings_latest_rows
   ON
     fct_views_rows.listing = dim_listings_latest_rows.listing

@@ -59,7 +59,8 @@ def _trips_with_stations_and_cities(where: Optional[str], city_join_type: SqlJoi
         join_descs=(
             _join(
                 "s",
-                "SELECT 1 AS id, 'a' AS name, 1 AS city_id UNION ALL SELECT 3, NULL, 1 UNION ALL SELECT 4, 'b', 9",
+                "SELECT 1 AS id, 'a' AS name, 1 AS city_id, TRUE AS is_big, CAST('2024-05-01' AS TIMESTAMP) AS opened "
+                "UNION ALL SELECT 3, NULL, 1, FALSE, NULL UNION ALL SELECT 4, 'b', 9, NULL, NULL",
                 left=SqlColumnReference("t", "station_id"),
             ),
             _join("c", "SELECT 1 AS id, 'x' AS name", SqlColumnReference("s", "city_id"), city_join_type),
@@ -79,6 +80,16 @@ def _trips_with_stations_and_cities(where: Optional[str], city_join_type: SqlJoi
         ("s.id BETWEEN 1 AND 3", (_INNER, _LEFT)),
         ("s.id + 1 > 1", (_INNER, _LEFT)),
         ("s.name IS NOT NULL", (_INNER, _LEFT)),
+        ("LOWER(s.name) = 'a'", (_INNER, _LEFT)),
+        ("s.id - 1 > -5", (_INNER, _LEFT)),
+        ("CAST(s.id AS INT) > 0", (_INNER, _LEFT)),
+        ("DATE_TRUNC('day', s.opened) + INTERVAL '1 day' > '2020-01-01'", (_INNER, _LEFT)),
+        ("s.is_big", (_INNER, _LEFT)),
+        ("s.is_big = TRUE", (_INNER, _LEFT)),
+        ("NOT s.is_big", (_INNER, _LEFT)),
+        ("NOT (s.name = 'a')", (_INNER, _LEFT)),
+        ("s.name NOT IN ('a', 'z')", (_INNER, _LEFT)),
+        ("s.id NOT BETWEEN 2 AND 3", (_INNER, _LEFT)),
         ("t.id > 0 AND (s.name = 'a' OR s.name = 'b')", (_INNER, _LEFT)),
         # A city needs a station.
         ("c.name = 'x'", (_INNER, _INNER)),
@@ -90,6 +101,13 @@ def _trips_with_stations_and_cities(where: Optional[str], city_join_type: SqlJoi
         ("COALESCE(s.name, 'a') = 'a'", (_LEFT, _LEFT)),
         ("CASE WHEN s.name = 'a' THEN 1 ELSE 2 END = 2", (_LEFT, _LEFT)),
         ("(s.name = 'a') IS NULL", (_LEFT, _LEFT)),
+        ("s.name = 'a' IS NULL", (_LEFT, _LEFT)),
+        ("s.name = 'a' IS NOT TRUE", (_LEFT, _LEFT)),
+        ("s.name IN ('a') IS NOT TRUE", (_LEFT, _LEFT)),
+        ("s.id BETWEEN 1 AND 3 IS NOT TRUE", (_LEFT, _LEFT)),
+        ("t.id BETWEEN 1 AND COALESCE(s.id, 5)", (_LEFT, _LEFT)),
+        ("t.id NOT BETWEEN 3 AND s.id", (_LEFT, _LEFT)),
+        ("s.name <> ALL (SELECT 'a' WHERE 1 = 2)", (_LEFT, _LEFT)),
         ("s.name IS DISTINCT FROM 'a'", (_LEFT, _LEFT)),
         ("t.id > 1", (_LEFT, _LEFT)),
         (None, (_LEFT, _LEFT)),
@@ -100,6 +118,12 @@ def _trips_with_stations_and_cities(where: Optional[str], city_join_type: SqlJoi
 def test_where(sql_client: SqlClient, where: Optional[str], expected_join_types: Tuple[SqlJoinType, ...]) -> None:
     """The join changes only if the WHERE can't be true for a row without a match."""
     _check(sql_client, _trips_with_stations_and_cities(where, city_join_type=_LEFT), expected_join_types)
+
+
+def test_long_where(sql_client: SqlClient) -> None:
+    """A filter that is too long to read doesn't change the join, and doesn't raise an error."""
+    where = " OR ".join(f"s.id = {i}" for i in range(1100))
+    _check(sql_client, _trips_with_stations_and_cities(where, city_join_type=_LEFT), (_LEFT, _LEFT))
 
 
 def test_inner_join_needs_earlier_join(sql_client: SqlClient) -> None:
