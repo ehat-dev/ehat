@@ -20,8 +20,10 @@ from typing import Optional
 
 import pytest
 from ehat_semantics.errors.error_classes import SemanticManifestConfigurationError, UnableToSatisfyQueryError
+from ehat_semantics.test_helpers.config_helpers import EhatTestConfiguration
 
 from ehat.engine.ehat_engine import EhatEngine, EhatQueryRequest
+from ehat.protocols.sql_client import SqlClient
 from ehat.sql.optimizer.optimization_levels import SqlOptimizationLevel
 from ehat.sql.render.big_query import BigQuerySqlPlanRenderer
 from ehat.sql.render.clickhouse import ClickHouseSqlPlanRenderer
@@ -41,8 +43,15 @@ from tests_ehat.integration.query_output.test_exists_filters import (
     _check_rows,
     _create_engine,
     _Row,
-    engine as engine_without_exists_dimensions,  # noqa: F401
 )
+from tests_ehat.integration.query_output.test_exists_filters import (  # noqa: F401
+    engine as engine_without_exists_dimensions,
+)
+from tests_ehat.integration.query_output.test_exists_filters_with_roles import _YAML as ROLES_YAML
+from tests_ehat.integration.query_output.test_exists_filters_with_roles import (
+    _create_engine as create_engine_with_roles,
+)
+from tests_ehat.integration.query_output.test_exists_filters_with_roles import engine as engine_with_roles  # noqa: F401
 
 logger = logging.getLogger(__name__)
 
@@ -279,6 +288,11 @@ def test_tags_are_only_read_for_queries_that_need_them(engine: EhatEngine) -> No
             "fields(.|\n)*tag_name",
         ),
         (
+            "EXISTS(order__tags WHERE tag_name = 'gift')",
+            "EXISTS (SELECT 1 FROM order__tags WHERE tag_name = 'gift')",
+            "Dimension `is_gift`(.|\n)*EXISTS\\(order__tags WHERE ...\\), without SELECT",
+        ),
+        (
             "EXISTS(customer__reviews)",
             "EXISTS(order__customer__reviews)",
             "has to start with an entity(.|\n)*`customer`",
@@ -380,3 +394,38 @@ def test_rendered_match(engine: EhatEngine, renderer: DefaultSqlPlanRenderer, le
     match: Optional[re.Match[str]] = re.search(r"\((exists_\w+) IS NOT NULL\) AS order__has_public_note", sql)
     if match is None or re.search(rf"\.order_id = subq_\d+\.{match[1]}\b", sql) is None:
         pytest.fail(f"Expected a join for the dimension in\n{sql}")
+
+
+def test_model_that_links_to_itself(
+    engine_with_roles: EhatEngine, sql_client: SqlClient, ehat_test_configuration: EhatTestConfiguration  # noqa: F811
+) -> None:
+    """User 1 has a balance of 10 and invited the users 2 and 3, with a balance of 60."""
+    dimensions = {
+        "has_invited": ("EXISTS(user__invited_users)", {(True, 10), (False, 60)}),
+        "inviter_has_red_note": ("EXISTS(inviter__notes WHERE color = 'red')", {(True, 60), (False, 10)}),
+        # Nobody was invited by someone that was invited. The field is from the invited user, and then from the inviter.
+        "has_invited_inviter": ("EXISTS(user__invited_users WHERE has_invited)", {(False, 70)}),
+        # User 2 bought from user 1, who has invited users. User 3 bought from user 2, who hasn't.
+        "bought_from_inviter": ("EXISTS(user__purchases WHERE seller__has_invited)", {(True, 20), (False, 50)}),
+    }
+    first_dimension = "    - {name: balance_group,"
+    engine = create_engine_with_roles(
+        ROLES_YAML.replace(
+            first_dimension,
+            "".join(
+                f'    - {{name: {name}, type: categorical, expr: "{expr}"}}\n' for name, (expr, _) in dimensions.items()
+            )
+            + first_dimension,
+        ),
+        sql_client,
+        ehat_test_configuration.ehat_source_schema,
+    )
+    for name, (_, expected_rows) in dimensions.items():
+        for level in (SqlOptimizationLevel.O0, SqlOptimizationLevel.O5):
+            result = engine.query(
+                EhatQueryRequest.create(
+                    metric_names=("balance",), group_by_names=(f"user__{name}",), sql_optimization_level=level
+                )
+            ).result_df
+            if result is None or set(result.rows) != expected_rows:
+                pytest.fail(f"Expected {expected_rows} for {name} with {level}, got {result}")

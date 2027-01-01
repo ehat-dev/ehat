@@ -78,6 +78,7 @@ class ExistsDimensionLookup:
             if dimension.expr is None or dimension.type is not DimensionType.CATEGORICAL:
                 continue
             try:
+                self._exists_resolver.check_sql(dimension.expr)
                 template = ExistsTemplate.parse(dimension.expr)
                 matches = tuple(self._exists_resolver.resolve_in_model(call, semantic_model) for call in template.calls)
             except InvalidExistsException as e:

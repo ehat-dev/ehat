@@ -13,11 +13,12 @@ logger = logging.getLogger(__name__)
 
 # The start of what ehat reads between the parentheses, e.g. `order__tags` or `order__tags WHERE weight > 2`. Anything else is
 # SQL for the warehouse, e.g. `SELECT 1 FROM tags`, `FROM tags` in DuckDB, or `tags, tag -> tag = 'gift'` in Databricks.
-_EXISTS_BODY_START = r"\s*(?!(?:SELECT|WITH|VALUES|TABLE|FROM|CASE)\b)[A-Za-z_]\w*\b(?!\s*[,.(:\[])"
+_EXISTS_BODY_START = r"\s*(?!(?:SELECT|WITH|VALUES|TABLE|FROM|CASE)\b)[A-Za-z_]\w*\b(?!\s*[,.(:\[|])"
 _EXISTS_START = re.compile(rf"\bEXISTS\s*\({_EXISTS_BODY_START}", re.IGNORECASE)
 
 # The parts of a template that matter to find the end of an `EXISTS`. Parentheses in text, quoted names and comments don't
-# count, e.g. in `EXISTS(order__tags WHERE tag_name = ':)')`.
+# count, e.g. in `EXISTS(order__tags WHERE tag_name = ':)')`. A function in a schema, e.g. `utils.exists(tags)`, is SQL for the
+# warehouse.
 _TOKEN = re.compile(
     r"""
     (?P<text>'(?:[^']|'')*')
@@ -25,7 +26,7 @@ _TOKEN = re.compile(
     | (?P<comment>--[^\n]*|/\*.*?\*/|\{\#.*?\#\})
     | (?P<braces_open>\{[{%])
     | (?P<braces_close>[}%]\})
-    | (?P<exists>\bEXISTS\s*\()
+    | (?P<exists>(?<!\.)\bEXISTS\s*\()
     | (?P<open>\()
     | (?P<close>\))
     | (?P<unclosed_quote>['"`])
