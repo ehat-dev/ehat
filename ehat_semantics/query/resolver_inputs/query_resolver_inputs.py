@@ -25,6 +25,7 @@ from ehat_semantics.toolkit.ehat_logging.pretty_print import ehat_pformat
 from ehat_semantics.toolkit.string_helpers import ehat_indent
 from typing_extensions import override
 
+from ehat_semantic_interfaces.call_parameter_sets import EachCallParameterSet
 from ehat_semantic_interfaces.protocols import WhereFilterIntersection
 
 
@@ -71,6 +72,8 @@ class ResolverInputForGroupByItem(EhatQueryResolverInput):
     input_obj_naming_scheme: QueryItemNamingScheme
     spec_pattern: SpecPattern
     alias: Optional[str] = None
+    # Set for an item such as `EACH(order__tags.tag_name)`. The pattern is the one for the entity `order`.
+    each_call: Optional[EachCallParameterSet] = None
 
     @property
     @override

@@ -9,12 +9,14 @@ from ehat_semantics.errors.error_classes import RenderSqlTemplateException
 from ehat_semantics.query.group_by_item.filter_spec_resolution.filter_location import WhereFilterLocation
 from ehat_semantics.query.group_by_item.filter_spec_resolution.filter_spec_lookup import (
     FilterSpecResolutionLookUp,
+    ResolvedSpecLookUpKey,
 )
 from ehat_semantics.semantic_graph.attribute_resolution.group_by_item_set import (
     GroupByItemSet,
 )
 from ehat_semantics.specs.column_assoc import ColumnAssociationResolver
 from ehat_semantics.specs.rendered_spec_tracker import RenderedSpecTracker
+from ehat_semantics.specs.where_filter.exists_match import ExistsMatch
 from ehat_semantics.specs.where_filter.where_filter_dimension import WhereFilterDimension, WhereFilterDimensionFactory
 from ehat_semantics.specs.where_filter.where_filter_entity import WhereFilterEntity, WhereFilterEntityFactory
 from ehat_semantics.specs.where_filter.where_filter_metric import WhereFilterMetric, WhereFilterMetricFactory
@@ -27,6 +29,7 @@ from ehat_semantics.sql.sql_bind_parameters import SqlBindParameterSet
 from jinja2.sandbox import SandboxedEnvironment
 
 from ehat_semantic_interfaces.implementations.filters.where_filter import PydanticWhereFilterIntersection
+from ehat_semantic_interfaces.parsing.where_filter.exists_template import ExistsTemplate
 from ehat_semantic_interfaces.protocols import WhereFilter, WhereFilterIntersection
 
 logger = logging.getLogger(__name__)
@@ -124,6 +127,15 @@ class WhereFilterSpecFactory:
                 where_filter_location=filter_location,
                 rendered_spec_tracker=rendered_spec_tracker,
             )
+            exists_template = ExistsTemplate.parse(where_filter.where_sql_template)
+            exists_matches: List[ExistsMatch] = []
+            for exists_call in exists_template.calls:
+                exists_matches.append(self._spec_resolution_lookup.checked_exists_match(filter_location, exists_call))
+                rendered_spec_tracker.record_rendered_spec(
+                    self._spec_resolution_lookup.checked_resolved_spec(
+                        ResolvedSpecLookUpKey(filter_location=filter_location, call_parameter_set=exists_call.entity)
+                    )
+                )
             try:
                 # If there was an error with the template, it should have been caught while resolving the specs for
                 # the filters during query resolution. `SandboxedEnvironment` is used here (rather than a plain
@@ -131,7 +143,7 @@ class WhereFilterSpecFactory:
                 # caller/model-controlled -- see GHSA-g857-633q-gjj8.
                 marked_sql = (
                     SandboxedEnvironment(undefined=jinja2.StrictUndefined, finalize=_mark_column)
-                    .from_string(where_filter.where_sql_template)
+                    .from_string(exists_template.render(tuple(match.column_name for match in exists_matches)))
                     .render(
                         {
                             "Dimension": dimension_factory.create,
@@ -160,7 +172,8 @@ class WhereFilterSpecFactory:
                     where_sql=where_sql,
                     bind_parameters=SqlBindParameterSet(),
                     element_set=GroupByItemSet.create(*rendered_spec_tracker.rendered_specs),
-                    where_sql_split_at_columns=_split_at_columns(marked_sql),
+                    exists_matches=tuple(dict.fromkeys(exists_matches)),
+                    where_sql_split_at_columns=_split_at_columns(marked_sql) if len(exists_matches) == 0 else (),
                 )
             )
 

@@ -5,40 +5,40 @@ test_filename: test_metric_time_without_metrics.py
     <SqlSelectStatementNode>
         <!-- description = 'Write to DataTable' -->
         <!-- node_id = NodeId(id_str='ss_103') -->
-        <!-- col0 = SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_97), column_alias='metric_time__day') -->
-        <!-- col1 =                                                                                                     -->
-        <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_95), column_alias='listing__is_lux_latest') -->
-        <!-- col2 =                                                                                                      -->
-        <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_96), column_alias='user__home_state_latest') -->
+        <!-- col0 = SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_103), column_alias='metric_time__day') -->
+        <!-- col1 =                                                                                                      -->
+        <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_101), column_alias='listing__is_lux_latest') -->
+        <!-- col2 =                                                                                                       -->
+        <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_102), column_alias='user__home_state_latest') -->
         <!-- from_source = SqlSelectStatementNode(node_id=ss_102) -->
         <!-- where = None -->
         <!-- distinct = False -->
         <SqlSelectStatementNode>
             <!-- description = "Select: ['user__home_state_latest', 'listing__is_lux_latest', 'metric_time__day']" -->
             <!-- node_id = NodeId(id_str='ss_102') -->
-            <!-- col0 =                                                                                               -->
-            <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_94), column_alias='metric_time__day') -->
+            <!-- col0 =                                                                                                -->
+            <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_100), column_alias='metric_time__day') -->
             <!-- col1 =                                                -->
             <!--   SqlSelectColumn(                                    -->
-            <!--     expr=SqlColumnReferenceExpression(node_id=cr_92), -->
+            <!--     expr=SqlColumnReferenceExpression(node_id=cr_98), -->
             <!--     column_alias='listing__is_lux_latest',            -->
             <!--   )                                                   -->
             <!-- col2 =                                                -->
             <!--   SqlSelectColumn(                                    -->
-            <!--     expr=SqlColumnReferenceExpression(node_id=cr_93), -->
+            <!--     expr=SqlColumnReferenceExpression(node_id=cr_99), -->
             <!--     column_alias='user__home_state_latest',           -->
             <!--   )                                                   -->
             <!-- from_source = SqlSelectStatementNode(node_id=ss_101) -->
-            <!-- group_by0 =                                                                                          -->
-            <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_94), column_alias='metric_time__day') -->
+            <!-- group_by0 =                                                                                           -->
+            <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_100), column_alias='metric_time__day') -->
             <!-- group_by1 =                                           -->
             <!--   SqlSelectColumn(                                    -->
-            <!--     expr=SqlColumnReferenceExpression(node_id=cr_92), -->
+            <!--     expr=SqlColumnReferenceExpression(node_id=cr_98), -->
             <!--     column_alias='listing__is_lux_latest',            -->
             <!--   )                                                   -->
             <!-- group_by2 =                                           -->
             <!--   SqlSelectColumn(                                    -->
-            <!--     expr=SqlColumnReferenceExpression(node_id=cr_93), -->
+            <!--     expr=SqlColumnReferenceExpression(node_id=cr_99), -->
             <!--     column_alias='user__home_state_latest',           -->
             <!--   )                                                   -->
             <!-- where = None -->
@@ -47,15 +47,15 @@ test_filename: test_metric_time_without_metrics.py
                 <!-- description = "Select: ['user__home_state_latest', 'listing__is_lux_latest', 'metric_time__day']" -->
                 <!-- node_id = NodeId(id_str='ss_101') -->
                 <!-- col0 =                                                                                               -->
-                <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_91), column_alias='metric_time__day') -->
+                <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_97), column_alias='metric_time__day') -->
                 <!-- col1 =                                                -->
                 <!--   SqlSelectColumn(                                    -->
-                <!--     expr=SqlColumnReferenceExpression(node_id=cr_89), -->
+                <!--     expr=SqlColumnReferenceExpression(node_id=cr_95), -->
                 <!--     column_alias='listing__is_lux_latest',            -->
                 <!--   )                                                   -->
                 <!-- col2 =                                                -->
                 <!--   SqlSelectColumn(                                    -->
-                <!--     expr=SqlColumnReferenceExpression(node_id=cr_90), -->
+                <!--     expr=SqlColumnReferenceExpression(node_id=cr_96), -->
                 <!--     column_alias='user__home_state_latest',           -->
                 <!--   )                                                   -->
                 <!-- from_source = SqlSelectStatementNode(node_id=ss_100) -->
@@ -66,271 +66,278 @@ test_filename: test_metric_time_without_metrics.py
                     <!-- node_id = NodeId(id_str='ss_100') -->
                     <!-- col0 =                                                -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_29), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_33), -->
                     <!--     column_alias='user__home_state_latest',           -->
                     <!--   )                                                   -->
                     <!-- col1 =                                                                                      -->
-                    <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_41), column_alias='ds__day') -->
+                    <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_45), column_alias='ds__day') -->
                     <!-- col2 =                                                                                       -->
-                    <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_42), column_alias='ds__week') -->
+                    <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_46), column_alias='ds__week') -->
                     <!-- col3 =                                                                                        -->
-                    <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_43), column_alias='ds__month') -->
+                    <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_47), column_alias='ds__month') -->
                     <!-- col4 =                                                                                          -->
-                    <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_44), column_alias='ds__quarter') -->
+                    <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_48), column_alias='ds__quarter') -->
                     <!-- col5 =                                                                                       -->
-                    <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_45), column_alias='ds__year') -->
+                    <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_49), column_alias='ds__year') -->
                     <!-- col6 =                                                -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_46), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_50), -->
                     <!--     column_alias='ds__extract_year',                  -->
                     <!--   )                                                   -->
                     <!-- col7 =                                                -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_47), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_51), -->
                     <!--     column_alias='ds__extract_quarter',               -->
                     <!--   )                                                   -->
                     <!-- col8 =                                                -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_48), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_52), -->
                     <!--     column_alias='ds__extract_month',                 -->
                     <!--   )                                                   -->
                     <!-- col9 =                                                -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_49), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_53), -->
                     <!--     column_alias='ds__extract_day',                   -->
                     <!--   )                                                   -->
                     <!-- col10 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_50), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_54), -->
                     <!--     column_alias='ds__extract_dow',                   -->
                     <!--   )                                                   -->
                     <!-- col11 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_51), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_55), -->
                     <!--     column_alias='ds__extract_doy',                   -->
                     <!--   )                                                   -->
                     <!-- col12 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_52), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_56), -->
                     <!--     column_alias='created_at__day',                   -->
                     <!--   )                                                   -->
                     <!-- col13 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_53), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_57), -->
                     <!--     column_alias='created_at__week',                  -->
                     <!--   )                                                   -->
                     <!-- col14 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_54), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_58), -->
                     <!--     column_alias='created_at__month',                 -->
                     <!--   )                                                   -->
                     <!-- col15 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_55), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_59), -->
                     <!--     column_alias='created_at__quarter',               -->
                     <!--   )                                                   -->
                     <!-- col16 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_56), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_60), -->
                     <!--     column_alias='created_at__year',                  -->
                     <!--   )                                                   -->
                     <!-- col17 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_57), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_61), -->
                     <!--     column_alias='created_at__extract_year',          -->
                     <!--   )                                                   -->
                     <!-- col18 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_58), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_62), -->
                     <!--     column_alias='created_at__extract_quarter',       -->
                     <!--   )                                                   -->
                     <!-- col19 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_59), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_63), -->
                     <!--     column_alias='created_at__extract_month',         -->
                     <!--   )                                                   -->
                     <!-- col20 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_60), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_64), -->
                     <!--     column_alias='created_at__extract_day',           -->
                     <!--   )                                                   -->
                     <!-- col21 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_61), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_65), -->
                     <!--     column_alias='created_at__extract_dow',           -->
                     <!--   )                                                   -->
                     <!-- col22 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_62), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_66), -->
                     <!--     column_alias='created_at__extract_doy',           -->
                     <!--   )                                                   -->
                     <!-- col23 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_63), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_67), -->
                     <!--     column_alias='listing__ds__day',                  -->
                     <!--   )                                                   -->
                     <!-- col24 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_64), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_68), -->
                     <!--     column_alias='listing__ds__week',                 -->
                     <!--   )                                                   -->
                     <!-- col25 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_65), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_69), -->
                     <!--     column_alias='listing__ds__month',                -->
                     <!--   )                                                   -->
                     <!-- col26 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_66), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_70), -->
                     <!--     column_alias='listing__ds__quarter',              -->
                     <!--   )                                                   -->
                     <!-- col27 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_67), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_71), -->
                     <!--     column_alias='listing__ds__year',                 -->
                     <!--   )                                                   -->
                     <!-- col28 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_68), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_72), -->
                     <!--     column_alias='listing__ds__extract_year',         -->
                     <!--   )                                                   -->
                     <!-- col29 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_69), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_73), -->
                     <!--     column_alias='listing__ds__extract_quarter',      -->
                     <!--   )                                                   -->
                     <!-- col30 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_70), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_74), -->
                     <!--     column_alias='listing__ds__extract_month',        -->
                     <!--   )                                                   -->
                     <!-- col31 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_71), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_75), -->
                     <!--     column_alias='listing__ds__extract_day',          -->
                     <!--   )                                                   -->
                     <!-- col32 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_72), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_76), -->
                     <!--     column_alias='listing__ds__extract_dow',          -->
                     <!--   )                                                   -->
                     <!-- col33 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_73), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_77), -->
                     <!--     column_alias='listing__ds__extract_doy',          -->
                     <!--   )                                                   -->
                     <!-- col34 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_74), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_78), -->
                     <!--     column_alias='listing__created_at__day',          -->
                     <!--   )                                                   -->
                     <!-- col35 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_75), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_79), -->
                     <!--     column_alias='listing__created_at__week',         -->
                     <!--   )                                                   -->
                     <!-- col36 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_76), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_80), -->
                     <!--     column_alias='listing__created_at__month',        -->
                     <!--   )                                                   -->
                     <!-- col37 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_77), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_81), -->
                     <!--     column_alias='listing__created_at__quarter',      -->
                     <!--   )                                                   -->
                     <!-- col38 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_78), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_82), -->
                     <!--     column_alias='listing__created_at__year',         -->
                     <!--   )                                                   -->
                     <!-- col39 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_79), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_83), -->
                     <!--     column_alias='listing__created_at__extract_year', -->
                     <!--   )                                                   -->
                     <!-- col40 =                                                  -->
                     <!--   SqlSelectColumn(                                       -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_80),    -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_84),    -->
                     <!--     column_alias='listing__created_at__extract_quarter', -->
                     <!--   )                                                      -->
                     <!-- col41 =                                                -->
                     <!--   SqlSelectColumn(                                     -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_81),  -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_85),  -->
                     <!--     column_alias='listing__created_at__extract_month', -->
                     <!--   )                                                    -->
                     <!-- col42 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_82), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_86), -->
                     <!--     column_alias='listing__created_at__extract_day',  -->
                     <!--   )                                                   -->
                     <!-- col43 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_83), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_87), -->
                     <!--     column_alias='listing__created_at__extract_dow',  -->
                     <!--   )                                                   -->
                     <!-- col44 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_84), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_88), -->
                     <!--     column_alias='listing__created_at__extract_doy',  -->
                     <!--   )                                                   -->
                     <!-- col45 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_88), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_92), -->
                     <!--     column_alias='metric_time__day',                  -->
                     <!--   )                                                   -->
                     <!-- col46 =                                                                                     -->
-                    <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_85), column_alias='listing') -->
-                    <!-- col47 = SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_86), column_alias='user') -->
-                    <!-- col48 =                                                                                           -->
-                    <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_87), column_alias='listing__user') -->
+                    <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_89), column_alias='listing') -->
+                    <!-- col47 =                                                                        -->
+                    <!--   SqlSelectColumn(                                                             -->
+                    <!--     expr=SqlAggregateFunctionExpression(node_id=fnc_2, sql_function=COALESCE), -->
+                    <!--     column_alias='user',                                                       -->
+                    <!--   )                                                                            -->
+                    <!-- col48 =                                                                        -->
+                    <!--   SqlSelectColumn(                                                             -->
+                    <!--     expr=SqlAggregateFunctionExpression(node_id=fnc_1, sql_function=COALESCE), -->
+                    <!--     column_alias='listing__user',                                              -->
+                    <!--   )                                                                            -->
                     <!-- col49 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_35), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_39), -->
                     <!--     column_alias='country_latest',                    -->
                     <!--   )                                                   -->
                     <!-- col50 =                                                                                           -->
-                    <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_36), column_alias='is_lux_latest') -->
+                    <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_40), column_alias='is_lux_latest') -->
                     <!-- col51 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_37), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_41), -->
                     <!--     column_alias='capacity_latest',                   -->
                     <!--   )                                                   -->
                     <!-- col52 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_38), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_42), -->
                     <!--     column_alias='listing__country_latest',           -->
                     <!--   )                                                   -->
                     <!-- col53 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_39), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_43), -->
                     <!--     column_alias='listing__is_lux_latest',            -->
                     <!--   )                                                   -->
                     <!-- col54 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_40), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_44), -->
                     <!--     column_alias='listing__capacity_latest',          -->
                     <!--   )                                                   -->
                     <!-- col55 =                                                                                        -->
-                    <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_30), column_alias='__listings') -->
+                    <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_34), column_alias='__listings') -->
                     <!-- col56 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_31), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_35), -->
                     <!--     column_alias='__lux_listings',                    -->
                     <!--   )                                                   -->
                     <!-- col57 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_32), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_36), -->
                     <!--     column_alias='__smallest_listing',                -->
                     <!--   )                                                   -->
                     <!-- col58 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_33), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_37), -->
                     <!--     column_alias='__largest_listing',                 -->
                     <!--   )                                                   -->
                     <!-- col59 =                                               -->
                     <!--   SqlSelectColumn(                                    -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_34), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_38), -->
                     <!--     column_alias='__active_listings',                 -->
                     <!--   )                                                   -->
                     <!-- from_source = SqlSelectStatementNode(node_id=ss_94) -->
