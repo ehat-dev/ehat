@@ -390,6 +390,7 @@ def _create_engine_with_order_dimension(it_helpers: IntegrationTestHelpers, expr
         # Only depends on `EXISTS`, so the 30 from items without an order have a value.
         ("$is_gift AND NOT EXISTS(order__order_notes)", ((True, 19), (False, 76))),
         ("CASE WHEN ($is_gift) = TRUE THEN 1.5 ELSE 0 END", ((1.5, 31), (0, 64))),
+        ("CASE WHEN $is_gift THEN .5 ELSE -1 END", ((0.5, 31), (-1, 64))),
         (
             "CASE WHEN $is_gift THEN 'gift' ELSE CASE WHEN 1 < 2 THEN 'it''s' ELSE '' END END",
             (("gift", 31), ("it's", 64)),
@@ -415,15 +416,23 @@ def test_value_without_order(
     _check_rows(engine, it_helpers.sql_client, ("item_amount",), (), expected_rows, ("order__tested",))
 
 
-def test_comment_in_comment(engine: EhatEngine, it_helpers: IntegrationTestHelpers) -> None:
-    """In BigQuery, this comment ends at the first `*/`. DuckDB can't run it, and ehat leaves it as it is."""
-    expr = "$is_gift /* a /* b */"
+@pytest.mark.parametrize(
+    "expr",
+    (
+        # In BigQuery, this comment ends at the first `*/`.
+        "$is_gift /* a /* b */",
+        # Some warehouses can have a column with this name.
+        "$is_gift OR end < 3",
+    ),
+)
+def test_sql_of_other_warehouses(engine: EhatEngine, it_helpers: IntegrationTestHelpers, expr: str) -> None:
+    """DuckDB can't run these, and ehat leaves them as they are."""
     sql = (
         _create_engine_with_order_dimension(it_helpers, expr)
         .explain(EhatQueryRequest.create(metric_names=("item_amount",), group_by_names=("order__tested",)))
         .sql_statement.sql
     )
-    if "/* a /* b */" not in sql or "COALESCE" in sql:
+    if expr.removeprefix("$is_gift") not in sql or "COALESCE" in sql:
         pytest.fail(f"Expected the `expr` without a value for a missing order in\n{sql}")
 
 
