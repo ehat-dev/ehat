@@ -18,12 +18,12 @@ SELECT
   , booking_value * 0.05 / bookers AS booking_fees_last_week_per_booker_this_week
 FROM (
   SELECT
-    COALESCE(subq_31.metric_time__month, subq_37.metric_time__month) AS metric_time__month
-    , MAX(subq_31.booking_value) AS booking_value
-    , MAX(subq_37.bookers) AS bookers
+    COALESCE(subq_37.metric_time__month, subq_43.metric_time__month) AS metric_time__month
+    , MAX(subq_37.booking_value) AS booking_value
+    , MAX(subq_43.bookers) AS bookers
   FROM (
     SELECT
-      subq_25.metric_time__month AS metric_time__month
+      subq_31.metric_time__month AS metric_time__month
       , SUM(sma_28009_cte.__booking_value) AS booking_value
     FROM (
       SELECT
@@ -34,16 +34,16 @@ FROM (
           ds AS metric_time__day
           , toStartOfMonth(ds) AS metric_time__month
         FROM ***************************.mf_time_spine time_spine_src_28006
-      ) subq_24
+      ) subq_30
       WHERE metric_time__day = '2020-01-01'
-    ) subq_25
+    ) subq_31
     INNER JOIN
       sma_28009_cte
     ON
-      addDays(subq_25.metric_time__day, -7) = sma_28009_cte.metric_time__day
+      addDays(subq_31.metric_time__day, -7) = sma_28009_cte.metric_time__day
     GROUP BY
-      subq_25.metric_time__month
-  ) subq_31
+      subq_31.metric_time__month
+  ) subq_37
   FULL OUTER JOIN (
     SELECT
       metric_time__month
@@ -58,15 +58,15 @@ FROM (
           , metric_time__month
           , __bookers AS bookers
         FROM sma_28009_cte
-      ) subq_33
+      ) subq_39
       WHERE metric_time__day = '2020-01-01'
-    ) subq_34
+    ) subq_40
     GROUP BY
       metric_time__month
-  ) subq_37
+  ) subq_43
   ON
-    subq_31.metric_time__month = subq_37.metric_time__month
+    subq_37.metric_time__month = subq_43.metric_time__month
   GROUP BY
-    COALESCE(subq_31.metric_time__month, subq_37.metric_time__month)
-) subq_38
+    COALESCE(subq_37.metric_time__month, subq_43.metric_time__month)
+) subq_44
 SETTINGS join_use_nulls = 1

@@ -14,62 +14,29 @@ sql_engine: Redshift
 ---
 -- Compute Metrics via Expressions
 -- Write to DataTable
-WITH sma_28009_cte AS (
-  -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
-  SELECT
-    DATE_TRUNC('day', ds) AS metric_time__day
-    , is_instant AS booking__is_instant
-    , booking_value AS __average_booking_value
-    , booking_value AS __max_booking_value
-  FROM ***************************.fct_bookings bookings_source_src_28000
-)
-
 SELECT
-  metric_time__day AS metric_time__day
+  metric_time__day
   , CAST(average_booking_value AS DOUBLE PRECISION) / CAST(NULLIF(max_booking_value, 0) AS DOUBLE PRECISION) AS instant_booking_fraction_of_max_value
 FROM (
-  -- Combine Aggregated Outputs
+  -- Compute Conditional Simple Metrics
   SELECT
-    COALESCE(subq_20.metric_time__day, subq_25.metric_time__day) AS metric_time__day
-    , MAX(subq_20.average_booking_value) AS average_booking_value
-    , MAX(subq_25.max_booking_value) AS max_booking_value
+    metric_time__day
+    , AVG(CASE
+      WHEN booking__is_instant
+        THEN __average_booking_value
+    END) AS average_booking_value
+    , MAX(__max_booking_value) AS max_booking_value
   FROM (
-    -- Constrain Output with WHERE
-    -- Select: ['__average_booking_value', 'metric_time__day']
-    -- Aggregate Inputs for Simple Metrics
-    -- Compute Metrics via Expressions
+    -- Read Elements From Semantic Model 'bookings_source'
+    -- Metric Time Dimension 'ds'
+    -- Select: ['__average_booking_value', '__max_booking_value', 'booking__is_instant', 'metric_time__day']
     SELECT
-      metric_time__day
-      , AVG(average_booking_value) AS average_booking_value
-    FROM (
-      -- Read From CTE For node_id=sma_28009
-      -- Select: ['__average_booking_value', 'booking__is_instant', 'metric_time__day']
-      SELECT
-        metric_time__day
-        , booking__is_instant
-        , __average_booking_value AS average_booking_value
-      FROM sma_28009_cte
-    ) subq_16
-    WHERE booking__is_instant
-    GROUP BY
-      metric_time__day
-  ) subq_20
-  FULL OUTER JOIN (
-    -- Read From CTE For node_id=sma_28009
-    -- Select: ['__max_booking_value', 'metric_time__day']
-    -- Select: ['__max_booking_value', 'metric_time__day']
-    -- Aggregate Inputs for Simple Metrics
-    -- Compute Metrics via Expressions
-    SELECT
-      metric_time__day
-      , MAX(__max_booking_value) AS max_booking_value
-    FROM sma_28009_cte
-    GROUP BY
-      metric_time__day
-  ) subq_25
-  ON
-    subq_20.metric_time__day = subq_25.metric_time__day
+      DATE_TRUNC('day', ds) AS metric_time__day
+      , is_instant AS booking__is_instant
+      , booking_value AS __average_booking_value
+      , booking_value AS __max_booking_value
+    FROM ***************************.fct_bookings bookings_source_src_28000
+  ) subq_17
   GROUP BY
-    COALESCE(subq_20.metric_time__day, subq_25.metric_time__day)
-) subq_26
+    metric_time__day
+) subq_18

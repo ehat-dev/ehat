@@ -37,6 +37,7 @@ def test_conversion_rate(
             metric_specs=(metric_spec,),
             dimension_specs=(dimension_spec,),
         ),
+        optimizations=frozenset(),
     )
 
     convert_and_check(
@@ -74,6 +75,7 @@ def test_conversion_rate_with_window(
             dimension_specs=(dimension_spec,),
             time_dimension_specs=(metric_time_spec,),
         ),
+        optimizations=frozenset(),
     )
 
     convert_and_check(
@@ -100,6 +102,7 @@ def test_conversion_rate_with_no_group_by(
         query_spec=EhatQuerySpec(
             metric_specs=(metric_spec,),
         ),
+        optimizations=frozenset(),
     )
 
     convert_and_check(
@@ -126,6 +129,7 @@ def test_conversion_count_with_no_group_by(
         query_spec=EhatQuerySpec(
             metric_specs=(metric_spec,),
         ),
+        optimizations=frozenset(),
     )
 
     convert_and_check(
@@ -162,6 +166,7 @@ def test_conversion_rate_with_constant_properties(
             dimension_specs=(dimension_spec,),
             time_dimension_specs=(metric_time_spec,),
         ),
+        optimizations=frozenset(),
     )
 
     convert_and_check(
@@ -193,6 +198,7 @@ def test_conversion_metric_join_to_timespine_and_fill_nulls_with_0(
             metric_specs=(metric_spec,),
             time_dimension_specs=(metric_time_spec,),
         ),
+        optimizations=frozenset(),
     )
 
     convert_and_check(

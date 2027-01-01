@@ -6,26 +6,33 @@ sql_engine: Databricks
 ---
 -- Join Self Over Time Range
 -- Select: ['__revenue', 'metric_time__day']
--- Select: ['__revenue', 'metric_time__day']
 -- Aggregate Inputs for Simple Metrics
 -- Compute Metrics via Expressions
 -- Compute Metrics via Expressions
 -- Write to DataTable
 SELECT
-  subq_12.metric_time__day AS metric_time__day
-  , SUM(revenue_src_28000.revenue) AS revenue_all_time
+  subq_14.metric_time__day AS metric_time__day
+  , SUM(subq_13.__revenue) AS revenue_all_time
 FROM (
   -- Read From Time Spine 'mf_time_spine'
   SELECT
     ds AS metric_time__day
-  FROM ***************************.mf_time_spine subq_13
+  FROM ***************************.mf_time_spine subq_15
   WHERE ds BETWEEN '2020-01-01' AND '2020-01-01'
-) subq_12
-INNER JOIN
-  ***************************.fct_revenue revenue_src_28000
+) subq_14
+INNER JOIN (
+  -- Read Elements From Semantic Model 'revenue'
+  -- Metric Time Dimension 'ds'
+  -- Select: ['__revenue', 'metric_time__day']
+  -- Aggregate Inputs for Simple Metrics
+  SELECT
+    DATE_TRUNC('day', created_at) AS metric_time__day
+    , SUM(revenue) AS __revenue
+  FROM ***************************.fct_revenue revenue_src_28000
+  GROUP BY
+    DATE_TRUNC('day', created_at)
+) subq_13
 ON
-  (
-    DATE_TRUNC('day', revenue_src_28000.created_at) <= subq_12.metric_time__day
-  )
+  (subq_13.metric_time__day <= subq_14.metric_time__day)
 GROUP BY
-  subq_12.metric_time__day
+  subq_14.metric_time__day

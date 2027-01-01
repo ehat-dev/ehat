@@ -679,8 +679,8 @@ class CumulativePreAggregationOptimizer(
                 if not is_pushable:
                     post_join_targets.append(target)
                 elif first_post_idx is not None and idx > first_post_idx:
-                    # Moving a join target before an earlier post-range target would change default
-                    # LEGACY_TYPE_GROUPED column ordering if any of its specs appear in `outer_selector`.
+                    # Moving a join target before an earlier post-range target would change the
+                    # generated column order if any of its specs appear in `outer_selector`.
                     target_dataset = self._working_resolver.get_output_data_set(target.join_node)
                     # Determine output specs contributed by this join target (entity-linked with `join_on_entity`).
                     contributed_to_outer = False

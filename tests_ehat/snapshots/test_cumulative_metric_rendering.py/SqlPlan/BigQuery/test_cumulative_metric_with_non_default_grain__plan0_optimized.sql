@@ -21,26 +21,35 @@ FROM (
   FROM (
     -- Join Self Over Time Range
     -- Select: ['__revenue', 'metric_time__week', 'metric_time__day']
-    -- Select: ['__revenue', 'metric_time__week', 'metric_time__day']
     -- Aggregate Inputs for Simple Metrics
     -- Compute Metrics via Expressions
     -- Compute Metrics via Expressions
     SELECT
-      subq_15.ds AS metric_time__day
-      , TIMESTAMP_TRUNC(subq_15.ds, isoweek) AS metric_time__week
-      , SUM(revenue_src_28000.revenue) AS revenue_all_time
-    FROM ***************************.mf_time_spine subq_15
-    INNER JOIN
-      ***************************.fct_revenue revenue_src_28000
+      subq_17.ds AS metric_time__day
+      , TIMESTAMP_TRUNC(subq_17.ds, isoweek) AS metric_time__week
+      , SUM(subq_15.__revenue) AS revenue_all_time
+    FROM ***************************.mf_time_spine subq_17
+    INNER JOIN (
+      -- Read Elements From Semantic Model 'revenue'
+      -- Metric Time Dimension 'ds'
+      -- Select: ['__revenue', 'metric_time__week', 'metric_time__day']
+      -- Aggregate Inputs for Simple Metrics
+      SELECT
+        TIMESTAMP_TRUNC(created_at, day) AS metric_time__day
+        , TIMESTAMP_TRUNC(created_at, isoweek) AS metric_time__week
+        , SUM(revenue) AS __revenue
+      FROM ***************************.fct_revenue revenue_src_28000
+      GROUP BY
+        metric_time__day
+        , metric_time__week
+    ) subq_15
     ON
-      (
-        TIMESTAMP_TRUNC(revenue_src_28000.created_at, day) <= subq_15.ds
-      )
+      (subq_15.metric_time__day <= subq_17.ds)
     GROUP BY
       metric_time__day
       , metric_time__week
-  ) subq_21
-) subq_22
+  ) subq_22
+) subq_23
 GROUP BY
   metric_time__week
   , revenue_all_time

@@ -72,11 +72,11 @@ def measure_compilation_performance(
             is_distinct_values_plan = not query_spec.metric_specs
             if is_distinct_values_plan:
                 optimized_plan = dataflow_plan_builder.build_plan_for_distinct_values(
-                    query_spec, optimizations=DataflowPlanOptimization.enabled_optimizations()
+                    query_spec, optimizations=DataflowPlanOptimization.all_optimizations()
                 )
             else:
                 optimized_plan = dataflow_plan_builder.build_plan(
-                    query_spec, optimizations=DataflowPlanOptimization.enabled_optimizations()
+                    query_spec, optimizations=DataflowPlanOptimization.all_optimizations()
                 )
             _ = dataflow_to_sql_converter.convert_to_sql_plan(
                 sql_engine_type=sql_client.sql_engine_type,

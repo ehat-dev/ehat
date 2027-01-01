@@ -125,7 +125,9 @@ def test_nested_cte(
         metric_names=["metric_level_1_index_0", "metric_level_1_index_1"],
         group_by_names=["metric_time"],
     )
-    dataflow_plan = engine_test_fixture.dataflow_plan_builder.build_plan(parse_result.query_spec)
+    dataflow_plan = engine_test_fixture.dataflow_plan_builder.build_plan(
+        parse_result.query_spec, optimizations=frozenset()
+    )
     common_nodes = DataflowPlanAnalyzer.find_common_branches(dataflow_plan)
 
     convert_and_check(

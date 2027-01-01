@@ -439,7 +439,7 @@ def test_combined_cumulative_fill(
 @pytest.mark.duckdb_only
 @pytest.mark.parametrize(
     "optimizations",
-    [DataflowPlanOptimization.enabled_optimizations(), DataflowPlanOptimization.all_optimizations()],
+    [frozenset((DataflowPlanOptimization.SOURCE_SCAN,)), DataflowPlanOptimization.all_optimizations()],
     ids=["depth_first", "pass_through"],
 )
 def test_filled_calendar_mixed_filter(

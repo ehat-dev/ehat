@@ -39,6 +39,7 @@ def test_metric_time_only(
                 ),
             ),
         ),
+        optimizations=frozenset(),
     )
 
     convert_and_check(
@@ -68,6 +69,7 @@ def test_metric_time_quarter_alone(  # noqa: D103
                 ),
             ),
         ),
+        optimizations=frozenset(),
     )
 
     convert_and_check(
@@ -94,7 +96,8 @@ def test_metric_time_with_other_dimensions(  # noqa: D103
                 DimensionSpec(element_name="home_state_latest", entity_links=(EntityReference("user"),)),
                 DimensionSpec(element_name="is_lux_latest", entity_links=(EntityReference("listing"),)),
             ),
-        )
+        ),
+        optimizations=frozenset(),
     )
 
     convert_and_check(
@@ -124,7 +127,8 @@ def test_dimensions_with_time_constraint(  # noqa: D103
             time_range_constraint=TimeRangeConstraint(
                 start_time=datetime.datetime(2020, 1, 1), end_time=datetime.datetime(2020, 1, 3)
             ),
-        )
+        ),
+        optimizations=frozenset(),
     )
 
     convert_and_check(

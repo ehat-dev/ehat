@@ -2,9 +2,9 @@ test_name: test_nested_offsets
 test_filename: test_derived_metric_rendering.py
 sql_engine: ClickHouse
 ---
-WITH rss_28018_cte AS (
+WITH pfe_9_cte AS (
   SELECT
-    ds AS ds__day
+    ds AS metric_time__day
   FROM ***************************.mf_time_spine time_spine_src_28006
 )
 
@@ -13,18 +13,18 @@ SELECT
   , 2 * bookings_offset_once AS bookings_offset_twice
 FROM (
   SELECT
-    rss_28018_cte.ds__day AS metric_time__day
+    pfe_9_cte.metric_time__day AS metric_time__day
     , subq_29.bookings_offset_once AS bookings_offset_once
-  FROM rss_28018_cte
+  FROM pfe_9_cte
   INNER JOIN (
     SELECT
       metric_time__day
       , 2 * bookings AS bookings_offset_once
     FROM (
       SELECT
-        rss_28018_cte.ds__day AS metric_time__day
+        pfe_9_cte.metric_time__day AS metric_time__day
         , subq_22.__bookings AS bookings
-      FROM rss_28018_cte
+      FROM pfe_9_cte
       INNER JOIN (
         SELECT
           metric_time__day
@@ -39,10 +39,10 @@ FROM (
           metric_time__day
       ) subq_22
       ON
-        addDays(rss_28018_cte.ds__day, -5) = subq_22.metric_time__day
+        addDays(pfe_9_cte.metric_time__day, -5) = subq_22.metric_time__day
     ) subq_28
   ) subq_29
   ON
-    addDays(rss_28018_cte.ds__day, -2) = subq_29.metric_time__day
-) subq_34
+    addDays(pfe_9_cte.metric_time__day, -2) = subq_29.metric_time__day
+) subq_31
 SETTINGS join_use_nulls = 1

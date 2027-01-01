@@ -141,9 +141,9 @@ Query for a nested time offset metric filtered by listing, grouped only by metri
     │       │ )                                                       │                                             │
     └───────┴─────────────────────────────────────────────────────────┴─────────────────────────────────────────────┘
   SQL:
-    WITH rss_28018_cte AS (
+    WITH pfe_3_cte AS (
       SELECT
-        ds AS ds__day
+        ds AS metric_time__day
       FROM ***************************.mf_time_spine time_spine_src_28006
     )
 
@@ -152,18 +152,18 @@ Query for a nested time offset metric filtered by listing, grouped only by metri
       , 2 * bookings_offset_once AS bookings_offset_twice
     FROM (
       SELECT
-        rss_28018_cte.ds__day AS metric_time__day
+        pfe_3_cte.metric_time__day AS metric_time__day
         , subq_12.bookings_offset_once AS bookings_offset_once
-      FROM rss_28018_cte
+      FROM pfe_3_cte
       INNER JOIN (
         SELECT
           metric_time__day
           , 2 * bookings AS bookings_offset_once
         FROM (
           SELECT
-            rss_28018_cte.ds__day AS metric_time__day
+            pfe_3_cte.metric_time__day AS metric_time__day
             , subq_5.__bookings AS bookings
-          FROM rss_28018_cte
+          FROM pfe_3_cte
           INNER JOIN (
             SELECT
               metric_time__day
@@ -180,9 +180,9 @@ Query for a nested time offset metric filtered by listing, grouped only by metri
               metric_time__day
           ) subq_5
           ON
-            rss_28018_cte.ds__day - INTERVAL 5 day = subq_5.metric_time__day
+            pfe_3_cte.metric_time__day - INTERVAL 5 day = subq_5.metric_time__day
         ) subq_11
       ) subq_12
       ON
-        rss_28018_cte.ds__day - INTERVAL 2 day = subq_12.metric_time__day
-    ) subq_17
+        pfe_3_cte.metric_time__day - INTERVAL 2 day = subq_12.metric_time__day
+    ) subq_14

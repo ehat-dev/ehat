@@ -15,9 +15,9 @@ SELECT
   , bookings - bookings_2_weeks_ago AS bookings_growth_2_weeks
 FROM (
   SELECT
-    COALESCE(subq_23.metric_time__extract_dow, subq_33.metric_time__extract_dow) AS metric_time__extract_dow
-    , MAX(subq_23.bookings) AS bookings
-    , MAX(subq_33.bookings_2_weeks_ago) AS bookings_2_weeks_ago
+    COALESCE(subq_28.metric_time__extract_dow, subq_38.metric_time__extract_dow) AS metric_time__extract_dow
+    , MAX(subq_28.bookings) AS bookings
+    , MAX(subq_38.bookings_2_weeks_ago) AS bookings_2_weeks_ago
   FROM (
     SELECT
       metric_time__extract_dow
@@ -25,7 +25,7 @@ FROM (
     FROM sma_28009_cte
     GROUP BY
       metric_time__extract_dow
-  ) subq_23
+  ) subq_28
   FULL OUTER JOIN (
     SELECT
       toDayOfWeek(time_spine_src_28006.ds, 0) AS metric_time__extract_dow
@@ -37,10 +37,10 @@ FROM (
       addDays(time_spine_src_28006.ds, -14) = sma_28009_cte.metric_time__day
     GROUP BY
       toDayOfWeek(time_spine_src_28006.ds, 0)
-  ) subq_33
+  ) subq_38
   ON
-    subq_23.metric_time__extract_dow = subq_33.metric_time__extract_dow
+    subq_28.metric_time__extract_dow = subq_38.metric_time__extract_dow
   GROUP BY
-    COALESCE(subq_23.metric_time__extract_dow, subq_33.metric_time__extract_dow)
-) subq_34
+    COALESCE(subq_28.metric_time__extract_dow, subq_38.metric_time__extract_dow)
+) subq_39
 SETTINGS join_use_nulls = 1

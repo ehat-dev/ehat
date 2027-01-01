@@ -171,7 +171,8 @@ def test_simple_query_with_metric_time_dimension(
             ),
             dimension_specs=(),
             time_dimension_specs=(MTD_SPEC_DAY,),
-        )
+        ),
+        optimizations=frozenset(),
     )
 
     convert_and_check(

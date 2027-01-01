@@ -56,7 +56,8 @@ def test_simple_plan(
                     entity_links=(EntityReference("booking"),),
                 ),
             ),
-        )
+        ),
+        optimizations=frozenset(),
     )
 
     assert_plan_snapshot_text_equal(
@@ -89,7 +90,8 @@ def test_primary_entity_dimension(
                     entity_links=(EntityReference(element_name="booking"),),
                 ),
             ),
-        )
+        ),
+        optimizations=frozenset(),
     )
 
     assert_plan_snapshot_text_equal(
@@ -126,7 +128,8 @@ def test_joined_plan(
                     entity_links=(EntityReference(element_name="listing"),),
                 ),
             ),
-        )
+        ),
+        optimizations=frozenset(),
     )
 
     assert_plan_snapshot_text_equal(
@@ -164,7 +167,8 @@ def test_order_by_plan(
                     descending=True,
                 ),
             ),
-        )
+        ),
+        optimizations=frozenset(),
     )
 
     assert_plan_snapshot_text_equal(
@@ -193,7 +197,8 @@ def test_limit_rows_plan(
             metric_specs=(MetricSpec.create(element_name="bookings"),),
             time_dimension_specs=(MTD_SPEC_DAY,),
             limit=1,
-        )
+        ),
+        optimizations=frozenset(),
     )
 
     assert_plan_snapshot_text_equal(
@@ -213,9 +218,12 @@ def test_limit_rows_plan(
 def test_limit_zero_node_description(dataflow_plan_builder: DataflowPlanBuilder) -> None:
     """The plan description includes a supplied zero limit and omits an absent one."""
     bookings = MetricSpec.create(element_name="bookings")
-    zero_limit = dataflow_plan_builder.build_plan(EhatQuerySpec(metric_specs=(bookings,), limit=0))
+    zero_limit = dataflow_plan_builder.build_plan(
+        EhatQuerySpec(metric_specs=(bookings,), limit=0), optimizations=frozenset()
+    )
     order_only = dataflow_plan_builder.build_plan(
-        EhatQuerySpec(metric_specs=(bookings,), order_by_specs=(OrderBySpec(instance_spec=bookings, descending=True),))
+        EhatQuerySpec(metric_specs=(bookings,), order_by_specs=(OrderBySpec(instance_spec=bookings, descending=True),)),
+        optimizations=frozenset(),
     )
 
     assert zero_limit.sink_node.parent_nodes[0].description == "Order By [] Limit 0"
@@ -239,7 +247,8 @@ def test_multiple_metrics_plan(
                 ),
             ),
             time_dimension_specs=(MTD_SPEC_DAY,),
-        )
+        ),
+        optimizations=frozenset(),
     )
 
     assert_plan_snapshot_text_equal(
@@ -273,7 +282,8 @@ def test_single_semantic_model_ratio_metrics_plan(
                 ),
             ),
             time_dimension_specs=(MTD_SPEC_DAY,),
-        )
+        ),
+        optimizations=frozenset(),
     )
 
     assert_plan_snapshot_text_equal(
@@ -307,7 +317,8 @@ def test_multi_semantic_model_ratio_metrics_plan(
                 ),
             ),
             time_dimension_specs=(MTD_SPEC_DAY,),
-        )
+        ),
+        optimizations=frozenset(),
     )
 
     assert_plan_snapshot_text_equal(
@@ -343,7 +354,8 @@ def test_multihop_join_plan(
                     ),
                 ),
             ),
-        )
+        ),
+        optimizations=frozenset(),
     )
 
     assert_plan_snapshot_text_equal(
@@ -374,7 +386,7 @@ def test_where_constrained_plan(
         group_by_names=("booking__is_instant",),
         where_constraint_strs=["{{ Dimension('listing__country_latest') }} = 'us'"],
     ).query_spec
-    dataflow_plan = dataflow_plan_builder.build_plan(query_spec)
+    dataflow_plan = dataflow_plan_builder.build_plan(query_spec, optimizations=frozenset())
 
     assert_plan_snapshot_text_equal(
         request=request,
@@ -403,7 +415,7 @@ def test_where_constrained_plan_time_dimension(
         group_by_names=("booking__is_instant",),
         where_constraint_strs=["{{ TimeDimension('metric_time', 'day') }} >= '2020-01-01'"],
     ).query_spec
-    dataflow_plan = dataflow_plan_builder.build_plan(query_spec)
+    dataflow_plan = dataflow_plan_builder.build_plan(query_spec, optimizations=frozenset())
 
     assert_plan_snapshot_text_equal(
         request=request,
@@ -433,7 +445,7 @@ def test_where_constrained_with_common_linkable_plan(
         group_by_names=("listing__country_latest",),
         where_constraint_strs=["{{ Dimension('listing__country_latest') }} = 'us'"],
     ).query_spec
-    dataflow_plan = dataflow_plan_builder.build_plan(query_spec)
+    dataflow_plan = dataflow_plan_builder.build_plan(query_spec, optimizations=frozenset())
 
     assert_plan_snapshot_text_equal(
         request=request,
@@ -468,7 +480,8 @@ def test_multihop_join_plan_ambiguous_dim(
                         ),
                     ),
                 ),
-            )
+            ),
+            optimizations=frozenset(),
         )
 
 
@@ -484,7 +497,8 @@ def test_cumulative_metric_with_window(
             metric_specs=(MetricSpec.create(element_name="trailing_2_months_revenue"),),
             dimension_specs=(),
             time_dimension_specs=(MTD_SPEC_DAY,),
-        )
+        ),
+        optimizations=frozenset(),
     )
 
     assert_plan_snapshot_text_equal(
@@ -512,7 +526,8 @@ def test_cumulative_metric_no_window_or_grain_with_metric_time(  # noqa: D103
             metric_specs=(MetricSpec.create(element_name="revenue_all_time"),),
             dimension_specs=(),
             time_dimension_specs=(MTD_SPEC_DAY,),
-        )
+        ),
+        optimizations=frozenset(),
     )
 
     assert_plan_snapshot_text_equal(
@@ -540,7 +555,8 @@ def test_cumulative_metric_no_window_or_grain_without_metric_time(  # noqa: D103
             metric_specs=(MetricSpec.create(element_name="revenue_all_time"),),
             dimension_specs=(),
             time_dimension_specs=(),
-        )
+        ),
+        optimizations=frozenset(),
     )
 
     assert_plan_snapshot_text_equal(
@@ -572,7 +588,7 @@ def test_distinct_values_plan(
         order_by_names=("-listing__country_latest",),
         limit=100,
     ).query_spec
-    dataflow_plan = dataflow_plan_builder.build_plan_for_distinct_values(query_spec)
+    dataflow_plan = dataflow_plan_builder.build_plan_for_distinct_values(query_spec, optimizations=frozenset())
 
     assert_plan_snapshot_text_equal(
         request=request,
@@ -602,7 +618,7 @@ def test_distinct_values_plan_with_join(
         order_by_names=("-listing__is_lux_latest",),
         limit=100,
     ).query_spec
-    dataflow_plan = dataflow_plan_builder.build_plan_for_distinct_values(query_spec)
+    dataflow_plan = dataflow_plan_builder.build_plan_for_distinct_values(query_spec, optimizations=frozenset())
 
     assert_plan_snapshot_text_equal(
         request=request,
@@ -630,7 +646,7 @@ def test_simple_metric_constraint_plan(
         metric_names=("lux_booking_value_rate_expr",),
         group_by_names=(METRIC_TIME_ELEMENT_NAME,),
     ).query_spec
-    dataflow_plan = dataflow_plan_builder.build_plan(query_spec)
+    dataflow_plan = dataflow_plan_builder.build_plan(query_spec, optimizations=frozenset())
 
     assert_plan_snapshot_text_equal(
         request=request,
@@ -658,7 +674,7 @@ def test_simple_metric_constraint_with_reused_simple_metric_plan(
         metric_names=("instant_booking_value_ratio",),
         group_by_names=(METRIC_TIME_ELEMENT_NAME,),
     ).query_spec
-    dataflow_plan = dataflow_plan_builder.build_plan(query_spec)
+    dataflow_plan = dataflow_plan_builder.build_plan(query_spec, optimizations=frozenset())
 
     assert_plan_snapshot_text_equal(
         request=request,
@@ -688,7 +704,8 @@ def test_common_semantic_model(
                 MTD_SPEC_DAY,
                 DimensionSpec(element_name="country_latest", entity_links=(EntityReference("listing"),)),
             ),
-        )
+        ),
+        optimizations=frozenset(),
     )
 
     assert_plan_snapshot_text_equal(
@@ -716,7 +733,8 @@ def test_derived_metric_offset_window(
         EhatQuerySpec(
             metric_specs=(MetricSpec.create(element_name="bookings_5_day_lag"),),
             time_dimension_specs=(MTD_SPEC_DAY,),
-        )
+        ),
+        optimizations=frozenset(),
     )
 
     assert_plan_snapshot_text_equal(
@@ -744,7 +762,8 @@ def test_derived_metric_offset_to_grain(
         EhatQuerySpec(
             metric_specs=(MetricSpec.create(element_name="bookings_growth_since_start_of_month"),),
             time_dimension_specs=(MTD_SPEC_DAY,),
-        )
+        ),
+        optimizations=frozenset(),
     )
 
     assert_plan_snapshot_text_equal(
@@ -770,7 +789,8 @@ def test_derived_metric_offset_with_granularity(  # noqa: D103
     dataflow_plan = dataflow_plan_builder.build_plan(
         EhatQuerySpec(
             metric_specs=(MetricSpec.create(element_name="bookings_5_day_lag"),), time_dimension_specs=(MTD_SPEC_MONTH,)
-        )
+        ),
+        optimizations=frozenset(),
     )
 
     assert_plan_snapshot_text_equal(
@@ -797,7 +817,8 @@ def test_derived_offset_cumulative_metric(  # noqa: D103
         EhatQuerySpec(
             metric_specs=(MetricSpec.create(element_name="every_2_days_bookers_2_days_ago"),),
             time_dimension_specs=(MTD_SPEC_DAY,),
-        )
+        ),
+        optimizations=frozenset(),
     )
 
     assert_plan_snapshot_text_equal(
@@ -823,7 +844,8 @@ def test_join_to_time_spine_with_metric_time(  # noqa: D103
         EhatQuerySpec(
             metric_specs=(MetricSpec.create(element_name="bookings_fill_nulls_with_0"),),
             time_dimension_specs=(MTD_SPEC_DAY,),
-        )
+        ),
+        optimizations=frozenset(),
     )
 
     assert_plan_snapshot_text_equal(
@@ -849,7 +871,8 @@ def test_join_to_time_spine_derived_metric(  # noqa: D103
         EhatQuerySpec(
             metric_specs=(MetricSpec.create(element_name="bookings_growth_2_weeks_fill_nulls_with_0"),),
             time_dimension_specs=(MTD_SPEC_DAY,),
-        )
+        ),
+        optimizations=frozenset(),
     )
 
     assert_plan_snapshot_text_equal(
@@ -881,7 +904,8 @@ def test_join_to_time_spine_with_non_metric_time(  # noqa: D103
                     time_granularity=ExpandedTimeGranularity.from_time_granularity(TimeGranularity.DAY),
                 ),
             ),
-        )
+        ),
+        optimizations=frozenset(),
     )
 
     assert_plan_snapshot_text_equal(
@@ -904,7 +928,8 @@ def test_dont_join_to_time_spine_if_no_time_dimension_requested(  # noqa: D103
     dataflow_plan_builder: DataflowPlanBuilder,
 ) -> None:
     dataflow_plan = dataflow_plan_builder.build_plan(
-        EhatQuerySpec(metric_specs=(MetricSpec.create(element_name="bookings_fill_nulls_with_0"),))
+        EhatQuerySpec(metric_specs=(MetricSpec.create(element_name="bookings_fill_nulls_with_0"),)),
+        optimizations=frozenset(),
     )
 
     assert_plan_snapshot_text_equal(
@@ -930,7 +955,8 @@ def test_nested_derived_metric_with_outer_offset(  # noqa: D103
         EhatQuerySpec(
             metric_specs=(MetricSpec.create(element_name="bookings_offset_twice"),),
             time_dimension_specs=(MTD_SPEC_DAY,),
-        )
+        ),
+        optimizations=frozenset(),
     )
 
     assert_plan_snapshot_text_equal(
@@ -959,7 +985,8 @@ def test_min_max_only_categorical(
                 DimensionSpec(element_name="country_latest", entity_links=(EntityReference(element_name="listing"),)),
             ),
             min_max_only=True,
-        )
+        ),
+        optimizations=frozenset(),
     )
 
     assert_plan_snapshot_text_equal(
@@ -992,7 +1019,8 @@ def test_min_max_only_time(
                 ),
             ),
             min_max_only=True,
-        )
+        ),
+        optimizations=frozenset(),
     )
 
     assert_plan_snapshot_text_equal(
@@ -1015,7 +1043,7 @@ def test_metric_time_only(  # noqa: D103
     dataflow_plan_builder: DataflowPlanBuilder,
 ) -> None:
     dataflow_plan = dataflow_plan_builder.build_plan_for_distinct_values(
-        EhatQuerySpec(time_dimension_specs=(MTD_SPEC_DAY,))
+        EhatQuerySpec(time_dimension_specs=(MTD_SPEC_DAY,)), optimizations=frozenset()
     )
 
     assert_plan_snapshot_text_equal(
@@ -1038,7 +1066,7 @@ def test_metric_time_quarter(  # noqa: D103
     dataflow_plan_builder: DataflowPlanBuilder,
 ) -> None:
     dataflow_plan = dataflow_plan_builder.build_plan_for_distinct_values(
-        EhatQuerySpec(time_dimension_specs=(MTD_SPEC_QUARTER,))
+        EhatQuerySpec(time_dimension_specs=(MTD_SPEC_QUARTER,)), optimizations=frozenset()
     )
 
     assert_plan_snapshot_text_equal(
@@ -1067,7 +1095,8 @@ def test_metric_time_with_other_dimensions(  # noqa: D103
                 DimensionSpec(element_name="home_state_latest", entity_links=(EntityReference("user"),)),
                 DimensionSpec(element_name="is_lux_latest", entity_links=(EntityReference("listing"),)),
             ),
-        )
+        ),
+        optimizations=frozenset(),
     )
 
     assert_plan_snapshot_text_equal(
@@ -1096,7 +1125,8 @@ def test_dimensions_with_time_constraint(  # noqa: D103
             time_range_constraint=TimeRangeConstraint(
                 start_time=datetime.datetime(2020, 1, 1), end_time=datetime.datetime(2020, 1, 3)
             ),
-        )
+        ),
+        optimizations=frozenset(),
     )
 
     assert_plan_snapshot_text_equal(
@@ -1129,7 +1159,8 @@ def test_min_max_only_time_year(
                 ),
             ),
             min_max_only=True,
-        )
+        ),
+        optimizations=frozenset(),
     )
 
     assert_plan_snapshot_text_equal(
@@ -1156,7 +1187,8 @@ def test_min_max_metric_time(
         query_spec=EhatQuerySpec(
             time_dimension_specs=(MTD_SPEC_DAY,),
             min_max_only=True,
-        )
+        ),
+        optimizations=frozenset(),
     )
 
     assert_plan_snapshot_text_equal(
@@ -1183,7 +1215,8 @@ def test_min_max_metric_time_week(
         query_spec=EhatQuerySpec(
             time_dimension_specs=(MTD_SPEC_WEEK,),
             min_max_only=True,
-        )
+        ),
+        optimizations=frozenset(),
     )
 
     assert_plan_snapshot_text_equal(
@@ -1217,7 +1250,7 @@ def test_join_to_time_spine_with_filters(
         time_constraint_start=datetime.datetime(2020, 1, 3),
         time_constraint_end=datetime.datetime(2020, 1, 5),
     ).query_spec
-    dataflow_plan = dataflow_plan_builder.build_plan(query_spec)
+    dataflow_plan = dataflow_plan_builder.build_plan(query_spec, optimizations=frozenset())
 
     assert_plan_snapshot_text_equal(
         request=request,
@@ -1248,7 +1281,7 @@ def test_offset_window_metric_filter_and_query_have_different_granularities(
             PydanticWhereFilter(where_sql_template=("{{ TimeDimension('metric_time', 'day') }} = '2020-01-01'"))
         ],
     ).query_spec
-    dataflow_plan = dataflow_plan_builder.build_plan(query_spec)
+    dataflow_plan = dataflow_plan_builder.build_plan(query_spec, optimizations=frozenset())
 
     assert_plan_snapshot_text_equal(
         request=request,
@@ -1279,7 +1312,7 @@ def test_offset_to_grain_metric_filter_and_query_have_different_granularities(
             PydanticWhereFilter(where_sql_template=("{{ TimeDimension('metric_time', 'day') }} = '2020-01-01'"))
         ],
     ).query_spec
-    dataflow_plan = dataflow_plan_builder.build_plan(query_spec)
+    dataflow_plan = dataflow_plan_builder.build_plan(query_spec, optimizations=frozenset())
 
     assert_plan_snapshot_text_equal(
         request=request,
@@ -1306,7 +1339,7 @@ def test_metric_in_query_where_filter(
     query_spec = query_parser.parse_and_validate_query(
         metric_names=("listings",), where_constraint_strs=["{{ Metric('bookings', ['listing'])}} > 2"]
     ).query_spec
-    dataflow_plan = dataflow_plan_builder.build_plan(query_spec)
+    dataflow_plan = dataflow_plan_builder.build_plan(query_spec, optimizations=frozenset())
 
     assert_plan_snapshot_text_equal(
         request=request,
@@ -1333,7 +1366,7 @@ def test_metric_in_metric_where_filter(
     query_spec = query_parser.parse_and_validate_query(
         metric_names=("active_listings",),
     ).query_spec
-    dataflow_plan = dataflow_plan_builder.build_plan(query_spec)
+    dataflow_plan = dataflow_plan_builder.build_plan(query_spec, optimizations=frozenset())
 
     assert_plan_snapshot_text_equal(
         request=request,
@@ -1374,7 +1407,7 @@ def test_all_available_metric_filters(
                 )
             ],
         ).query_spec
-        dataflow_plan_builder.build_plan(query_spec)
+        dataflow_plan_builder.build_plan(query_spec, optimizations=frozenset())
 
 
 def test_cumulative_metric_with_non_default_grain(
@@ -1388,7 +1421,7 @@ def test_cumulative_metric_with_non_default_grain(
     query_spec = query_parser.parse_and_validate_query(
         metric_names=("trailing_2_months_revenue",), group_by_names=("metric_time__year",)
     ).query_spec
-    dataflow_plan = dataflow_plan_builder.build_plan(query_spec)
+    dataflow_plan = dataflow_plan_builder.build_plan(query_spec, optimizations=frozenset())
 
     assert_plan_snapshot_text_equal(
         request=request,
@@ -1415,7 +1448,7 @@ def test_derived_cumulative_metric_with_non_default_grain(
     query_spec = query_parser.parse_and_validate_query(
         metric_names=("trailing_2_months_revenue_sub_10",), group_by_names=("metric_time__month",)
     ).query_spec
-    dataflow_plan = dataflow_plan_builder.build_plan(query_spec)
+    dataflow_plan = dataflow_plan_builder.build_plan(query_spec, optimizations=frozenset())
 
     assert_plan_snapshot_text_equal(
         request=request,
