@@ -698,6 +698,31 @@ def test_queried_models(engine: EhatEngine) -> None:
             pytest.fail(f"Expected {expected_models}, got {models}")
 
 
+_CLICKHOUSE_SETTING = ", single_join_prefer_left_table = 0"
+
+
+def _render_sql(
+    engine: EhatEngine,
+    renderer: DefaultSqlPlanRenderer,
+    level: SqlOptimizationLevel,
+    metric_name: str,
+    group_by_name: str,
+) -> str:
+    """The SQL is planned for the engine of the renderer, as the optimizers aren't the same for all."""
+    sql_engine_type = renderer.EXPR_RENDERER.sql_engine
+    if sql_engine_type is None:
+        pytest.fail(f"{renderer} has no engine")
+    dataflow_plan = engine.explain(
+        EhatQueryRequest.create(metric_names=(metric_name,), group_by_names=(group_by_name,))
+    ).dataflow_plan
+    sql_plan = engine._to_sql_plan_converter.convert_to_sql_plan(
+        sql_engine_type=sql_engine_type,
+        optimization_level=level,
+        dataflow_plan_node=dataflow_plan.sink_node,
+    ).sql_plan
+    return renderer.render_sql_plan(sql_plan).sql
+
+
 @pytest.mark.parametrize(
     "renderer",
     (
@@ -714,30 +739,25 @@ def test_queried_models(engine: EhatEngine) -> None:
 @pytest.mark.parametrize("level", (SqlOptimizationLevel.O0, SqlOptimizationLevel.O5))
 def test_rendered_sql(engine: EhatEngine, renderer: DefaultSqlPlanRenderer, level: SqlOptimizationLevel) -> None:
     """All engines get the order of NULLs without `NULLS LAST`, and quotes for SQL words. Only DuckDB can run here."""
-    sql_engine_type = renderer.EXPR_RENDERER.sql_engine
-    if sql_engine_type is None:
-        pytest.fail(f"{renderer} has no engine")
     for dimension_name, pattern in (
         ("latest_status", r"([`\"])order\1 IS NOT NULL"),
         ("latest_status", r"([`\"])order\1 AS ehat__lookup_key"),
         ("main_contact", r"([`\"])type\1 = 'main'"),
     ):
-        dataflow_plan = engine.explain(
-            EhatQueryRequest.create(metric_names=("revenue",), group_by_names=(f"order__{dimension_name}",))
-        ).dataflow_plan
-        # The optimizers aren't the same for all engines.
-        sql_plan = engine._to_sql_plan_converter.convert_to_sql_plan(
-            sql_engine_type=sql_engine_type,
-            optimization_level=level,
-            dataflow_plan_node=dataflow_plan.sink_node,
-        ).sql_plan
-        sql = renderer.render_sql_plan(sql_plan).sql
+        sql = _render_sql(engine, renderer, level, "revenue", f"order__{dimension_name}")
         order_pattern = (
             r"ORDER BY\s+CASE\s+WHEN \S*ehat__order IS NULL\s+THEN 1\s+ELSE 0\s+END ASC"
             r"\s*, \S*ehat__order DESC\s*, \S*ehat__key_0 DESC\s+\)"
         )
-        if (", single_join_prefer_left_table = 0" in sql) is not (sql_engine_type is SqlEngine.CLICKHOUSE):
+        if (_CLICKHOUSE_SETTING in sql) is not (renderer.EXPR_RENDERER.sql_engine is SqlEngine.CLICKHOUSE):
             pytest.fail(f"Expected the setting only for ClickHouse in\n{sql}")
         for expected_pattern in (r"ROW_NUMBER\(\) OVER \(", order_pattern, pattern):
             if re.search(expected_pattern, sql, re.IGNORECASE) is None:
                 pytest.fail(f"Expected {expected_pattern} in\n{sql}")
+
+
+def test_clickhouse_setting_is_only_for_lookups(engine: EhatEngine) -> None:
+    """The SQL of a query without a lookup doesn't change, also if it has a join. At O0, unused lookups stay."""
+    sql = _render_sql(engine, ClickHouseSqlPlanRenderer(), SqlOptimizationLevel.O5, "items", "order__status")
+    if "JOIN" not in sql or _CLICKHOUSE_SETTING in sql:
+        pytest.fail(f"Expected a join without the setting in\n{sql}")
