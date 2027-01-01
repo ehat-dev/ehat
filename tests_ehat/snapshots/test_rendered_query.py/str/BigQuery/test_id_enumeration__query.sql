@@ -9,40 +9,30 @@ SELECT
   , MAX(subq_5.bookings) AS bookings
   , MAX(subq_11.listings) AS listings
 FROM (
+  -- Read Elements From Semantic Model 'bookings_source'
+  -- Metric Time Dimension 'ds'
+  -- Select: ['__bookings', 'metric_time__day']
+  -- Select: ['__bookings', 'metric_time__day']
   -- Aggregate Inputs for Simple Metrics
   -- Compute Metrics via Expressions
   SELECT
-    metric_time__day
-    , SUM(__bookings) AS bookings
-  FROM (
-    -- Read Elements From Semantic Model 'bookings_source'
-    -- Metric Time Dimension 'ds'
-    -- Select: ['__bookings', 'metric_time__day']
-    -- Select: ['__bookings', 'metric_time__day']
-    SELECT
-      TIMESTAMP_TRUNC(ds, day) AS metric_time__day
-      , 1 AS __bookings
-    FROM ***************************.fct_bookings bookings_source_src_10000
-  ) subq_3
+    TIMESTAMP_TRUNC(ds, day) AS metric_time__day
+    , SUM(1) AS bookings
+  FROM ***************************.fct_bookings bookings_source_src_10000
   GROUP BY
     metric_time__day
 ) subq_5
 FULL OUTER JOIN (
+  -- Read Elements From Semantic Model 'listings_latest'
+  -- Metric Time Dimension 'ds'
+  -- Select: ['__listings', 'metric_time__day']
+  -- Select: ['__listings', 'metric_time__day']
   -- Aggregate Inputs for Simple Metrics
   -- Compute Metrics via Expressions
   SELECT
-    metric_time__day
-    , SUM(__listings) AS listings
-  FROM (
-    -- Read Elements From Semantic Model 'listings_latest'
-    -- Metric Time Dimension 'ds'
-    -- Select: ['__listings', 'metric_time__day']
-    -- Select: ['__listings', 'metric_time__day']
-    SELECT
-      TIMESTAMP_TRUNC(created_at, day) AS metric_time__day
-      , 1 AS __listings
-    FROM ***************************.dim_listings_latest listings_latest_src_10000
-  ) subq_9
+    TIMESTAMP_TRUNC(created_at, day) AS metric_time__day
+    , SUM(1) AS listings
+  FROM ***************************.dim_listings_latest listings_latest_src_10000
   GROUP BY
     metric_time__day
 ) subq_11

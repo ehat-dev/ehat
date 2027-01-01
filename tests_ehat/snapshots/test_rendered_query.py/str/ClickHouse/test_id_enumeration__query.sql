@@ -8,29 +8,19 @@ SELECT
   , MAX(subq_11.listings) AS listings
 FROM (
   SELECT
-    metric_time__day
-    , SUM(__bookings) AS bookings
-  FROM (
-    SELECT
-      toStartOfDay(ds) AS metric_time__day
-      , 1 AS __bookings
-    FROM ***************************.fct_bookings bookings_source_src_10000
-  ) subq_3
+    toStartOfDay(ds) AS metric_time__day
+    , SUM(1) AS bookings
+  FROM ***************************.fct_bookings bookings_source_src_10000
   GROUP BY
-    metric_time__day
+    toStartOfDay(ds)
 ) subq_5
 FULL OUTER JOIN (
   SELECT
-    metric_time__day
-    , SUM(__listings) AS listings
-  FROM (
-    SELECT
-      toStartOfDay(created_at) AS metric_time__day
-      , 1 AS __listings
-    FROM ***************************.dim_listings_latest listings_latest_src_10000
-  ) subq_9
+    toStartOfDay(created_at) AS metric_time__day
+    , SUM(1) AS listings
+  FROM ***************************.dim_listings_latest listings_latest_src_10000
   GROUP BY
-    metric_time__day
+    toStartOfDay(created_at)
 ) subq_11
 ON
   subq_5.metric_time__day = subq_11.metric_time__day
