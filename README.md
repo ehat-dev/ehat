@@ -99,10 +99,15 @@ semantic_model:
     - {name: is_gift, type: categorical, expr: "EXISTS(order__tags WHERE tag_name = 'gift')"}
 ```
 
-`order__is_gift` is true or false for each order, so it works like any other field, in a group-by and in a filter, and the
-groups add up to the total. `EXISTS` can also be a part of the `expr`, such as
+`order__is_gift` is always true or false, so it works like any other field, in a group-by and in a filter, and the groups add
+up to the total. It's false for a row without an order, such as an item that was sold without one. That's the same as in a
+filter: `NOT order__is_gift` keeps that item, like `NOT EXISTS(...)`.
+
+`EXISTS` can also be a part of the `expr`, such as
 `CASE WHEN EXISTS(order__tags WHERE tag_name = 'gift') THEN 'gift' ELSE status END`. Outside of the parentheses, the `expr`
-has the columns of the table, as always.
+has the columns of the table, as always. Without an order, `EXISTS` is false and the columns are NULL, so this gives the NULL
+of the `status`, and `ELSE 'other'` would give `other`. To know that, ehat has to find the columns in the `expr`. If it can't,
+there's an error, e.g. for a `SELECT` or a name in double quotes.
 
 `EXISTS` has to start with an entity of the model. It can't be in the `expr` of entities, time dimensions, measures or
 metrics. For those, use the dimension in a filter. Mistakes are found when the engine is created.

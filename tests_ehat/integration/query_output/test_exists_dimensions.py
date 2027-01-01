@@ -72,8 +72,16 @@ _ORDER_DIMENSIONS = """    - {name: is_gift, type: categorical, expr: "EXISTS(or
           ELSE status
         END
     - {name: is_gift_or_closed, type: categorical, expr: "EXISTS(order__tags WHERE tag_name = 'gift') OR status = 'closed'"}
+    - {name: is_not_gift, type: categorical, expr: "NOT EXISTS(order__tags WHERE tag_name = 'gift')"}
+    - name: gift_or_other
+      type: categorical
+      expr: "CASE WHEN EXISTS(order__tags WHERE tag_name = 'gift') THEN 'gift' ELSE 'other' END"
+    - name: gift_or_status
+      type: categorical
+      expr: "CASE WHEN EXISTS(order__tags WHERE tag_name = 'gift') THEN 'gift' ELSE status END"
     - {name: has_public_note, type: categorical, expr: "EXISTS(order__order_notes WHERE type = 'public')"}
     - {name: has_popular_label, type: categorical, expr: "EXISTS(order__tags WHERE label__is_popular)"}
+    - {name: has_unpopular_label, type: categorical, expr: "EXISTS(order__tags WHERE NOT label__is_popular)"}
     - {name: customer_has_review, type: categorical, expr: "EXISTS(customer__reviews)"}
     # Reads the orders of the customer to find the rows of the same model.
     - {name: customer_has_gift, type: categorical, expr: "EXISTS(customer__orders WHERE is_gift)"}
@@ -107,6 +115,12 @@ semantic_model:
     - {name: sold_at, type: time, expr: "TIMESTAMP '2020-01-01'", type_params: {time_granularity: day}}
 ---
 metric:
+  name: daily_item_amount
+  type: simple
+  type_params:
+    measure: {name: item_amount, join_to_timespine: true, fill_nulls_with: 0}
+---
+metric:
   name: gift_dimension_revenue
   type: simple
   type_params: {measure: revenue}
@@ -122,6 +136,7 @@ metric:
 )
 
 _IS_GIFT = "{{ Dimension('order__is_gift') }}"
+_DAYS_1_AND_2 = "{{ TimeDimension('metric_time', 'day') }} BETWEEN '2020-01-01' AND '2020-01-02'"
 _IS_ORDER_1_OR_2 = "{{ Dimension('order__is_order_1_or_2') }}"
 
 
@@ -146,6 +161,30 @@ def engine(
     )
     yield _create_engine(it_helpers, _MANIFEST_WITH_DIMENSIONS_YAML)
     it_helpers.sql_client.execute(f"DROP TABLE {table}")
+
+
+@pytest.fixture
+def engine_with_missing_rows(engine: EhatEngine, it_helpers: IntegrationTestHelpers) -> EhatEngine:
+    """Adds rows that link to nothing. Item 4 has no order, and the order of item 5 isn't in the table.
+
+    Order 6 is a gift without a customer, and the customer of order 7 isn't in the table. Customer c9 has no orders.
+
+        item  order  amount        order  customer  status  amount
+        5     99     17            6      NULL      NULL    320
+        6     6      19            7      c8        open    640
+        7     7      23
+    """
+    for table_name, rows in (
+        ("fo_items", "(5, 99, 17), (6, 6, 19), (7, 7, 23)"),
+        (
+            "fo_orders",
+            "(6, NULL, NULL, 320, TIMESTAMP '2020-01-03'), (7, 'c8', 'open', 640, TIMESTAMP '2020-01-03')",
+        ),
+        ("fo_order_tags", "(9, 6, 'gift', 1, TIMESTAMP '2020-01-05')"),
+        ("fo_customers", "('c9', 'north')"),
+    ):
+        it_helpers.sql_client.execute(f"INSERT INTO {it_helpers.source_schema}.{table_name} VALUES {rows}")
+    return engine
 
 
 @pytest.mark.parametrize(
@@ -196,18 +235,30 @@ def engine(
         ),
         # The review of c1 follows order 2, and the review of c2 follows order 4.
         (("review_rate",), ("order__is_gift",), (), ((True, 1 / 2), (False, 1 / 3))),
-        # An item without an order has no value, as for other fields of the order.
-        (("item_amount",), ("order__is_gift",), (), ((True, 12), (False, 11), (None, 13))),
-        (("item_amount",), (), (f"NOT {_IS_GIFT}",), ((11,),)),
+        # An item without an order isn't a gift.
+        (("item_amount",), ("order__is_gift",), (), ((True, 12), (False, 24))),
+        (("item_amount", "revenue"), ("order__is_gift",), (), ((True, 12, 30), (False, 24, 280))),
+        # Order 5 has a tag without a name, so its label is missing and isn't popular.
+        (("revenue",), ("order__has_unpopular_label",), (), ((True, 190), (False, 120))),
+        # Rows that only exist to fill a date, or for the other metric, have no value.
         (
-            ("item_amount",),
-            ("order__kind",),
-            (),
-            (("large gift", 12), ("no tags (EXISTS(order__tags))", 11), (None, 13)),
+            ("daily_item_amount",),
+            ("metric_time__day", "order__is_gift"),
+            (_DAYS_1_AND_2,),
+            ((_DAY_1, True, 12), (_DAY_1, False, 24), (_DAY_2, None, 0)),
         ),
-        (("item_amount",), (), ("COALESCE({{ Dimension('order__kind') }}, 'no order') = 'no order'",), ((13,),)),
-        (("item_amount",), (), ("NOT {{ Dimension('order__is_gift_or_closed') }}",), ((11,),)),
-        (("item_amount", "revenue"), ("order__is_gift",), (), ((True, 12, 30), (False, 11, 280), (None, 13, None))),
+        (
+            ("daily_item_amount",),
+            ("metric_time__day", "order__is_gift"),
+            (_DAYS_1_AND_2, f"NOT {_IS_GIFT}"),
+            ((_DAY_1, False, 24),),
+        ),
+        (
+            ("item_amount", "revenue"),
+            ("order__status", "order__is_gift"),
+            (),
+            (("open", True, 12, 30), ("open", False, 11, 80), ("closed", False, None, 200), (None, False, 13, None)),
+        ),
         # Without metrics.
         ((), ("order__is_gift", "order__status"), (), ((True, "open"), (False, "open"), (False, "closed"))),
     ),
@@ -221,6 +272,62 @@ def test_results(  # noqa: D103
     expected_rows: Sequence[_Row],
 ) -> None:
     _check_rows(engine, it_helpers.sql_client, metric_names, where, expected_rows, group_by_names)
+
+
+@pytest.mark.parametrize(
+    "metric_names, group_by_names, where, expected_rows",
+    (
+        (("item_amount",), ("order__is_gift",), (), ((True, 31), (False, 64))),
+        (("item_amount",), ("order__is_not_gift",), (), ((False, 31), (True, 64))),
+        (("item_amount",), ("order__gift_or_other",), (), (("gift", 31), ("other", 64))),
+        # The status of a missing order is NULL. Order 6 has tags and no status.
+        (("item_amount",), ("order__gift_or_status",), (), (("gift", 31), ("open", 34), (None, 30))),
+        (("item_amount",), ("order__is_gift_or_closed",), (), ((True, 31), (False, 34), (None, 30))),
+        (
+            ("item_amount",),
+            ("order__kind",),
+            (),
+            (("large gift", 12), ("no tags (EXISTS(order__tags))", 64), (None, 19)),
+        ),
+        # With two joins, the order or the customer can be missing.
+        (("item_amount",), ("order__customer__has_gift",), (), ((True, 12), (False, 83))),
+        (("revenue",), ("customer__has_gift",), (), ((True, 30), (False, 1240))),
+        # A filter on the orders before the join would make the items of the gift orders look like items without an order.
+        (("item_amount",), (), (_IS_GIFT,), ((31,),)),
+        (("item_amount",), (), (f"NOT {_IS_GIFT}",), ((64,),)),
+        (("item_amount",), (), ("{{ Dimension('order__is_gift') }} = false",), ((64,),)),
+        (("item_amount",), (), ("{{ Dimension('order__is_not_gift') }}",), ((64,),)),
+        (("item_amount",), (), (f"NOT {_IS_GIFT} OR {{{{ Entity('item') }}}} = 1",), ((69,),)),
+        (("item_amount",), ("order__status",), (f"NOT {_IS_GIFT}",), (("open", 34), (None, 30))),
+        (("item_amount",), (), ("NOT {{ Dimension('customer__has_gift', entity_path=['order']) }}",), ((83,),)),
+        (("item_amount", "revenue"), ("order__is_gift",), (f"NOT {_IS_GIFT}",), ((False, 64, 920),)),
+        # Used in an `EXISTS`.
+        (("item_amount",), (), ("NOT EXISTS(order__customer__orders WHERE is_gift)",), ((83,),)),
+        # Without metrics, a row can be missing on both sides of a join. Order 6 is a gift without a customer.
+        (
+            (),
+            ("order__is_gift", "customer__region"),
+            (),
+            ((True, "east"), (True, None), (False, "west"), (False, "north"), (False, None)),
+        ),
+        ((), ("customer__region",), (f"NOT {_IS_GIFT}",), (("west",), ("north",), (None,))),
+        (
+            (),
+            ("item", "order__is_gift"),
+            ("{{ Entity('item') }} > 3",),
+            ((4, False), (5, False), (6, True), (7, False)),
+        ),
+    ),
+)
+def test_missing_rows(  # noqa: D103
+    engine_with_missing_rows: EhatEngine,
+    it_helpers: IntegrationTestHelpers,
+    metric_names: Sequence[str],
+    group_by_names: Sequence[str],
+    where: Sequence[str],
+    expected_rows: Sequence[_Row],
+) -> None:
+    _check_rows(engine_with_missing_rows, it_helpers.sql_client, metric_names, where, expected_rows, group_by_names)
 
 
 @pytest.mark.parametrize(
@@ -275,20 +382,28 @@ def test_same_as_dimension_without_exists(
 
 def test_tags_are_only_read_for_queries_that_need_them(engine: EhatEngine) -> None:
     """Otherwise, each query for orders would read all the tags. Without optimizers, the join stays."""
-    for group_by_name, level, expected_count in (
-        ("order__status", SqlOptimizationLevel.O5, 0),
-        ("order__status", SqlOptimizationLevel.O2, 0),
-        ("order__is_gift", SqlOptimizationLevel.O5, 1),
+    for metric_name, group_by_name, level, expected_count, other_join_count in (
+        ("revenue", "order__status", SqlOptimizationLevel.O5, 0, 0),
+        ("revenue", "order__status", SqlOptimizationLevel.O2, 0, 0),
+        ("revenue", "order__is_gift", SqlOptimizationLevel.O5, 1, 0),
         # Two different conditions, and one without.
-        ("order__kind", SqlOptimizationLevel.O5, 3),
-        ("order__is_gift", SqlOptimizationLevel.O2, 1),
+        ("revenue", "order__kind", SqlOptimizationLevel.O5, 3, 0),
+        ("revenue", "order__is_gift", SqlOptimizationLevel.O2, 1, 0),
+        # With a join from the items to the orders.
+        ("item_amount", "order__status", SqlOptimizationLevel.O5, 0, 1),
+        ("item_amount", "order__is_gift", SqlOptimizationLevel.O5, 1, 1),
+        ("item_amount", "order__kind", SqlOptimizationLevel.O5, 3, 1),
     ):
         sql = engine.explain(
             EhatQueryRequest.create(
-                metric_names=("revenue",), group_by_names=(group_by_name,), sql_optimization_level=level
+                metric_names=(metric_name,), group_by_names=(group_by_name,), sql_optimization_level=level
             )
         ).sql_statement.sql
-        if sql.count(".fo_order_tags") != expected_count or sql.count("JOIN") != expected_count:
+        if (
+            sql.count(".fo_order_tags") != expected_count
+            or sql.count("JOIN") != expected_count + other_join_count
+            or "sold_at__" in sql
+        ):
             pytest.fail(f"Expected to read the tags {expected_count} times for {group_by_name} with {level} in\n{sql}")
 
 
@@ -330,6 +445,11 @@ def test_tags_are_only_read_for_queries_that_need_them(engine: EhatEngine) -> No
             "EXISTS(customer__orders WHERE is_gift)",
             "EXISTS(customer__orders WHERE customer_has_gift)",
             "use each other",
+        ),
+        (
+            "OR status = 'closed'",
+            "OR DATEDIFF(day, ordered_at, closed_at) > 1",
+            "Dimension `is_gift_or_closed`(.|\n)*can't tell if `closed_at` is a column",
         ),
         ("expr: amount, agg: average", 'expr: "EXISTS(order__tags)", agg: sum_boolean', "`average_amount`"),
         ("expr: customer_id}\n  measures", 'expr: "EXISTS(order__tags)"}\n  measures', "Entity `customer`"),

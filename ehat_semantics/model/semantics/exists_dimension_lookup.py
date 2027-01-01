@@ -11,6 +11,7 @@ from ehat_semantics.errors.error_classes import SemanticManifestConfigurationErr
 from ehat_semantics.model.semantics.collection_lookup import CollectionLookup
 from ehat_semantics.query.group_by_item.filter_spec_resolution.exists_resolver import ExistsResolver
 from ehat_semantics.specs.where_filter.exists_match import ExistsMatch
+from ehat_semantics.sql.field_condition import FieldConditionError, replace_columns_with_null
 
 from ehat_semantic_interfaces.call_parameter_sets import InvalidExistsException
 from ehat_semantic_interfaces.parsing.where_filter.exists_template import ExistsTemplate
@@ -31,6 +32,9 @@ class ExistsDimension:
     template: ExistsTemplate
     # One for each of the calls in the template.
     matches: Tuple[ExistsMatch, ...]
+    # The value if a join finds no row of the model, e.g. for an item without an order. As in a filter, `EXISTS` is false then,
+    # and the columns are NULL. e.g. `CASE WHEN FALSE THEN 'gift' ELSE 'other' END`. It's `None` if the value is NULL.
+    sql_expr_without_row: Optional[str]
 
     @cached_property
     def sql_expr(self) -> str:
@@ -85,11 +89,20 @@ class ExistsDimensionLookup:
                 raise SemanticManifestConfigurationError(
                     f"Dimension `{dimension.name}` in semantic model `{semantic_model.name}` isn't valid. {e}"
                 ) from e
-            if len(matches) > 0:
-                yield (
-                    SemanticModelElementReference.create_from_references(semantic_model.reference, dimension.reference),
-                    ExistsDimension(template=template, matches=matches),
-                )
+            if len(matches) == 0:
+                continue
+            try:
+                sql_expr_without_row = replace_columns_with_null(template.render(("FALSE",) * len(matches)))
+            except FieldConditionError as e:
+                raise SemanticManifestConfigurationError(
+                    f"Dimension `{dimension.name}` in semantic model `{semantic_model.name}` isn't valid. With an EXISTS in "
+                    f"the `expr`, ehat has to find the columns in the rest of it. {e} Use simpler SQL next to the EXISTS, or "
+                    f"a dimension with only the EXISTS. The `expr` is: {dimension.expr}"
+                ) from e
+            yield (
+                SemanticModelElementReference.create_from_references(semantic_model.reference, dimension.reference),
+                ExistsDimension(template=template, matches=matches, sql_expr_without_row=sql_expr_without_row),
+            )
 
     @staticmethod
     def _check_has_no_exists(description: str, expr: Optional[str]) -> None:
