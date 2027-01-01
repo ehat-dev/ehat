@@ -88,6 +88,32 @@ validity windows or partitions, and an `EXISTS` in another one. `EXISTS (SELECT 
 
 To filter by a number of rows, use a metric: `{{ Metric('tag_count', ['order']) }} >= 3`.
 
+### Group by it
+
+To compare gift orders with the rest, define a dimension in the model of the orders. `EXISTS` means the same there as in a
+filter:
+
+```yaml
+semantic_model:
+  name: orders
+  dimensions:
+    - {name: is_gift, type: categorical, expr: "EXISTS(order__tags WHERE tag_name = 'gift')"}
+```
+
+`order__is_gift` is always true or false, so it works like any other field, in a group-by and in a filter, and the groups add
+up to the total. It's false for a row without an order, such as an item that was sold without one. That's the same as in a
+filter: `NOT order__is_gift` keeps that item, like `NOT EXISTS(...)`.
+
+`EXISTS` can also be a part of the `expr`, such as
+`CASE WHEN EXISTS(order__tags WHERE tag_name = 'gift') THEN 'gift' ELSE 'other' END`. Outside of the parentheses, the `expr`
+has the columns of the table, as always. If it depends on nothing but `EXISTS(...)`, it has a value without an order too,
+`other` in this case. If it uses anything else, such as `ELSE status`, it's empty without an order, like other fields of the
+order. "Nothing but `EXISTS(...)`" allows true, false, text in single quotes, numbers, minus, comparisons, `AND`, `OR`, `NOT`, and
+`CASE` with an `ELSE`. A function or a name isn't allowed.
+
+`EXISTS` has to start with an entity of the model. It can't be in the `expr` of entities, time dimensions, measures or
+metrics. For those, use the dimension in a filter. Mistakes are found when the engine is created.
+
 ## Work on it
 
 [ARCHITECTURE.md](ARCHITECTURE.md) shows where a change belongs. [CONTRIBUTING.md](CONTRIBUTING.md) covers setup and
