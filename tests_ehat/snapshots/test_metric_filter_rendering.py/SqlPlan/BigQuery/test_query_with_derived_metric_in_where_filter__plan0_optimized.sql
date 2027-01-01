@@ -32,25 +32,16 @@ WITH dim_listings_latest_rows AS (
     listing
 )
 
-, booking_value_and_views_by_listing AS (
-  SELECT
-    COALESCE(booking_value_by_listing.listing, views_by_listing.listing) AS listing
-    , MAX(booking_value_by_listing.booking_value) AS booking_value
-    , MAX(views_by_listing.views) AS views
-  FROM booking_value_by_listing
-  FULL OUTER JOIN
-    views_by_listing
-  ON
-    booking_value_by_listing.listing = views_by_listing.listing
-  GROUP BY
-    listing
-)
-
 , views_times_booking_value_by_listing AS (
   SELECT
     listing
-    , booking_value * views AS listing__views_times_booking_value
-  FROM booking_value_and_views_by_listing
+    , MAX(booking_value_by_listing.booking_value) * MAX(views_by_listing.views) AS listing__views_times_booking_value
+  FROM booking_value_by_listing
+  FULL OUTER JOIN
+    views_by_listing
+  USING (listing)
+  GROUP BY
+    listing
 )
 
 SELECT

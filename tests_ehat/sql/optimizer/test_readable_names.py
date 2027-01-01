@@ -20,7 +20,6 @@ from ehat_semantics.sql.sql_table import SqlTable
 from ehat.engine.ehat_engine import EhatQueryRequest
 from ehat.protocols.sql_client import SqlClient
 from ehat.sql.optimizer.readable_names import SqlReadableNameOptimizer
-from ehat.sql.sql_ctas_node import SqlCreateTableAsNode
 from ehat.sql.sql_cte_node import SqlCteNode
 from ehat.sql.sql_plan import SqlPlan, SqlPlanNode, SqlSelectColumn
 from ehat.sql.sql_select_node import SqlJoinDescription, SqlSelectStatementNode
@@ -166,15 +165,6 @@ def test_sources_with_the_same_contents(sql_client: SqlClient, orders_table: Sql
     sql = _check_rows(sql_client, node, allow_cte=allow_cte, expected=expected)
     if ("WITH total_by_customer AS (" in sql) != allow_cte:
         pytest.fail(f"Expected CTEs only when they're allowed, but {allow_cte=}:\n{sql}")
-
-    # CREATE TABLE has the same query inside.
-    result_table = SqlTable(schema_name=orders_table.sql_table.schema_name, table_name="eh_test_order_results")
-    create_node = SqlReadableNameOptimizer(allow_cte).optimize(SqlCreateTableAsNode.create(result_table, node))
-    sql_client.execute(sql_client.sql_plan_renderer.render_sql_plan(SqlPlan(render_node=create_node)).sql)
-    rows = [tuple(row) for row in sql_client.query(f"SELECT * FROM {result_table.sql}").rows]
-    sql_client.execute(f"DROP TABLE {result_table.sql}")
-    if rows != expected:
-        pytest.fail(f"Expected {expected} but the table has {rows}")
 
 
 def _total_by_customer(orders_table: SqlTableNode, sql_function: SqlFunction) -> SqlSelectStatementNode:

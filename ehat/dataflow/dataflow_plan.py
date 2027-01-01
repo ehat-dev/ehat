@@ -35,9 +35,9 @@ class DataflowPlanNode(DagNode["DataflowPlanNode"], Visitable, ABC):
     """
 
     @property
-    def _input_semantic_model(self) -> Optional[SemanticModelReference]:
-        """Return the semantic model serving as direct input for this node, if one exists."""
-        return None
+    def _input_semantic_models(self) -> Sequence[SemanticModelReference]:
+        """Return the semantic models that this node reads directly, i.e. not through its parents."""
+        return ()
 
     def as_plan(self) -> DataflowPlan:
         """Converter method for taking an arbitrary mode and producing an associated DataflowPlan.
@@ -136,9 +136,7 @@ class DataflowPlan(EhatDag[DataflowPlanNode]):
     def source_semantic_models(self) -> FrozenSet[SemanticModelReference]:
         """Return the complete set of source semantic models for this DataflowPlan."""
         return frozenset(
-            [
-                node._input_semantic_model
-                for node in DataflowPlan.__all_nodes_in_subgraph(self.sink_node)
-                if node._input_semantic_model is not None
-            ]
+            semantic_model_reference
+            for node in DataflowPlan.__all_nodes_in_subgraph(self.sink_node)
+            for semantic_model_reference in node._input_semantic_models
         )

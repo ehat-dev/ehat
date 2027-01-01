@@ -10,24 +10,17 @@ WITH fct_bookings_rows AS (
     DATE_TRUNC('day', ds) AS metric_time__day
     , listing_id AS listing
     , 1 AS __bookings
-    , booking_value AS __booking_value
   FROM ***************************.fct_bookings
 )
 
-, booking_value_by_listing AS (
-  SELECT
-    listing
-    , SUM(__booking_value) AS booking_value
-  FROM fct_bookings_rows
-  GROUP BY
-    listing
-)
-
 , booking_fees_by_listing AS (
+  -- Read Elements From Semantic Model 'bookings_source'
   SELECT
-    listing
-    , booking_value * 0.05 AS listing__booking_fees
-  FROM booking_value_by_listing
+    listing_id AS listing
+    , SUM(booking_value) * 0.05 AS listing__booking_fees
+  FROM ***************************.fct_bookings
+  GROUP BY
+    listing_id
 )
 
 SELECT

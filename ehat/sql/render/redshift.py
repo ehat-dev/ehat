@@ -51,6 +51,12 @@ class RedshiftSqlExpressionRenderer(DefaultSqlExpressionRenderer):
     def supported_percentile_function_types(self) -> Collection[SqlPercentileFunctionType]:
         return {SqlPercentileFunctionType.CONTINUOUS, SqlPercentileFunctionType.APPROXIMATE_DISCRETE}
 
+    @property
+    @override
+    def can_filter_dates_without_truncation(self) -> bool:
+        """DATE_TRUNC returns a TIMESTAMP for a TIMESTAMPTZ column, and it's not documented in which time zone."""
+        return False
+
     @override
     def visit_percentile_expr(self, node: SqlPercentileExpression) -> SqlExpressionRenderResult:
         """Render a percentile expression for Redshift."""
@@ -114,8 +120,9 @@ class RedshiftSqlExpressionRenderer(DefaultSqlExpressionRenderer):
         Proposed solutions that requires more thinking:
             - create a python UDF (Could we insert this without needing additional permissions?)
         """
+        # With 3 parts, it's unlikely that 2 rows get the same key, even in a table with billions of rows.
         return SqlExpressionRenderResult(
-            sql="CONCAT(CAST(RANDOM()*100000000 AS INT)::VARCHAR,CAST(RANDOM()*100000000 AS INT)::VARCHAR)",
+            sql=" || '-' || ".join(("CAST(RANDOM()*100000000 AS INT)::VARCHAR",) * 3),
             bind_parameter_set=SqlBindParameterSet(),
         )
 

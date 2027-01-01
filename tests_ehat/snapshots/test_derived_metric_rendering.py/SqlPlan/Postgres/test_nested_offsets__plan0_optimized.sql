@@ -18,36 +18,22 @@ WITH mf_time_spine_rows AS (
     DATE_TRUNC('day', ds)
 )
 
-, bookings_by_day_2 AS (
+, bookings_offset_once_by_day AS (
   SELECT
-    mf_time_spine_rows.metric_time__day
-    , bookings_by_day.__bookings AS bookings
-  FROM mf_time_spine_rows
+    mf_time_spine.ds AS metric_time__day
+    , 2 * bookings_by_day.__bookings AS bookings_offset_once
+  FROM ***************************.mf_time_spine
   INNER JOIN
     bookings_by_day
   ON
-    mf_time_spine_rows.metric_time__day - MAKE_INTERVAL(days => 5) = bookings_by_day.metric_time__day
-)
-
-, bookings_offset_once_by_day AS (
-  SELECT
-    metric_time__day
-    , 2 * bookings AS bookings_offset_once
-  FROM bookings_by_day_2
-)
-
-, bookings_offset_once_by_day_2 AS (
-  SELECT
-    mf_time_spine_rows.metric_time__day
-    , bookings_offset_once_by_day.bookings_offset_once
-  FROM mf_time_spine_rows
-  INNER JOIN
-    bookings_offset_once_by_day
-  ON
-    mf_time_spine_rows.metric_time__day - MAKE_INTERVAL(days => 2) = bookings_offset_once_by_day.metric_time__day
+    mf_time_spine.ds - MAKE_INTERVAL(days => 5) = bookings_by_day.metric_time__day
 )
 
 SELECT
-  metric_time__day
-  , 2 * bookings_offset_once AS bookings_offset_twice
-FROM bookings_offset_once_by_day_2
+  mf_time_spine_rows.metric_time__day
+  , 2 * bookings_offset_once_by_day.bookings_offset_once AS bookings_offset_twice
+FROM mf_time_spine_rows
+INNER JOIN
+  bookings_offset_once_by_day
+ON
+  mf_time_spine_rows.metric_time__day - MAKE_INTERVAL(days => 2) = bookings_offset_once_by_day.metric_time__day

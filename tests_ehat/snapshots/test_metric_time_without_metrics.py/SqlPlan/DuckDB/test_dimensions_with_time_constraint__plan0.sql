@@ -75,8 +75,8 @@ FROM (
           , subq_5.listing__created_at__extract_doy
           , subq_8.metric_time__day
           , subq_5.listing
-          , subq_5.user
-          , subq_5.listing__user
+          , COALESCE(subq_5.user, subq_10.user) AS user
+          , COALESCE(subq_5.listing__user, subq_10.user) AS listing__user
           , subq_5.country_latest
           , subq_5.is_lux_latest
           , subq_5.capacity_latest

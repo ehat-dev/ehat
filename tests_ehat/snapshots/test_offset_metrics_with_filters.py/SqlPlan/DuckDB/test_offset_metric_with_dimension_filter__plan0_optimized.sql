@@ -28,18 +28,11 @@ WITH fct_bookings_rows AS (
     fct_bookings_rows.metric_time__day
 )
 
-, bookings_by_day_2 AS (
-  SELECT
-    mf_time_spine.ds AS metric_time__day
-    , bookings_by_day.__bookings AS bookings
-  FROM ***************************.mf_time_spine
-  INNER JOIN
-    bookings_by_day
-  ON
-    mf_time_spine.ds - INTERVAL 5 day = bookings_by_day.metric_time__day
-)
-
 SELECT
-  metric_time__day
-  , 2 * bookings AS bookings_offset_once
-FROM bookings_by_day_2
+  mf_time_spine.ds AS metric_time__day
+  , 2 * bookings_by_day.__bookings AS bookings_offset_once
+FROM ***************************.mf_time_spine
+INNER JOIN
+  bookings_by_day
+ON
+  mf_time_spine.ds - INTERVAL 5 day = bookings_by_day.metric_time__day

@@ -12,9 +12,9 @@ WITH mf_time_spine_rows AS (
 , lead_by_alien_day AS (
   -- Offset Custom Granularity
   SELECT
-    ds__alien_day
-    , LEAD(ds__alien_day, 1) OVER (ORDER BY MIN(ds__day)) AS ds__alien_day__lead
-  FROM mf_time_spine_rows
+    alien_day AS ds__alien_day
+    , LEAD(alien_day, 1) OVER (ORDER BY MIN(ds)) AS ds__alien_day__lead
+  FROM ***************************.mf_time_spine
   GROUP BY
     ds__alien_day
 )
@@ -41,23 +41,15 @@ WITH mf_time_spine_rows AS (
   FROM ***************************.fct_bookings
 )
 
-, bookings_by_alien_day AS (
-  SELECT
-    mf_time_spine_by_day.metric_time__alien_day AS metric_time__alien_day
-    , mf_time_spine_by_day.booking__ds__alien_day AS booking__ds__alien_day
-    , SUM(fct_bookings_rows.__bookings) AS bookings
-  FROM mf_time_spine_by_day
-  INNER JOIN
-    fct_bookings_rows
-  ON
-    mf_time_spine_by_day.ds__day = fct_bookings_rows.metric_time__day
-  GROUP BY
-    metric_time__alien_day
-    , booking__ds__alien_day
-)
-
 SELECT
+  mf_time_spine_by_day.metric_time__alien_day AS metric_time__alien_day
+  , mf_time_spine_by_day.booking__ds__alien_day AS booking__ds__alien_day
+  , SUM(fct_bookings_rows.__bookings) AS bookings_offset_one_alien_day
+FROM mf_time_spine_by_day
+INNER JOIN
+  fct_bookings_rows
+ON
+  mf_time_spine_by_day.ds__day = fct_bookings_rows.metric_time__day
+GROUP BY
   metric_time__alien_day
   , booking__ds__alien_day
-  , bookings AS bookings_offset_one_alien_day
-FROM bookings_by_alien_day

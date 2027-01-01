@@ -155,49 +155,18 @@ FROM (
                 , subq_12.__buys AS buys
                 , subq_12.__visits AS visits
               FROM (
-                SELECT DISTINCT
-                  FIRST_VALUE(subq_8.__visits) OVER (
-                    PARTITION BY
-                      subq_11.user
-                      , subq_11.metric_time__day
-                      , subq_11.mf_internal_uuid
-                    ORDER BY
-                      subq_8.metric_time__day DESC
-                      , subq_8.visit__referrer_id
-                    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                  ) AS __visits
-                  , FIRST_VALUE(subq_8.visit__referrer_id) OVER (
-                    PARTITION BY
-                      subq_11.user
-                      , subq_11.metric_time__day
-                      , subq_11.mf_internal_uuid
-                    ORDER BY
-                      subq_8.metric_time__day DESC
-                      , subq_8.visit__referrer_id
-                    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                  ) AS visit__referrer_id
-                  , FIRST_VALUE(subq_8.metric_time__day) OVER (
-                    PARTITION BY
-                      subq_11.user
-                      , subq_11.metric_time__day
-                      , subq_11.mf_internal_uuid
-                    ORDER BY
-                      subq_8.metric_time__day DESC
-                      , subq_8.visit__referrer_id
-                    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                  ) AS metric_time__day
-                  , FIRST_VALUE(subq_8.user) OVER (
-                    PARTITION BY
-                      subq_11.user
-                      , subq_11.metric_time__day
-                      , subq_11.mf_internal_uuid
-                    ORDER BY
-                      subq_8.metric_time__day DESC
-                      , subq_8.visit__referrer_id
-                    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                  ) AS user
-                  , subq_11.mf_internal_uuid AS mf_internal_uuid
+                SELECT
+                  subq_8.metric_time__day AS metric_time__day
+                  , subq_8.user AS user
+                  , subq_8.visit__referrer_id AS visit__referrer_id
+                  , subq_8.__visits AS __visits
                   , subq_11.__buys AS __buys
+                  , ROW_NUMBER() OVER (
+                    PARTITION BY subq_11.mf_internal_uuid
+                    ORDER BY
+                      subq_8.metric_time__day DESC
+                      , subq_8.visit__referrer_id
+                  ) AS mf_internal_uuid__row_number
                 FROM (
                   SELECT
                     subq_7.metric_time__day
@@ -454,6 +423,7 @@ FROM (
                     (subq_8.metric_time__day <= subq_11.metric_time__day)
                   )
               ) subq_12
+              WHERE subq_12.mf_internal_uuid__row_number = 1
             ) subq_13
             WHERE visit__referrer_id = 'ref_id_01'
           ) subq_14

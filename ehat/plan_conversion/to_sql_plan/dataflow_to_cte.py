@@ -5,7 +5,6 @@ from dataclasses import dataclass
 from typing import Callable, Dict, FrozenSet, Optional, Sequence, Tuple, TypeVar
 
 from ehat_semantics.dag.ehat_dag import NodeId
-from ehat_semantics.dag.id_prefix import StaticIdPrefix
 from ehat_semantics.instances import InstanceSet
 from ehat_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 from ehat_semantics.specs.column_assoc import ColumnAssociationResolver
@@ -26,6 +25,7 @@ from ehat.dataflow.nodes.join_conversion_events import JoinConversionEventsNode
 from ehat.dataflow.nodes.join_over_time import JoinOverTimeRangeNode
 from ehat.dataflow.nodes.join_to_base import JoinOnEntitiesNode
 from ehat.dataflow.nodes.join_to_custom_granularity import JoinToCustomGranularityNode
+from ehat.dataflow.nodes.join_to_each import JoinToEachNode
 from ehat.dataflow.nodes.join_to_time_spine import JoinToTimeSpineNode
 from ehat.dataflow.nodes.metric_time_transform import MetricTimeDimensionTransformNode
 from ehat.dataflow.nodes.min_max import MinMaxNode
@@ -37,11 +37,11 @@ from ehat.dataflow.nodes.semi_additive_join import SemiAdditiveJoinNode
 from ehat.dataflow.nodes.where_filter import WhereFilterNode
 from ehat.dataflow.nodes.window_reaggregation_node import WindowReaggregationNode
 from ehat.dataflow.nodes.write_to_data_table import WriteToResultDataTableNode
-from ehat.dataflow.nodes.write_to_table import WriteToResultTableNode
 from ehat.dataset.sql_dataset import SqlDataSet
 from ehat.plan_conversion.instance_set_transforms.select_columns import CreateSelectColumnsForInstances
 from ehat.plan_conversion.to_sql_plan.dataflow_to_subquery import DataflowNodeToSqlSubqueryVisitor
 from ehat.plan_conversion.to_sql_plan.output_column_orderer import OutputColumnOrderer
+from ehat.protocols.sql_engine_features import SqlEngineFeatures
 from ehat.sql.sql_cte_node import SqlCteNode
 from ehat.sql.sql_plan import SqlSelectColumn
 from ehat.sql.sql_select_node import SqlSelectStatementNode
@@ -93,14 +93,14 @@ class DataflowNodeToSqlCteVisitor(DataflowNodeToSqlSubqueryVisitor):
         column_association_resolver: ColumnAssociationResolver,
         semantic_manifest_lookup: SemanticManifestLookup,
         nodes_to_convert_to_cte: FrozenSet[DataflowPlanNode],
+        engine_features: SqlEngineFeatures,
         output_column_orderer: Optional[OutputColumnOrderer] = None,
-        avoid_nullable_scalar_case_aggregation: bool = False,
     ) -> None:
         super().__init__(
             column_association_resolver=column_association_resolver,
             semantic_manifest_lookup=semantic_manifest_lookup,
             output_column_orderer=output_column_orderer,
-            avoid_nullable_scalar_case_aggregation=avoid_nullable_scalar_case_aggregation,
+            engine_features=engine_features,
         )
         self._nodes_to_convert_to_cte = nodes_to_convert_to_cte
 
@@ -141,13 +141,8 @@ class DataflowNodeToSqlCteVisitor(DataflowNodeToSqlSubqueryVisitor):
             return select_from_subquery_dataset
         logger.debug(LazyFormat("Handling node via new CTE", node=node))
 
-        cte_alias = f"{node.node_id.id_str}_{StaticIdPrefix.CTE.value}"
-
-        if cte_alias in set(node.cte_alias for node in self.generated_cte_nodes()):
-            raise ValueError(
-                f"{cte_alias=} is a duplicate of one that already exists. "
-                f"This implies a bug that is generating a CTE for the same dataflow plan node multiple times."
-            )
+        # Don't use the node ID, as a node that the plan builder keeps from an earlier query can have the same one.
+        cte_alias = self._next_unique_cte_alias()
 
         cte_source = SqlCteNode.create(
             select_statement=select_from_subquery_dataset.sql_node,
@@ -227,14 +222,6 @@ class DataflowNodeToSqlCteVisitor(DataflowNodeToSqlSubqueryVisitor):
         return self._default_handler(
             node=node,
             node_to_select_subquery_function=super().visit_write_to_result_data_table_node,
-            use_column_orderer=True,
-        )
-
-    @override
-    def visit_write_to_result_table_node(self, node: WriteToResultTableNode) -> SqlDataSet:
-        return self._default_handler(
-            node=node,
-            node_to_select_subquery_function=super().visit_write_to_result_table_node,
             use_column_orderer=True,
         )
 
@@ -320,6 +307,12 @@ class DataflowNodeToSqlCteVisitor(DataflowNodeToSqlSubqueryVisitor):
             node=node,
             node_to_select_subquery_function=super().visit_join_to_custom_granularity_node,
             use_column_orderer=False,
+        )
+
+    @override
+    def visit_join_to_each_node(self, node: JoinToEachNode) -> SqlDataSet:
+        return self._default_handler(
+            node=node, node_to_select_subquery_function=super().visit_join_to_each_node, use_column_orderer=False
         )
 
     @override

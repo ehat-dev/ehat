@@ -2,15 +2,10 @@ test_name: test_simple_fill_nulls_without_time_spine
 test_filename: test_fill_nulls_with_rendering.py
 sql_engine: Postgres
 ---
+-- Read Elements From Semantic Model 'bookings_source'
 SELECT
-  metric_time__day
-  , COALESCE(__bookings_fill_nulls_with_0_without_time_spine, 0) AS bookings_fill_nulls_with_0_without_time_spine
-FROM (
-  -- Read Elements From Semantic Model 'bookings_source'
-  SELECT
-    DATE_TRUNC('day', ds) AS metric_time__day
-    , SUM(1) AS __bookings_fill_nulls_with_0_without_time_spine
-  FROM ***************************.fct_bookings
-  GROUP BY
-    DATE_TRUNC('day', ds)
-) bookings_fill_nulls_with_0_without_time_spine_by_day
+  DATE_TRUNC('day', ds) AS metric_time__day
+  , COALESCE(SUM(1), 0) AS bookings_fill_nulls_with_0_without_time_spine
+FROM ***************************.fct_bookings
+GROUP BY
+  DATE_TRUNC('day', ds)

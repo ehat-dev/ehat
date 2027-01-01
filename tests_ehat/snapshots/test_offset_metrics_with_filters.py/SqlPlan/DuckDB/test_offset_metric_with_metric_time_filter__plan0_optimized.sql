@@ -23,18 +23,11 @@ WITH filtered_mf_time_spine AS (
     DATE_TRUNC('day', ds)
 )
 
-, bookings_by_day_2 AS (
-  SELECT
-    filtered_mf_time_spine.metric_time__day
-    , bookings_by_day.__bookings AS bookings
-  FROM filtered_mf_time_spine
-  INNER JOIN
-    bookings_by_day
-  ON
-    filtered_mf_time_spine.metric_time__day - INTERVAL 5 day = bookings_by_day.metric_time__day
-)
-
 SELECT
-  metric_time__day
-  , 2 * bookings AS bookings_offset_once
-FROM bookings_by_day_2
+  filtered_mf_time_spine.metric_time__day
+  , 2 * bookings_by_day.__bookings AS bookings_offset_once
+FROM filtered_mf_time_spine
+INNER JOIN
+  bookings_by_day
+ON
+  filtered_mf_time_spine.metric_time__day - INTERVAL 5 day = bookings_by_day.metric_time__day

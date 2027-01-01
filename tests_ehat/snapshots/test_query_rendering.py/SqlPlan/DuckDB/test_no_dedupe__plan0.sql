@@ -73,8 +73,8 @@ FROM (
           , subq_0.listing__window_end__extract_doy
           , subq_3.metric_time__month
           , subq_0.listing
-          , subq_0.user
-          , subq_0.listing__user
+          , COALESCE(subq_0.user, subq_5.user) AS user
+          , COALESCE(subq_0.listing__user, subq_5.user) AS listing__user
           , subq_0.country
           , subq_0.is_lux
           , subq_0.capacity

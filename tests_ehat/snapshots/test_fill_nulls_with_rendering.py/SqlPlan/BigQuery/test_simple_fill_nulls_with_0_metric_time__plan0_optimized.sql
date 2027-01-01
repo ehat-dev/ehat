@@ -2,7 +2,11 @@ test_name: test_simple_fill_nulls_with_0_metric_time
 test_filename: test_fill_nulls_with_rendering.py
 sql_engine: BigQuery
 ---
-WITH bookings_fill_nulls_with_0_by_day AS (
+SELECT
+  mf_time_spine.ds AS metric_time__day
+  , COALESCE(bookings_fill_nulls_with_0_by_day.__bookings_fill_nulls_with_0, 0) AS bookings_fill_nulls_with_0
+FROM ***************************.mf_time_spine
+LEFT OUTER JOIN (
   -- Read Elements From Semantic Model 'bookings_source'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
@@ -10,20 +14,6 @@ WITH bookings_fill_nulls_with_0_by_day AS (
   FROM ***************************.fct_bookings
   GROUP BY
     metric_time__day
-)
-
-, bookings_fill_nulls_with_0_by_day_2 AS (
-  SELECT
-    mf_time_spine.ds AS metric_time__day
-    , bookings_fill_nulls_with_0_by_day.__bookings_fill_nulls_with_0 AS __bookings_fill_nulls_with_0
-  FROM ***************************.mf_time_spine
-  LEFT OUTER JOIN
-    bookings_fill_nulls_with_0_by_day
-  ON
-    mf_time_spine.ds = bookings_fill_nulls_with_0_by_day.metric_time__day
-)
-
-SELECT
-  metric_time__day
-  , COALESCE(__bookings_fill_nulls_with_0, 0) AS bookings_fill_nulls_with_0
-FROM bookings_fill_nulls_with_0_by_day_2
+) bookings_fill_nulls_with_0_by_day
+ON
+  mf_time_spine.ds = bookings_fill_nulls_with_0_by_day.metric_time__day

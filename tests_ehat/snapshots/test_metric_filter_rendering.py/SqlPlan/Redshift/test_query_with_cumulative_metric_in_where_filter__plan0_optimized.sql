@@ -31,4 +31,8 @@ LEFT OUTER JOIN
   revenue_all_time_by_user
 ON
   dim_listings_latest_rows."user" = revenue_all_time_by_user."user"
-WHERE revenue_all_time_by_user.user__revenue_all_time > 1
+WHERE COALESCE(revenue_all_time_by_user.user__revenue_all_time, CASE
+  WHEN dim_listings_latest_rows."user" IS NULL
+    THEN NULL
+  ELSE 0
+END) > 1

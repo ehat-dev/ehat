@@ -32,42 +32,14 @@ WITH fct_visits_rows AS (
 )
 
 , fct_buys_with_fct_visits AS (
-  -- Dedupe the fanout with mf_internal_uuid in the conversion data set
-  SELECT DISTINCT
-    FIRST_VALUE(fct_visits_with_mf_time_spine.__visits) OVER (
-      PARTITION BY
-        fct_buys_rows.user
-        , fct_buys_rows.metric_time__day
-        , fct_buys_rows.mf_internal_uuid
-      ORDER BY fct_visits_with_mf_time_spine.metric_time__day DESC
-      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-    ) AS __visits
-    , FIRST_VALUE(fct_visits_with_mf_time_spine.metric_time__alien_day) OVER (
-      PARTITION BY
-        fct_buys_rows.user
-        , fct_buys_rows.metric_time__day
-        , fct_buys_rows.mf_internal_uuid
-      ORDER BY fct_visits_with_mf_time_spine.metric_time__day DESC
-      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-    ) AS metric_time__alien_day
-    , FIRST_VALUE(fct_visits_with_mf_time_spine.metric_time__day) OVER (
-      PARTITION BY
-        fct_buys_rows.user
-        , fct_buys_rows.metric_time__day
-        , fct_buys_rows.mf_internal_uuid
-      ORDER BY fct_visits_with_mf_time_spine.metric_time__day DESC
-      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-    ) AS metric_time__day
-    , FIRST_VALUE(fct_visits_with_mf_time_spine.user) OVER (
-      PARTITION BY
-        fct_buys_rows.user
-        , fct_buys_rows.metric_time__day
-        , fct_buys_rows.mf_internal_uuid
-      ORDER BY fct_visits_with_mf_time_spine.metric_time__day DESC
-      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-    ) AS user
-    , fct_buys_rows.mf_internal_uuid AS mf_internal_uuid
+  -- Number the base events of each conversion, starting with the latest one
+  SELECT
+    fct_visits_with_mf_time_spine.metric_time__alien_day AS metric_time__alien_day
     , fct_buys_rows.__buys AS __buys
+    , ROW_NUMBER() OVER (
+      PARTITION BY fct_buys_rows.mf_internal_uuid
+      ORDER BY fct_visits_with_mf_time_spine.metric_time__day DESC
+    ) AS mf_internal_uuid__row_number
   FROM fct_visits_with_mf_time_spine
   INNER JOIN (
     -- Read Elements From Semantic Model 'buys_source'
@@ -90,16 +62,20 @@ WITH fct_visits_rows AS (
     )
 )
 
-, overall_fct_buys_with_fct_visits AS (
+, overall_buys AS (
   -- Find conversions for user within the range of 7 day
   SELECT
     SUM(__buys) AS __buys
   FROM fct_buys_with_fct_visits
-  WHERE metric_time__alien_day = '2020-01-01'
+  WHERE (
+    metric_time__alien_day = '2020-01-01'
+  ) AND (
+    mf_internal_uuid__row_number = 1
+  )
 )
 
 SELECT
-  CAST(MAX(overall_fct_buys_with_fct_visits.__buys) AS FLOAT64) / CAST(NULLIF(MAX(overall_visits.__visits), 0) AS FLOAT64) AS visit_buy_conversion_rate_7days
+  CAST(MAX(overall_buys.__buys) AS FLOAT64) / CAST(NULLIF(MAX(overall_visits.__visits), 0) AS FLOAT64) AS visit_buy_conversion_rate_7days
 FROM overall_visits
 CROSS JOIN
-  overall_fct_buys_with_fct_visits
+  overall_buys

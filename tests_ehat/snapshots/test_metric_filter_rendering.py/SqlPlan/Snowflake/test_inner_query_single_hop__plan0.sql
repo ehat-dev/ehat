@@ -33,7 +33,11 @@ FROM (
             -- Join Standard Outputs
             SELECT
               subq_14.customer_id__customer_third_hop_id AS customer_third_hop_id__customer_id__customer_third_hop_id
-              , subq_14.customer_id__customer_third_hop_id__paraguayan_customers AS customer_third_hop_id__customer_id__customer_third_hop_id__paraguayan_customers
+              , COALESCE(subq_14.customer_id__customer_third_hop_id__paraguayan_customers, CASE
+                WHEN subq_6.customer_third_hop_id IS NULL
+                  THEN NULL
+                ELSE 0
+              END) AS customer_third_hop_id__customer_id__customer_third_hop_id__paraguayan_customers
               , subq_6.third_hop_ds__day
               , subq_6.third_hop_ds__week
               , subq_6.third_hop_ds__month

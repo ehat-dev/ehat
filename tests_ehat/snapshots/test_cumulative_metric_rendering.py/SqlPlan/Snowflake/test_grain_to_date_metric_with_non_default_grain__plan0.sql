@@ -6,185 +6,176 @@ sql_engine: Snowflake
 ---
 -- Write to DataTable
 SELECT
-  subq_11.metric_time__month
-  , subq_11.revenue_mtd
+  subq_10.metric_time__month
+  , subq_10.revenue_mtd
 FROM (
-  -- Re-aggregate Metric via Group By
-  SELECT
-    subq_10.metric_time__month
-    , subq_10.revenue_mtd
+  -- Window Function for Metric Re-aggregation
+  SELECT DISTINCT
+    subq_9.metric_time__month
+    , FIRST_VALUE(subq_9.revenue_mtd) OVER (
+      PARTITION BY subq_9.metric_time__month
+      ORDER BY subq_9.metric_time__day
+      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+    ) AS revenue_mtd
   FROM (
-    -- Window Function for Metric Re-aggregation
+    -- Compute Metrics via Expressions
     SELECT
-      subq_9.metric_time__month
-      , FIRST_VALUE(subq_9.revenue_mtd) OVER (
-        PARTITION BY subq_9.metric_time__month
-        ORDER BY subq_9.metric_time__day
-        ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-      ) AS revenue_mtd
+      subq_8.metric_time__day
+      , subq_8.metric_time__month
+      , subq_8.revenue AS revenue_mtd
     FROM (
       -- Compute Metrics via Expressions
       SELECT
-        subq_8.metric_time__day
-        , subq_8.metric_time__month
-        , subq_8.revenue AS revenue_mtd
+        subq_7.metric_time__day
+        , subq_7.metric_time__month
+        , subq_7.__revenue AS revenue
       FROM (
-        -- Compute Metrics via Expressions
+        -- Aggregate Inputs for Simple Metrics
         SELECT
-          subq_7.metric_time__day
-          , subq_7.metric_time__month
-          , subq_7.__revenue AS revenue
+          subq_6.metric_time__day
+          , subq_6.metric_time__month
+          , SUM(subq_6.__revenue) AS __revenue
         FROM (
-          -- Aggregate Inputs for Simple Metrics
+          -- Select: ['__revenue', 'metric_time__month', 'metric_time__day']
           SELECT
-            subq_6.metric_time__day
-            , subq_6.metric_time__month
-            , SUM(subq_6.__revenue) AS __revenue
+            subq_5.metric_time__day
+            , subq_5.metric_time__month
+            , subq_5.__revenue
           FROM (
             -- Select: ['__revenue', 'metric_time__month', 'metric_time__day']
             SELECT
-              subq_5.metric_time__day
-              , subq_5.metric_time__month
-              , subq_5.__revenue
+              subq_4.metric_time__day
+              , subq_4.metric_time__month
+              , subq_4.__revenue
             FROM (
-              -- Select: ['__revenue', 'metric_time__month', 'metric_time__day']
+              -- Join Self Over Time Range
               SELECT
-                subq_4.metric_time__day
-                , subq_4.metric_time__month
-                , subq_4.__revenue
+                subq_2.metric_time__day
+                , subq_2.metric_time__month
+                , subq_1.ds__day
+                , subq_1.ds__week
+                , subq_1.ds__month
+                , subq_1.ds__quarter
+                , subq_1.ds__year
+                , subq_1.ds__extract_year
+                , subq_1.ds__extract_quarter
+                , subq_1.ds__extract_month
+                , subq_1.ds__extract_day
+                , subq_1.ds__extract_dow
+                , subq_1.ds__extract_doy
+                , subq_1.revenue_instance__ds__day
+                , subq_1.revenue_instance__ds__week
+                , subq_1.revenue_instance__ds__month
+                , subq_1.revenue_instance__ds__quarter
+                , subq_1.revenue_instance__ds__year
+                , subq_1.revenue_instance__ds__extract_year
+                , subq_1.revenue_instance__ds__extract_quarter
+                , subq_1.revenue_instance__ds__extract_month
+                , subq_1.revenue_instance__ds__extract_day
+                , subq_1.revenue_instance__ds__extract_dow
+                , subq_1.revenue_instance__ds__extract_doy
+                , subq_1.metric_time__week
+                , subq_1.metric_time__quarter
+                , subq_1.metric_time__year
+                , subq_1.metric_time__extract_year
+                , subq_1.metric_time__extract_quarter
+                , subq_1.metric_time__extract_month
+                , subq_1.metric_time__extract_day
+                , subq_1.metric_time__extract_dow
+                , subq_1.metric_time__extract_doy
+                , subq_1.user
+                , subq_1.revenue_instance__user
+                , subq_1.__revenue
               FROM (
-                -- Join Self Over Time Range
+                -- Read From Time Spine 'mf_time_spine'
                 SELECT
-                  subq_2.metric_time__day
-                  , subq_2.metric_time__month
-                  , subq_1.ds__day
-                  , subq_1.ds__week
-                  , subq_1.ds__month
-                  , subq_1.ds__quarter
-                  , subq_1.ds__year
-                  , subq_1.ds__extract_year
-                  , subq_1.ds__extract_quarter
-                  , subq_1.ds__extract_month
-                  , subq_1.ds__extract_day
-                  , subq_1.ds__extract_dow
-                  , subq_1.ds__extract_doy
-                  , subq_1.revenue_instance__ds__day
-                  , subq_1.revenue_instance__ds__week
-                  , subq_1.revenue_instance__ds__month
-                  , subq_1.revenue_instance__ds__quarter
-                  , subq_1.revenue_instance__ds__year
-                  , subq_1.revenue_instance__ds__extract_year
-                  , subq_1.revenue_instance__ds__extract_quarter
-                  , subq_1.revenue_instance__ds__extract_month
-                  , subq_1.revenue_instance__ds__extract_day
-                  , subq_1.revenue_instance__ds__extract_dow
-                  , subq_1.revenue_instance__ds__extract_doy
-                  , subq_1.metric_time__week
-                  , subq_1.metric_time__quarter
-                  , subq_1.metric_time__year
-                  , subq_1.metric_time__extract_year
-                  , subq_1.metric_time__extract_quarter
-                  , subq_1.metric_time__extract_month
-                  , subq_1.metric_time__extract_day
-                  , subq_1.metric_time__extract_dow
-                  , subq_1.metric_time__extract_doy
-                  , subq_1.user
-                  , subq_1.revenue_instance__user
-                  , subq_1.__revenue
+                  subq_3.ds AS metric_time__day
+                  , DATE_TRUNC('month', subq_3.ds) AS metric_time__month
+                FROM ***************************.mf_time_spine subq_3
+              ) subq_2
+              INNER JOIN (
+                -- Metric Time Dimension 'ds'
+                SELECT
+                  subq_0.ds__day
+                  , subq_0.ds__week
+                  , subq_0.ds__month
+                  , subq_0.ds__quarter
+                  , subq_0.ds__year
+                  , subq_0.ds__extract_year
+                  , subq_0.ds__extract_quarter
+                  , subq_0.ds__extract_month
+                  , subq_0.ds__extract_day
+                  , subq_0.ds__extract_dow
+                  , subq_0.ds__extract_doy
+                  , subq_0.revenue_instance__ds__day
+                  , subq_0.revenue_instance__ds__week
+                  , subq_0.revenue_instance__ds__month
+                  , subq_0.revenue_instance__ds__quarter
+                  , subq_0.revenue_instance__ds__year
+                  , subq_0.revenue_instance__ds__extract_year
+                  , subq_0.revenue_instance__ds__extract_quarter
+                  , subq_0.revenue_instance__ds__extract_month
+                  , subq_0.revenue_instance__ds__extract_day
+                  , subq_0.revenue_instance__ds__extract_dow
+                  , subq_0.revenue_instance__ds__extract_doy
+                  , subq_0.ds__day AS metric_time__day
+                  , subq_0.ds__week AS metric_time__week
+                  , subq_0.ds__month AS metric_time__month
+                  , subq_0.ds__quarter AS metric_time__quarter
+                  , subq_0.ds__year AS metric_time__year
+                  , subq_0.ds__extract_year AS metric_time__extract_year
+                  , subq_0.ds__extract_quarter AS metric_time__extract_quarter
+                  , subq_0.ds__extract_month AS metric_time__extract_month
+                  , subq_0.ds__extract_day AS metric_time__extract_day
+                  , subq_0.ds__extract_dow AS metric_time__extract_dow
+                  , subq_0.ds__extract_doy AS metric_time__extract_doy
+                  , subq_0.user
+                  , subq_0.revenue_instance__user
+                  , subq_0.__revenue
                 FROM (
-                  -- Read From Time Spine 'mf_time_spine'
+                  -- Read Elements From Semantic Model 'revenue'
                   SELECT
-                    subq_3.ds AS metric_time__day
-                    , DATE_TRUNC('month', subq_3.ds) AS metric_time__month
-                  FROM ***************************.mf_time_spine subq_3
-                ) subq_2
-                INNER JOIN (
-                  -- Metric Time Dimension 'ds'
-                  SELECT
-                    subq_0.ds__day
-                    , subq_0.ds__week
-                    , subq_0.ds__month
-                    , subq_0.ds__quarter
-                    , subq_0.ds__year
-                    , subq_0.ds__extract_year
-                    , subq_0.ds__extract_quarter
-                    , subq_0.ds__extract_month
-                    , subq_0.ds__extract_day
-                    , subq_0.ds__extract_dow
-                    , subq_0.ds__extract_doy
-                    , subq_0.revenue_instance__ds__day
-                    , subq_0.revenue_instance__ds__week
-                    , subq_0.revenue_instance__ds__month
-                    , subq_0.revenue_instance__ds__quarter
-                    , subq_0.revenue_instance__ds__year
-                    , subq_0.revenue_instance__ds__extract_year
-                    , subq_0.revenue_instance__ds__extract_quarter
-                    , subq_0.revenue_instance__ds__extract_month
-                    , subq_0.revenue_instance__ds__extract_day
-                    , subq_0.revenue_instance__ds__extract_dow
-                    , subq_0.revenue_instance__ds__extract_doy
-                    , subq_0.ds__day AS metric_time__day
-                    , subq_0.ds__week AS metric_time__week
-                    , subq_0.ds__month AS metric_time__month
-                    , subq_0.ds__quarter AS metric_time__quarter
-                    , subq_0.ds__year AS metric_time__year
-                    , subq_0.ds__extract_year AS metric_time__extract_year
-                    , subq_0.ds__extract_quarter AS metric_time__extract_quarter
-                    , subq_0.ds__extract_month AS metric_time__extract_month
-                    , subq_0.ds__extract_day AS metric_time__extract_day
-                    , subq_0.ds__extract_dow AS metric_time__extract_dow
-                    , subq_0.ds__extract_doy AS metric_time__extract_doy
-                    , subq_0.user
-                    , subq_0.revenue_instance__user
-                    , subq_0.__revenue
-                  FROM (
-                    -- Read Elements From Semantic Model 'revenue'
-                    SELECT
-                      revenue_src_28000.revenue AS __revenue
-                      , DATE_TRUNC('day', revenue_src_28000.created_at) AS ds__day
-                      , DATE_TRUNC('week', revenue_src_28000.created_at) AS ds__week
-                      , DATE_TRUNC('month', revenue_src_28000.created_at) AS ds__month
-                      , DATE_TRUNC('quarter', revenue_src_28000.created_at) AS ds__quarter
-                      , DATE_TRUNC('year', revenue_src_28000.created_at) AS ds__year
-                      , EXTRACT(year FROM revenue_src_28000.created_at) AS ds__extract_year
-                      , EXTRACT(quarter FROM revenue_src_28000.created_at) AS ds__extract_quarter
-                      , EXTRACT(month FROM revenue_src_28000.created_at) AS ds__extract_month
-                      , EXTRACT(day FROM revenue_src_28000.created_at) AS ds__extract_day
-                      , EXTRACT(dayofweekiso FROM revenue_src_28000.created_at) AS ds__extract_dow
-                      , EXTRACT(doy FROM revenue_src_28000.created_at) AS ds__extract_doy
-                      , DATE_TRUNC('day', revenue_src_28000.created_at) AS revenue_instance__ds__day
-                      , DATE_TRUNC('week', revenue_src_28000.created_at) AS revenue_instance__ds__week
-                      , DATE_TRUNC('month', revenue_src_28000.created_at) AS revenue_instance__ds__month
-                      , DATE_TRUNC('quarter', revenue_src_28000.created_at) AS revenue_instance__ds__quarter
-                      , DATE_TRUNC('year', revenue_src_28000.created_at) AS revenue_instance__ds__year
-                      , EXTRACT(year FROM revenue_src_28000.created_at) AS revenue_instance__ds__extract_year
-                      , EXTRACT(quarter FROM revenue_src_28000.created_at) AS revenue_instance__ds__extract_quarter
-                      , EXTRACT(month FROM revenue_src_28000.created_at) AS revenue_instance__ds__extract_month
-                      , EXTRACT(day FROM revenue_src_28000.created_at) AS revenue_instance__ds__extract_day
-                      , EXTRACT(dayofweekiso FROM revenue_src_28000.created_at) AS revenue_instance__ds__extract_dow
-                      , EXTRACT(doy FROM revenue_src_28000.created_at) AS revenue_instance__ds__extract_doy
-                      , revenue_src_28000.user_id AS user
-                      , revenue_src_28000.user_id AS revenue_instance__user
-                    FROM ***************************.fct_revenue revenue_src_28000
-                  ) subq_0
-                ) subq_1
-                ON
-                  (
-                    subq_1.metric_time__day <= subq_2.metric_time__day
-                  ) AND (
-                    subq_1.metric_time__day >= DATE_TRUNC('month', subq_2.metric_time__day)
-                  )
-              ) subq_4
-            ) subq_5
-          ) subq_6
-          GROUP BY
-            subq_6.metric_time__day
-            , subq_6.metric_time__month
-        ) subq_7
-      ) subq_8
-    ) subq_9
-  ) subq_10
-  GROUP BY
-    subq_10.metric_time__month
-    , subq_10.revenue_mtd
-) subq_11
+                    revenue_src_28000.revenue AS __revenue
+                    , DATE_TRUNC('day', revenue_src_28000.created_at) AS ds__day
+                    , DATE_TRUNC('week', revenue_src_28000.created_at) AS ds__week
+                    , DATE_TRUNC('month', revenue_src_28000.created_at) AS ds__month
+                    , DATE_TRUNC('quarter', revenue_src_28000.created_at) AS ds__quarter
+                    , DATE_TRUNC('year', revenue_src_28000.created_at) AS ds__year
+                    , EXTRACT(year FROM revenue_src_28000.created_at) AS ds__extract_year
+                    , EXTRACT(quarter FROM revenue_src_28000.created_at) AS ds__extract_quarter
+                    , EXTRACT(month FROM revenue_src_28000.created_at) AS ds__extract_month
+                    , EXTRACT(day FROM revenue_src_28000.created_at) AS ds__extract_day
+                    , EXTRACT(dayofweekiso FROM revenue_src_28000.created_at) AS ds__extract_dow
+                    , EXTRACT(doy FROM revenue_src_28000.created_at) AS ds__extract_doy
+                    , DATE_TRUNC('day', revenue_src_28000.created_at) AS revenue_instance__ds__day
+                    , DATE_TRUNC('week', revenue_src_28000.created_at) AS revenue_instance__ds__week
+                    , DATE_TRUNC('month', revenue_src_28000.created_at) AS revenue_instance__ds__month
+                    , DATE_TRUNC('quarter', revenue_src_28000.created_at) AS revenue_instance__ds__quarter
+                    , DATE_TRUNC('year', revenue_src_28000.created_at) AS revenue_instance__ds__year
+                    , EXTRACT(year FROM revenue_src_28000.created_at) AS revenue_instance__ds__extract_year
+                    , EXTRACT(quarter FROM revenue_src_28000.created_at) AS revenue_instance__ds__extract_quarter
+                    , EXTRACT(month FROM revenue_src_28000.created_at) AS revenue_instance__ds__extract_month
+                    , EXTRACT(day FROM revenue_src_28000.created_at) AS revenue_instance__ds__extract_day
+                    , EXTRACT(dayofweekiso FROM revenue_src_28000.created_at) AS revenue_instance__ds__extract_dow
+                    , EXTRACT(doy FROM revenue_src_28000.created_at) AS revenue_instance__ds__extract_doy
+                    , revenue_src_28000.user_id AS user
+                    , revenue_src_28000.user_id AS revenue_instance__user
+                  FROM ***************************.fct_revenue revenue_src_28000
+                ) subq_0
+              ) subq_1
+              ON
+                (
+                  subq_1.metric_time__day <= subq_2.metric_time__day
+                ) AND (
+                  subq_1.metric_time__day >= DATE_TRUNC('month', subq_2.metric_time__day)
+                )
+            ) subq_4
+          ) subq_5
+        ) subq_6
+        GROUP BY
+          subq_6.metric_time__day
+          , subq_6.metric_time__month
+      ) subq_7
+    ) subq_8
+  ) subq_9
+) subq_10

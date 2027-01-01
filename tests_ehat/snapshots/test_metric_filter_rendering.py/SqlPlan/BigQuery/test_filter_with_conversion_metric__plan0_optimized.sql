@@ -2,16 +2,7 @@ test_name: test_filter_with_conversion_metric
 test_filename: test_metric_filter_rendering.py
 sql_engine: BigQuery
 ---
-WITH fct_visits_rows AS (
-  -- Read Elements From Semantic Model 'visits_source'
-  SELECT
-    TIMESTAMP_TRUNC(ds, day) AS metric_time__day
-    , user_id AS user
-    , 1 AS __visits
-  FROM ***************************.fct_visits
-)
-
-, dim_listings_latest_rows AS (
+WITH dim_listings_latest_rows AS (
   -- Read Elements From Semantic Model 'listings_latest'
   SELECT
     user_id AS user
@@ -20,44 +11,25 @@ WITH fct_visits_rows AS (
 )
 
 , visits_by_user AS (
+  -- Read Elements From Semantic Model 'visits_source'
   SELECT
-    fct_visits_rows.user
-    , SUM(__visits) AS __visits
-  FROM fct_visits_rows
+    user_id AS user
+    , SUM(1) AS __visits
+  FROM ***************************.fct_visits
   GROUP BY
     user
 )
 
 , fct_buys_with_fct_visits AS (
-  -- Dedupe the fanout with mf_internal_uuid in the conversion data set
-  SELECT DISTINCT
-    FIRST_VALUE(fct_visits_rows.__visits) OVER (
-      PARTITION BY
-        fct_buys_rows.user
-        , fct_buys_rows.metric_time__day
-        , fct_buys_rows.mf_internal_uuid
-      ORDER BY fct_visits_rows.metric_time__day DESC
-      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-    ) AS __visits
-    , FIRST_VALUE(fct_visits_rows.metric_time__day) OVER (
-      PARTITION BY
-        fct_buys_rows.user
-        , fct_buys_rows.metric_time__day
-        , fct_buys_rows.mf_internal_uuid
-      ORDER BY fct_visits_rows.metric_time__day DESC
-      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-    ) AS metric_time__day
-    , FIRST_VALUE(fct_visits_rows.user) OVER (
-      PARTITION BY
-        fct_buys_rows.user
-        , fct_buys_rows.metric_time__day
-        , fct_buys_rows.mf_internal_uuid
-      ORDER BY fct_visits_rows.metric_time__day DESC
-      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-    ) AS user
-    , fct_buys_rows.mf_internal_uuid AS mf_internal_uuid
+  -- Number the base events of each conversion, starting with the latest one
+  SELECT
+    fct_visits.user_id AS user
     , fct_buys_rows.__buys AS __buys
-  FROM fct_visits_rows
+    , ROW_NUMBER() OVER (
+      PARTITION BY fct_buys_rows.mf_internal_uuid
+      ORDER BY TIMESTAMP_TRUNC(fct_visits.ds, day) DESC
+    ) AS mf_internal_uuid__row_number
+  FROM ***************************.fct_visits
   INNER JOIN (
     -- Read Elements From Semantic Model 'buys_source'
     SELECT
@@ -69,34 +41,34 @@ WITH fct_visits_rows AS (
   ) fct_buys_rows
   ON
     (
-      fct_visits_rows.user = fct_buys_rows.user
+      fct_visits.user_id = fct_buys_rows.user
     ) AND (
       (
-        fct_visits_rows.metric_time__day <= fct_buys_rows.metric_time__day
+        TIMESTAMP_TRUNC(fct_visits.ds, day) <= fct_buys_rows.metric_time__day
       )
     )
 )
 
-, fct_buys_with_fct_visits_by_user AS (
+, buys_by_user AS (
   -- Find conversions for user within the range of INF
   SELECT
     fct_buys_with_fct_visits.user
     , SUM(__buys) AS __buys
   FROM fct_buys_with_fct_visits
+  WHERE mf_internal_uuid__row_number = 1
   GROUP BY
     user
 )
 
-, visits_and_more_by_user AS (
+, visits_and_buys_by_user AS (
   SELECT
-    COALESCE(visits_by_user.user, fct_buys_with_fct_visits_by_user.user) AS user
+    user
     , MAX(visits_by_user.__visits) AS __visits
-    , MAX(fct_buys_with_fct_visits_by_user.__buys) AS __buys
+    , MAX(buys_by_user.__buys) AS __buys
   FROM visits_by_user
   FULL OUTER JOIN
-    fct_buys_with_fct_visits_by_user
-  ON
-    visits_by_user.user = fct_buys_with_fct_visits_by_user.user
+    buys_by_user
+  USING (user)
   GROUP BY
     user
 )
@@ -105,7 +77,7 @@ SELECT
   SUM(dim_listings_latest_rows.__listings) AS listings
 FROM dim_listings_latest_rows
 LEFT OUTER JOIN
-  visits_and_more_by_user
+  visits_and_buys_by_user
 ON
-  dim_listings_latest_rows.user = visits_and_more_by_user.user
-WHERE (CAST(visits_and_more_by_user.__buys AS FLOAT64) / CAST(NULLIF(visits_and_more_by_user.__visits, 0) AS FLOAT64)) > 2
+  dim_listings_latest_rows.user = visits_and_buys_by_user.user
+WHERE (CAST(visits_and_buys_by_user.__buys AS FLOAT64) / CAST(NULLIF(visits_and_buys_by_user.__visits, 0) AS FLOAT64)) > 2

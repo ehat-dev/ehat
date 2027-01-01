@@ -7,7 +7,7 @@ WITH overall_bookings AS (
   SELECT
     SUM(1) AS bookings
   FROM ***************************.fct_bookings
-  WHERE TIMESTAMP_TRUNC(ds, day) BETWEEN '2020-01-01' AND '2020-01-01'
+  WHERE ds >= '2020-01-01' AND ds < '2020-01-02'
 )
 
 , overall_listings AS (
@@ -15,7 +15,7 @@ WITH overall_bookings AS (
   SELECT
     SUM(1) AS listings
   FROM ***************************.dim_listings_latest
-  WHERE TIMESTAMP_TRUNC(created_at, day) BETWEEN '2020-01-01' AND '2020-01-01'
+  WHERE created_at >= '2020-01-01' AND created_at < '2020-01-02'
 )
 
 SELECT

@@ -40,26 +40,14 @@ WITH revenue_by_day_week_and_quarter AS (
     , DATE_TRUNC('quarter', mf_time_spine.ds)
 )
 
-, revenue_all_time_by_week_and_quarter AS (
-  SELECT
-    metric_time__week
-    , metric_time__quarter
-    , LAST_VALUE(revenue_all_time) OVER (
-      PARTITION BY
-        metric_time__week
-        , metric_time__quarter
-      ORDER BY metric_time__day
-      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-    ) AS revenue_all_time
-  FROM revenue_all_time_by_day_week_and_quarter
-)
-
-SELECT
+SELECT DISTINCT
   metric_time__week
   , metric_time__quarter
-  , revenue_all_time
-FROM revenue_all_time_by_week_and_quarter
-GROUP BY
-  metric_time__week
-  , metric_time__quarter
-  , revenue_all_time
+  , LAST_VALUE(revenue_all_time) OVER (
+    PARTITION BY
+      metric_time__week
+      , metric_time__quarter
+    ORDER BY metric_time__day
+    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+  ) AS revenue_all_time
+FROM revenue_all_time_by_day_week_and_quarter
