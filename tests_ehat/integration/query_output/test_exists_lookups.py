@@ -1,4 +1,4 @@
-"""Tests categorical dimensions that are defined with `EXISTS(order__tags WHERE ...)`.
+"""Tests categorical dimensions that are defined with a lookup such as `exists: order__tags`.
 
 The orders and tags are the ones in `test_exists_filters.py`. Items 1 and 2 are from order 1, item 3 is from order 4, and item
 4 has no order:
@@ -17,7 +17,6 @@ import json
 import logging
 import re
 from collections.abc import Iterator, Sequence
-from typing import Optional
 
 import pytest
 from ehat_semantics.errors.error_classes import SemanticManifestConfigurationError, UnableToSatisfyQueryError
@@ -46,7 +45,7 @@ from tests_ehat.integration.query_output.test_exists_filters import (
     _Row,
 )
 from tests_ehat.integration.query_output.test_exists_filters import (  # noqa: F401
-    engine as engine_without_exists_dimensions,
+    engine as engine_without_lookups,
 )
 from tests_ehat.integration.query_output.test_exists_filters_with_roles import _YAML as ROLES_YAML
 from tests_ehat.integration.query_output.test_exists_filters_with_roles import (
@@ -61,47 +60,67 @@ pytestmark = pytest.mark.duckdb_only
 _ORDER_STATUS = "    - {name: status, type: categorical}\n---\nsemantic_model:\n  name: order_tags\n"
 _CUSTOMER_REGION = "    - {name: region, type: categorical}\n"
 _LABEL_GROUP = "    - {name: label_group, type: categorical}\n"
-_ORDER_DIMENSIONS = """    - {name: is_gift, type: categorical, expr: "EXISTS(order__tags WHERE tag_name = 'gift')"}
-    # The same without an `EXISTS`, to compare.
-    - {name: is_order_1_or_2, type: categorical, expr: "order_id IN (1, 2)"}
+_HAS_GIFT_TAG = """{name: has_gift_tag, exists: order__tags, where: "tag_name = 'gift'"}"""
+_ORDER_DIMENSIONS = f"""    - name: is_gift
+      type: categorical
+      lookups:
+        - {{name: is_gift, exists: order__tags, where: "tag_name = 'gift'"}}
+    # The same without a lookup, to compare.
+    - {{name: is_order_1_or_2, type: categorical, expr: "order_id IN (1, 2)"}}
     - name: kind
       type: categorical
+      lookups:
+        - {_HAS_GIFT_TAG}
+        - {{name: has_large_tag, exists: ORDER__TAGS, where: weight = 5}}
+        - {{name: has_tag, exists: order__tags}}
       expr: >
         CASE
-          WHEN EXISTS(order__tags WHERE tag_name = 'gift') AND exists (ORDER__TAGS where weight = 5) THEN 'large gift'
-          WHEN NOT EXISTS(order__tags) THEN 'no tags (EXISTS(order__tags))'
+          WHEN has_gift_tag AND has_large_tag THEN 'large gift'
+          WHEN NOT has_tag THEN 'no tags (EXISTS(order__tags))'
           ELSE status
         END
-    - {name: is_gift_or_closed, type: categorical, expr: "EXISTS(order__tags WHERE tag_name = 'gift') OR status = 'closed'"}
-    - {name: is_not_gift, type: categorical, expr: "NOT EXISTS(order__tags WHERE tag_name = 'gift')"}
+    - {{name: is_gift_or_closed, type: categorical, lookups: [{_HAS_GIFT_TAG}], expr: "has_gift_tag OR status = 'closed'"}}
+    - {{name: is_not_gift, type: categorical, lookups: [{_HAS_GIFT_TAG}], expr: NOT has_gift_tag}}
     - name: gift_or_other
       type: categorical
-      expr: "CASE WHEN EXISTS(order__tags WHERE tag_name = 'gift') THEN 'gift' ELSE 'other' END"
+      lookups: [{_HAS_GIFT_TAG}]
+      expr: "CASE WHEN has_gift_tag THEN 'gift' ELSE 'other' END"
     - name: gift_or_status
       type: categorical
-      expr: "CASE WHEN EXISTS(order__tags WHERE tag_name = 'gift') THEN 'gift' ELSE status END"
-    - {name: has_public_note, type: categorical, expr: "EXISTS(order__order_notes WHERE type = 'public')"}
-    - {name: has_popular_label, type: categorical, expr: "EXISTS(order__tags WHERE label__is_popular)"}
-    - {name: has_unpopular_label, type: categorical, expr: "EXISTS(order__tags WHERE NOT label__is_popular)"}
-    - {name: customer_has_review, type: categorical, expr: "EXISTS(customer__reviews)"}
+      lookups: [{_HAS_GIFT_TAG}]
+      expr: "CASE WHEN has_gift_tag THEN 'gift' ELSE status END"
+    - name: has_public_note
+      type: categorical
+      lookups: [{{name: has_public_note, exists: order__order_notes, where: "type = 'public'"}}]
+    - name: has_popular_label
+      type: categorical
+      lookups: [{{name: has_popular_label, exists: order__tags, where: label__is_popular}}]
+    - name: has_unpopular_label
+      type: categorical
+      lookups: [{{name: has_unpopular_label, exists: order__tags, where: NOT label__is_popular}}]
+    - {{name: customer_has_review, type: categorical, lookups: [{{name: has_review, exists: customer__reviews}}], expr: has_review}}
     # Reads the orders of the customer to find the rows of the same model.
-    - {name: customer_has_gift, type: categorical, expr: "EXISTS(customer__orders WHERE is_gift)"}
+    - name: customer_has_gift
+      type: categorical
+      lookups: [{{name: has_gift_order, exists: customer__orders, where: is_gift}}]
+      expr: has_gift_order
     # For the warehouse. The `amount` is a column of the orders.
-    - {name: sql_of_the_warehouse, type: categorical, expr: "EXISTS (SELECT 1 FROM $schema.fo_order_tags WHERE tag_id * 40 = amount)"}
+    - {{name: sql_of_the_warehouse, type: categorical, expr: "EXISTS (SELECT 1 FROM $schema.fo_order_tags WHERE tag_id * 40 = amount)"}}
 """
 _MANIFEST_WITH_DIMENSIONS_YAML = (
     _MANIFEST_YAML.replace(_ORDER_STATUS, _ORDER_DIMENSIONS + _ORDER_STATUS)
     .replace(
         _CUSTOMER_REGION,
         _CUSTOMER_REGION
-        + '    - {name: has_gift, type: categorical, expr: "EXISTS(customer__orders WHERE is_gift)"}\n'
-        + '    - {name: has_review, type: categorical, expr: "EXISTS(customer__reviews)"}\n',
+        + "    - {name: has_gift, type: categorical, "
+        + "lookups: [{name: has_gift, exists: customer__orders, where: is_gift}]}\n"
+        + "    - {name: has_review, type: categorical, lookups: [{name: has_review, exists: customer__reviews}]}\n",
     )
     .replace(
         _LABEL_GROUP,
         _LABEL_GROUP
         + "    - {name: is_popular, type: categorical, "
-        + "expr: \"EXISTS(label__order_tags WHERE tagged_at >= '2020-03-01')\"}\n",
+        + "lookups: [{name: is_popular, exists: label__order_tags, where: \"tagged_at >= '2020-03-01'\"}]}\n",
     )
     + """---
 semantic_model:
@@ -124,8 +143,11 @@ semantic_model:
   entities:
     - {name: customer, type: foreign, expr: customer_id}
   dimensions:
-    - {name: is_new, type: categorical, expr: "NOT EXISTS(customer__orders)"}
-    - {name: is_known_or_in_store, type: categorical, expr: "EXISTS(customer__orders) OR channel = 'store'"}
+    - {name: is_new, type: categorical, lookups: [{name: has_order, exists: customer__orders}], expr: NOT has_order}
+    - name: is_known_or_in_store
+      type: categorical
+      lookups: [{name: has_order, exists: customer__orders}]
+      expr: "has_order OR channel = 'store'"
 ---
 metric:
   name: daily_item_amount
@@ -164,7 +186,7 @@ def fail_if_an_optimizer_fails(caplog: pytest.LogCaptureFixture) -> Iterator[Non
 
 @pytest.fixture
 def engine(
-    engine_without_exists_dimensions: EhatEngine, it_helpers: IntegrationTestHelpers  # noqa: F811
+    engine_without_lookups: EhatEngine, it_helpers: IntegrationTestHelpers  # noqa: F811
 ) -> Iterator[EhatEngine]:
     """An engine for the tables in the description of this file."""
     table = f"{it_helpers.source_schema}.fo_items"
@@ -231,7 +253,7 @@ def engine_with_missing_rows(engine: EhatEngine, it_helpers: IntegrationTestHelp
         (("revenue",), (), (f"{_IS_GIFT} OR {{{{ Dimension('order__status') }}}} = 'closed'",), ((230,),)),
         # The `OR` in the `expr` has to stay together.
         (("revenue",), (), ("NOT {{ Dimension('order__is_gift_or_closed') }}",), ((80,),)),
-        # With filters that have an `EXISTS`, for the same tags and for a field with an `EXISTS`.
+        # With filters that have an `EXISTS`, for the same tags and for a field with a lookup.
         (("revenue",), ("order__is_gift",), ("EXISTS(order__tags WHERE tag_name = 'gift')",), ((True, 30),)),
         (("revenue",), ("order__is_gift",), ("EXISTS(customer__orders WHERE is_gift)",), ((True, 30),)),
         (
@@ -279,7 +301,7 @@ def engine_with_missing_rows(engine: EhatEngine, it_helpers: IntegrationTestHelp
             (),
             (("open", True, 12, 30), ("open", False, 11, 80), ("closed", False, None, 200), (None, False, 13, None)),
         ),
-        # `EACH` with a field that is defined with an `EXISTS`. The review of c2 is for both of its orders.
+        # `EACH` with a field that has a lookup. The review of c2 is for both of its orders.
         (("reviews",), ("EACH(customer__orders.is_gift)",), (), ((True, 1), (False, 1))),
         (
             ("reviews",),
@@ -449,11 +471,13 @@ def test_missing_rows(  # noqa: D103
 
 
 def _create_engine_with_order_dimension(it_helpers: IntegrationTestHelpers, expr: str) -> EhatEngine:
-    """Adds `order__tested`. In the `expr`, `$is_gift` stands for the `EXISTS`."""
+    """Adds `order__tested` with those of two lookups that the `expr` uses."""
+    lookups = (_HAS_GIFT_TAG, "{name: has_note, exists: order__order_notes}")
+    used_lookups = (lookup for lookup in lookups if re.findall(r"\w+", lookup)[1] in expr)
     other_dimension = "    - {name: is_order_1_or_2,"
     # `$$` stands for `$` in the manifest, which is a template.
-    expr = expr.replace("$$", "$$$$").replace("$is_gift", "EXISTS(order__tags WHERE tag_name = 'gift')")
-    dimension = f"    - {{name: tested, type: categorical, expr: {json.dumps(expr)}}}\n"
+    yaml_expr = json.dumps(expr.replace("$", "$$"))
+    dimension = f"    - {{name: tested, type: categorical, lookups: [{', '.join(used_lookups)}], expr: {yaml_expr}}}\n"
     return _create_engine(
         it_helpers, _MANIFEST_WITH_DIMENSIONS_YAML.replace(other_dimension, dimension + other_dimension)
     )
@@ -462,32 +486,32 @@ def _create_engine_with_order_dimension(it_helpers: IntegrationTestHelpers, expr
 @pytest.mark.parametrize(
     "expr, expected_rows",
     (
-        # Only depends on `EXISTS`, so the 30 from items without an order have a value.
-        ("$is_gift AND NOT EXISTS(order__order_notes)", ((True, 19), (False, 76))),
-        ("CASE WHEN ($is_gift) = TRUE THEN 1.5 ELSE 0 END", ((1.5, 31), (0, 64))),
-        ("CASE WHEN $is_gift THEN .5 ELSE -1 END", ((0.5, 31), (-1, 64))),
-        ("2 - CASE WHEN $is_gift THEN 0.5 ELSE 0 END", ((1.5, 31), (2, 64))),
+        # Only depends on `exists`, so the 30 from items without an order have a value.
+        ("has_gift_tag AND NOT has_note", ((True, 19), (False, 76))),
+        ("CASE WHEN (has_gift_tag) = TRUE THEN 1.5 ELSE 0 END", ((1.5, 31), (0, 64))),
+        ("CASE WHEN has_gift_tag THEN .5 ELSE -1 END", ((0.5, 31), (-1, 64))),
+        ("2 - CASE WHEN has_gift_tag THEN 0.5 ELSE 0 END", ((1.5, 31), (2, 64))),
         (
-            "CASE WHEN $is_gift THEN 'gift' ELSE CASE WHEN 1 < 2 THEN 'it''s' ELSE '' END END",
+            "CASE WHEN has_gift_tag THEN 'gift' ELSE CASE WHEN 1 < 2 THEN 'it''s' ELSE '' END END",
             (("gift", 31), ("it's", 64)),
         ),
-        ("$is_gift -- not the status\n", ((True, 31), (False, 64))),
-        ("$is_gift /* not the status */ OR FALSE", ((True, 31), (False, 64))),
+        ("has_gift_tag -- not the status\n", ((True, 31), (False, 64))),
+        ("has_gift_tag /* not the status */ OR FALSE", ((True, 31), (False, 64))),
         # NULL for a gift order, which isn't a missing order. So there's no value for a missing one either.
-        ("CASE WHEN NOT $is_gift THEN 'other' END", (("other", 34), (None, 61))),
-        ("CASE WHEN $is_gift THEN NULL ELSE 'other' END", (("other", 34), (None, 61))),
+        ("CASE WHEN NOT has_gift_tag THEN 'other' END", (("other", 34), (None, 61))),
+        ("CASE WHEN has_gift_tag THEN NULL ELSE 'other' END", (("other", 34), (None, 61))),
         # Has something else. None of these is an error.
-        ("CASE WHEN $is_gift THEN 'gift' ELSE \"status\" END", (("gift", 31), ("open", 34), (None, 30))),
-        ("CASE WHEN $is_gift THEN 'gift' ELSE upper('other') END", (("gift", 31), ("OTHER", 34), (None, 30))),
-        ("CASE WHEN $is_gift THEN 'gift' ELSE $$other$$ END", (("gift", 31), ("other", 34), (None, 30))),
-        ("$is_gift OR date_diff('day', ordered_at, ordered_at) > 0", ((True, 31), (False, 34), (None, 30))),
-        ("$is_gift OR (SELECT FALSE)", ((True, 31), (False, 34), (None, 30))),
+        ("CASE WHEN has_gift_tag THEN 'gift' ELSE \"status\" END", (("gift", 31), ("open", 34), (None, 30))),
+        ("CASE WHEN has_gift_tag THEN 'gift' ELSE upper('other') END", (("gift", 31), ("OTHER", 34), (None, 30))),
+        ("CASE WHEN has_gift_tag THEN 'gift' ELSE $$other$$ END", (("gift", 31), ("other", 34), (None, 30))),
+        ("has_gift_tag OR date_diff('day', ordered_at, ordered_at) > 0", ((True, 31), (False, 34), (None, 30))),
+        ("has_gift_tag OR (SELECT FALSE)", ((True, 31), (False, 34), (None, 30))),
     ),
 )
 def test_value_without_order(
     engine_with_missing_rows: EhatEngine, it_helpers: IntegrationTestHelpers, expr: str, expected_rows: Sequence[_Row]
 ) -> None:
-    """An `expr` that only depends on `EXISTS` has a value for an item without an order."""
+    """An `expr` that only depends on `exists` lookups has a value for an item without an order."""
     engine = _create_engine_with_order_dimension(it_helpers, expr)
     _check_rows(engine, it_helpers.sql_client, ("item_amount",), (), expected_rows, ("order__tested",))
 
@@ -496,9 +520,9 @@ def test_value_without_order(
     "expr",
     (
         # In BigQuery, this comment ends at the first `*/`.
-        "$is_gift /* a /* b */",
+        "has_gift_tag /* a /* b */",
         # Some warehouses can have a column with this name.
-        "$is_gift OR end < 3",
+        "has_gift_tag OR end < 3",
     ),
 )
 def test_sql_of_other_warehouses(engine: EhatEngine, it_helpers: IntegrationTestHelpers, expr: str) -> None:
@@ -508,7 +532,7 @@ def test_sql_of_other_warehouses(engine: EhatEngine, it_helpers: IntegrationTest
         .explain(EhatQueryRequest.create(metric_names=("item_amount",), group_by_names=("order__tested",)))
         .sql_statement.sql
     )
-    if expr.removeprefix("$is_gift") not in sql or "COALESCE" in sql:
+    if expr.removeprefix("has_gift_tag") not in sql or "COALESCE" in sql:
         pytest.fail(f"Expected the `expr` without a value for a missing order in\n{sql}")
 
 
@@ -534,12 +558,12 @@ def test_sql_of_other_warehouses(engine: EhatEngine, it_helpers: IntegrationTest
     ids=("gift", "no_gift", "gift_or_day_3", "gift_or_exists_or_day_3"),
 )
 @pytest.mark.parametrize("is_grouped", (True, False))
-def test_same_as_dimension_without_exists(
+def test_same_as_dimension_without_lookup(
     engine: EhatEngine, it_helpers: IntegrationTestHelpers, metric_names: Sequence[str], where: str, is_grouped: bool
 ) -> None:
     """The result has to be the same as for a dimension that lists the orders, also for dates without orders."""
-    exists_where = (where.replace("$is_gift", _IS_GIFT), _UNTIL_DAY_4)
-    exists_group_by_names = ("metric_time__day", *(("order__is_gift",) if is_grouped else ()))
+    lookup_where = (where.replace("$is_gift", _IS_GIFT), _UNTIL_DAY_4)
+    lookup_group_by_names = ("metric_time__day", *(("order__is_gift",) if is_grouped else ()))
     try:
         expected = engine.query(
             EhatQueryRequest.create(
@@ -553,13 +577,13 @@ def test_same_as_dimension_without_exists(
         with pytest.raises(UnableToSatisfyQueryError):
             engine.explain(
                 EhatQueryRequest.create(
-                    metric_names=metric_names, group_by_names=exists_group_by_names, where_constraints=exists_where
+                    metric_names=metric_names, group_by_names=lookup_group_by_names, where_constraints=lookup_where
                 )
             )
         return
     if expected is None or len(expected.rows) == 0:
         pytest.fail("There are no rows to compare")
-    _check_rows(engine, it_helpers.sql_client, metric_names, exists_where, expected.rows, exists_group_by_names)
+    _check_rows(engine, it_helpers.sql_client, metric_names, lookup_where, expected.rows, lookup_group_by_names)
 
 
 def test_tags_are_only_read_for_queries_that_need_them(engine: EhatEngine) -> None:
@@ -583,7 +607,8 @@ def test_tags_are_only_read_for_queries_that_need_them(engine: EhatEngine) -> No
         ).sql_statement.sql
         if (
             sql.count(".fo_order_tags") != expected_count
-            or sql.count("JOIN") != expected_count + other_join_count
+            # The second join is the one with the value.
+            or sql.count("JOIN") != 2 * expected_count + other_join_count
             or "sold_at__" in sql
         ):
             pytest.fail(f"Expected to read the tags {expected_count} times for {group_by_name} with {level} in\n{sql}")
@@ -592,44 +617,30 @@ def test_tags_are_only_read_for_queries_that_need_them(engine: EhatEngine) -> No
 @pytest.mark.parametrize(
     "old, new, message",
     (
-        ("EXISTS(order__tags WHERE tag_name = 'gift')", "EXISTS(tags)", "needs the entity(.|\n)*`order__tags`"),
+        ("is_gift, exists: order__tags,", "is_gift, exists: tags,", "needs the entity(.|\n)*`order__tags`"),
         (
-            "EXISTS(order__tags WHERE tag_name = 'gift')",
-            "EXISTS(order__tag)",
-            "Dimension `is_gift` in semantic model `orders`(.|\n)*no `order__tag`(.|\n)*`order__tags`, `order__order_",
+            "is_gift, exists: order__tags,",
+            "is_gift, exists: order__tag,",
+            "Lookup `is_gift` of dimension `is_gift` in semantic model `orders`(.|\n)*no `order__tag`(.|\n)*"
+            "`order__tags`, `order__order_",
         ),
+        ("\"tag_name = 'gift'\"", "status = 1", "fields(.|\n)*tag_name"),
         (
-            "EXISTS(order__tags WHERE tag_name = 'gift')",
-            "EXISTS(order__tags WHERE status = 1)",
-            "fields(.|\n)*tag_name",
-        ),
-        (
-            "EXISTS(customer__reviews)",
-            "EXISTS(order__customer__reviews)",
+            "{name: has_review, exists: customer__reviews}",
+            "{name: has_review, exists: order__customer__reviews}",
             "has to start with an entity(.|\n)*`customer`",
         ),
         (
-            "EXISTS(customer__reviews)",
-            "EXISTS(review__review_votes)",
+            "{name: has_review, exists: customer__reviews}",
+            "{name: has_review, exists: review__review_votes}",
             "of semantic model `orders`: `order`, `customer`",
         ),
         (
-            "EXISTS(label__order_tags WHERE tagged_at >= '2020-03-01')",
-            "EXISTS(label__order_tags WHERE order__has_popular_label)",
+            "\"tagged_at >= '2020-03-01'\"",
+            "order__has_popular_label",
             "use each other(.|\n)*`orders.has_popular_label` -> `labels.is_popular` -> `orders.has_popular_label`",
         ),
-        (
-            "EXISTS(customer__orders WHERE is_gift)",
-            "EXISTS(customer__orders WHERE customer_has_gift)",
-            "use each other",
-        ),
-        ("expr: amount, agg: average", 'expr: "EXISTS(order__tags)", agg: sum_boolean', "`average_amount`"),
-        ("expr: customer_id}\n  measures", 'expr: "EXISTS(order__tags)"}\n  measures', "Entity `customer`"),
-        (
-            "{name: ordered_at, type: time,",
-            '{name: ordered_at, type: time, expr: "CASE WHEN EXISTS(order__tags) THEN ordered_at END",',
-            "Time dimension `ordered_at`",
-        ),
+        ("customer__orders, where: is_gift", "customer__orders, where: customer_has_gift", "use each other"),
     ),
 )
 def test_invalid_definitions(it_helpers: IntegrationTestHelpers, old: str, new: str, message: str) -> None:
@@ -677,10 +688,18 @@ def test_queried_models(
 
 
 def test_listed_dimension(engine: EhatEngine) -> None:
-    """It's listed like other dimensions, with the definition."""
-    dimensions = {dimension.dunder_name: dimension.expr for dimension in engine.list_dimensions(["revenue"])}
-    if dimensions.get("order__is_gift") != "EXISTS(order__tags WHERE tag_name = 'gift')":
-        pytest.fail(f"Unexpected dimensions: {dimensions}")
+    """It's listed like other dimensions, with the `expr` as it's written and the lookups."""
+    dimensions = {
+        dimension.dunder_name: (dimension.expr, tuple((x.name, x.exists, x.where) for x in dimension.lookups))
+        for dimension in engine.list_dimensions(["revenue"])
+    }
+    for name, expected in (
+        ("order__is_gift", (None, (("is_gift", "order__tags", "tag_name = 'gift'"),))),
+        ("order__is_not_gift", ("NOT has_gift_tag", (("has_gift_tag", "order__tags", "tag_name = 'gift'"),))),
+        ("order__is_order_1_or_2", ("order_id IN (1, 2)", ())),
+    ):
+        if dimensions.get(name) != expected:
+            pytest.fail(f"Expected {expected} for {name} in {dimensions}")
     values = engine.get_dimension_values(metric_names=["revenue"], get_group_by_values="order__is_gift")
     if sorted(values) != ["False", "True"]:
         pytest.fail(f"Unexpected values: {values}")
@@ -701,7 +720,7 @@ def test_listed_dimension(engine: EhatEngine) -> None:
 )
 @pytest.mark.parametrize("level", (SqlOptimizationLevel.O0, SqlOptimizationLevel.O5))
 def test_rendered_match(engine: EhatEngine, renderer: DefaultSqlPlanRenderer, level: SqlOptimizationLevel) -> None:
-    """The names that are SQL words have quotes, and the `expr` uses the joined column. Only DuckDB can run here."""
+    """The names that are SQL words have quotes, and the `expr` is the lookup. Only DuckDB can run here."""
     sql_plan = engine.explain(
         EhatQueryRequest.create(
             metric_names=("revenue",), group_by_names=("order__has_public_note",), sql_optimization_level=level
@@ -710,9 +729,13 @@ def test_rendered_match(engine: EhatEngine, renderer: DefaultSqlPlanRenderer, le
     sql = renderer.render_sql_plan(sql_plan).sql
     if re.search(r"([`\"])type\1 = 'public'", sql, re.IGNORECASE) is None:
         pytest.fail(f"Expected a quoted name in the condition in\n{sql}")
-    match: Optional[re.Match[str]] = re.search(r"\((exists_\w+) IS NOT NULL\) AS order__has_public_note", sql)
-    if match is None or re.search(rf"\.order_id = \w+\.{match[1]}\b", sql) is None:
-        pytest.fail(f"Expected a join for the dimension in\n{sql}")
+    for pattern in (
+        r"\.order_id = (\w+)\.ehat__lookup_key\s+INNER JOIN",
+        r"(\w+)\.has_public_note AS order__has_public_note\b(.|\n)*"
+        r"\s\1\.has_public_note = \(\w+\.ehat__lookup_key IS NOT NULL\)",
+    ):
+        if re.search(pattern, sql) is None:
+            pytest.fail(f"Expected {pattern} in\n{sql}")
 
 
 def test_model_that_links_to_itself(
@@ -720,19 +743,20 @@ def test_model_that_links_to_itself(
 ) -> None:
     """User 1 has a balance of 10 and invited the users 2 and 3, with a balance of 60."""
     dimensions = {
-        "has_invited": ("EXISTS(user__invited_users)", {(True, 10), (False, 60)}),
-        "inviter_has_red_note": ("EXISTS(inviter__notes WHERE color = 'red')", {(True, 60), (False, 10)}),
+        "has_invited": ("exists: user__invited_users", {(True, 10), (False, 60)}),
+        "inviter_has_red_note": ("exists: inviter__notes, where: \"color = 'red'\"", {(True, 60), (False, 10)}),
         # Nobody was invited by someone that was invited. The field is from the invited user, and then from the inviter.
-        "has_invited_inviter": ("EXISTS(user__invited_users WHERE has_invited)", {(False, 70)}),
+        "has_invited_inviter": ("exists: user__invited_users, where: has_invited", {(False, 70)}),
         # User 2 bought from user 1, who has invited users. User 3 bought from user 2, who hasn't.
-        "bought_from_inviter": ("EXISTS(user__purchases WHERE seller__has_invited)", {(True, 20), (False, 50)}),
+        "bought_from_inviter": ("exists: user__purchases, where: seller__has_invited", {(True, 20), (False, 50)}),
     }
     first_dimension = "    - {name: balance_group,"
     engine = create_engine_with_roles(
         ROLES_YAML.replace(
             first_dimension,
             "".join(
-                f'    - {{name: {name}, type: categorical, expr: "{expr}"}}\n' for name, (expr, _) in dimensions.items()
+                f"    - {{name: {name}, type: categorical, lookups: [{{name: {name}, {lookup}}}]}}\n"
+                for name, (lookup, _) in dimensions.items()
             )
             + first_dimension,
         ),

@@ -188,12 +188,18 @@ def _describe_select(node: SqlSelectStatementNode, sources: Mapping[str, _Source
     # Columns to group by come before the columns to aggregate, so the last column is from the table that's measured.
     main_alias = (node.from_source_alias, *main_aliases)[-1]
     if sources[main_alias].has_table_rows and all(
-        join.join_type in (SqlJoinType.LEFT_OUTER, SqlJoinType.SEMI) for join in node.join_descs
+        join.join_type in (SqlJoinType.LEFT_OUTER, SqlJoinType.SEMI) or join.only_for_lookups
+        for join in node.join_descs
     ):
         # These joins only add columns to the rows on the left.
         main_alias = node.from_source_alias
     main = sources[main_alias]
-    others = tuple(x.table_name if x.has_table_rows else x.name for a, x in sources.items() if a != main_alias)
+    lookup_aliases = {join.right_source_alias for join in node.join_descs if join.only_for_lookups}
+    others = tuple(
+        x.table_name if x.has_table_rows else x.name
+        for a, x in sources.items()
+        if a != main_alias and a not in lookup_aliases
+    )
     has_table_rows = (
         main.has_table_rows and not node.group_bys and not (node.distinct and not others) and not has_aggregates
     )
@@ -319,11 +325,16 @@ class _ReadableNameVisitor(SqlPlanNodeVisitor[_NamedNode]):
 
         sources: dict[str, _SourceContents] = {}
         new_source_nodes = []
-        for alias, source_node in (
-            (node.from_source_alias, node.from_source),
-            *((join.right_source_alias, join.right_source) for join in node.join_descs),
+        for alias, source_node, lookup_names in (
+            (node.from_source_alias, node.from_source, ()),
+            *((join.right_source_alias, join.right_source, join.only_for_lookups) for join in node.join_descs),
         ):
             source = source_node.accept(self)
+            if lookup_names:
+                # For `has_gift`, the names are `has_gift_lookup` for the related rows and `has_gift_values` for true and false.
+                suffix = "lookup" if source_node.as_select_node is not None else "values"
+                lookup_contents = dataclasses.replace(source.contents, name=f"{_join_names('', lookup_names)}_{suffix}")
+                source = dataclasses.replace(source, contents=lookup_contents)
             new_source_node = source.node
             aliases_in_select = {other.name.lower() for other in sources.values()}
             if source_node.as_sql_table_node is None:

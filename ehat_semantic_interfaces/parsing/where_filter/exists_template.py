@@ -186,7 +186,7 @@ def create_rows_call(
         )
     if condition is not None:
         if not condition.strip():
-            raise InvalidExistsException(f"{condition_text} needs a condition after WHERE.")
+            raise InvalidExistsException(f"{condition_text} needs a condition.")
         for token in _TOKEN.finditer(condition):
             if token.lastgroup == "braces_open":
                 raise InvalidExistsException(
