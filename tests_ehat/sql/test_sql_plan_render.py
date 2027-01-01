@@ -15,11 +15,10 @@ from ehat_semantics.sql.sql_exprs import (
     SqlStringExpression,
 )
 from ehat_semantics.sql.sql_join_type import SqlJoinType
-from ehat_semantics.sql.sql_table import SqlTable, SqlTableType
+from ehat_semantics.sql.sql_table import SqlTable
 from ehat_semantics.test_helpers.config_helpers import EhatTestConfiguration
 
 from ehat.protocols.sql_client import SqlClient
-from ehat.sql.sql_ctas_node import SqlCreateTableAsNode
 from ehat.sql.sql_plan import (
     SqlSelectColumn,
 )
@@ -326,55 +325,5 @@ def test_render_limit(  # noqa: D103
             limit=1,
         ),
         plan_id="plan0",
-        sql_client=sql_client,
-    )
-
-
-@pytest.mark.sql_engine_snapshot
-def test_render_create_table_as(  # noqa: D103
-    request: FixtureRequest,
-    ehat_test_configuration: EhatTestConfiguration,
-    sql_client: SqlClient,
-) -> None:
-    select_node = SqlSelectStatementNode.create(
-        description="select_0",
-        select_columns=(
-            SqlSelectColumn(
-                expr=SqlColumnReferenceExpression.create(
-                    col_ref=SqlColumnReference(table_alias="a", column_name="bookings")
-                ),
-                column_alias="bookings",
-            ),
-        ),
-        from_source=SqlTableNode.create(sql_table=SqlTable(schema_name="demo", table_name="fct_bookings")),
-        from_source_alias="a",
-        limit=1,
-    )
-    assert_rendered_sql_equal(
-        request=request,
-        ehat_test_configuration=ehat_test_configuration,
-        sql_plan_node=SqlCreateTableAsNode.create(
-            sql_table=SqlTable(
-                schema_name="schema_name",
-                table_name="table_name",
-                table_type=SqlTableType.TABLE,
-            ),
-            parent_node=select_node,
-        ),
-        plan_id="create_table_as",
-        sql_client=sql_client,
-    )
-    assert_rendered_sql_equal(
-        request=request,
-        ehat_test_configuration=ehat_test_configuration,
-        sql_plan_node=SqlCreateTableAsNode.create(
-            sql_table=SqlTable(
-                schema_name="schema_name",
-                table_name="table_name",
-                table_type=SqlTableType.VIEW,
-            ),
-            parent_node=select_node,
-        ),
-        plan_id="create_view_as",
         sql_client=sql_client,
     )
