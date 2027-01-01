@@ -1,0 +1,116 @@
+version: 2
+models:
+- name: int_sfo_landings
+  description: Landings summed to one row per dimension combination. With an as-of date, a month appears only once it has ended.
+  data_tests:
+  - unique_combination:
+      arguments:
+        combination_of_columns:
+        - activity_month
+        - operating_airline
+        - operating_airline_iata_code
+        - airline_name
+        - airline_iata_code
+        - geo_summary
+        - geo_region
+        - landing_aircraft_type
+        - aircraft_body_type
+        - aircraft_manufacturer
+        - aircraft_model
+  columns:
+  - name: landing_row_id
+    description: Stable key over the reporting month and all airline, geographic and aircraft dimensions.
+    data_tests: [not_null, unique]
+  - name: activity_month
+    description: First day of the reporting month. One row covers the whole month.
+    data_tests:
+    - not_null
+  - name: operating_airline
+    description: Airline that flew the aircraft. Spelling can differ between the passenger and landing datasets.
+  - name: operating_airline_iata_code
+    description: IATA code of the operating airline; null for a few operators.
+  - name: airline_name
+    description: Published airline (who sells the flight), the airline shared by passenger and landing facts.
+  - name: airline_iata_code
+    description: IATA code of the published airline.
+  - name: geo_summary
+    description: '`Domestic` or `International`.'
+  - name: geo_region
+    description: World region of the other endpoint. Passenger and landing files assign some airlines to different regions, so do not join on it.
+  - name: landing_aircraft_type
+    description: '`Passenger` or `Freighter` landing.'
+  - name: aircraft_body_type
+    description: Body type such as wide body, narrow body or regional jet.
+  - name: aircraft_manufacturer
+    description: Aircraft manufacturer.
+  - name: aircraft_model
+    description: Aircraft model.
+  - name: landing_count
+    description: Aircraft landings in the month.
+    data_tests:
+    - not_null
+  - name: landed_weight_lb
+    description: Total landed weight in pounds.
+- name: int_street_trees
+  description: Street trees with block, neighborhood, precinct, district and tenant resolved. With an as-of date, trees planted later are left out; trees without a planting date stay, and removed trees cannot be restored, so this is not the inventory of that day.
+  columns:
+  - name: tree_id
+    description: Public Works tree identifier.
+    data_tests:
+    - not_null
+    - unique
+  - name: block_cnn
+    description: Street block (CNN) as an integer; null when the tree has none or it matches no block.
+  - name: neighborhood_id
+    description: Neighborhood key, from the tree and else from its street block.
+  - name: precinct_id
+    description: Police precinct of the neighborhood, else of the block.
+  - name: supervisor_district_num
+    description: Supervisor district, from the tree and else from its street block.
+  - name: tenant_id
+    description: '{{ doc("tenant_id") }}'
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - tenant_sf_north_west
+          - tenant_sf_central
+          - tenant_sf_south
+          - tenant_sf_citywide
+  - name: legal_status
+    description: Legal status of the tree, for example `DPW Maintained` or `Significant Tree`.
+  - name: species
+    description: 'Species text as published: `Latin name :: Common name`. Spelling and case drift.'
+  - name: species_latin_name
+    description: Part of `species` before `::`.
+  - name: species_common_name
+    description: Part of `species` after `::`.
+  - name: species_status
+    description: '`identified`, `unidentified` (blank or a placeholder such as `Tree(s)`) or `not_a_tree` (the species text names a stump, an empty planting site, paving or a shrub, although the publisher counts the record as a tree).'
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - identified
+          - unidentified
+          - not_a_tree
+  - name: site_info
+    description: Planting site description.
+  - name: planter
+    description: Agency or group that planted the tree, or `Private`.
+  - name: planted_date
+    description: Planting date. Null for most trees, and removed trees are absent, so it cannot give true plantings per year.
+  - name: diameter_in
+    description: Trunk diameter at breast height in inches. Low values look like a default and a few are data-entry errors, so prefer the median.
+  - name: diameter_range_code
+    description: Publisher's diameter band code. Band `3` also holds every tree with no diameter.
+  - name: plot_size
+    description: Planting plot size as free text.
+  - name: zip_code
+    description: ZIP code.
+  - name: latitude
+    description: Latitude of the tree.
+  - name: longitude
+    description: Longitude of the tree.

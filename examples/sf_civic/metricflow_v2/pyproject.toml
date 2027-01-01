@@ -1,0 +1,12 @@
+[project]
+name = "sf-civic-metricflow-v2"
+version = "0.1.0"
+description = "Compiles the SF Civic test cases with MetricFlow v2, to compare its results with ehat's"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "metricflow-sql @ git+https://github.com/dbt-labs/metricflow.git@849433c1753237908d16f414bb9c480456e2bbc6#subdirectory=packages/metricflow",
+    "pyyaml>=6.0.2",
+]
+
+[tool.uv]
+package = false

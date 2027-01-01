@@ -1,0 +1,350 @@
+version: 2
+sources:
+- name: sf_civic_raw
+  schema: sf_civic_raw
+  tables:
+  - name: raw_parcel_locations
+    description: DataSF active and retired parcels (`acdm-wktn`, PDDL-1.0). A location lookup, independent of the dates of observed transactions.
+    columns:
+    - name: blklot
+      description: Assessor parcel number.
+    - name: mapblklot
+      description: Map lot shared by units with the same footprint.
+    - name: centroid_latitude
+      description: Latitude of the parcel centroid.
+    - name: centroid_longitude
+      description: Longitude of the parcel centroid.
+    - name: supervisor_district
+      description: Supervisor district of the centroid.
+    - name: analysis_neighborhood
+      description: Analysis neighborhood of the centroid.
+  - name: raw_property_tax_rolls
+    description: DataSF `wv5m-vpq2` (PDDL-1.0, https://data.sf.gov/resource/wv5m-vpq2.json). SF Assessor secured property
+      tax roll, one row per parcel per roll year (assessed values, characteristics, most recent recorded transfer date; exact
+      address omitted at ingest).
+    columns:
+    - name: row_id
+      description: Roll year followed by parcel number; unique per parcel per roll.
+    - name: closed_roll_year
+      description: Calendar year in which the fiscal year of the roll starts (2025 is July 2025 to June 2026).
+    - name: parcel_number
+      description: Assessor block followed by lot.
+    - name: block
+      description: Assessor block.
+    - name: lot
+      description: Assessor lot.
+    - name: use_code
+      description: Use category code.
+    - name: use_definition
+      description: Use category name.
+    - name: property_class_code
+      description: Detailed property class code.
+    - name: property_class_code_definition
+      description: Detailed property class name.
+    - name: year_property_built
+      description: Year built; blank when unknown.
+    - name: number_of_units
+      description: Recorded units; 0 often means unknown and a few values are entry errors.
+    - name: number_of_bedrooms
+      description: Recorded bedrooms; contains outliers.
+    - name: number_of_bathrooms
+      description: Recorded bathrooms.
+    - name: number_of_stories
+      description: Recorded stories; contains outliers.
+    - name: property_area
+      description: Floor area in square feet; 0 means unknown.
+    - name: lot_area
+      description: Lot area in square feet; 0 on most condominium lots.
+    - name: zoning_code
+      description: Zoning district code.
+    - name: construction_type
+      description: Construction type code; `NA` when not recorded.
+    - name: exemption_code
+      description: Exemption code; `NA` when none.
+    - name: status_code
+      description: Parcel status code; `NA` for ordinary taxable parcels.
+    - name: misc_exemption_value
+      description: Exemptions other than the homeowner exemption, dollars.
+    - name: homeowner_exemption_value
+      description: Homeowner exemption, dollars.
+    - name: current_sales_date
+      description: 'Most recent recorded transfer date. Not a sale: no price or deed type.'
+    - name: assessed_land_value
+      description: Assessed land value, dollars.
+    - name: assessed_improvement_value
+      description: Assessed improvement value, dollars.
+    - name: assessed_fixtures_value
+      description: Assessed fixtures value, dollars.
+    - name: assessed_personal_property_value
+      description: Assessed business personal property value, dollars.
+    - name: analysis_neighborhood
+      description: Analysis neighborhood name.
+    - name: supervisor_district
+      description: Supervisor district number.
+    - name: data_as_of
+      description: Publisher extraction date of the roll.
+  - name: raw_development_pipeline
+    description: DataSF `6jgi-cpb4` (CC0-1.0, https://data.sf.gov/resource/6jgi-cpb4.json). SF Planning development pipeline,
+      current quarterly snapshot, one row per planning case or building permit (contact, phone, planner, sponsor, address
+      and free-text descriptions omitted at ingest).
+    columns:
+    - name: project_key
+      description: Planning case number, or building permit number when there is no case.
+    - name: case_no
+      description: Planning case number.
+    - name: bpa_no
+      description: Building permit application number.
+    - name: blklot
+      description: Assessor block and lot.
+    - name: current_status
+      description: Pipeline stage as published.
+    - name: current_status_date
+      description: Date of the current stage.
+    - name: approved_date_planning
+      description: Planning approval date.
+    - name: has_approved_entitlement
+      description: Whether an entitlement is approved; blank means unknown.
+    - name: new_pipeline_units
+      description: New units not yet completed.
+    - name: net_pipeline_units
+      description: Net units not yet completed.
+    - name: existing_units
+      description: Units existing before the project.
+    - name: proposed_units
+      description: Units proposed.
+    - name: demo_units
+      description: Units to be demolished.
+    - name: completed_new_units
+      description: Units already completed.
+    - name: pipeline_affordable_units
+      description: Affordable units not yet completed.
+    - name: bmr_units_ex_low
+      description: Below-market units for extremely low income; tiers are incomplete.
+    - name: bmr_units_very_low
+      description: Below-market units for very low income.
+    - name: bmr_units_low
+      description: Below-market units for low income.
+    - name: bmr_units_moderate
+      description: Below-market units for moderate income.
+    - name: aff_estimation_type
+      description: Basis of the affordable unit count.
+    - name: affordability_type
+      description: How the affordability requirement is met.
+    - name: bpa_form_no
+      description: Building permit form number.
+    - name: is_site_permit
+      description: Whether the permit is a site permit.
+    - name: legalization
+      description: Legalization of an existing unit; blank means unknown.
+    - name: adu
+      description: Accessory dwelling unit project; blank means unknown.
+    - name: state_density
+      description: Uses the state density bonus; blank means unknown.
+    - name: has_development_agreement
+      description: DataSF returns only an agreement indicator (0 or 1). Names and street addresses stay upstream.
+    - name: non_residential_total_gsf
+      description: Total non-residential gross square feet.
+    - name: non_residential_net_gsf
+      description: Net change in non-residential gross square feet.
+    - name: cienet
+      description: Net cultural, institutional and educational square feet.
+    - name: mednet
+      description: Net medical square feet.
+    - name: mipsnet
+      description: Net office square feet.
+    - name: pdrnet
+      description: Net production, distribution and repair square feet.
+    - name: retnet
+      description: Net retail square feet.
+    - name: visitnet
+      description: Net visitor lodging square feet.
+    - name: zoning_district
+      description: Zoning district code.
+    - name: planning_district
+      description: Planning district.
+    - name: nhood41
+      description: Analysis neighborhood; four names are written with a hyphen instead of a slash.
+    - name: sd22
+      description: Supervisor district number.
+    - name: latitude
+      description: Latitude of the parcel.
+    - name: longitude
+      description: Longitude of the parcel.
+    - name: published_at
+      description: UTC time the publisher last updated the row (the portal's :updated_at field).
+  - name: raw_affordable_housing_pipeline
+    description: DataSF `aaxw-2cb8` (PDDL-1.0, https://data.sf.gov/resource/aaxw-2cb8.json). MOHCD/OCII affordable housing
+      pipeline, current snapshot, one row per project (sponsor, owner, address and project names omitted at ingest; several
+      names are street addresses).
+    columns:
+    - name: project_id
+      description: MOHCD project identifier.
+    - name: project_status
+      description: Stage and project type as published.
+    - name: construction_status
+      description: Numbered construction stage.
+    - name: block
+      description: Assessor block, not zero padded.
+    - name: lot
+      description: Assessor lot, not zero padded; may be a comma list.
+    - name: planning_case_number
+      description: Planning case number or a not-applicable note.
+    - name: supervisor_district
+      description: Supervisor district number.
+    - name: city_analysis_neighborhood
+      description: Analysis neighborhood name.
+    - name: lead_agency
+      description: Agency leading the project.
+    - name: general_housing_program
+      description: Housing program group.
+    - name: program_area
+      description: Housing program.
+    - name: project_type
+      description: New construction or rehabilitation.
+    - name: housing_tenure
+      description: Rental or ownership.
+    - name: issuance_of_building_permit
+      description: Building permit issue date.
+    - name: issuance_of_first_construction_document
+      description: First construction document date.
+    - name: estimated_actual_construction_start_date
+      description: Construction start date, planned or actual.
+    - name: estimated_construction_completion
+      description: Construction completion date, planned or actual.
+    - name: entitlement_approval
+      description: Entitlement approval date.
+    - name: total_project_units
+      description: All units in the project.
+    - name: mohcd_affordable_units
+      description: Income-restricted units.
+    - name: affordable_percent
+      description: Rounded affordable share as text.
+    - name: sro_units
+      description: Single room occupancy units.
+    - name: studio_units
+      description: Studio units.
+    - name: _1bd_units
+      description: One-bedroom units.
+    - name: _2bd_units
+      description: Two-bedroom units.
+    - name: _3bd_units
+      description: Three-bedroom units.
+    - name: _4bd_units
+      description: Four-bedroom units.
+    - name: _5_bd_units
+      description: Five-bedroom units.
+    - name: bedroom_type_undeclared
+      description: Units with no bedroom type.
+    - name: family_units
+      description: Family units.
+    - name: senior_units
+      description: Senior units.
+    - name: tay_units
+      description: Transitional-age youth units.
+    - name: homeless_units
+      description: Units for homeless households.
+    - name: losp_units
+      description: Local Operating Subsidy Program units.
+    - name: public_housing_replacement_units
+      description: Public housing replacement units.
+    - name: _20_ami
+      description: Affordable units at 20% of area median income.
+    - name: _30_ami
+      description: Affordable units at 30% of area median income.
+    - name: _40_ami
+      description: Affordable units at 40% of area median income.
+    - name: _50_ami
+      description: Affordable units at 50% of area median income.
+    - name: _55_ami
+      description: Affordable units at 55% of area median income.
+    - name: _60_ami
+      description: Affordable units at 60% of area median income.
+    - name: _80_ami
+      description: Affordable units at 80% of area median income.
+    - name: _90_ami
+      description: Affordable units at 90% of area median income.
+    - name: _100_ami
+      description: Affordable units at 100% of area median income.
+    - name: _105_ami
+      description: Affordable units at 105% of area median income.
+    - name: _110_ami
+      description: Affordable units at 110% of area median income.
+    - name: _120_ami
+      description: Affordable units at 120% of area median income.
+    - name: _130_ami
+      description: Affordable units at 130% of area median income.
+    - name: _150_ami
+      description: Affordable units at 150% of area median income.
+    - name: ami_undeclared
+      description: Affordable units with no income tier.
+    - name: latitude
+      description: Latitude.
+    - name: longitude
+      description: Longitude.
+    - name: published_at
+      description: UTC time the publisher last updated the row (the portal's :updated_at field).
+  - name: raw_housing_production
+    description: DataSF `xdht-4php` (US-Government-Works, https://data.sf.gov/resource/xdht-4php.json). Completed housing
+      units per building permit, 2005 to present, with authorization, issue and completion dates and affordability mix (address
+      and description omitted at ingest; permit labels outside the permit-number format can name a site and are left blank).
+    columns:
+    - name: source_row_id
+      description: The portal's row id. It changes when the publisher reloads the table.
+    - name: project_key
+      description: Building permit number; blank when the published label is not a permit number.
+    - name: blocklot
+      description: Assessor block and lot.
+    - name: ppts_project_id
+      description: Planning project identifier, or `Multiple`.
+    - name: permit_type
+      description: Site permit or full building permit.
+    - name: form_no
+      description: Building permit form number.
+    - name: authorization_date
+      description: Date construction was authorized; can be later than the issue date for site permits.
+    - name: issued_date
+      description: Permit issue date.
+    - name: first_completion_date
+      description: First completion date on the permit.
+    - name: latest_completion_date
+      description: Latest completion date on the permit.
+    - name: pts_existing_units
+      description: Existing units in the permit system.
+    - name: pts_proposed_units
+      description: Proposed units in the permit system.
+    - name: proposed_units
+      description: Proposed units.
+    - name: net_units
+      description: Net units of the permit; negative for demolitions and mergers.
+    - name: net_units_completed
+      description: Net units completed.
+    - name: adu_legalization_units
+      description: Accessory dwelling and legalized units.
+    - name: extremely_low_income
+      description: Affordable units for extremely low income.
+    - name: very_low_income
+      description: Affordable units for very low income.
+    - name: low_income
+      description: Affordable units for low income.
+    - name: moderate_income
+      description: Affordable units for moderate income.
+    - name: affordable_units
+      description: All affordable units.
+    - name: market_rate
+      description: Market-rate units.
+    - name: affordable_is_estimate
+      description: Whether the affordable count is an estimate.
+    - name: project_affordability_type
+      description: How the project provides affordability.
+    - name: bmr_reporting_year
+      description: Below-market-rate reporting year.
+    - name: zoning_district
+      description: Zoning district code.
+    - name: plan_area
+      description: Area plan.
+    - name: planning_dist
+      description: Planning district.
+    - name: analysis_neighborhood
+      description: Analysis neighborhood name.
+    - name: supervisor_district
+      description: Supervisor district number.

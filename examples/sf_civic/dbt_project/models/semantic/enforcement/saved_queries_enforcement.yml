@@ -1,0 +1,124 @@
+saved_queries:
+  - name: sq_enforcement_dbi_daily
+    description: "Daily DBI site visits by tenant: scheduled, failed and with a result."
+    query_params:
+      metrics:
+        - dbi_inspections
+        - dbi_inspections_failed
+        - dbi_inspections_with_result
+      group_by:
+        - TimeDimension('metric_time', 'day')
+        - Entity('tenant')
+
+  - name: sq_enforcement_parking_daily
+    description: "Daily sampled parking citations and fines by tenant (sample totals, not citywide)."
+    query_params:
+      metrics:
+        - parking_citations_sampled
+        - parking_fines_usd_sampled
+      group_by:
+        - TimeDimension('metric_time', 'day')
+        - Entity('tenant')
+
+  - name: sq_enforcement_speed_camera_daily
+    description: "Daily speed camera warnings and citations by tenant; empty before April 2025."
+    query_params:
+      metrics:
+        - speed_camera_warnings
+        - speed_camera_citations
+      group_by:
+        - TimeDimension('metric_time', 'day')
+        - Entity('tenant')
+
+  - name: sq_enforcement_violations_monthly
+    description: "Violation items by month of complaint filing, category and tenant."
+    query_params:
+      metrics:
+        - dbi_violation_items
+        - dbi_unsafe_building_items
+        - dbi_cited_complaints
+      group_by:
+        - TimeDimension('metric_time', 'month')
+        - Dimension('dbi_violation__notice_category')
+        - Entity('tenant')
+
+  - name: sq_enforcement_permit_funnel_monthly
+    description: "Permits by month of filing and tenant: inspected so far, and complaints on the same parcel within a year. Recent months have had less time."
+    query_params:
+      metrics:
+        - funnel_permits_filed
+        - funnel_permits_inspected
+        - funnel_permits_with_365d_followup
+        - funnel_permits_with_same_parcel_complaint
+        - funnel_permits_with_same_parcel_notice
+      group_by:
+        - TimeDimension('metric_time', 'month')
+        - Entity('tenant')
+
+  - name: sq_enforcement_backlog_monthly
+    description: "Open DBI complaints at each month end by division and tenant, among those filed since the start of the window."
+    query_params:
+      metrics:
+        - dbi_open_complaint_backlog
+      group_by:
+        - TimeDimension('metric_time', 'month')
+        - Dimension('dbi_backlog_row__backlog_division')
+        - Entity('tenant')
+
+  - name: sq_enforcement_complaint_durations_monthly
+    description: "How long DBI complaints take to end, by month of filing. Compare months on the 90-day figures only."
+    query_params:
+      metrics:
+        - dbi_complaints_filed
+        - dbi_complaints_ended
+        - dbi_median_days_to_end
+        - dbi_complaints_with_90d_followup
+        - dbi_complaints_ended_within_90d
+      group_by:
+        - TimeDimension('metric_time', 'month')
+
+  - name: sq_enforcement_parking_block_index
+    description: "Sampled citations against sampled paid meter sessions per street block. Two samples: use it to rank blocks, not as a rate."
+    query_params:
+      metrics:
+        - parking_citations_sampled
+        - parking_transactions
+        - parking_citations_per_paid_session_sampled
+      group_by:
+        - Entity('block', entity_path=['geo'])
+
+  - name: sq_enforcement_camera_block_crashes_monthly
+    description: "Injury crashes and injuries by month and tenant, at blocks with a speed camera and elsewhere. Crashes without a known intersection have a blank flag and are not counted. A description of places, not the effect of a camera."
+    query_params:
+      metrics:
+        - camera_comparison_crashes
+        - camera_comparison_injuries
+      group_by:
+        - TimeDimension('metric_time', 'month')
+        - Dimension('camera_crash__is_at_camera_block')
+        - Entity('tenant')
+
+  - name: sq_export_enforcement_monthly
+    description: "Monthly enforcement activity by neighborhood and tenant, replacing legacy_mart_enforcement_monthly. Parking figures are sample totals."
+    query_params:
+      metrics:
+        - parking_citations_sampled
+        - parking_fines_usd_sampled
+        - dbi_inspections
+        - dbi_inspections_failed
+        - dbi_complaints_filed
+        - dbi_complaints_with_notice
+        - health_inspections_total
+        - health_closures
+        - speed_camera_warnings
+        - speed_camera_citations
+      group_by:
+        - TimeDimension('metric_time', 'month')
+        - Dimension('neighborhood__neighborhood_name', entity_path=['geo'])
+        - Entity('tenant')
+    exports:
+      - name: mf_export_enforcement_monthly
+        config:
+          export_as: table
+          schema: sf_civic_exports
+          alias: mf_export_enforcement_monthly

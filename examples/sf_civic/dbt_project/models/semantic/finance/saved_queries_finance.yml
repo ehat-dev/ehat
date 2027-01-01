@@ -1,0 +1,45 @@
+saved_queries:
+- name: sq_finance_budget_vs_actual_by_department
+  description: Comparable spending budget, actual and utilization by department and fiscal year.
+  query_params:
+    metrics:
+    - compared_spending_budget_usd
+    - compared_spending_actual_usd
+    - spending_budget_utilization
+    group_by:
+    - Dimension('fiscal_day__fiscal_year')
+    - Dimension('city_department__department_name')
+- name: sq_finance_vendor_payments_by_fund_type
+  description: Voucher payments and non-profit share by fund type and fiscal year.
+  query_params:
+    metrics:
+    - vendor_paid_usd
+    - vendor_nonprofit_share
+    group_by:
+    - Dimension('fiscal_day__fiscal_year')
+    - Dimension('city_fund__fund_type_name')
+- name: sq_export_finance_department_year
+  description: MetricFlow export replacing legacy_mart_finance_department_year.
+  query_params:
+    metrics:
+    - compared_spending_budget_usd
+    - compared_spending_actual_usd
+    - spending_budget_variance_usd
+    - compared_revenue_budget_usd
+    - compared_revenue_actual_usd
+    - vendor_spending_paid_usd
+    - vendor_spending_nonprofit_paid_usd
+    - total_salary_usd
+    - overtime_usd
+    - total_compensation_usd
+    group_by:
+    - Dimension('fiscal_day__fiscal_year')
+    - Entity('city_department')
+    - Dimension('city_department__department_name')
+    - Dimension('city_department__organization_group_name')
+  exports:
+  - name: mf_export_finance_department_year
+    config:
+      export_as: table
+      schema: sf_civic_exports
+      alias: mf_export_finance_department_year

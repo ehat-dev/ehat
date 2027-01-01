@@ -1,0 +1,54 @@
+saved_queries:
+  - name: sq_mf_cov_hourly_ebikes_filtered
+    description: "Hourly electric rides during January 1–7, 2025 and July 1–7, 2026 in San Francisco. Hours are reported in UTC."
+    query_params:
+      metrics:
+        - hourly_bike_rides
+      group_by:
+        - TimeDimension('metric_time', 'hour')
+        - Dimension('neighborhood__neighborhood_name', entity_path=['geo'])
+        - Entity('tenant')
+      where:
+        - "{{ Dimension('bike_ride_hr__hr_rideable_type') }} = 'electric_bike'"
+        - >-
+          ({{ TimeDimension('bike_ride_hr__trip_local_day', 'day') }} between '2025-01-01' and '2025-01-07'
+          or {{ TimeDimension('bike_ride_hr__trip_local_day', 'day') }} between '2026-07-01' and '2026-07-07')
+
+  - name: sq_mf_cov_weekly_pulse_filtered
+    description: "Native weekly city pulse crashes & rides filtered via saved-query where clause to central SF neighborhoods."
+    query_params:
+      metrics:
+        - weekly_pulse_crashes
+        - weekly_pulse_bike_rides
+      group_by:
+        - TimeDimension('metric_time', 'week')
+        - Dimension('neighborhood__neighborhood_name')
+      where:
+        - "{{ Dimension('neighborhood__neighborhood_name') }} IN ('Mission', 'South of Market', 'Financial District')"
+
+  - name: sq_mf_cov_monthly_businesses_filtered
+    description: "Native monthly active businesses filtered via saved-query where clause by regional tenant."
+    query_params:
+      metrics:
+        - monthly_active_businesses
+      group_by:
+        - TimeDimension('metric_time', 'month')
+        - Dimension('neighborhood__neighborhood_name')
+      where:
+        - "{{ Entity('tenant') }} = 'tenant_sf_central'"
+
+  - name: sq_mf_cov_advanced_metrics_filtered
+    description: "Median, sum_boolean, nested derived and filtered ratio metrics in Q1 2025 and Q3 2026."
+    query_params:
+      metrics:
+        - median_fire_response_seconds
+        - cases_311_closed_bool
+        - net_ebike_minus_classic_rides
+        - rainy_day_bike_ride_share
+      group_by:
+        - TimeDimension('metric_time', 'month')
+        - Dimension('neighborhood__neighborhood_name', entity_path=['geo'])
+      where:
+        - >-
+          ({{ TimeDimension('metric_time', 'day') }} between '2025-01-01' and '2025-03-31'
+          or {{ TimeDimension('metric_time', 'day') }} between '2026-07-01' and '2026-09-30')

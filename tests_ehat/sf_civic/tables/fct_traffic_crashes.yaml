@@ -1,0 +1,42 @@
+# Crashes. crash_4 has no intersection and an unknown place. crash_5 has no place at all.
+table_snapshot:
+  table_name: fct_traffic_crashes
+  column_definitions:
+    - name: crash_id
+      type: STRING
+    - name: collision_date
+      type: TIME
+    - name: weather_date
+      type: TIME
+    - name: intersection_cnn
+      type: INT
+    - name: geo_id
+      type: STRING
+    - name: tenant_id
+      type: STRING
+    - name: collision_severity
+      type: STRING
+    - name: number_injured
+      type: INT
+    - name: number_killed
+      type: INT
+    - name: involves_pedestrian
+      type: INT
+    - name: involves_cyclist
+      type: INT
+    - name: lighting_condition
+      type: STRING
+    - name: collision_type
+      type: STRING
+    - name: road_surface
+      type: STRING
+    - name: party1_type
+      type: STRING
+    - name: party2_type
+      type: STRING
+  rows:
+    - ["crash_1", "2026-01-30", "2026-01-30", "201", "geo_mission", "tenant_south", "Fatal", "0", "1", "1", "0", "Dark - Street Lights", "Broadside", "Dry", "Driver", "Driver"]
+    - ["crash_2", "2026-01-31", "2026-01-31", "202", "geo_mission", "tenant_south", "Injury (Severe)", "2", "0", "0", "1", "Daylight", "Broadside", "Dry", "Driver", "Driver"]
+    - ["crash_3", "2026-02-01", "2026-02-01", "202", "geo_castro", "tenant_central", "Injury (Complaint of Pain)", "1", "0", "0", "0", "Dark - No Street Lights", "Broadside", "Dry", "Driver", "Driver"]
+    - ["crash_4", "2026-02-01", "2026-02-01", null, "geo_unknown", "tenant_south", "Injury (Other Visible)", "3", "0", "1", "0", "Daylight", "Broadside", "Dry", "Driver", "Driver"]
+    - ["crash_5", "2026-02-02", "2026-02-02", "201", null, "tenant_central", "Injury (Severe)", "1", "0", "0", "0", "Dark - Street Lights", "Broadside", "Dry", "Driver", "Driver"]

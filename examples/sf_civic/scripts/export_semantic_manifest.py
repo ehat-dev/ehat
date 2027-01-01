@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""Write the semantic manifest that ehat's tests use, from the one that `dbt parse` generates.
+
+Drops empty fields and the database name, so the file is small and doesn't depend on a warehouse. With `--check`, fails if
+the file in the repository is out of date instead of writing it.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import sys
+from typing import Any
+
+EXAMPLE_DIR = Path(__file__).resolve().parent.parent
+DBT_MANIFEST = EXAMPLE_DIR / "dbt_project" / "target" / "semantic_manifest.json"
+TEST_MANIFEST = EXAMPLE_DIR.parent.parent / "tests_ehat" / "sf_civic" / "semantic_manifest.json"
+
+
+def without_empty_fields(value: Any) -> Any:
+    """Drop null and empty fields at every level, e.g. `{"a": 1, "b": null, "c": {}}` becomes `{"a": 1}`."""
+    if isinstance(value, dict):
+        fields = {key: without_empty_fields(field) for key, field in value.items()}
+        return {key: field for key, field in fields.items() if field is not None and field not in ("", [], {})}
+    if isinstance(value, list):
+        return [without_empty_fields(item) for item in value]
+    return value
+
+
+def render(manifest: dict[str, Any]) -> str:
+    """The manifest as JSON, with one line per semantic model, metric and saved query so that diffs are readable."""
+    for semantic_model in manifest["semantic_models"]:
+        relation = semantic_model["node_relation"]
+        semantic_model["node_relation"] = {"alias": relation["alias"], "schema_name": relation["schema_name"]}
+    for time_spine in manifest["project_configuration"]["time_spines"]:
+        relation = time_spine["node_relation"]
+        time_spine["node_relation"] = {"alias": relation["alias"], "schema_name": relation["schema_name"]}
+    sections = []
+    for key in ("semantic_models", "metrics", "saved_queries"):
+        items = sorted((without_empty_fields(item) for item in manifest[key]), key=lambda item: item["name"])
+        lines = ",\n".join(json.dumps(item, ensure_ascii=False) for item in items)
+        sections.append(f'"{key}": [\n{lines}\n]')
+    sections.append(f'"project_configuration": {json.dumps(without_empty_fields(manifest["project_configuration"]))}')
+    return "{\n" + ",\n".join(sections) + "\n}\n"
+
+
+def main() -> None:
+    """Write or check the test manifest."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--dbt-manifest", type=Path, default=DBT_MANIFEST)
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+
+    rendered = render(json.loads(args.dbt_manifest.read_text()))
+    if not args.check:
+        TEST_MANIFEST.write_text(rendered)
+    elif not TEST_MANIFEST.exists() or TEST_MANIFEST.read_text() != rendered:
+        sys.exit(f"{TEST_MANIFEST} is out of date. Run `dbt parse`, then this script without `--check`.")
+
+
+if __name__ == "__main__":
+    main()

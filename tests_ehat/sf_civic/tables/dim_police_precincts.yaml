@@ -1,0 +1,13 @@
+# Police precincts.
+table_snapshot:
+  table_name: dim_police_precincts
+  column_definitions:
+    - name: precinct_id
+      type: STRING
+    - name: precinct_name
+      type: STRING
+    - name: company_code
+      type: STRING
+  rows:
+    - ["P10", "Mission Station", "D"]
+    - ["P20", "Northern Station", "E"]

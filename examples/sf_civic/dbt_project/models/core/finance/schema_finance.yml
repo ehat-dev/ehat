@@ -1,0 +1,565 @@
+version: 2
+models:
+- name: dim_city_character
+  description: Characters, the top of the character > object > sub-object hierarchy.
+  columns:
+  - name: character_code
+    description: Character code (top of the object hierarchy).
+    data_tests:
+    - unique
+    - not_null
+  - name: character_name
+    description: Character name.
+  - name: account_side
+    description: '`Revenue` or `Spending` as Budget and Spending/Revenue classify the character; `Other` for voucher-only balance-sheet and withholding codes.'
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - Revenue
+          - Spending
+          - Other
+- name: dim_city_department
+  description: Departments and their organization group, from all four sources. Labels and parent come from the first source that names the code (budget, actuals,
+    vouchers, pay), and within it from the latest fiscal year loaded; the codes on the facts are as published for each year. `SUPPRESSED` stands for compensation
+    pooled across departments.
+  columns:
+  - name: department_code
+    description: Department code.
+    data_tests:
+    - unique
+    - not_null
+  - name: department_name
+    description: Department name.
+  - name: organization_group_code
+    description: Code of the organization group (parent of department).
+  - name: organization_group_name
+    description: Organization group name.
+- name: dim_city_fund
+  description: Funds and their fund type. Labels and parent come from the first source that names the code (budget, actuals, vouchers), and within it from the latest
+    fiscal year loaded; the codes on the facts are as published for each year.
+  columns:
+  - name: fund_code
+    description: Fund code.
+    data_tests:
+    - unique
+    - not_null
+  - name: fund_name
+    description: Fund name; a few budget funds have none.
+  - name: fund_type_code
+    description: Fund type code (parent of fund).
+  - name: fund_type_name
+    description: Fund type name.
+- name: dim_city_fund_category
+  description: Fund categories (flat).
+  columns:
+  - name: fund_category_code
+    description: Fund category code.
+    data_tests:
+    - unique
+    - not_null
+  - name: fund_category_name
+    description: Fund category name.
+- name: dim_city_object
+  description: Objects and their character. Labels and parent come from the first source that names the code (budget, actuals, vouchers), and within it from the latest
+    fiscal year loaded; the codes on the facts are as published for each year.
+  columns:
+  - name: object_code
+    description: Object code (child of character).
+    data_tests:
+    - unique
+    - not_null
+  - name: object_name
+    description: Object name.
+  - name: character_code
+    description: Character code (top of the object hierarchy).
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_city_character')
+          field: character_code
+- name: dim_city_program
+  description: 'Programs: citywide activity types shared by departments (flat).'
+  columns:
+  - name: program_code
+    description: 'Program code: a citywide activity type, not a child of department. `UNKNOWN` where the source had none.'
+    data_tests:
+    - unique
+    - not_null
+  - name: program_name
+    description: Program name.
+- name: dim_city_sub_object
+  description: Sub-objects and their object (Budget and Spending/Revenue only). Labels and parent come from the first source that names the code (budget, actuals),
+    and within it from the latest fiscal year loaded; the codes on the facts are as published for each year.
+  columns:
+  - name: sub_object_code
+    description: Sub-object code (child of object).
+    data_tests:
+    - unique
+    - not_null
+  - name: sub_object_name
+    description: Sub-object name.
+  - name: object_code
+    description: Object code (child of character).
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_city_object')
+          field: object_code
+- name: fct_city_budget
+  description: 'Adopted budget by chart-of-accounts line and fiscal year. Revenue and Spending rows must not be added together. More than half of the lines are zero.
+    The source has no date below the fiscal year. A replay shows the adopted budget from July 1.'
+  columns:
+  - name: budget_line_id
+    description: MD5 of the budget line's key columns.
+    data_tests:
+    - unique
+    - not_null
+  - name: fiscal_year
+    description: San Francisco fiscal year (1 July of the year before to 30 June), as a number.
+    data_tests:
+    - not_null
+  - name: fiscal_year_end_date
+    description: 30 June that closes the fiscal year; the time dimension of every finance fact.
+    data_tests:
+    - not_null
+  - name: is_partial_fiscal_year
+    description: 1 while the fiscal year ends after the day the files were fetched, or after `sf_civic_as_of` if that is earlier. Actuals, vouchers and pay of such a year are
+      not final. Replays withhold annual actuals and pay until fiscal year end.
+    data_tests:
+    - not_null
+  - name: revenue_or_spending
+    description: 'Side of the ledger: `Revenue` or `Spending`. Never add the two together.'
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - Revenue
+          - Spending
+  - name: related_govt_units
+    description: '`YES` on fiduciary funds and component units, derived from the fund type because the publisher''s own column in this source holds Revenue or Spending.
+      Comparisons with actuals use `NO` only.'
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - 'NO'
+          - 'YES'
+  - name: department_code
+    description: Department code.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_city_department')
+          field: department_code
+  - name: program_code
+    description: 'Program code: a citywide activity type, not a child of department. Null where the source had none.'
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_city_program')
+          field: program_code
+  - name: character_code
+    description: Character code (top of the object hierarchy).
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_city_character')
+          field: character_code
+  - name: object_code
+    description: Object code (child of character).
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_city_object')
+          field: object_code
+  - name: sub_object_code
+    description: Sub-object code (child of object).
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_city_sub_object')
+          field: sub_object_code
+  - name: fund_code
+    description: Fund code.
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_city_fund')
+          field: fund_code
+  - name: fund_category_code
+    description: Fund category code.
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_city_fund_category')
+          field: fund_category_code
+  - name: budget_amount
+    description: Adopted budget in dollars; negative rows are mostly transfer adjustments, which take out money moved between departments or funds.
+    data_tests:
+    - not_null
+- name: fct_city_budget_vs_actual
+  description: 'Budget and actuals at fiscal year x department x character, both without fiduciary funds and component units. The budget is the adopted ordinance,
+    without later changes or money carried forward, so more than 100% use is common and is not by itself overspending. In a fiscal year still running, the actuals posted at download stand against a full-year budget. The source has no date below the fiscal year. A replay with `sf_civic_as_of` includes only years ending on or before that day.'
+  columns:
+  - name: budget_vs_actual_id
+    description: MD5 of fiscal year, department, character and side.
+    data_tests:
+    - unique
+    - not_null
+  - name: fiscal_year
+    description: San Francisco fiscal year (1 July of the year before to 30 June), as a number.
+    data_tests:
+    - not_null
+  - name: fiscal_year_end_date
+    description: 30 June that closes the fiscal year; the time dimension of every finance fact.
+    data_tests:
+    - not_null
+  - name: is_partial_fiscal_year
+    description: 1 while the fiscal year ends after the day the files were fetched, or after `sf_civic_as_of` if that is earlier. Actuals, vouchers and pay of such a year are
+      not final. Replays withhold annual actuals and pay until fiscal year end.
+    data_tests:
+    - not_null
+  - name: department_code
+    description: Department code.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_city_department')
+          field: department_code
+  - name: character_code
+    description: Character code (top of the object hierarchy).
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_city_character')
+          field: character_code
+  - name: revenue_or_spending
+    description: 'Side of the ledger: `Revenue` or `Spending`. Never add the two together.'
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - Revenue
+          - Spending
+  - name: budget_amount
+    description: Adopted budget in dollars without fiduciary funds and component units.
+    data_tests:
+    - not_null
+  - name: actual_amount
+    description: Actual amount in dollars, net of credits and transfer adjustments, without fiduciary funds and component units.
+    data_tests:
+    - not_null
+- name: fct_city_employee_compensation
+  description: 'Compensation by fiscal year, department, union, job family and job. Groups under 5 people are pooled and labelled SUPPRESSED; about 9% of pay is in
+    pooled rows. headcount is not additive, there is no pay distribution within a group, and the total does not equal salary and fringe actuals. No row for a fiscal
+    year before the publisher releases it. The source has no date below the fiscal year. A replay with `sf_civic_as_of` includes only years ending on or before that day.'
+  columns:
+  - name: compensation_group_id
+    description: MD5 of the compensation group's key columns.
+    data_tests:
+    - unique
+    - not_null
+  - name: fiscal_year
+    description: San Francisco fiscal year (1 July of the year before to 30 June), as a number.
+    data_tests:
+    - not_null
+  - name: fiscal_year_end_date
+    description: 30 June that closes the fiscal year; the time dimension of every finance fact.
+    data_tests:
+    - not_null
+  - name: is_partial_fiscal_year
+    description: 1 while the fiscal year ends after the day the files were fetched, or after `sf_civic_as_of` if that is earlier. Actuals, vouchers and pay of such a year are
+      not final. Replays withhold annual actuals and pay until fiscal year end.
+    data_tests:
+    - not_null
+  - name: department_code
+    description: Department code; `SUPPRESSED` on compensation pooled across departments.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_city_department')
+          field: department_code
+  - name: union_code
+    description: Union code; `SUPPRESSED` on pooled rows.
+  - name: union_name
+    description: Union name; `SUPPRESSED` on pooled rows.
+  - name: job_family_code
+    description: Job family code; `SUPPRESSED` on rows pooled across job families.
+  - name: job_family_name
+    description: Job family name; `SUPPRESSED` on rows pooled across job families.
+  - name: job_code
+    description: Job class code; `SUPPRESSED` on pooled rows.
+  - name: job_name
+    description: Job class title; `SUPPRESSED` on pooled rows.
+  - name: source_row_count
+    description: Publisher rows summed into this row.
+    data_tests:
+    - not_null
+  - name: headcount
+    description: 'Distinct employee names in this row, never under 5. Not additive and not a count of employees: a person paid in two job groups is in two rows.'
+    data_tests:
+    - not_null
+  - name: job_assignment_count
+    description: 'Person and job pairs in this row, counted before small groups are pooled: a person paid in two small jobs of one pool counts twice here and once
+      in headcount. Additive.'
+    data_tests:
+    - not_null
+  - name: salaries
+    description: Base salaries.
+    data_tests:
+    - not_null
+  - name: overtime
+    description: Overtime pay.
+    data_tests:
+    - not_null
+  - name: other_salaries
+    description: Other salary payments.
+    data_tests:
+    - not_null
+  - name: total_salary
+    description: Salaries plus overtime plus other salaries.
+    data_tests:
+    - not_null
+  - name: retirement
+    description: Retirement contributions.
+    data_tests:
+    - not_null
+  - name: health_and_dental
+    description: Health and dental, an average the publisher assigns rather than a per-person cost.
+    data_tests:
+    - not_null
+  - name: other_benefits
+    description: Other benefits.
+    data_tests:
+    - not_null
+  - name: total_benefits
+    description: Retirement plus health and dental plus other benefits.
+    data_tests:
+    - not_null
+  - name: total_compensation
+    description: Total salary plus total benefits.
+    data_tests:
+    - not_null
+  - name: hours
+    description: Paid hours.
+    data_tests:
+    - not_null
+- name: fct_city_spending_revenue
+  description: 'Actuals by chart-of-accounts line and fiscal year. A year still running holds what had been posted at download. Revenue and Spending rows must not be added together. The source has no date below the fiscal year. A replay with `sf_civic_as_of` includes only years ending on or before that day.'
+  columns:
+  - name: actual_line_id
+    description: MD5 of the actuals line's key columns.
+    data_tests:
+    - unique
+    - not_null
+  - name: fiscal_year
+    description: San Francisco fiscal year (1 July of the year before to 30 June), as a number.
+    data_tests:
+    - not_null
+  - name: fiscal_year_end_date
+    description: 30 June that closes the fiscal year; the time dimension of every finance fact.
+    data_tests:
+    - not_null
+  - name: is_partial_fiscal_year
+    description: 1 while the fiscal year ends after the day the files were fetched, or after `sf_civic_as_of` if that is earlier. Actuals, vouchers and pay of such a year are
+      not final. Replays withhold annual actuals and pay until fiscal year end.
+    data_tests:
+    - not_null
+  - name: revenue_or_spending
+    description: 'Side of the ledger: `Revenue` or `Spending`. Never add the two together.'
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - Revenue
+          - Spending
+  - name: related_govt_units
+    description: '`YES` marks fiduciary funds and component units: money the city holds for others or in separate legal entities. The publisher''s flag; it follows
+      the fund type.'
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - 'NO'
+          - 'YES'
+  - name: department_code
+    description: Department code.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_city_department')
+          field: department_code
+  - name: program_code
+    description: 'Program code: a citywide activity type, not a child of department. Null where the source had none.'
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_city_program')
+          field: program_code
+  - name: character_code
+    description: Character code (top of the object hierarchy).
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_city_character')
+          field: character_code
+  - name: object_code
+    description: Object code (child of character).
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_city_object')
+          field: object_code
+  - name: sub_object_code
+    description: Sub-object code (child of object).
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_city_sub_object')
+          field: sub_object_code
+  - name: fund_code
+    description: Fund code.
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_city_fund')
+          field: fund_code
+  - name: fund_category_code
+    description: Fund category code.
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_city_fund_category')
+          field: fund_category_code
+  - name: amount
+    description: Actual spending or revenue in dollars, net of credits and transfer adjustments.
+    data_tests:
+    - not_null
+- name: fct_city_vendor_payments
+  description: 'Voucher payments by fiscal year, month of last voucher activity and chart line. Not spending: compare with actuals only on Spending characters. The
+    publisher leaves out payments to employees, judgments and claims, and some human services payments. Without vendor names there is no vendor-level analysis; vendor
+    and voucher counts are not additive. Amounts keep the source''s 4 decimals. A replay with `sf_civic_as_of` keeps only fiscal years that started and months that ended by that day; a voucher
+    touched again later sits in its later month and is missing from the replay. About half of the groups hold a single vendor, so the amount paid to one payee is
+    visible. The source is public and names the payee; no payee name or number is stored here.'
+  columns:
+  - name: payment_group_id
+    description: MD5 of the voucher group's key columns.
+    data_tests:
+    - unique
+    - not_null
+  - name: fiscal_year
+    description: San Francisco fiscal year (1 July of the year before to 30 June), as a number.
+    data_tests:
+    - not_null
+  - name: fiscal_year_end_date
+    description: 30 June that closes the fiscal year; the time dimension of every finance fact.
+    data_tests:
+    - not_null
+  - name: is_partial_fiscal_year
+    description: 1 while the fiscal year ends after the day the files were fetched, or after `sf_civic_as_of` if that is earlier. Actuals, vouchers and pay of such a year are
+      not final. Replays withhold annual actuals and pay until fiscal year end.
+    data_tests:
+    - not_null
+  - name: voucher_month
+    description: Month of last voucher activity (YYYY-MM). It is not a payment date and can fall outside the fiscal year.
+    data_tests:
+    - not_null
+  - name: related_govt_units
+    description: '`YES` marks fiduciary funds and component units: money the city holds for others or in separate legal entities. The publisher''s flag; it follows
+      the fund type.'
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - 'NO'
+          - 'YES'
+  - name: department_code
+    description: Department code.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_city_department')
+          field: department_code
+  - name: program_code
+    description: 'Program code: a citywide activity type, not a child of department. `UNKNOWN` where the source had none.'
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_city_program')
+          field: program_code
+  - name: character_code
+    description: Character code (top of the object hierarchy).
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_city_character')
+          field: character_code
+  - name: object_code
+    description: Object code (child of character).
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_city_object')
+          field: object_code
+  - name: fund_code
+    description: Fund code.
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_city_fund')
+          field: fund_code
+  - name: fund_category_code
+    description: Fund category code.
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_city_fund_category')
+          field: fund_category_code
+  - name: account_side
+    description: '`Revenue` or `Spending` as Budget and Spending/Revenue classify the character; `Other` for voucher-only balance-sheet and withholding codes.'
+    data_tests:
+    - not_null
+  - name: voucher_line_count
+    description: Number of voucher lines in the group. Additive.
+    data_tests:
+    - not_null
+  - name: voucher_count
+    description: 'Distinct vouchers in this group only. Not additive: a voucher can span groups.'
+    data_tests:
+    - not_null
+  - name: vendor_count
+    description: 'Distinct vendors in this group only. Not additive: one vendor appears in many groups. About half of the groups hold one vendor; vendor names are
+      never fetched.'
+    data_tests:
+    - not_null
+  - name: paid_amount
+    description: Amount paid on vouchers, net of credits.
+    data_tests:
+    - not_null
+  - name: pending_amount
+    description: Amount approved but not yet paid.
+    data_tests:
+    - not_null
+  - name: pending_retainage_amount
+    description: Retainage held back and not yet paid.
+    data_tests:
+    - not_null
+  - name: credit_amount
+    description: Sum of the negative paid amounts.
+    data_tests:
+    - not_null
+  - name: nonprofit_paid_amount
+    description: Paid to vendors flagged as non-profit. The flag is the vendor's status when the source was published, not when it was paid.
+    data_tests:
+    - not_null
+  - name: contract_paid_amount
+    description: Paid on lines that carry a contract number.
+    data_tests:
+    - not_null

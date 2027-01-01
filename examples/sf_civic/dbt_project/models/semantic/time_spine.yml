@@ -1,0 +1,44 @@
+version: 2
+
+models:
+  - name: dim_time_spine
+    description: "Daily time spine (default 2023-12-01 through 2028-12-31, configurable via `sf_civic_spine_start`/`sf_civic_spine_end` vars) for MetricFlow v1/v2 calendar, rolling, PTD, and offset queries."
+    time_spine:
+      standard_granularity_column: date_day
+      custom_granularities:
+        - name: sf_fiscal_year
+          column_name: fiscal_year_start_date
+        - name: sf_fiscal_quarter
+          column_name: fiscal_quarter_start_date
+    columns:
+      - name: date_day
+        description: "Canonical America/Los_Angeles calendar day (primary key)."
+        granularity: day
+        data_tests:
+          - unique
+          - not_null
+      - name: date_week
+        description: "Monday-anchored ISO week start date (`trunc_week(date_day)`)."
+      - name: date_month
+        description: "First day of the calendar month (`trunc_month(date_day)`)."
+      - name: calendar_year
+        description: "4-digit calendar year integer."
+      - name: calendar_month
+        description: "Calendar month number (`1`-`12`)."
+      - name: day_of_month
+        description: "Day of month (`1`-`31`)."
+      - name: fiscal_year
+        description: "San Francisco fiscal year, named for the calendar year it ends in (`2025-07-01` is fiscal year 2026)."
+        data_tests: [not_null]
+      - name: fiscal_quarter
+        description: "Fiscal quarter (`1` = July-September, `4` = April-June)."
+        data_tests: [not_null]
+      - name: fiscal_month_num
+        description: "Month number within the fiscal year (`1` = July, `12` = June)."
+        data_tests: [not_null]
+      - name: fiscal_year_start_date
+        description: "July 1 on which the fiscal year starts."
+        data_tests: [not_null]
+      - name: fiscal_quarter_start_date
+        description: "Start of the fiscal quarter, in July, October, January or April."
+        data_tests: [not_null]

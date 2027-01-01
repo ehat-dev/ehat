@@ -1,0 +1,55 @@
+version: 2
+models:
+- name: legacy_mart_enforcement_monthly
+  description: Enforcement activity per month, neighborhood and tenant. Parking columns are sample totals, not city totals. Health counts are not comparable across 2025-07-01. Speed camera columns add up the published camera days and are null where no camera reported, for example before April 2025 or after the last release.
+  columns:
+  - name: activity_month
+    description: First day of the month.
+    data_tests:
+    - not_null
+  - name: neighborhood_name
+    description: Normalized SF Analysis Neighborhood.
+    data_tests:
+    - not_null
+  - name: tenant_id
+    description: Regional tenant used for row-level security.
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - tenant_sf_north_west
+          - tenant_sf_central
+          - tenant_sf_south
+          - tenant_sf_citywide
+    - relationships:
+        arguments:
+          to: ref('dim_tenants')
+          field: tenant_id
+  - name: parking_citations_sampled
+    description: Sampled parking citations (not a city total).
+  - name: parking_fines_usd_sampled
+    description: Fines assessed on sampled citations (not a city total).
+  - name: dbi_inspections
+    description: DBI site visits scheduled.
+  - name: dbi_inspections_failed
+    description: DBI site visits with result FAILED.
+  - name: dbi_complaints
+    description: DBI complaints filed.
+  - name: dbi_complaints_with_notice
+    description: Complaints with violation items.
+  - name: health_inspections
+    description: Health inspection records; not comparable across 2025-07-01.
+  - name: health_closures
+    description: Health closures.
+  - name: speed_camera_warnings
+    description: Speed camera warnings on published camera days. 0 when the cameras reported none; null when no camera reported.
+  - name: speed_camera_citations
+    description: Speed camera citations on published camera days. 0 when the cameras reported none; null when no camera reported.
+  data_tests:
+  - unique_combination:
+      arguments:
+        combination_of_columns:
+        - activity_month
+        - neighborhood_name
+        - tenant_id

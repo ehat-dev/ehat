@@ -1,0 +1,11 @@
+saved_queries:
+- name: sq_street_tree_neighborhood
+  description: Street trees by neighborhood and tenant.
+  query_params:
+    metrics:
+    - street_trees
+    - street_trees_identified_species
+    - street_trees_with_planting_date
+    group_by:
+    - Dimension('neighborhood__neighborhood_name', entity_path=['geo'])
+    - Entity('tenant')

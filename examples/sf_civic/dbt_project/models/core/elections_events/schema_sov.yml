@@ -1,0 +1,117 @@
+version: 2
+models:
+- name: dim_sov_districts
+  description: One row per political district and map year (public reference). Holds every district in the state results and
+    every district the 2022 precincts belong to. The 2026 congressional districts reuse the numbers 11 and 15 with other
+    boundaries, so they are separate rows. No 2022 precinct is linked to them.
+  columns:
+  - name: sov_district_id
+    description: District type, map year and number, such as `assembly_2022_17`.
+    data_tests:
+    - unique
+    - not_null
+  - name: district_type
+    description: Kind of district.
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - county
+          - assembly
+          - congressional
+          - state_senate
+          - board_of_equalization
+          - supervisorial
+  - name: district_num
+    description: District number.
+    data_tests:
+    - not_null
+  - name: district_vintage
+    description: Year of the district map.
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - 2022
+          - 2026
+          quote: false
+  - name: district_label
+    description: District name with its map year.
+    data_tests:
+    - not_null
+    - unique
+  - name: precinct_count
+    description: San Francisco's 2022 precincts in the district; null when no 2022 precinct is mapped to it. Do not use it to
+      divide votes over precincts.
+- name: fct_sov_district_results
+  description: Certified votes per statewide election, district, contest and choice, for the San Francisco part of each district
+    (public table). Every district type covers the whole city, so the same vote on a statewide contest appears once in each
+    type. Never sum votes across district types. The publisher has no precinct results, so these votes must not be
+    joined to precincts. Contests for a district seat appear only in their own district type. `--as-of` drops results certified after the cutoff.
+  columns:
+  - name: result_id
+    description: Row key.
+    data_tests:
+    - unique
+    - not_null
+  - name: certified_date
+    description: Signature date of the statement or district supplement that contains this result.
+  - name: election_date
+    description: Election date.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_time_spine')
+          field: date_day
+  - name: sov_district_id
+    description: District key, including the map year.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_sov_districts')
+          field: sov_district_id
+  - name: district_type
+    description: Kind of district.
+    data_tests:
+    - not_null
+  - name: supervisor_district_num
+    description: Supervisor district, set only on `supervisorial` rows.
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_supervisor_districts')
+          field: supervisor_district_num
+  - name: contest_code
+    description: Code of the office or proposition.
+    data_tests:
+    - not_null
+  - name: contest_type
+    description: '`ballot_measure` for yes/no contests, otherwise `candidate_contest`.'
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - ballot_measure
+          - candidate_contest
+  - name: choice_code
+    description: '`YES`, `NO`, `WRITE_IN` or a column position such as `OPTION_1`. A position means something only within one election and
+      contest, and for a district seat only within one district.'
+    data_tests:
+    - not_null
+  - name: department_code
+    description: City department that runs elections, always `REG`.
+    data_tests:
+    - not_null
+  - name: votes
+    description: Votes for the choice.
+    data_tests:
+    - not_null
+  - name: yes_votes
+    description: Yes votes, 0 on `NO` rows; null on candidate contests.
+  - name: source_file
+    description: File name of the published workbook.

@@ -1,0 +1,14 @@
+# Supervisor districts.
+table_snapshot:
+  table_name: dim_supervisor_districts
+  column_definitions:
+    - name: supervisor_district_num
+      type: INT
+    - name: district_label
+      type: STRING
+    - name: tenant_id
+      type: STRING
+  rows:
+    - ["2", "District 2", "tenant_nw"]
+    - ["8", "District 8", "tenant_central"]
+    - ["9", "District 9", "tenant_south"]

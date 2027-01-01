@@ -1,0 +1,64 @@
+version: 2
+
+# Business domain teams, ownership, and descriptive freshness SLA metadata for `sf_civic`.
+# Models stay physically in `sf_civic_core` (governed single core schema) while legacy
+# marts and executive views are namespaced by domain (`sf_civic_marts_{safety,mobility,housing_econ,exec}`
+# alongside the baseline `sf_civic_marts` monolith) to mock enterprise multi-team ownership & SLA boundaries.
+# Note: `sla_freshness_hours` is descriptive governance/catalog metadata (not enforced via dbt source freshness);
+# `core_platform` static reference geometry (`dim_street_blocks`, `dim_neighborhoods`, etc.) carries a 24h refresh cadence
+# while operational domain facts & marts (`public_safety`, `transit_mobility`, `housing_econ`, `executive_bi`) refresh every 1h–12h.
+groups:
+  - name: core_platform
+    owner:
+      name: "SF Civic Data Platform"
+      email: "data-platform@sf-civic.local"
+    config:
+      meta:
+        domain: "core_platform"
+        sla_freshness_hours: 24
+        data_tier: "tier0_spine"
+        description: "Conformed SF geographic hierarchy, street centerline spine, tenants, weather, time spines, and conformance fixtures."
+
+  - name: public_safety
+    owner:
+      name: "SF Public Safety & 311 Analytics"
+      email: "public-safety-analytics@sf-civic.local"
+    config:
+      meta:
+        domain: "public_safety"
+        sla_freshness_hours: 1
+        data_tier: "tier1_domain"
+        description: "Vision Zero crashes, SFPD incident reports, Fire/EMS unit dispatches, and 311 service requests & open backlog."
+
+  - name: transit_mobility
+    owner:
+      name: "SFMTA Transit & Curbside Analytics"
+      email: "mobility-analytics@sf-civic.local"
+    config:
+      meta:
+        domain: "transit_mobility"
+        sla_freshness_hours: 2
+        data_tier: "tier1_domain"
+        description: "Bay Wheels bike share, SFMTA parking meters & revenue transactions, and Muni stops & routes."
+
+  - name: housing_econ
+    owner:
+      name: "SF Housing & Economic Development Analytics"
+      email: "housing-econ-analytics@sf-civic.local"
+    config:
+      meta:
+        domain: "housing_econ"
+        sla_freshness_hours: 12
+        data_tier: "tier1_domain"
+        description: "DBI building permits, Rent Board eviction notices, and Treasurer/Tax Collector registered businesses SCD2."
+
+  - name: executive_bi
+    owner:
+      name: "SF Civic Executive BI"
+      email: "exec-bi@sf-civic.local"
+    config:
+      meta:
+        domain: "executive_bi"
+        sla_freshness_hours: 6
+        data_tier: "tier2_exec"
+        description: "Cross-domain executive summary views migrating from legacy marts to governed MetricFlow exports."

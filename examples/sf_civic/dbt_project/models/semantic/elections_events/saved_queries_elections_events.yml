@@ -1,0 +1,38 @@
+saved_queries:
+- name: sq_ee_ballot_outcomes_by_year
+  description: Local ballot measures, passes and pass rate by election year (citywide results only).
+  query_params:
+    metrics:
+    - ballot_measures
+    - ballot_measures_passed
+    - ballot_measure_pass_rate
+    group_by:
+    - Dimension('ballot_measure__election_year')
+- name: sq_export_street_permits_monthly
+  description: 'Table export replacing legacy_mart_street_permits_monthly: permits, permitted blocks, dropped
+    and unapproved rows by month, neighborhood, tenant and category.'
+  query_params:
+    metrics:
+    - street_permits_started
+    - street_permit_blocks_started
+    - dropped_street_permit_blocks
+    - unapproved_street_permit_blocks
+    group_by:
+    - TimeDimension('metric_time', 'month')
+    - Dimension('neighborhood__neighborhood_name', entity_path=['geo'])
+    - Entity('tenant')
+    - Dimension('street_permit_block__permit_category')
+  exports:
+  - name: mf_export_street_permits_monthly
+    config:
+      export_as: table
+      schema: sf_civic_exports
+      alias: mf_export_street_permits_monthly
+- name: sq_ee_seismic_monthly
+  description: Earthquakes and M3.0+ events on complete days by month. Zero means no earthquakes on those days.
+  query_params:
+    metrics:
+    - daily_series_earthquakes
+    - daily_series_significant_earthquakes
+    group_by:
+    - TimeDimension('metric_time', 'month')

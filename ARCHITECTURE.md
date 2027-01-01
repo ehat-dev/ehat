@@ -119,5 +119,7 @@ scope. A passing check cannot establish that a responsibility is in the right pl
   [rendering checks](tests_ehat/query_rendering/) where SQL changes. Regenerate
   affected snapshots with `--overwrite-snapshots` and inspect the differences.
   State which engines ran and which were only rendered.
+- Does the change affect what a query returns? Add a case to the
+  [end-to-end tests](CONTRIBUTING.md#end-to-end-tests), which run a realistic project.
 - For performance changes, compare cold and warm compilation, SQL size and execution
   on the same inputs. Report any correctness or readability tradeoffs.

@@ -1,0 +1,670 @@
+pack: elections_events
+description: 2022 precincts, 2024 to 2026 CA election results for San Francisco, local ballot measures 1907 to March 2024, street-use permits (mostly construction, not events) and Bay Area seismic events.
+models:
+  dim_election_precincts:
+  - raw_election_precincts
+  dim_ballot_propositions:
+  - raw_ballot_propositions
+  fct_street_use_permits:
+  - raw_street_use_permits
+  fct_street_use_permit_active_daily:
+  - raw_street_use_permits
+  fct_earthquakes:
+  - raw_earthquakes
+  fct_seismic_days:
+  - raw_earthquakes
+  legacy_mart_street_permits_monthly:
+  - raw_street_use_permits
+  dim_sov_districts:
+  - raw_ca_election_results
+  - raw_election_precincts
+  fct_sov_district_results:
+  - raw_ca_election_results
+geo_intermediate_models:
+- int_street_use_permits
+geo_consumers:
+- fct_street_use_permits
+- fct_street_use_permit_active_daily
+tenant_tables:
+- fct_street_use_permits
+- fct_street_use_permit_active_daily
+public_tables:
+- dim_election_precincts
+- dim_ballot_propositions
+- fct_earthquakes
+- fct_seismic_days
+- dim_sov_districts
+- fct_sov_district_results
+pii_columns:
+  fct_street_use_permits:
+  - latitude
+  - longitude
+  fct_earthquakes:
+  - latitude
+  - longitude
+saved_queries:
+  sq_ee_ballot_outcomes_by_year:
+  - raw_ballot_propositions
+  sq_export_street_permits_monthly:
+  - raw_street_use_permits
+  sq_ee_seismic_monthly:
+  - raw_earthquakes
+  sq_sov_county_measures: [raw_ca_election_results]
+  sq_sov_measures_by_supervisor_district:
+  - raw_ca_election_results
+  - raw_election_precincts
+  sq_sov_congressional_votes_by_district:
+  - raw_ca_election_results
+  - raw_election_precincts
+# Count contributions to the warehouse as zero before publication. Only empty
+# sets use this identity. NULL sums on nonempty sets must still fail.
+reconciliations:
+- name: election_precinct_rows
+  models:
+  - dim_election_precincts
+  expected_sql: select count(*) from sf_civic_raw.raw_election_precincts
+  actual_sql: select count(*) from sf_civic_core.dim_election_precincts
+- name: ballot_measure_rows
+  models:
+  - dim_ballot_propositions
+  expected_sql: select count(*) from sf_civic_raw.raw_ballot_propositions where substring(election_date, 1, 10) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta)
+  actual_sql: select count(*) from sf_civic_core.dim_ballot_propositions
+- name: ballot_yes_votes
+  models:
+  - dim_ballot_propositions
+  expected_sql:
+    duckdb: select case when count(*) = 0 then 0 else sum(try_cast(replace(vote_counts_yes, ',', '') as bigint)) end from sf_civic_raw.raw_ballot_propositions where substring(election_date, 1, 10) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta)
+    clickhouse: select case when count(*) = 0 then 0 else sum(toInt64OrNull(replaceAll(ifNull(vote_counts_yes, ''), ',', ''))) end from sf_civic_raw.raw_ballot_propositions where substring(election_date, 1, 10) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta)
+    postgres: select case when count(*) = 0 then 0 else sum(case when replace(vote_counts_yes, ',', '') ~ '^[0-9]+$' then cast(replace(vote_counts_yes, ',', '') as bigint) end) end from sf_civic_raw.raw_ballot_propositions where substring(election_date, 1, 10) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta)
+  actual_sql: select case when count(*) = 0 then 0 else sum(yes_votes) end from sf_civic_core.dim_ballot_propositions
+- name: street_permit_rows
+  models:
+  - fct_street_use_permits
+  expected_sql: select count(*) from sf_civic_raw.raw_street_use_permits where substring(permit_start_date, 1, 10) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta)
+  actual_sql: select count(*) from sf_civic_core.fct_street_use_permits
+- name: street_permit_numbers
+  models:
+  - fct_street_use_permits
+  expected_sql: select count(distinct permit_number) from sf_civic_raw.raw_street_use_permits where substring(permit_start_date, 1, 10) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta)
+  actual_sql: select count(distinct permit_number) from sf_civic_core.fct_street_use_permits
+- name: seismic_event_rows
+  models:
+  - fct_earthquakes
+  expected_sql:
+    duckdb: select count(*) from sf_civic_raw.raw_earthquakes where cast(cast(timezone('America/Los_Angeles', timezone('UTC', cast(replace(replace(event_time, 'T', ' '), 'Z', '') as timestamp))) as date) as varchar) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta)
+    clickhouse: select count(*) from sf_civic_raw.raw_earthquakes where toString(toDate32(toTimeZone(parseDateTime64BestEffort(assumeNotNull(event_time), 3, 'UTC'), 'America/Los_Angeles'))) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta)
+    postgres: select count(*) from sf_civic_raw.raw_earthquakes where cast(cast(cast(event_time as timestamptz) at time zone 'America/Los_Angeles' as date) as varchar) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta)
+  actual_sql: select count(*) from sf_civic_core.fct_earthquakes
+- name: earthquake_rows
+  models:
+  - fct_earthquakes
+  expected_sql:
+    duckdb: select count(*) from sf_civic_raw.raw_earthquakes where type = 'earthquake' and cast(cast(timezone('America/Los_Angeles', timezone('UTC', cast(replace(replace(event_time, 'T', ' '), 'Z', '') as timestamp))) as date) as varchar) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta)
+    clickhouse: select count(*) from sf_civic_raw.raw_earthquakes where type = 'earthquake' and toString(toDate32(toTimeZone(parseDateTime64BestEffort(assumeNotNull(event_time), 3, 'UTC'), 'America/Los_Angeles'))) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta)
+    postgres: select count(*) from sf_civic_raw.raw_earthquakes where type = 'earthquake' and cast(cast(cast(event_time as timestamptz) at time zone 'America/Los_Angeles' as date) as varchar) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta)
+  actual_sql: select coalesce(sum(is_earthquake), 0) from sf_civic_core.fct_earthquakes
+- name: seismic_day_events
+  models:
+  - fct_seismic_days
+  expected_sql:
+    duckdb: select count(*) from sf_civic_raw.raw_earthquakes where cast(cast(timezone('America/Los_Angeles', timezone('UTC', cast(replace(replace(event_time, 'T', ' '), 'Z', '') as timestamp))) as date) as varchar) <= (select cast(max(date_day) as varchar) from sf_civic_core.fct_seismic_days)
+    clickhouse: select count(*) from sf_civic_raw.raw_earthquakes where toString(toDate32(toTimeZone(parseDateTime64BestEffort(assumeNotNull(event_time), 3, 'UTC'), 'America/Los_Angeles'))) <= (select toString(maxOrNull(date_day)) from sf_civic_core.fct_seismic_days)
+    postgres: select count(*) from sf_civic_raw.raw_earthquakes where cast(cast(cast(event_time as timestamptz) at time zone 'America/Los_Angeles' as date) as varchar) <= (select cast(max(date_day) as varchar) from sf_civic_core.fct_seismic_days)
+  actual_sql: select coalesce(sum(earthquake_count + other_event_count), 0) from sf_civic_core.fct_seismic_days
+- name: ballot_measures_passed
+  models:
+  - dim_ballot_propositions
+  expected_sql: select count(*) from sf_civic_raw.raw_ballot_propositions where pass_fail = 'P' and substring(election_date, 1, 10) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta)
+  actual_sql: select case when count(*) = 0 then 0 else sum(is_passed) end from sf_civic_core.dim_ballot_propositions
+- name: ballot_measures_failed
+  models:
+  - dim_ballot_propositions
+  expected_sql: select count(*) from sf_civic_raw.raw_ballot_propositions where pass_fail = 'F' and substring(election_date, 1, 10) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta)
+  actual_sql: select case when count(*) = 0 then 0 else sum(has_recorded_outcome - is_passed) end from sf_civic_core.dim_ballot_propositions
+- name: street_permit_rows_approved
+  models:
+  - fct_street_use_permits
+  expected_sql: select count(*) from sf_civic_raw.raw_street_use_permits where coalesce(approved_date, '') <> '' and substring(approved_date, 1, 10) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta) and upper(coalesce(status, '')) not in ('VOID', 'CANCELLED', 'WITHDRAW', 'DENIED') and substring(permit_start_date, 1, 10) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta)
+  actual_sql: select coalesce(sum(is_approved), 0) from sf_civic_core.fct_street_use_permits
+- name: street_permit_rows_dropped
+  models:
+  - fct_street_use_permits
+  expected_sql: select count(*) from sf_civic_raw.raw_street_use_permits where upper(status) in ('VOID', 'CANCELLED', 'WITHDRAW', 'DENIED') and substring(permit_start_date, 1, 10) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta)
+  actual_sql: select coalesce(sum(is_dropped), 0) from sf_civic_core.fct_street_use_permits
+- name: street_permit_blocks_in_force_last_day
+  models:
+  - fct_street_use_permit_active_daily
+  expected_sql: select count(*) from sf_civic_raw.raw_street_use_permits where coalesce(approved_date, '') <> '' and substring(approved_date, 1, 10) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta) and upper(coalesce(status, '')) not in ('VOID', 'CANCELLED', 'WITHDRAW', 'DENIED') and substring(permit_start_date, 1, 10) <= (select case when max(as_of_date) < max(window_end) then max(as_of_date) else max(window_end) end from sf_civic_raw._sf_civic_preset_meta) and substring(permit_end_date, 1, 10) >= (select case when max(as_of_date) < max(window_end) then max(as_of_date) else max(window_end) end from sf_civic_raw._sf_civic_preset_meta)
+  actual_sql: select coalesce(sum(active_permit_block_count), 0) from sf_civic_core.fct_street_use_permit_active_daily where cast(date_day as varchar) = (select case when max(as_of_date) < max(window_end) then max(as_of_date) else max(window_end) end from sf_civic_raw._sf_civic_preset_meta)
+- name: street_permit_block_days_in_force
+  models:
+  - fct_street_use_permit_active_daily
+  expected_sql:
+    duckdb: select coalesce(sum(date_diff('day', cast(substring(r.permit_start_date, 1, 10) as date), least(cast(substring(r.permit_end_date, 1, 10) as date), w.last_day)) + 1), 0) from sf_civic_raw.raw_street_use_permits r cross join (select cast((select case when max(as_of_date) < max(window_end) then max(as_of_date) else max(window_end) end from sf_civic_raw._sf_civic_preset_meta) as date) as last_day) w where coalesce(r.approved_date, '') <> '' and substring(r.approved_date, 1, 10) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta) and upper(coalesce(r.status, '')) not in ('VOID', 'CANCELLED', 'WITHDRAW', 'DENIED') and substring(r.permit_end_date, 1, 10) >= substring(r.permit_start_date, 1, 10) and substring(r.permit_start_date, 1, 10) <= (select case when max(as_of_date) < max(window_end) then max(as_of_date) else max(window_end) end from sf_civic_raw._sf_civic_preset_meta)
+    clickhouse: select coalesce(sum(dateDiff('day', toDate32(assumeNotNull(substring(r.permit_start_date, 1, 10))), least(toDate32(assumeNotNull(substring(r.permit_end_date, 1, 10))), w.last_day)) + 1), 0) from sf_civic_raw.raw_street_use_permits r cross join (select toDate32(assumeNotNull((select case when max(as_of_date) < max(window_end) then max(as_of_date) else max(window_end) end from sf_civic_raw._sf_civic_preset_meta))) as last_day) w where coalesce(r.approved_date, '') <> '' and substring(r.approved_date, 1, 10) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta) and upper(coalesce(r.status, '')) not in ('VOID', 'CANCELLED', 'WITHDRAW', 'DENIED') and substring(r.permit_end_date, 1, 10) >= substring(r.permit_start_date, 1, 10) and substring(r.permit_start_date, 1, 10) <= (select case when max(as_of_date) < max(window_end) then max(as_of_date) else max(window_end) end from sf_civic_raw._sf_civic_preset_meta)
+    postgres: select coalesce(sum(least(cast(substring(r.permit_end_date, 1, 10) as date), w.last_day) - cast(substring(r.permit_start_date, 1, 10) as date) + 1), 0) from sf_civic_raw.raw_street_use_permits r cross join (select cast((select case when max(as_of_date) < max(window_end) then max(as_of_date) else max(window_end) end from sf_civic_raw._sf_civic_preset_meta) as date) as last_day) w where coalesce(r.approved_date, '') <> '' and substring(r.approved_date, 1, 10) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta) and upper(coalesce(r.status, '')) not in ('VOID', 'CANCELLED', 'WITHDRAW', 'DENIED') and substring(r.permit_end_date, 1, 10) >= substring(r.permit_start_date, 1, 10) and substring(r.permit_start_date, 1, 10) <= (select case when max(as_of_date) < max(window_end) then max(as_of_date) else max(window_end) end from sf_civic_raw._sf_civic_preset_meta)
+  actual_sql: select coalesce(sum(active_permit_block_count), 0) from sf_civic_core.fct_street_use_permit_active_daily
+- name: sov_result_rows
+  models:
+  - fct_sov_district_results
+  expected_sql: select count(*) from sf_civic_raw.raw_ca_election_results where substring(election_date, 1, 10) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta)
+  actual_sql: select count(*) from sf_civic_core.fct_sov_district_results
+- name: sov_assembly_votes
+  models:
+  - fct_sov_district_results
+  expected_sql:
+    duckdb: select coalesce(sum(cast(votes as bigint)), 0) from sf_civic_raw.raw_ca_election_results where district_type = 'assembly' and substring(election_date, 1, 10) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta)
+    clickhouse: select coalesce(sum(toInt64OrNull(votes)), 0) from sf_civic_raw.raw_ca_election_results where district_type = 'assembly' and substring(election_date, 1, 10) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta)
+    postgres: select coalesce(sum(cast(votes as bigint)), 0) from sf_civic_raw.raw_ca_election_results where district_type = 'assembly' and substring(election_date, 1, 10) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta)
+  actual_sql: select coalesce(sum(votes), 0) from sf_civic_core.fct_sov_district_results where district_type = 'assembly'
+- name: sov_county_votes
+  models:
+  - fct_sov_district_results
+  expected_sql:
+    duckdb: select coalesce(sum(cast(votes as bigint)), 0) from sf_civic_raw.raw_ca_election_results where district_type = 'county' and substring(election_date, 1, 10) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta)
+    clickhouse: select coalesce(sum(toInt64OrNull(votes)), 0) from sf_civic_raw.raw_ca_election_results where district_type = 'county' and substring(election_date, 1, 10) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta)
+    postgres: select coalesce(sum(cast(votes as bigint)), 0) from sf_civic_raw.raw_ca_election_results where district_type = 'county' and substring(election_date, 1, 10) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta)
+  actual_sql: select coalesce(sum(votes), 0) from sf_civic_core.fct_sov_district_results where district_type = 'county'
+- name: sov_congressional_votes
+  models:
+  - fct_sov_district_results
+  expected_sql:
+    duckdb: select coalesce(sum(cast(votes as bigint)), 0) from sf_civic_raw.raw_ca_election_results where district_type = 'congressional' and substring(election_date, 1, 10) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta)
+    clickhouse: select coalesce(sum(toInt64OrNull(votes)), 0) from sf_civic_raw.raw_ca_election_results where district_type = 'congressional' and substring(election_date, 1, 10) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta)
+    postgres: select coalesce(sum(cast(votes as bigint)), 0) from sf_civic_raw.raw_ca_election_results where district_type = 'congressional' and substring(election_date, 1, 10) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta)
+  actual_sql: select coalesce(sum(votes), 0) from sf_civic_core.fct_sov_district_results where district_type = 'congressional'
+- name: sov_state_senate_votes
+  models:
+  - fct_sov_district_results
+  expected_sql:
+    duckdb: select coalesce(sum(cast(votes as bigint)), 0) from sf_civic_raw.raw_ca_election_results where district_type = 'state_senate' and substring(election_date, 1, 10) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta)
+    clickhouse: select coalesce(sum(toInt64OrNull(votes)), 0) from sf_civic_raw.raw_ca_election_results where district_type = 'state_senate' and substring(election_date, 1, 10) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta)
+    postgres: select coalesce(sum(cast(votes as bigint)), 0) from sf_civic_raw.raw_ca_election_results where district_type = 'state_senate' and substring(election_date, 1, 10) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta)
+  actual_sql: select coalesce(sum(votes), 0) from sf_civic_core.fct_sov_district_results where district_type = 'state_senate'
+- name: sov_equalization_votes
+  models:
+  - fct_sov_district_results
+  expected_sql:
+    duckdb: select coalesce(sum(cast(votes as bigint)), 0) from sf_civic_raw.raw_ca_election_results where district_type = 'board_of_equalization' and substring(election_date, 1, 10) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta)
+    clickhouse: select coalesce(sum(toInt64OrNull(votes)), 0) from sf_civic_raw.raw_ca_election_results where district_type = 'board_of_equalization' and substring(election_date, 1, 10) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta)
+    postgres: select coalesce(sum(cast(votes as bigint)), 0) from sf_civic_raw.raw_ca_election_results where district_type = 'board_of_equalization' and substring(election_date, 1, 10) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta)
+  actual_sql: select coalesce(sum(votes), 0) from sf_civic_core.fct_sov_district_results where district_type = 'board_of_equalization'
+- name: sov_supervisorial_votes
+  models:
+  - fct_sov_district_results
+  expected_sql:
+    duckdb: select coalesce(sum(cast(votes as bigint)), 0) from sf_civic_raw.raw_ca_election_results where district_type = 'supervisorial' and substring(election_date, 1, 10) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta)
+    clickhouse: select coalesce(sum(toInt64OrNull(votes)), 0) from sf_civic_raw.raw_ca_election_results where district_type = 'supervisorial' and substring(election_date, 1, 10) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta)
+    postgres: select coalesce(sum(cast(votes as bigint)), 0) from sf_civic_raw.raw_ca_election_results where district_type = 'supervisorial' and substring(election_date, 1, 10) <= (select coalesce(max(as_of_date), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta)
+  actual_sql: select coalesce(sum(votes), 0) from sf_civic_core.fct_sov_district_results where district_type = 'supervisorial'
+- name: sov_results_with_a_district
+  models:
+  - fct_sov_district_results
+  - dim_sov_districts
+  expected_sql: select count(*) from sf_civic_core.fct_sov_district_results
+  actual_sql: select count(d.sov_district_id) from sf_civic_core.fct_sov_district_results f left join sf_civic_core.dim_sov_districts d on f.sov_district_id = d.sov_district_id
+- name: sov_results_with_the_elections_department
+  models:
+  - fct_sov_district_results
+  - dim_city_department
+  expected_sql: select count(*) from sf_civic_core.fct_sov_district_results
+  actual_sql: select count(d.department_code) from sf_civic_core.fct_sov_district_results f left join sf_civic_core.dim_city_department d on f.department_code = d.department_code
+- name: election_precinct_district_links
+  models:
+  - dim_election_precincts
+  - dim_sov_districts
+  expected_sql: select count(nullif(trim(assemb22), '')) + count(nullif(trim(cong22), '')) + count(nullif(trim(sen22), '')) + count(nullif(trim(boe22), '')) from sf_civic_raw.raw_election_precincts
+  actual_sql: select count(a.sov_district_id) + count(c.sov_district_id) + count(s.sov_district_id) + count(b.sov_district_id) from sf_civic_core.dim_election_precincts p left join sf_civic_core.dim_sov_districts a on p.assembly_district_id = a.sov_district_id left join sf_civic_core.dim_sov_districts c on p.congressional_district_id = c.sov_district_id left join sf_civic_core.dim_sov_districts s on p.state_senate_district_id = s.sov_district_id left join sf_civic_core.dim_sov_districts b on p.board_of_equalization_district_id = b.sov_district_id
+metric_checks:
+- metrics:
+  - ballot_measures
+  - ballot_measures_passed
+  - ballot_measures_decided
+  - ballot_measure_pass_rate
+  - majority_but_failed_measures
+  - ballot_yes_votes
+  - ballot_total_votes
+  - ballot_yes_vote_share
+  - median_ballot_yes_share
+  - ballot_elections
+  models:
+  - dim_ballot_propositions
+  kinds:
+  - int
+  - int
+  - int
+  - float
+  - int
+  - int
+  - int
+  - float
+  - float
+  - int
+  sql:
+    duckdb: select sum(is_on_ballot), sum(is_passed), sum(has_recorded_outcome), cast(sum(is_passed) as double) / nullif(sum(has_recorded_outcome), 0), sum(is_majority_but_failed), sum(consistent_yes_votes), sum(consistent_total_votes), cast(sum(consistent_yes_votes) as double) / nullif(sum(consistent_total_votes), 0), quantile_cont(yes_share, 0.5), count(distinct case when is_on_ballot = 1 then election_date end) from sf_civic_core.dim_ballot_propositions
+    clickhouse: select sumOrNull(is_on_ballot), sumOrNull(is_passed), sumOrNull(has_recorded_outcome), toFloat64(sumOrNull(is_passed)) / nullif(sumOrNull(has_recorded_outcome), 0), sumOrNull(is_majority_but_failed), sum(consistent_yes_votes), sum(consistent_total_votes), toFloat64(sum(consistent_yes_votes)) / nullif(sum(consistent_total_votes), 0), quantileExactInclusive(0.5)(yes_share), count(distinct case when is_on_ballot = 1 then election_date end) from sf_civic_core.dim_ballot_propositions
+    postgres: select sum(is_on_ballot), sum(is_passed), sum(has_recorded_outcome), cast(sum(is_passed) as double precision) / nullif(sum(has_recorded_outcome), 0), sum(is_majority_but_failed), sum(consistent_yes_votes), sum(consistent_total_votes), cast(sum(consistent_yes_votes) as double precision) / nullif(sum(consistent_total_votes), 0), percentile_cont(0.5) within group (order by yes_share), count(distinct case when is_on_ballot = 1 then election_date end) from sf_civic_core.dim_ballot_propositions
+- metrics:
+  - ballot_measures
+  - ballot_measures_passed
+  - ballot_measure_pass_rate
+  models:
+  - dim_ballot_propositions
+  kinds:
+  - int
+  - int
+  - float
+  group_by:
+  - ballot_measure__election_year
+  sql:
+    duckdb: select election_year, sum(is_on_ballot), sum(is_passed), cast(sum(is_passed) as double) / nullif(sum(has_recorded_outcome), 0) from sf_civic_core.dim_ballot_propositions group by election_year
+    clickhouse: select election_year, sum(is_on_ballot), sum(is_passed), cast(sum(is_passed) as Float64) / nullif(sum(has_recorded_outcome), 0) from sf_civic_core.dim_ballot_propositions group by election_year
+    postgres: select election_year, sum(is_on_ballot), sum(is_passed), cast(sum(is_passed) as double precision) / nullif(sum(has_recorded_outcome), 0) from sf_civic_core.dim_ballot_propositions group by election_year
+- metrics:
+  - street_permits_started
+  - street_permit_blocks_started
+  - street_permit_rows
+  - dropped_street_permit_blocks
+  - street_permit_drop_rate
+  - excavation_permit_blocks
+  - excavation_permit_block_share
+  - blocks_per_street_permit
+  - median_street_permit_duration_days
+  - p90_street_permit_duration_days
+  models:
+  - fct_street_use_permits
+  kinds:
+  - int
+  - int
+  - int
+  - int
+  - float
+  - int
+  - float
+  - float
+  - float
+  - float
+  sql:
+    duckdb: select count(distinct case when is_approved = 1 then permit_number end), sum(is_approved), count(*), sum(is_dropped), cast(sum(is_dropped) as double) / nullif(count(*), 0), sum(case when permit_category = 'excavation' and is_approved = 1 then 1 else 0 end), cast(sum(case when permit_category = 'excavation' and is_approved = 1 then 1 else 0 end) as double) / nullif(sum(is_approved), 0), cast(sum(is_approved) as double) / nullif(count(distinct case when is_approved = 1 then permit_number end), 0), quantile_cont(case when is_approved = 1 then duration_days end, 0.5), quantile_cont(case when is_approved = 1 then duration_days end, 0.9) from sf_civic_core.fct_street_use_permits
+    clickhouse: select count(distinct case when is_approved = 1 then permit_number end), sum(is_approved), count(*), sum(is_dropped), cast(sum(is_dropped) as Float64) / nullif(count(*), 0), sum(case when permit_category = 'excavation' and is_approved = 1 then 1 else 0 end), cast(sum(case when permit_category = 'excavation' and is_approved = 1 then 1 else 0 end) as Float64) / nullif(sum(is_approved), 0), cast(sum(is_approved) as Float64) / nullif(count(distinct case when is_approved = 1 then permit_number end), 0), quantileExactInclusive(0.5)(case when is_approved = 1 then duration_days end), quantileExactInclusive(0.9)(case when is_approved = 1 then duration_days end) from sf_civic_core.fct_street_use_permits
+    postgres: select count(distinct case when is_approved = 1 then permit_number end), sum(is_approved), count(*), sum(is_dropped), cast(sum(is_dropped) as double precision) / nullif(count(*), 0), sum(case when permit_category = 'excavation' and is_approved = 1 then 1 else 0 end), cast(sum(case when permit_category = 'excavation' and is_approved = 1 then 1 else 0 end) as double precision) / nullif(sum(is_approved), 0), cast(sum(is_approved) as double precision) / nullif(count(distinct case when is_approved = 1 then permit_number end), 0), percentile_cont(0.5) within group (order by case when is_approved = 1 then duration_days end), percentile_cont(0.9) within group (order by case when is_approved = 1 then duration_days end) from sf_civic_core.fct_street_use_permits
+- metrics:
+  - street_permits_started
+  - street_permit_blocks_started
+  - dropped_street_permit_blocks
+  - unapproved_street_permit_blocks
+  models:
+  - fct_street_use_permits
+  kinds:
+  - int
+  - int
+  - int
+  - int
+  group_by:
+  - metric_time__month
+  - geo__neighborhood__neighborhood_name
+  - tenant
+  - street_permit_block__permit_category
+  sql: select t.date_month, g.neighborhood_name, p.tenant_id, p.permit_category, count(distinct case when p.is_approved = 1 then p.permit_number end), sum(p.is_approved), sum(p.is_dropped), sum(case when p.is_dropped = 0 and p.approved_date is null then 1 else 0 end) from sf_civic_core.fct_street_use_permits p inner join sf_civic_core.dim_time_spine t on p.permit_start_date = t.date_day left join (select h.geo_id as geo_id, n.neighborhood_name as neighborhood_name from sf_civic_core.dim_geo_hierarchy h left join sf_civic_core.dim_neighborhoods n on h.neighborhood_id = n.neighborhood_id) g on p.geo_id = g.geo_id group by t.date_month, g.neighborhood_name, p.tenant_id, p.permit_category
+- metrics:
+  - street_permit_blocks_started
+  models:
+  - fct_street_use_permits
+  kinds:
+  - int
+  group_by:
+  - geo__neighborhood__neighborhood_name
+  sql: select g.neighborhood_id_name, sum(p.is_approved) from sf_civic_core.fct_street_use_permits p left join (select h.geo_id as geo_id, n.neighborhood_name as neighborhood_id_name from sf_civic_core.dim_geo_hierarchy h left join sf_civic_core.dim_neighborhoods n on h.neighborhood_id = n.neighborhood_id) g on p.geo_id = g.geo_id group by g.neighborhood_id_name
+- metrics:
+  - street_permit_blocks_started
+  - excavation_permit_blocks
+  models:
+  - fct_street_use_permits
+  kinds:
+  - int
+  - int
+  group_by:
+  - fiscal_day__fiscal_year
+  sql: select t.fiscal_year, sum(p.is_approved), sum(case when p.permit_category = 'excavation' and p.is_approved = 1 then 1 else 0 end) from sf_civic_core.fct_street_use_permits p inner join sf_civic_core.dim_time_spine t on p.permit_start_date = t.date_day group by t.fiscal_year
+- metrics:
+  - street_permit_blocks_monthly_change
+  models:
+  - fct_street_use_permits
+  kinds:
+  - int
+  group_by:
+  - metric_time__month
+  sql:
+    duckdb: select coalesce(a.m, b.m), a.v - b.v from (select t.date_month as m, sum(p.is_approved) as v from sf_civic_core.fct_street_use_permits p inner join sf_civic_core.dim_time_spine t on p.permit_start_date = t.date_day group by t.date_month) a full outer join (select cast(x.m + interval '1 month' as date) as m, v from (select t.date_month as m, sum(p.is_approved) as v from sf_civic_core.fct_street_use_permits p inner join sf_civic_core.dim_time_spine t on p.permit_start_date = t.date_day group by t.date_month) x) b on a.m = b.m
+    clickhouse: select coalesce(a.m, b.m), a.v - b.v from (select t.date_month as m, sum(p.is_approved) as v from sf_civic_core.fct_street_use_permits p inner join sf_civic_core.dim_time_spine t on p.permit_start_date = t.date_day group by t.date_month) a full outer join (select addMonths(x.m, 1) as m, v from (select t.date_month as m, sum(p.is_approved) as v from sf_civic_core.fct_street_use_permits p inner join sf_civic_core.dim_time_spine t on p.permit_start_date = t.date_day group by t.date_month) x) b on a.m = b.m
+    postgres: select coalesce(a.m, b.m), a.v - b.v from (select t.date_month as m, sum(p.is_approved) as v from sf_civic_core.fct_street_use_permits p inner join sf_civic_core.dim_time_spine t on p.permit_start_date = t.date_day group by t.date_month) a full outer join (select cast(x.m + interval '1 month' as date) as m, v from (select t.date_month as m, sum(p.is_approved) as v from sf_civic_core.fct_street_use_permits p inner join sf_civic_core.dim_time_spine t on p.permit_start_date = t.date_day group by t.date_month) x) b on a.m = b.m
+- metrics:
+  - cumulative_street_permit_blocks
+  models:
+  - fct_street_use_permits
+  kinds:
+  - int
+  group_by:
+  - metric_time__day
+  sql: select t.date_day, sum(p.is_approved) from sf_civic_core.dim_time_spine t cross join sf_civic_core.fct_street_use_permits p where p.permit_start_date <= t.date_day group by t.date_day
+- metrics:
+  - active_street_permit_blocks
+  - street_permit_block_days_in_force
+  - street_permit_days_with_activity
+  - avg_daily_street_permit_blocks_in_force
+  models:
+  - fct_street_use_permit_active_daily
+  kinds:
+  - int
+  - int
+  - int
+  - float
+  sql:
+    duckdb: select sum(case when cast(date_day as varchar) = (select case when max(as_of_date) < max(window_end) then max(as_of_date) else max(window_end) end from sf_civic_raw._sf_civic_preset_meta) then active_permit_block_count else 0 end), sum(active_permit_block_count), count(distinct case when active_permit_block_count > 0 then date_day end), cast(sum(active_permit_block_count) as double) / nullif(count(distinct case when active_permit_block_count > 0 then date_day end), 0) from sf_civic_core.fct_street_use_permit_active_daily
+    clickhouse: select sum(case when cast(date_day as varchar) = (select case when max(as_of_date) < max(window_end) then max(as_of_date) else max(window_end) end from sf_civic_raw._sf_civic_preset_meta) then active_permit_block_count else 0 end), sum(active_permit_block_count), count(distinct case when active_permit_block_count > 0 then date_day end), cast(sum(active_permit_block_count) as Float64) / nullif(count(distinct case when active_permit_block_count > 0 then date_day end), 0) from sf_civic_core.fct_street_use_permit_active_daily
+    postgres: select sum(case when cast(date_day as varchar) = (select case when max(as_of_date) < max(window_end) then max(as_of_date) else max(window_end) end from sf_civic_raw._sf_civic_preset_meta) then active_permit_block_count else 0 end), sum(active_permit_block_count), count(distinct case when active_permit_block_count > 0 then date_day end), cast(sum(active_permit_block_count) as double precision) / nullif(count(distinct case when active_permit_block_count > 0 then date_day end), 0) from sf_civic_core.fct_street_use_permit_active_daily
+- metrics:
+  - active_street_permit_blocks
+  models:
+  - fct_street_use_permits
+  - fct_street_use_permit_active_daily
+  kinds:
+  - int
+  group_by:
+  - metric_time__month
+  sql: select l.m, sum(case when p.permit_start_date <= l.d and (p.permit_end_date >= l.d or p.is_end_date_after_as_of = 1) then 1 else 0 end) from (select t.date_month as m, max(t.date_day) as d from sf_civic_core.dim_time_spine t where cast(t.date_day as varchar) between (select max(window_start) from sf_civic_raw._sf_civic_preset_meta) and (select case when max(as_of_date) < max(window_end) then max(as_of_date) else max(window_end) end from sf_civic_raw._sf_civic_preset_meta) group by t.date_month) l cross join sf_civic_core.fct_street_use_permits p where p.is_approved = 1 and (p.permit_end_date >= p.permit_start_date or p.is_end_date_after_as_of = 1) group by l.m
+- metrics:
+  - seismic_events
+  - earthquakes
+  - blasts_and_explosions
+  - significant_earthquakes
+  - significant_earthquake_share
+  - max_earthquake_magnitude
+  - median_earthquake_magnitude
+  - hourly_earthquakes
+  models:
+  - fct_earthquakes
+  kinds:
+  - int
+  - int
+  - int
+  - int
+  - float
+  - float
+  - float
+  - int
+  sql:
+    duckdb: select count(*), sum(is_earthquake), sum(1 - is_earthquake), sum(is_significant_earthquake), cast(sum(is_significant_earthquake) as double) / nullif(sum(is_earthquake), 0), max(earthquake_magnitude), quantile_cont(earthquake_magnitude, 0.5), sum(is_earthquake) from sf_civic_core.fct_earthquakes
+    clickhouse: select count(*), sum(is_earthquake), sum(1 - is_earthquake), sum(is_significant_earthquake), toFloat64(sum(is_significant_earthquake)) / nullif(sum(is_earthquake), 0), max(earthquake_magnitude), quantileExactInclusive(0.5)(earthquake_magnitude), sum(is_earthquake) from sf_civic_core.fct_earthquakes
+    postgres: select count(*), sum(is_earthquake), sum(1 - is_earthquake), sum(is_significant_earthquake), cast(sum(is_significant_earthquake) as double precision) / nullif(sum(is_earthquake), 0), max(earthquake_magnitude), percentile_cont(0.5) within group (order by earthquake_magnitude), sum(is_earthquake) from sf_civic_core.fct_earthquakes
+- metrics:
+  - seismic_days_observed
+  - quiet_days
+  - quiet_day_share
+  - daily_series_earthquakes
+  - peak_daily_earthquakes
+  - median_daily_earthquakes
+  - busiest_day_earthquake_share
+  models:
+  - fct_seismic_days
+  kinds:
+  - int
+  - int
+  - float
+  - int
+  - int
+  - float
+  - float
+  sql:
+    duckdb: select count(*), sum(is_quiet_day), cast(sum(is_quiet_day) as double) / nullif(count(*), 0), sum(earthquake_count), max(earthquake_count), quantile_cont(earthquake_count, 0.5), cast(max(earthquake_count) as double) / nullif(sum(earthquake_count), 0) from sf_civic_core.fct_seismic_days
+    clickhouse: |-
+      select count(*), sumOrNull(is_quiet_day), toFloat64(sumOrNull(is_quiet_day)) / nullif(count(*), 0),
+             sumOrNull(earthquake_count), maxOrNull(earthquake_count), quantileExactInclusiveOrNull(0.5)(earthquake_count),
+             toFloat64(maxOrNull(earthquake_count)) / nullif(sumOrNull(earthquake_count), 0)
+      from sf_civic_core.fct_seismic_days
+    postgres: select count(*), sum(is_quiet_day), cast(sum(is_quiet_day) as double precision) / nullif(count(*), 0), sum(earthquake_count), max(earthquake_count), percentile_cont(0.5) within group (order by earthquake_count), cast(max(earthquake_count) as double precision) / nullif(sum(earthquake_count), 0) from sf_civic_core.fct_seismic_days
+- metrics:
+  - earthquakes
+  - significant_earthquakes
+  models:
+  - fct_earthquakes
+  kinds:
+  - int
+  - int
+  group_by:
+  - fiscal_day__fiscal_year
+  sql: select t.fiscal_year, sum(e.is_earthquake), sum(e.is_significant_earthquake) from sf_civic_core.fct_earthquakes e inner join sf_civic_core.dim_time_spine t on e.event_date = t.date_day group by t.fiscal_year
+- metrics:
+  - seismic_days_observed
+  - earthquakes_zero_filled
+  - daily_series_earthquakes
+  - daily_series_significant_earthquakes
+  models:
+  - fct_earthquakes
+  - fct_seismic_days
+  kinds:
+  - int
+  - int
+  - int
+  - int
+  group_by:
+  - metric_time__day
+  sql: |-
+    select coalesce(d.date_day, q.event_date), case when d.date_day is not null then 1 end,
+           coalesce(q.n, 0), case when d.date_day is not null then coalesce(q.n, 0) end,
+           case when d.date_day is not null then coalesce(q.s, 0) end
+    from sf_civic_core.fct_seismic_days d
+    full outer join (
+      select event_date, sum(is_earthquake) as n, sum(is_significant_earthquake) as s
+      from sf_civic_core.fct_earthquakes group by event_date
+    ) q on q.event_date = d.date_day
+- metrics:
+  - earthquakes_zero_filled
+  models:
+  - fct_earthquakes
+  kinds:
+  - int
+  sql: select coalesce(sum(is_earthquake), 0) from sf_civic_core.fct_earthquakes
+- metrics:
+  - daily_series_significant_earthquakes
+  models:
+  - fct_earthquakes
+  - fct_seismic_days
+  kinds:
+  - int
+  sql: |-
+    select sum(case when e.event_type = 'earthquake' and e.magnitude >= 3 then 1 when d.date_day is not null then 0 end)
+    from sf_civic_core.fct_seismic_days d left join sf_civic_core.fct_earthquakes e on e.event_date = d.date_day
+- metrics:
+  - daily_series_earthquakes
+  - daily_series_significant_earthquakes
+  models:
+  - fct_earthquakes
+  - fct_seismic_days
+  kinds:
+  - int
+  - int
+  group_by:
+  - metric_time__month
+  sql: select t.date_month, coalesce(sum(e.is_earthquake), 0), coalesce(sum(e.is_significant_earthquake), 0) from sf_civic_core.dim_time_spine t left join sf_civic_core.fct_earthquakes e on e.event_date = t.date_day where t.date_day in (select date_day from sf_civic_core.fct_seismic_days) group by t.date_month
+- metrics:
+  - earthquakes_on_time_spine
+  models:
+  - fct_seismic_days
+  kinds:
+  - int
+  group_by:
+  - metric_time__day
+  sql: select t.date_day, case when t.date_day in (select date_day from sf_civic_core.fct_seismic_days) then coalesce(q.n, 0) end from sf_civic_core.dim_time_spine t left join (select event_date, sum(is_earthquake) as n, sum(is_significant_earthquake) as s from sf_civic_core.fct_earthquakes group by event_date) q on q.event_date = t.date_day
+- metrics:
+  - max_earthquake_magnitude_on_time_spine
+  models:
+  - fct_earthquakes
+  kinds:
+  - float
+  group_by:
+  - metric_time__month
+  sql: select t.date_month, max(e.earthquake_magnitude) from sf_civic_core.dim_time_spine t left join sf_civic_core.fct_earthquakes e on e.event_date = t.date_day group by t.date_month
+- metrics:
+  - earthquakes_monthly_change
+  models:
+  - fct_earthquakes
+  - fct_seismic_days
+  kinds:
+  - int
+  group_by:
+  - metric_time__month
+  sql:
+    duckdb: select coalesce(a.m, b.m), a.v - b.v from (select t.date_month as m, sum(coalesce(q.n, 0)) as v from sf_civic_core.dim_time_spine t left join (select event_date, sum(is_earthquake) as n, sum(is_significant_earthquake) as s from sf_civic_core.fct_earthquakes group by event_date) q on q.event_date = t.date_day where t.date_day in (select date_day from sf_civic_core.fct_seismic_days) group by t.date_month) a full outer join (select cast(x.m + interval '1 month' as date) as m, x.v as v from (select t.date_month as m, sum(coalesce(q.n, 0)) as v from sf_civic_core.dim_time_spine t left join (select event_date, sum(is_earthquake) as n, sum(is_significant_earthquake) as s from sf_civic_core.fct_earthquakes group by event_date) q on q.event_date = t.date_day where t.date_day in (select date_day from sf_civic_core.fct_seismic_days) group by t.date_month) x) b on a.m = b.m
+    clickhouse: select coalesce(a.m, b.m), a.v - b.v from (select t.date_month as m, sum(coalesce(q.n, 0)) as v from sf_civic_core.dim_time_spine t left join (select event_date, sum(is_earthquake) as n, sum(is_significant_earthquake) as s from sf_civic_core.fct_earthquakes group by event_date) q on q.event_date = t.date_day where t.date_day in (select date_day from sf_civic_core.fct_seismic_days) group by t.date_month) a full outer join (select addMonths(x.m, 1) as m, x.v as v from (select t.date_month as m, sum(coalesce(q.n, 0)) as v from sf_civic_core.dim_time_spine t left join (select event_date, sum(is_earthquake) as n, sum(is_significant_earthquake) as s from sf_civic_core.fct_earthquakes group by event_date) q on q.event_date = t.date_day where t.date_day in (select date_day from sf_civic_core.fct_seismic_days) group by t.date_month) x) b on a.m = b.m
+    postgres: select coalesce(a.m, b.m), a.v - b.v from (select t.date_month as m, sum(coalesce(q.n, 0)) as v from sf_civic_core.dim_time_spine t left join (select event_date, sum(is_earthquake) as n, sum(is_significant_earthquake) as s from sf_civic_core.fct_earthquakes group by event_date) q on q.event_date = t.date_day where t.date_day in (select date_day from sf_civic_core.fct_seismic_days) group by t.date_month) a full outer join (select cast(x.m + interval '1 month' as date) as m, x.v as v from (select t.date_month as m, sum(coalesce(q.n, 0)) as v from sf_civic_core.dim_time_spine t left join (select event_date, sum(is_earthquake) as n, sum(is_significant_earthquake) as s from sf_civic_core.fct_earthquakes group by event_date) q on q.event_date = t.date_day where t.date_day in (select date_day from sf_civic_core.fct_seismic_days) group by t.date_month) x) b on a.m = b.m
+- metrics:
+  - cumulative_earthquakes
+  models:
+  - fct_earthquakes
+  - fct_seismic_days
+  kinds:
+  - int
+  group_by:
+  - metric_time__day
+  sql: select t.date_day, sum(coalesce(q.n, 0)) from sf_civic_core.dim_time_spine t cross join sf_civic_core.dim_time_spine c left join (select event_date, sum(is_earthquake) as n, sum(is_significant_earthquake) as s from sf_civic_core.fct_earthquakes group by event_date) q on q.event_date = c.date_day where c.date_day in (select date_day from sf_civic_core.fct_seismic_days) and c.date_day <= t.date_day group by t.date_day
+- metrics:
+  - earthquakes_trailing_7d
+  models:
+  - fct_earthquakes
+  - fct_seismic_days
+  kinds:
+  - int
+  group_by:
+  - metric_time__day
+  sql:
+    duckdb: select t.date_day, sum(coalesce(q.n, 0)) from sf_civic_core.dim_time_spine t cross join sf_civic_core.dim_time_spine c left join (select event_date, sum(is_earthquake) as n, sum(is_significant_earthquake) as s from sf_civic_core.fct_earthquakes group by event_date) q on q.event_date = c.date_day where c.date_day in (select date_day from sf_civic_core.fct_seismic_days) and c.date_day <= t.date_day and c.date_day > cast(t.date_day - interval '7 day' as date) group by t.date_day
+    clickhouse: select t.date_day, sum(coalesce(q.n, 0)) from sf_civic_core.dim_time_spine t cross join sf_civic_core.dim_time_spine c left join (select event_date, sum(is_earthquake) as n, sum(is_significant_earthquake) as s from sf_civic_core.fct_earthquakes group by event_date) q on q.event_date = c.date_day where c.date_day in (select date_day from sf_civic_core.fct_seismic_days) and c.date_day <= t.date_day and c.date_day > addDays(t.date_day, -7) group by t.date_day
+    postgres: select t.date_day, sum(coalesce(q.n, 0)) from sf_civic_core.dim_time_spine t cross join sf_civic_core.dim_time_spine c left join (select event_date, sum(is_earthquake) as n, sum(is_significant_earthquake) as s from sf_civic_core.fct_earthquakes group by event_date) q on q.event_date = c.date_day where c.date_day in (select date_day from sf_civic_core.fct_seismic_days) and c.date_day <= t.date_day and c.date_day > t.date_day - 7 group by t.date_day
+- metrics:
+  - earthquakes_month_to_date
+  models:
+  - fct_earthquakes
+  - fct_seismic_days
+  kinds:
+  - int
+  group_by:
+  - metric_time__day
+  sql: select t.date_day, sum(coalesce(q.n, 0)) from sf_civic_core.dim_time_spine t cross join sf_civic_core.dim_time_spine c left join (select event_date, sum(is_earthquake) as n, sum(is_significant_earthquake) as s from sf_civic_core.fct_earthquakes group by event_date) q on q.event_date = c.date_day where c.date_day in (select date_day from sf_civic_core.fct_seismic_days) and c.date_day <= t.date_day and c.date_day >= t.date_month group by t.date_day
+- metrics:
+  - unapproved_street_permit_blocks
+  models:
+  - fct_street_use_permits
+  kinds:
+  - int
+  sql: select count(*) from sf_civic_core.fct_street_use_permits where is_dropped = 0 and approved_date is null
+- metrics:
+  - active_street_permit_blocks
+  models:
+  - fct_street_use_permits
+  - fct_street_use_permit_active_daily
+  kinds:
+  - int
+  group_by:
+  - metric_time__month
+  - tenant
+  sql: select l.m, p.tenant_id, sum(case when p.permit_start_date <= l.d and (p.permit_end_date >= l.d or p.is_end_date_after_as_of = 1) then 1 else 0 end) from (select t.date_month as m, max(t.date_day) as d from sf_civic_core.dim_time_spine t where cast(t.date_day as varchar) between (select max(window_start) from sf_civic_raw._sf_civic_preset_meta) and (select case when max(as_of_date) < max(window_end) then max(as_of_date) else max(window_end) end from sf_civic_raw._sf_civic_preset_meta) group by t.date_month) l cross join sf_civic_core.fct_street_use_permits p where p.is_approved = 1 and (p.permit_end_date >= p.permit_start_date or p.is_end_date_after_as_of = 1) group by l.m, p.tenant_id
+- metrics:
+  - ballot_measures
+  - ballot_measures_passed
+  - ballot_measure_pass_rate
+  models:
+  - dim_ballot_propositions
+  kinds:
+  - int
+  - int
+  - float
+  group_by:
+  - ballot_measure__election_decade
+  sql:
+    duckdb: select cast(floor(election_year / 10.0) as bigint) * 10, sum(is_on_ballot), sum(is_passed), cast(sum(is_passed) as double) / nullif(sum(has_recorded_outcome), 0) from sf_civic_core.dim_ballot_propositions group by 1
+    clickhouse: select cast(floor(election_year / 10.0) as Int64) * 10, sum(is_on_ballot), sum(is_passed), cast(sum(is_passed) as Float64) / nullif(sum(has_recorded_outcome), 0) from sf_civic_core.dim_ballot_propositions group by 1
+    postgres: select cast(floor(election_year / 10.0) as bigint) * 10, sum(is_on_ballot), sum(is_passed), cast(sum(is_passed) as double precision) / nullif(sum(has_recorded_outcome), 0) from sf_civic_core.dim_ballot_propositions group by 1
+- metrics:
+  - hourly_earthquakes
+  models:
+  - fct_earthquakes
+  kinds:
+  - int
+  group_by:
+  - metric_time__hour
+  sql:
+    duckdb: select cast(replace(substring(r.event_time, 1, 13), 'T', ' ') || ':00:00' as timestamp), sum(case when r.type = 'earthquake' then 1 else 0 end) from sf_civic_raw.raw_earthquakes r inner join sf_civic_core.fct_earthquakes e on e.seismic_event_id = r.id group by 1
+    clickhouse: select parseDateTimeBestEffort(concat(replaceOne(assumeNotNull(substring(r.event_time, 1, 13)), 'T', ' '), ':00:00'), 'UTC'), sum(case when r.type = 'earthquake' then 1 else 0 end) from sf_civic_raw.raw_earthquakes r inner join sf_civic_core.fct_earthquakes e on e.seismic_event_id = r.id group by 1
+    postgres: select cast(replace(substring(r.event_time, 1, 13), 'T', ' ') || ':00:00' as timestamp), sum(case when r.type = 'earthquake' then 1 else 0 end) from sf_civic_raw.raw_earthquakes r inner join sf_civic_core.fct_earthquakes e on e.seismic_event_id = r.id group by 1
+- metrics:
+  - hourly_earthquakes
+  models:
+  - fct_earthquakes
+  kinds:
+  - int
+  group_by:
+  - metric_time__day
+  sql:
+    duckdb: select cast(substring(r.event_time, 1, 10) as date), sum(case when r.type = 'earthquake' then 1 else 0 end) from sf_civic_raw.raw_earthquakes r inner join sf_civic_core.fct_earthquakes e on e.seismic_event_id = r.id group by 1
+    clickhouse: select toDate32(assumeNotNull(substring(r.event_time, 1, 10))), sum(case when r.type = 'earthquake' then 1 else 0 end) from sf_civic_raw.raw_earthquakes r inner join sf_civic_core.fct_earthquakes e on e.seismic_event_id = r.id group by 1
+    postgres: select cast(substring(r.event_time, 1, 10) as date), sum(case when r.type = 'earthquake' then 1 else 0 end) from sf_civic_raw.raw_earthquakes r inner join sf_civic_core.fct_earthquakes e on e.seismic_event_id = r.id group by 1
+- metrics: [sov_assembly_votes, sov_assembly_measure_votes, sov_assembly_yes_votes, sov_assembly_yes_share]
+  models: [fct_sov_district_results]
+  kinds: [int, int, int, float]
+  sql: select sum(votes), sum(case when choice_code in ('YES', 'NO') then votes end), sum(case when choice_code in ('YES', 'NO') then case when choice_code = 'YES' then votes else 0 end end), 1.0 * sum(case when choice_code = 'YES' then votes end) / nullif(sum(case when choice_code in ('YES', 'NO') then votes end), 0) from sf_civic_core.fct_sov_district_results where district_type = 'assembly'
+- metrics: [sov_county_votes, sov_county_measure_votes, sov_county_yes_votes, sov_county_yes_share]
+  models: [fct_sov_district_results]
+  kinds: [int, int, int, float]
+  sql: select sum(votes), sum(case when choice_code in ('YES', 'NO') then votes end), sum(case when choice_code in ('YES', 'NO') then case when choice_code = 'YES' then votes else 0 end end), 1.0 * sum(case when choice_code = 'YES' then votes end) / nullif(sum(case when choice_code in ('YES', 'NO') then votes end), 0) from sf_civic_core.fct_sov_district_results where district_type = 'county'
+- metrics: [sov_congressional_votes, sov_congressional_measure_votes, sov_congressional_yes_votes, sov_congressional_yes_share]
+  models: [fct_sov_district_results]
+  kinds: [int, int, int, float]
+  sql: select sum(votes), sum(case when choice_code in ('YES', 'NO') then votes end), sum(case when choice_code in ('YES', 'NO') then case when choice_code = 'YES' then votes else 0 end end), 1.0 * sum(case when choice_code = 'YES' then votes end) / nullif(sum(case when choice_code in ('YES', 'NO') then votes end), 0) from sf_civic_core.fct_sov_district_results where district_type = 'congressional'
+- metrics: [sov_state_senate_votes, sov_state_senate_measure_votes, sov_state_senate_yes_votes, sov_state_senate_yes_share]
+  models: [fct_sov_district_results]
+  kinds: [int, int, int, float]
+  sql: select sum(votes), sum(case when choice_code in ('YES', 'NO') then votes end), sum(case when choice_code in ('YES', 'NO') then case when choice_code = 'YES' then votes else 0 end end), 1.0 * sum(case when choice_code = 'YES' then votes end) / nullif(sum(case when choice_code in ('YES', 'NO') then votes end), 0) from sf_civic_core.fct_sov_district_results where district_type = 'state_senate'
+- metrics: [sov_equalization_votes, sov_equalization_measure_votes, sov_equalization_yes_votes, sov_equalization_yes_share]
+  models: [fct_sov_district_results]
+  kinds: [int, int, int, float]
+  sql: select sum(votes), sum(case when choice_code in ('YES', 'NO') then votes end), sum(case when choice_code in ('YES', 'NO') then case when choice_code = 'YES' then votes else 0 end end), 1.0 * sum(case when choice_code = 'YES' then votes end) / nullif(sum(case when choice_code in ('YES', 'NO') then votes end), 0) from sf_civic_core.fct_sov_district_results where district_type = 'board_of_equalization'
+- metrics: [sov_supervisorial_votes, sov_supervisorial_measure_votes, sov_supervisorial_yes_votes, sov_supervisorial_yes_share]
+  models: [fct_sov_district_results]
+  kinds: [int, int, int, float]
+  sql: select sum(votes), sum(case when choice_code in ('YES', 'NO') then votes end), sum(case when choice_code in ('YES', 'NO') then case when choice_code = 'YES' then votes else 0 end end), 1.0 * sum(case when choice_code = 'YES' then votes end) / nullif(sum(case when choice_code in ('YES', 'NO') then votes end), 0) from sf_civic_core.fct_sov_district_results where district_type = 'supervisorial'
+- metrics: [sov_supervisorial_yes_votes, sov_supervisorial_measure_votes, sov_supervisorial_yes_share]
+  models: [fct_sov_district_results, dim_sov_districts]
+  kinds: [int, int, float]
+  group_by: [metric_time__day, sov_district_result__contest_code, sov_district__district_num]
+  sql: select f.election_date, f.contest_code, f.supervisor_district_num, sum(case when f.choice_code = 'YES' then f.votes else 0 end), sum(f.votes), 1.0 * sum(case when f.choice_code = 'YES' then f.votes else 0 end) / nullif(sum(f.votes), 0) from sf_civic_core.fct_sov_district_results f where f.district_type = 'supervisorial' and f.choice_code in ('YES', 'NO') group by f.election_date, f.contest_code, f.supervisor_district_num
+- metrics: [sov_county_yes_votes, sov_county_measure_votes, sov_county_yes_share]
+  models: [fct_sov_district_results]
+  kinds: [int, int, float]
+  group_by: [metric_time__day, sov_district_result__contest_code]
+  sql: >-
+    select election_date, contest_code, sum(case when choice_code = 'YES' then votes else 0 end),
+    sum(votes), 1.0 * sum(case when choice_code = 'YES' then votes else 0 end) / nullif(sum(votes), 0)
+    from sf_civic_core.fct_sov_district_results
+    where district_type = 'county' and choice_code in ('YES', 'NO')
+    group by election_date, contest_code
+- metrics: [sov_congressional_votes]
+  models: [fct_sov_district_results, dim_sov_districts]
+  kinds: [int]
+  group_by: [metric_time__day, sov_district_result__contest_code, sov_district_result__choice_code, sov_district__district_num, sov_district__district_vintage]
+  sql: select f.election_date, f.contest_code, f.choice_code, d.district_num, d.district_vintage, sum(f.votes) from sf_civic_core.fct_sov_district_results f left join sf_civic_core.dim_sov_districts d on f.sov_district_id = d.sov_district_id where f.district_type = 'congressional' group by f.election_date, f.contest_code, f.choice_code, d.district_num, d.district_vintage
+- metrics: [sov_assembly_votes, sov_assembly_yes_share]
+  models: [fct_sov_district_results, dim_sov_districts]
+  kinds: [int, float]
+  group_by: [sov_district__district_label]
+  sql: select d.district_label, sum(f.votes), 1.0 * sum(f.yes_votes) / nullif(sum(case when f.choice_code in ('YES', 'NO') then f.votes end), 0) from sf_civic_core.fct_sov_district_results f left join sf_civic_core.dim_sov_districts d on f.sov_district_id = d.sov_district_id where f.district_type = 'assembly' group by d.district_label
+- metrics: [sov_supervisorial_votes]
+  models: [fct_sov_district_results, dim_supervisor_districts]
+  kinds: [int]
+  group_by: [supervisor_district__district_label]
+  sql: select d.district_label, sum(f.votes) from sf_civic_core.fct_sov_district_results f left join sf_civic_core.dim_supervisor_districts d on f.supervisor_district_num = d.supervisor_district_num where f.district_type = 'supervisorial' group by d.district_label
+- metrics: [sov_state_senate_votes, sov_state_senate_measure_votes]
+  models: [fct_sov_district_results, dim_city_department]
+  kinds: [int, int]
+  group_by: [fiscal_day__fiscal_year, city_department__department_name]
+  sql: select t.fiscal_year, d.department_name, sum(f.votes), sum(case when f.choice_code in ('YES', 'NO') then f.votes end) from sf_civic_core.fct_sov_district_results f left join sf_civic_core.dim_time_spine t on f.election_date = t.date_day left join sf_civic_core.dim_city_department d on f.department_code = d.department_code where f.district_type = 'state_senate' group by t.fiscal_year, d.department_name

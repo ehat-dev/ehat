@@ -1,0 +1,34 @@
+saved_queries:
+- name: sq_sov_county_measures
+  description: All statewide measures voted on in San Francisco, including those published only at county level.
+  query_params:
+    metrics:
+    - sov_county_yes_votes
+    - sov_county_measure_votes
+    - sov_county_yes_share
+    group_by:
+    - TimeDimension('metric_time', 'day')
+    - Dimension('sov_district_result__contest_code')
+- name: sq_sov_measures_by_supervisor_district
+  description: State measure results by election, measure and supervisor district.
+  query_params:
+    metrics:
+    - sov_supervisorial_yes_votes
+    - sov_supervisorial_measure_votes
+    - sov_supervisorial_yes_share
+    group_by:
+    - TimeDimension('metric_time', 'day')
+    - Dimension('sov_district_result__contest_code')
+    - Dimension('sov_district__district_num')
+- name: sq_sov_congressional_votes_by_district
+  description: Votes by election, contest, choice and congressional district, with the map year. Districts 11 and 15 have other
+    boundaries on the 2026 map.
+  query_params:
+    metrics:
+    - sov_congressional_votes
+    group_by:
+    - TimeDimension('metric_time', 'day')
+    - Dimension('sov_district_result__contest_code')
+    - Dimension('sov_district_result__choice_code')
+    - Dimension('sov_district__district_num')
+    - Dimension('sov_district__district_vintage')

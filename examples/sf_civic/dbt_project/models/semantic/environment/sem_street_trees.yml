@@ -1,0 +1,107 @@
+semantic_models:
+- name: street_trees
+  description: Current Public Works street tree inventory. A snapshot with no history, so counts are semi-additive over the inventory date.
+  model: ref('fct_street_trees')
+  defaults:
+    agg_time_dimension: inventory_date
+  entities:
+  - name: street_tree
+    type: primary
+    expr: tree_id
+  - name: geo
+    type: foreign
+    expr: geo_id
+  - name: tenant
+    type: foreign
+    expr: tenant_id
+  - name: city_department
+    type: foreign
+    expr: department_code
+  dimensions:
+  - name: inventory_date
+    type: time
+    type_params:
+      time_granularity: day
+  - name: planted_date
+    type: time
+    type_params:
+      time_granularity: day
+  - name: tenant_id
+    type: categorical
+  - name: legal_status
+    type: categorical
+  - name: species
+    type: categorical
+  - name: species_status
+    type: categorical
+  - name: identified_species
+    type: categorical
+  - name: planter
+    type: categorical
+  - name: site_info
+    type: categorical
+  - name: diameter_range_code
+    type: categorical
+  measures:
+  - name: street_tree_count
+    agg: sum
+    expr: '1'
+    non_additive_dimension:
+      name: inventory_date
+      window_choice: max
+  - name: street_tree_not_a_tree_count
+    agg: sum
+    expr: case when species_status = 'not_a_tree' then 1 else 0 end
+    non_additive_dimension:
+      name: inventory_date
+      window_choice: max
+  - name: street_tree_identified_count
+    agg: sum
+    expr: case when species_status = 'identified' then 1 else 0 end
+    non_additive_dimension:
+      name: inventory_date
+      window_choice: max
+  - name: street_tree_planting_date_count
+    agg: sum
+    expr: case when planted_date is not null then 1 else 0 end
+    non_additive_dimension:
+      name: inventory_date
+      window_choice: max
+  - name: street_tree_on_block_count
+    agg: sum
+    expr: case when block_cnn is not null then 1 else 0 end
+    non_additive_dimension:
+      name: inventory_date
+      window_choice: max
+  - name: street_tree_public_works_count
+    agg: sum
+    expr: case when legal_status = 'DPW Maintained' then 1 else 0 end
+    non_additive_dimension:
+      name: inventory_date
+      window_choice: max
+  - name: street_tree_species_distinct
+    agg: count_distinct
+    expr: identified_species
+    non_additive_dimension:
+      name: inventory_date
+      window_choice: max
+  - name: street_tree_block_distinct
+    agg: count_distinct
+    expr: block_cnn
+    non_additive_dimension:
+      name: inventory_date
+      window_choice: max
+  - name: street_tree_diameter_median
+    agg: median
+    expr: diameter_in
+  - name: street_tree_diameter_p90
+    agg: percentile
+    expr: diameter_in
+    agg_params:
+      percentile: 0.9
+      use_discrete_percentile: false
+      use_approximate_percentile: false
+  - name: street_tree_planted_sum
+    agg: sum
+    expr: case when planted_date is not null then 1 else 0 end
+    agg_time_dimension: planted_date

@@ -1,0 +1,25 @@
+# Maps a place to its block, neighborhood, precinct and district. `geo_unknown` has none of them.
+table_snapshot:
+  table_name: dim_geo_hierarchy
+  column_definitions:
+    - name: geo_id
+      type: STRING
+    - name: geo_grain
+      type: STRING
+    - name: block_cnn
+      type: INT
+    - name: neighborhood_id
+      type: STRING
+    - name: precinct_id
+      type: STRING
+    - name: supervisor_district_num
+      type: INT
+    - name: election_precinct_id
+      type: STRING
+  rows:
+    - ["geo_mission", "block", "101", "mission", "P10", "9", "EP1"]
+    - ["geo_castro", "block", "102", "castro", "P20", "8", null]
+    - ["geo_unknown", "citywide_unknown", null, null, null, null, null]
+    - ["geo_area_mission", "neighborhood", null, "mission", null, null, null]
+    - ["geo_area_castro", "neighborhood", null, "castro", null, null, null]
+    - ["geo_area_marina", "neighborhood", null, "marina", null, null, null]

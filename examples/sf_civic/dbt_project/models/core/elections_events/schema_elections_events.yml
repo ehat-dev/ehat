@@ -1,0 +1,421 @@
+version: 2
+models:
+- name: dim_election_precincts
+  description: San Francisco's 2022 voting precincts (public reference). They nest in supervisor districts; the
+    neighborhood is an approximate roll-up because about one precinct in five straddles a neighborhood boundary.
+    There are no vote results and no turnout by precinct or neighborhood. Local measures are citywide and state results
+    are by district (`fct_sov_district_results`); neither may be divided over precincts. The source has no effective dates,
+    so an `--as-of` load shows the 2022 precincts for every date. District keys use the 2022 maps, so they never match the
+    congressional districts first used in June 2026.
+  columns:
+  - name: election_precinct_id
+    description: Precinct code.
+    data_tests:
+    - unique
+    - not_null
+  - name: supervisor_district_num
+    description: Supervisor district.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_supervisor_districts')
+          field: supervisor_district_num
+  - name: neighborhood_id
+    description: Analysis neighborhood key.
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_neighborhoods')
+          field: neighborhood_id
+  - name: neighborhood_name
+    description: Analysis neighborhood (approximate).
+  - name: historic_neighborhood_name
+    description: Historic neighborhood name.
+  - name: assembly_district_num
+    description: State assembly district.
+  - name: congressional_district_num
+    description: Congressional district.
+  - name: bart_district_num
+    description: BART director district.
+  - name: state_senate_district_num
+    description: State senate district.
+  - name: board_of_equalization_district_num
+    description: State Board of Equalization district.
+  - name: assembly_district_id
+    description: Key of the assembly district on the 2022 map.
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_sov_districts')
+          field: sov_district_id
+  - name: congressional_district_id
+    description: Key of the congressional district on the 2022 map, which was replaced in June 2026.
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_sov_districts')
+          field: sov_district_id
+  - name: state_senate_district_id
+    description: Key of the state senate district on the 2022 map.
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_sov_districts')
+          field: sov_district_id
+  - name: board_of_equalization_district_id
+    description: Key of the Board of Equalization district on the 2022 map.
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_sov_districts')
+          field: sov_district_id
+  - name: department_code
+    description: "City department responsible for this activity, always `REG` (Elections). Key into dim_city_department, not a link to a budget line."
+    data_tests:
+      - not_null
+      - accepted_values:
+          arguments:
+            values: ["REG"]
+      - relationships:
+          arguments:
+            to: ref('dim_city_department')
+            field: department_code
+- name: dim_ballot_propositions
+  description: One local ballot measure per election (public reference with its own dates, mostly before the daily
+    time spine, so cumulative, period-over-period and time-spine-filled metrics are not offered). Local San
+    Francisco measures only, 1907-11-05 to 2024-03-05, with citywide totals. No precinct or neighborhood results,
+    no turnout, no state or federal measures, no candidate contests, and nothing after March 2024. On nine measures
+    the published votes, threshold and outcome contradict each other (`is_outcome_threshold_exception`). The
+    published values are kept, but these nine are left out of the yes share and the vote metrics. For the
+    2022-11-08 measures D, E and I the source has the yes and no counts swapped. All three were defeated, measure I was
+    certified at 102,689 yes and 191,641 no, and press reports of the D and E counts fit the same swap. 1998-06-02
+    J was adopted and 1962-11-06 H is listed as passed in the library's older dataset, so their published outcome
+    looks wrong. 1962-06-05 B fits the two-thirds threshold usual for bonds then, not the published majority.
+    1912-12-10 measure 34, 1916-11-07 measure 8 and 1928-11-06 measure 31 are unexplained. `--as-of` drops later
+    elections.
+  columns:
+  - name: ballot_measure_id
+    description: Hash of the DataSF record ID. Titles and names are excluded from the download.
+    data_tests:
+    - unique
+    - not_null
+  - name: election_date
+    description: Election date.
+    data_tests:
+    - not_null
+  - name: election_year
+    description: Calendar year of the election.
+    data_tests:
+    - not_null
+  - name: election_decade
+    description: First year of the decade, such as 1990.
+    data_tests:
+    - not_null
+  - name: proposition_letter
+    description: Letter or number.
+  - name: measure_type
+    description: Grouped measure kind; `not_on_ballot` marks withdrawn, unqualified or
+      court-removed entries and numbers with no measure on record.
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - charter_amendment
+          - ordinance
+          - bond
+          - policy_declaration
+          - tax
+          - other
+          - not_on_ballot
+  - name: published_kind
+    description: Published kind.
+  - name: published_how_placed
+    description: Who placed the measure.
+  - name: is_on_ballot
+    description: 0 for `not_on_ballot` entries.
+  - name: outcome
+    description: Published outcome.
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - passed
+          - failed
+          - not_recorded
+  - name: is_passed
+    description: 1 when the published outcome is passed.
+  - name: has_recorded_outcome
+    description: 1 when the outcome is passed or failed.
+  - name: threshold_type
+    description: Passing threshold.
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - majority
+          - two_thirds
+          - fifty_five_percent
+          - sixty_percent
+          - not_recorded
+  - name: required_yes_share
+    description: Threshold as a fraction.
+  - name: yes_votes
+    description: Citywide yes votes as published.
+  - name: no_votes
+    description: Citywide no votes as published.
+  - name: consistent_yes_votes
+    description: Yes votes where both counts are published and do not contradict the outcome.
+  - name: consistent_total_votes
+    description: Yes plus no votes, null where they contradict the outcome; not turnout.
+  - name: yes_share
+    description: Yes votes over yes plus no, null where they contradict the outcome.
+  - name: is_majority_but_failed
+    description: 1 when yes outnumbered no and the measure failed because its published threshold is higher than a majority;
+      0 when the threshold is not recorded.
+  - name: is_outcome_threshold_exception
+    description: 1 when the published outcome disagrees with the published votes and threshold (nine measures, see
+      the model description).
+  - name: department_code
+    description: "City department responsible for this activity, always `REG` (Elections). Key into dim_city_department, not a link to a budget line."
+    data_tests:
+      - not_null
+      - accepted_values:
+          arguments:
+            values: ["REG"]
+      - relationships:
+          arguments:
+            to: ref('dim_city_department')
+            field: department_code
+- name: fct_street_use_permits
+  description: One row per permit and CNN (tenant table). Public Works street and sidewalk permits, mostly construction
+    (excavation and temporary occupancy). They are not events and not street closures. Only permits whose start date falls in
+    the loaded window are present. A permit can cover many blocks, so count permits with distinct `permit_number`. Under
+    `--as-of`, later start, approval and end dates are hidden, but the source does not date status changes, so
+    `permit_status` and `is_dropped` are as of the fetch.
+  columns:
+  - name: permit_segment_id
+    description: Permit number and CNN.
+    data_tests:
+    - unique
+    - not_null
+  - name: permit_number
+    description: Permit number.
+    data_tests:
+    - not_null
+  - name: permit_type
+    description: Permit type code.
+  - name: permit_category
+    description: Grouped permit type.
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - excavation
+          - temporary_occupancy
+          - other
+  - name: permit_status
+    description: Status at fetch time.
+  - name: is_dropped
+    description: 1 for void, cancelled, withdrawn or denied permits.
+  - name: is_approved
+    description: 1 when the permit has an approval date and was not dropped. Neither flag is set for applications still
+      in review.
+    data_tests:
+    - not_null
+  - name: approved_date
+    description: Approval date. It can be later than the start date, and on renewed permits it may be the renewal; the
+      source does not say.
+  - name: permit_start_date
+    description: Start date.
+    data_tests:
+    - not_null
+  - name: permit_end_date
+    description: Scheduled end date; may be in the future.
+  - name: duration_days
+    description: Scheduled days including both ends; null when the end is missing or before the start.
+  - name: is_end_before_start
+    description: 1 when the published end precedes the start.
+  - name: is_end_date_after_as_of
+    description: 1 when `--as-of` masked the end date.
+  - name: location_type
+    description: CNN kind.
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - street_block
+          - intersection
+          - unmatched
+  - name: geo_id
+    description: Geography key.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_geo_hierarchy')
+          field: geo_id
+  - name: tenant_id
+    description: Regional tenant.
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values: &id001
+          - tenant_sf_north_west
+          - tenant_sf_central
+          - tenant_sf_south
+          - tenant_sf_citywide
+  - name: zip_code
+    description: ZIP code.
+  - name: latitude
+    description: Latitude.
+  - name: longitude
+    description: Longitude.
+  - name: department_code
+    description: "City department responsible for this activity, always `DPW` (Public Works). Key into dim_city_department, not a link to a budget line."
+    data_tests:
+      - not_null
+      - accepted_values:
+          arguments:
+            values: ["DPW"]
+      - relationships:
+          arguments:
+            to: ref('dim_city_department')
+            field: department_code
+- name: fct_street_use_permit_active_daily
+  description: 'Approved permit blocks per day of their scheduled period, by neighborhood and category (tenant table,
+    semi-additive: never sum across days). A permit counts on every loaded day from its start date to its end date, also
+    when it was approved after the start; days after the window are cut. Each group with a permit in the window has a
+    row on every loaded day, 0 when none is in force. It is the permitted period, not proof of work on site. Dropped or unapproved permits
+    and rows without a usable end date are left out. Permits that started before the window are not loaded, so the level
+    climbs through the window (from 50 to about 2,500 blocks in the dev quarter) and understates the true number throughout.'
+  columns:
+  - name: active_day_id
+    description: Row key.
+    data_tests:
+    - unique
+    - not_null
+  - name: date_day
+    description: Loaded calendar day.
+    data_tests:
+    - not_null
+  - name: permit_category
+    description: Grouped permit type.
+    data_tests:
+    - not_null
+  - name: geo_id
+    description: Neighborhood-grain geography key.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_geo_hierarchy')
+          field: geo_id
+  - name: tenant_id
+    description: Regional tenant.
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values: *id001
+  - name: active_permit_block_count
+    description: Approved permit and CNN rows whose scheduled period includes the day; 0 when none does.
+    data_tests:
+    - not_null
+  - name: department_code
+    description: "City department responsible for this activity, always `DPW` (Public Works). Key into dim_city_department, not a link to a budget line."
+    data_tests:
+      - not_null
+      - accepted_values:
+          arguments:
+            values: ["DPW"]
+      - relationships:
+          arguments:
+            to: ref('dim_city_department')
+            field: department_code
+- name: fct_earthquakes
+  description: One seismic event (public table). Events of magnitude 1.0 and above in a Bay Area box (latitude 37.2
+    to 38.2, longitude -122.9 to -121.6), mostly outside San Francisco city limits. Quarry blasts and explosions
+    are kept and flagged; earthquake metrics exclude them. `--as-of` drops later events, but magnitude, depth and review
+    status are the values at the fetch, because the catalog publishes only the latest revision.
+  columns:
+  - name: seismic_event_id
+    description: USGS event id.
+    data_tests:
+    - unique
+    - not_null
+  - name: event_ts
+    description: Origin time (UTC instant).
+    data_tests:
+    - not_null
+  - name: event_hour_utc
+    description: Origin time cut to the UTC hour, stored without a time zone.
+    data_tests:
+    - not_null
+  - name: event_date
+    description: San Francisco calendar date.
+    data_tests:
+    - not_null
+  - name: event_type
+    description: Event type.
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - earthquake
+          - quarry blast
+          - explosion
+  - name: is_earthquake
+    description: 1 for earthquakes.
+  - name: is_quarry_blast
+    description: 1 for quarry blasts.
+  - name: is_explosion
+    description: 1 for explosions.
+  - name: is_significant_earthquake
+    description: 1 for earthquakes of magnitude 3.0 and above.
+  - name: magnitude
+    description: 'Magnitude, logarithmic: never sum or average it.'
+  - name: earthquake_magnitude
+    description: Magnitude for earthquakes only.
+  - name: magnitude_type
+    description: Magnitude method.
+  - name: depth_km
+    description: Depth in kilometres.
+  - name: review_status
+    description: Review status.
+  - name: place_description
+    description: Published place description.
+  - name: latitude
+    description: Epicentre latitude.
+  - name: longitude
+    description: Epicentre longitude.
+- name: fct_seismic_days
+  description: One row per complete local day, including days without events (public table). A 0 means the catalog has no such
+    event in the box that day; days outside the loaded window have no row.
+  columns:
+  - name: date_day
+    description: San Francisco calendar date.
+    data_tests:
+    - unique
+    - not_null
+  - name: earthquake_count
+    description: Earthquakes that day.
+    data_tests:
+    - not_null
+  - name: other_event_count
+    description: Quarry blasts and explosions that day.
+    data_tests:
+    - not_null
+  - name: significant_earthquake_count
+    description: Earthquakes of magnitude 3.0 and above.
+    data_tests:
+    - not_null
+  - name: max_earthquake_magnitude
+    description: Largest earthquake magnitude; null on a day with no earthquake.
+  - name: is_quiet_day
+    description: 1 when no earthquake occurred.
+    data_tests:
+    - not_null

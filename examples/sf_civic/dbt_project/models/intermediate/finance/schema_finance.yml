@@ -1,0 +1,28 @@
+version: 2
+models:
+- name: int_city_budget_vs_actual
+  description: 'Budget and actuals each summed to fiscal year x department x character, then stacked and summed. Both sides keep related_govt_units = ''NO''
+    only. The source has no date below the fiscal year. A replay with `sf_civic_as_of` includes only years ending on or before that day.'
+  columns:
+  - name: budget_vs_actual_id
+    description: MD5 of fiscal year, department, character and side.
+    data_tests:
+    - unique
+    - not_null
+  - name: fiscal_year
+    description: San Francisco fiscal year (1 July of the year before to 30 June), as a number.
+  - name: fiscal_year_end_date
+    description: 30 June that closes the fiscal year; the time dimension of every finance fact.
+  - name: is_partial_fiscal_year
+    description: 1 while the fiscal year ends after the day the files were fetched, or after `sf_civic_as_of` if that is earlier. Actuals, vouchers and pay of such a year are
+      not final. Replays withhold annual actuals and pay until fiscal year end.
+  - name: department_code
+    description: Department code.
+  - name: character_code
+    description: Character code (top of the object hierarchy).
+  - name: revenue_or_spending
+    description: 'Side of the ledger: `Revenue` or `Spending`. Never add the two together.'
+  - name: budget_amount
+    description: Adopted budget in dollars without fiduciary funds and component units.
+  - name: actual_amount
+    description: Actual amount in dollars, net of credits and transfer adjustments, without fiduciary funds and component units.

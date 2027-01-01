@@ -1,0 +1,262 @@
+pack: enforcement
+description: 'Building and street enforcement: DBI inspections, complaints and violations, sampled parking citations, speed cameras and health inspections.'
+models:
+  fct_building_inspections: [raw_street_blocks, raw_neighborhoods, raw_supervisor_districts, raw_police_precincts, raw_addresses, raw_building_inspections]
+  fct_permit_inspection_funnel: [raw_street_blocks, raw_neighborhoods, raw_supervisor_districts, raw_police_precincts, raw_building_permits, raw_addresses, raw_building_inspections, raw_dbi_complaints, raw_dbi_violations]
+  fct_dbi_complaints: [raw_street_blocks, raw_neighborhoods, raw_supervisor_districts, raw_police_precincts, raw_addresses, raw_dbi_complaints, raw_dbi_violations]
+  fct_dbi_violations: [raw_street_blocks, raw_neighborhoods, raw_supervisor_districts, raw_police_precincts, raw_addresses, raw_dbi_complaints, raw_dbi_violations]
+  fct_dbi_complaint_backlog_daily: [raw_street_blocks, raw_neighborhoods, raw_supervisor_districts, raw_police_precincts, raw_addresses, raw_dbi_complaints, raw_dbi_violations]
+  fct_parking_citations: [raw_street_blocks, raw_neighborhoods, raw_supervisor_districts, raw_police_precincts, raw_parking_citations]
+  fct_speed_camera_daily: [raw_street_blocks, raw_neighborhoods, raw_supervisor_districts, raw_police_precincts, raw_speed_camera_citations]
+  dim_speed_camera_sites: [raw_street_blocks, raw_neighborhoods, raw_supervisor_districts, raw_police_precincts, raw_speed_camera_citations]
+  fct_crash_camera_blocks: [raw_street_blocks, raw_neighborhoods, raw_supervisor_districts, raw_police_precincts, raw_traffic_crashes, raw_speed_camera_citations]
+  fct_health_inspections: [raw_street_blocks, raw_neighborhoods, raw_supervisor_districts, raw_police_precincts, raw_health_inspections]
+  legacy_mart_enforcement_monthly: [raw_addresses, raw_building_inspections, raw_dbi_complaints, raw_dbi_violations, raw_health_inspections, raw_neighborhoods, raw_parking_citations, raw_police_precincts, raw_speed_camera_citations, raw_street_blocks, raw_supervisor_districts]
+optional_edges:
+- [int_building_inspections, int_building_permits]
+- [int_building_inspections, int_dbi_complaints]
+- [int_building_inspections, dim_weather_daily]
+- [int_dbi_complaints, dim_weather_daily]
+- [int_parking_citations, dim_weather_daily]
+- [int_health_inspections, dim_weather_daily]
+geo_intermediate_models: [int_building_inspections, int_permit_inspection_funnel, int_dbi_complaints, int_dbi_violations, int_parking_citations, int_speed_camera_daily, int_health_inspections]
+geo_consumers: [fct_building_inspections, fct_permit_inspection_funnel, fct_dbi_complaints, fct_dbi_violations, fct_parking_citations, fct_speed_camera_daily, fct_health_inspections, dim_speed_camera_sites, fct_crash_camera_blocks]
+tenant_tables: [fct_building_inspections, fct_permit_inspection_funnel, fct_dbi_complaints, fct_dbi_violations, fct_parking_citations, fct_speed_camera_daily, fct_health_inspections, dim_speed_camera_sites, fct_crash_camera_blocks, fct_dbi_complaint_backlog_daily]
+public_tables: []
+pii_columns:
+  fct_building_inspections: [parcel_number, latitude, longitude]
+  fct_permit_inspection_funnel: [parcel_number]
+  fct_dbi_complaints: [parcel_number, latitude, longitude]
+  fct_dbi_violations: [parcel_number]
+  fct_parking_citations: [latitude, longitude]
+  fct_speed_camera_daily: [camera_location, latitude, longitude]
+  dim_speed_camera_sites: [camera_location]
+saved_queries:
+  sq_enforcement_dbi_daily: [raw_street_blocks, raw_neighborhoods, raw_supervisor_districts, raw_police_precincts, raw_addresses, raw_building_inspections]
+  sq_enforcement_parking_daily: [raw_street_blocks, raw_neighborhoods, raw_supervisor_districts, raw_police_precincts, raw_parking_citations]
+  sq_enforcement_speed_camera_daily: [raw_street_blocks, raw_neighborhoods, raw_supervisor_districts, raw_police_precincts, raw_speed_camera_citations]
+  sq_enforcement_violations_monthly: [raw_street_blocks, raw_neighborhoods, raw_supervisor_districts, raw_police_precincts, raw_addresses, raw_dbi_complaints, raw_dbi_violations]
+  sq_enforcement_permit_funnel_monthly: [raw_street_blocks, raw_neighborhoods, raw_supervisor_districts, raw_police_precincts, raw_addresses, raw_building_permits, raw_building_inspections, raw_dbi_complaints, raw_dbi_violations]
+  sq_enforcement_backlog_monthly: [raw_street_blocks, raw_neighborhoods, raw_supervisor_districts, raw_police_precincts, raw_addresses, raw_dbi_complaints, raw_dbi_violations]
+  sq_enforcement_complaint_durations_monthly: [raw_street_blocks, raw_neighborhoods, raw_supervisor_districts, raw_police_precincts, raw_addresses, raw_dbi_complaints, raw_dbi_violations]
+  sq_enforcement_parking_block_index: [raw_street_blocks, raw_neighborhoods, raw_supervisor_districts, raw_police_precincts, raw_parking_citations, raw_parking_meters, raw_parking_transactions]
+  sq_enforcement_camera_block_crashes_monthly: [raw_street_blocks, raw_neighborhoods, raw_supervisor_districts, raw_police_precincts, raw_traffic_crashes, raw_speed_camera_citations]
+  sq_export_enforcement_monthly: [raw_addresses, raw_building_inspections, raw_dbi_complaints, raw_dbi_violations, raw_health_inspections, raw_neighborhoods, raw_parking_citations, raw_police_precincts, raw_speed_camera_citations, raw_street_blocks, raw_supervisor_districts]
+reconciliations:
+- name: inspection_rows
+  models: [fct_building_inspections]
+  expected_sql: select count(*) from sf_civic_raw.raw_building_inspections where appointment_date is not null
+  actual_sql: select count(*) from sf_civic_core.fct_building_inspections
+- name: complaint_rows
+  models: [fct_dbi_complaints]
+  expected_sql: select count(*) from sf_civic_raw.raw_dbi_complaints where date_filed is not null
+  actual_sql: select count(*) from sf_civic_core.fct_dbi_complaints
+- name: violation_rows
+  models: [fct_dbi_violations]
+  # An item becomes known with its complaint's first notice; '9999-12-31' stands for a build without an as-of date.
+  expected_sql: "select count(*) from sf_civic_raw.raw_dbi_violations where date_filed is not null and ((select coalesce(nullif(max(as_of_date), ''), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta) = '9999-12-31' or complaint_number in (select n.complaint_number from sf_civic_raw.raw_dbi_complaints n where substr(n.date_1st_nov_issued, 1, 10) <= (select coalesce(nullif(max(as_of_date), ''), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta)))"
+  actual_sql: select count(*) from sf_civic_core.fct_dbi_violations
+- name: parking_rows
+  models: [fct_parking_citations]
+  expected_sql: select count(*) from sf_civic_raw.raw_parking_citations where citation_issued_datetime is not null
+  actual_sql: select count(*) from sf_civic_core.fct_parking_citations
+- name: speed_rows
+  models: [fct_speed_camera_daily]
+  expected_sql: select count(*) from sf_civic_raw.raw_speed_camera_citations where enforcement_date is not null
+  actual_sql: select count(*) from sf_civic_core.fct_speed_camera_daily
+- name: health_rows
+  models: [fct_health_inspections]
+  expected_sql: select count(*) from sf_civic_raw.raw_health_inspections where inspection_date is not null
+  actual_sql: select count(*) from sf_civic_core.fct_health_inspections
+- name: parking_fines_total
+  models: [fct_parking_citations]
+  expected_sql: {duckdb: 'select coalesce(sum(cast(fine_amount as decimal(18,2))), 0) from sf_civic_raw.raw_parking_citations', clickhouse: 'select coalesce(sum(toDecimal64(fine_amount, 2)), 0) from sf_civic_raw.raw_parking_citations', postgres: 'select coalesce(sum(cast(fine_amount as decimal(18,2))), 0) from sf_civic_raw.raw_parking_citations'}
+  actual_sql: select coalesce(sum(fine_amount_usd), 0) from sf_civic_core.fct_parking_citations
+- name: speed_warnings_total
+  models: [fct_speed_camera_daily]
+  expected_sql: {duckdb: 'select coalesce(sum(cast(issued_warnings as bigint)), 0) from sf_civic_raw.raw_speed_camera_citations', clickhouse: 'select coalesce(sum(toInt64OrNull(issued_warnings)), 0) from sf_civic_raw.raw_speed_camera_citations', postgres: 'select coalesce(sum(cast(issued_warnings as bigint)), 0) from sf_civic_raw.raw_speed_camera_citations'}
+  actual_sql: select coalesce(sum(warnings_issued), 0) from sf_civic_core.fct_speed_camera_daily
+- name: speed_citations_total
+  models: [fct_speed_camera_daily]
+  expected_sql: {duckdb: 'select coalesce(sum(cast(issued_citations as bigint)), 0) from sf_civic_raw.raw_speed_camera_citations', clickhouse: 'select coalesce(sum(toInt64OrNull(issued_citations)), 0) from sf_civic_raw.raw_speed_camera_citations', postgres: 'select coalesce(sum(cast(issued_citations as bigint)), 0) from sf_civic_raw.raw_speed_camera_citations'}
+  actual_sql: select coalesce(sum(citations_issued), 0) from sf_civic_core.fct_speed_camera_daily
+- name: health_violations_total
+  models: [fct_health_inspections]
+  expected_sql: {duckdb: 'select coalesce(sum(cast(violation_count as bigint)), 0) from sf_civic_raw.raw_health_inspections', clickhouse: 'select coalesce(sum(toInt64OrNull(violation_count)), 0) from sf_civic_raw.raw_health_inspections', postgres: 'select coalesce(sum(cast(violation_count as bigint)), 0) from sf_civic_raw.raw_health_inspections'}
+  actual_sql: select coalesce(sum(violation_count), 0) from sf_civic_core.fct_health_inspections
+- name: complaint_violation_items
+  models: [fct_dbi_complaints]
+  expected_sql: "select count(*) from sf_civic_raw.raw_dbi_violations v where v.complaint_number in (select complaint_number from sf_civic_raw.raw_dbi_complaints) and ((select coalesce(nullif(max(as_of_date), ''), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta) = '9999-12-31' or v.complaint_number in (select n.complaint_number from sf_civic_raw.raw_dbi_complaints n where substr(n.date_1st_nov_issued, 1, 10) <= (select coalesce(nullif(max(as_of_date), ''), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta)))"
+  actual_sql: select coalesce(sum(violation_item_count), 0) from sf_civic_core.fct_dbi_complaints
+- name: funnel_covers_every_permit_number
+  models: [fct_permit_inspection_funnel]
+  expected_sql: select count(distinct permit_number) from sf_civic_raw.raw_building_permits where permit_number is not null and filed_date is not null and record_id is not null
+  actual_sql: select count(distinct permit_number) from sf_civic_core.fct_permit_inspection_funnel
+- name: failed_site_visits
+  models: [fct_building_inspections]
+  expected_sql: select count(*) from sf_civic_raw.raw_building_inspections where upper(trim(result)) = 'FAILED' and coalesce(trim(code), '') not in ('500', '800', '802')
+  actual_sql: select coalesce(sum(case when is_site_visit = 1 then is_failed else 0 end), 0) from sf_civic_core.fct_building_inspections
+- name: open_complaints
+  models: [fct_dbi_complaints]
+  expected_sql: "select count(*) from sf_civic_raw.raw_dbi_complaints where coalesce(case when substr(date_abated, 1, 10) <= (select coalesce(nullif(max(as_of_date), ''), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta) then date_abated end, case when substr(closed_date, 1, 10) <= (select coalesce(nullif(max(as_of_date), ''), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta) then closed_date end) is null"
+  actual_sql: select coalesce(sum(is_open), 0) from sf_civic_core.fct_dbi_complaints
+- name: complaint_days_to_end_total
+  models: [fct_dbi_complaints]
+  expected_sql: {duckdb: "select coalesce(sum(greatest(0, cast(substr(coalesce(case when substr(date_abated, 1, 10) <= (select coalesce(nullif(max(as_of_date), ''), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta) then date_abated end, case when substr(closed_date, 1, 10) <= (select coalesce(nullif(max(as_of_date), ''), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta) then closed_date end), 1, 10) as date) - cast(substr(date_filed, 1, 10) as date))), 0) from sf_civic_raw.raw_dbi_complaints", clickhouse: "select coalesce(sum(greatest(0, toRelativeDayNum(toDate(substring(coalesce(case when substr(date_abated, 1, 10) <= (select coalesce(nullif(max(as_of_date), ''), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta) then date_abated end, case when substr(closed_date, 1, 10) <= (select coalesce(nullif(max(as_of_date), ''), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta) then closed_date end), 1, 10))) - toRelativeDayNum(toDate(substring(date_filed, 1, 10))))), 0) from sf_civic_raw.raw_dbi_complaints where coalesce(case when substr(date_abated, 1, 10) <= (select coalesce(nullif(max(as_of_date), ''), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta) then date_abated end, case when substr(closed_date, 1, 10) <= (select coalesce(nullif(max(as_of_date), ''), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta) then closed_date end) is not null", postgres: "select coalesce(sum(greatest(0, cast(substr(coalesce(case when substr(date_abated, 1, 10) <= (select coalesce(nullif(max(as_of_date), ''), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta) then date_abated end, case when substr(closed_date, 1, 10) <= (select coalesce(nullif(max(as_of_date), ''), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta) then closed_date end), 1, 10) as date) - cast(substr(date_filed, 1, 10) as date))), 0) from sf_civic_raw.raw_dbi_complaints where coalesce(case when substr(date_abated, 1, 10) <= (select coalesce(nullif(max(as_of_date), ''), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta) then date_abated end, case when substr(closed_date, 1, 10) <= (select coalesce(nullif(max(as_of_date), ''), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta) then closed_date end) is not null"}
+  actual_sql: select coalesce(sum(days_to_end), 0) from sf_civic_core.fct_dbi_complaints
+- name: complaints_ended_within_90d
+  models: [fct_dbi_complaints]
+  expected_sql: {duckdb: "select count(*) from sf_civic_raw.raw_dbi_complaints where cast(substr(coalesce(case when substr(date_abated, 1, 10) <= (select coalesce(nullif(max(as_of_date), ''), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta) then date_abated end, case when substr(closed_date, 1, 10) <= (select coalesce(nullif(max(as_of_date), ''), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta) then closed_date end), 1, 10) as date) - cast(substr(date_filed, 1, 10) as date) between 0 and 90 and cast(substr(date_filed, 1, 10) as date) + 90 <= cast((select least(coalesce((select nullif(max(m.as_of_date), '') from sf_civic_raw._sf_civic_preset_meta m), max(substr(o.data_as_of, 1, 10))), max(substr(o.data_as_of, 1, 10))) from sf_civic_raw.raw_dbi_complaints o) as date)", clickhouse: "select count(*) from (select toDate32(substring(date_filed, 1, 10)) as f, toDate32(coalesce(case when substring(date_abated, 1, 10) <= (select coalesce(nullif(max(as_of_date), ''), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta) then date_abated end, case when substring(closed_date, 1, 10) <= (select coalesce(nullif(max(as_of_date), ''), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta) then closed_date end) ) as e from (select substring(date_filed, 1, 10) as date_filed, substring(date_abated, 1, 10) as date_abated, substring(closed_date, 1, 10) as closed_date from sf_civic_raw.raw_dbi_complaints) r) d where dateDiff('day', f, e) between 0 and 90 and addDays(f, 90) <= toDate32((select least(coalesce((select nullif(max(m.as_of_date), '') from sf_civic_raw._sf_civic_preset_meta m), max(substr(o.data_as_of, 1, 10))), max(substr(o.data_as_of, 1, 10))) from sf_civic_raw.raw_dbi_complaints o))", postgres: "select count(*) from sf_civic_raw.raw_dbi_complaints where cast(substr(coalesce(case when substr(date_abated, 1, 10) <= (select coalesce(nullif(max(as_of_date), ''), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta) then date_abated end, case when substr(closed_date, 1, 10) <= (select coalesce(nullif(max(as_of_date), ''), '9999-12-31') from sf_civic_raw._sf_civic_preset_meta) then closed_date end), 1, 10) as date) - cast(substr(date_filed, 1, 10) as date) between 0 and 90 and cast(substr(date_filed, 1, 10) as date) + 90 <= cast((select least(coalesce((select nullif(max(m.as_of_date), '') from sf_civic_raw._sf_civic_preset_meta m), max(substr(o.data_as_of, 1, 10))), max(substr(o.data_as_of, 1, 10))) from sf_civic_raw.raw_dbi_complaints o) as date)"}
+  actual_sql: select coalesce(sum(is_ended_within_90d), 0) from sf_civic_core.fct_dbi_complaints
+- name: crash_rows
+  models: [fct_crash_camera_blocks]
+  expected_sql: select count(*) from sf_civic_core.fct_traffic_crashes
+  actual_sql: select count(*) from sf_civic_core.fct_crash_camera_blocks
+- name: out_of_state_citations
+  models: [fct_parking_citations]
+  expected_sql: select count(*) from sf_civic_raw.raw_parking_citations where upper(trim(vehicle_plate_state)) not in ('', 'CA')
+  actual_sql: select coalesce(sum(is_out_of_state), 0) from sf_civic_core.fct_parking_citations
+- name: health_closures
+  models: [fct_health_inspections]
+  expected_sql: select count(*) from sf_civic_raw.raw_health_inspections where trim(facility_rating_status) = 'Closure'
+  actual_sql: select coalesce(sum(is_closure), 0) from sf_civic_core.fct_health_inspections
+metric_checks:
+- metrics: [dbi_inspection_lines_total, dbi_inspections, dbi_inspections_failed, dbi_inspections_with_result, dbi_inspection_fail_rate, dbi_permits_inspected]
+  kinds: [int, int, int, int, float, int]
+  models: [fct_building_inspections]
+  sql: select count(*), sum(is_site_visit), sum(case when is_site_visit = 1 then is_failed else 0 end), sum(case when is_site_visit = 1 then is_passed + is_failed else 0 end), sum(case when is_site_visit = 1 then is_failed else 0 end) * 1e0 / nullif(sum(case when is_site_visit = 1 then is_passed + is_failed else 0 end), 0), count(distinct case when is_site_visit = 1 and result in ('PASSED', 'FAILED') then permit_number end) from sf_civic_core.fct_building_inspections
+- metrics: [dbi_inspections, dbi_inspections_failed, dbi_inspections_with_result]
+  kinds: [int, int, int]
+  models: [fct_building_inspections]
+  sql: select appointment_date, tenant_id, sum(is_site_visit), sum(case when is_site_visit = 1 then is_failed else 0 end), sum(case when is_site_visit = 1 then is_passed + is_failed else 0 end) from sf_civic_core.fct_building_inspections group by appointment_date, tenant_id
+  group_by: [metric_time__day, tenant]
+- metrics: [funnel_permits_filed, funnel_permits_inspected, funnel_permit_inspected_share, funnel_permits_with_365d_followup, funnel_permits_with_same_parcel_complaint, funnel_permits_with_same_parcel_notice, funnel_same_parcel_complaint_share, funnel_median_days_to_first_inspection]
+  kinds: [int, int, float, int, int, int, float, float]
+  models: [fct_permit_inspection_funnel]
+  sql: {duckdb: 'select count(*), sum(is_inspected), sum(is_inspected) * 1e0 / nullif(count(*), 0), sum(has_full_365d_followup), sum(has_full_365d_followup * has_same_parcel_complaint_365d), sum(has_full_365d_followup * has_same_parcel_notice_365d), sum(has_full_365d_followup * has_same_parcel_complaint_365d) * 1e0 / nullif(sum(has_full_365d_followup), 0), percentile_cont(0.5) within group (order by days_to_first_inspection) from sf_civic_core.fct_permit_inspection_funnel', clickhouse: 'select count(*), sum(is_inspected), sum(is_inspected) * 1e0 / nullif(count(*), 0), sum(has_full_365d_followup), sum(has_full_365d_followup * has_same_parcel_complaint_365d), sum(has_full_365d_followup * has_same_parcel_notice_365d), sum(has_full_365d_followup * has_same_parcel_complaint_365d) * 1e0 / nullif(sum(has_full_365d_followup), 0), quantileExactInclusive(0.5)(toFloat64(days_to_first_inspection)) from sf_civic_core.fct_permit_inspection_funnel', postgres: 'select count(*), sum(is_inspected), sum(is_inspected) * 1e0 / nullif(count(*), 0), sum(has_full_365d_followup), sum(has_full_365d_followup * has_same_parcel_complaint_365d), sum(has_full_365d_followup * has_same_parcel_notice_365d), sum(has_full_365d_followup * has_same_parcel_complaint_365d) * 1e0 / nullif(sum(has_full_365d_followup), 0), percentile_cont(0.5) within group (order by days_to_first_inspection) from sf_civic_core.fct_permit_inspection_funnel'}
+- metrics: [dbi_complaints_filed, dbi_complaints_with_notice, dbi_complaint_notice_share, dbi_complaints_still_open, dbi_complaints_ended, dbi_complaint_violation_items, dbi_violation_items_per_complaint, dbi_median_days_to_end, dbi_p90_days_to_end, dbi_median_days_notice_to_abatement, dbi_complaints_with_90d_followup, dbi_complaints_ended_within_90d, dbi_ended_within_90d_share]
+  kinds: [int, int, float, int, int, int, float, float, float, float, int, int, float]
+  models: [fct_dbi_complaints]
+  sql: {duckdb: 'select count(*), sum(has_violation_notice), sum(has_violation_notice) * 1e0 / nullif(count(*), 0), sum(is_open), count(days_to_end), sum(violation_item_count), sum(violation_item_count) * 1e0 / nullif(count(*), 0), percentile_cont(0.5) within group (order by days_to_end), percentile_cont(0.9) within group (order by days_to_end), percentile_cont(0.5) within group (order by days_notice_to_abatement), count(case when date_filed + interval 90 day <= cast((select least(coalesce((select nullif(max(m.as_of_date), '''') from sf_civic_raw._sf_civic_preset_meta m), max(substr(o.data_as_of, 1, 10))), max(substr(o.data_as_of, 1, 10))) from sf_civic_raw.raw_dbi_complaints o) as date) and (days_to_end is not null or is_open = 1) then 1 end), count(case when days_to_end <= 90 and date_filed + interval 90 day <= cast((select least(coalesce((select nullif(max(m.as_of_date), '''') from sf_civic_raw._sf_civic_preset_meta m), max(substr(o.data_as_of, 1, 10))), max(substr(o.data_as_of, 1, 10))) from sf_civic_raw.raw_dbi_complaints o) as date) then 1 end), count(case when days_to_end <= 90 and date_filed + interval 90 day <= cast((select least(coalesce((select nullif(max(m.as_of_date), '''') from sf_civic_raw._sf_civic_preset_meta m), max(substr(o.data_as_of, 1, 10))), max(substr(o.data_as_of, 1, 10))) from sf_civic_raw.raw_dbi_complaints o) as date) then 1 end) * 1e0 / nullif(count(case when date_filed + interval 90 day <= cast((select least(coalesce((select nullif(max(m.as_of_date), '''') from sf_civic_raw._sf_civic_preset_meta m), max(substr(o.data_as_of, 1, 10))), max(substr(o.data_as_of, 1, 10))) from sf_civic_raw.raw_dbi_complaints o) as date) and (days_to_end is not null or is_open = 1) then 1 end), 0) from sf_civic_core.fct_dbi_complaints', clickhouse: 'select count(*), sum(has_violation_notice), sum(has_violation_notice) * 1e0 / nullif(count(*), 0), sum(is_open), count(days_to_end), sum(violation_item_count), sum(violation_item_count) * 1e0 / nullif(count(*), 0), quantileExactInclusive(0.5)(toFloat64(days_to_end)), quantileExactInclusive(0.9)(toFloat64(days_to_end)), quantileExactInclusive(0.5)(toFloat64(days_notice_to_abatement)), count(case when addDays(date_filed, 90) <= toDate32((select least(coalesce((select nullif(max(m.as_of_date), '''') from sf_civic_raw._sf_civic_preset_meta m), max(substr(o.data_as_of, 1, 10))), max(substr(o.data_as_of, 1, 10))) from sf_civic_raw.raw_dbi_complaints o)) and (days_to_end is not null or is_open = 1) then 1 end), count(case when days_to_end <= 90 and addDays(date_filed, 90) <= toDate32((select least(coalesce((select nullif(max(m.as_of_date), '''') from sf_civic_raw._sf_civic_preset_meta m), max(substr(o.data_as_of, 1, 10))), max(substr(o.data_as_of, 1, 10))) from sf_civic_raw.raw_dbi_complaints o)) then 1 end), count(case when days_to_end <= 90 and addDays(date_filed, 90) <= toDate32((select least(coalesce((select nullif(max(m.as_of_date), '''') from sf_civic_raw._sf_civic_preset_meta m), max(substr(o.data_as_of, 1, 10))), max(substr(o.data_as_of, 1, 10))) from sf_civic_raw.raw_dbi_complaints o)) then 1 end) * 1e0 / nullif(count(case when addDays(date_filed, 90) <= toDate32((select least(coalesce((select nullif(max(m.as_of_date), '''') from sf_civic_raw._sf_civic_preset_meta m), max(substr(o.data_as_of, 1, 10))), max(substr(o.data_as_of, 1, 10))) from sf_civic_raw.raw_dbi_complaints o)) and (days_to_end is not null or is_open = 1) then 1 end), 0) from sf_civic_core.fct_dbi_complaints', postgres: 'select count(*), sum(has_violation_notice), sum(has_violation_notice) * 1e0 / nullif(count(*), 0), sum(is_open), count(days_to_end), sum(violation_item_count), sum(violation_item_count) * 1e0 / nullif(count(*), 0), percentile_cont(0.5) within group (order by days_to_end), percentile_cont(0.9) within group (order by days_to_end), percentile_cont(0.5) within group (order by days_notice_to_abatement), count(case when date_filed + 90 <= cast((select least(coalesce((select nullif(max(m.as_of_date), '''') from sf_civic_raw._sf_civic_preset_meta m), max(substr(o.data_as_of, 1, 10))), max(substr(o.data_as_of, 1, 10))) from sf_civic_raw.raw_dbi_complaints o) as date) and (days_to_end is not null or is_open = 1) then 1 end), count(case when days_to_end <= 90 and date_filed + 90 <= cast((select least(coalesce((select nullif(max(m.as_of_date), '''') from sf_civic_raw._sf_civic_preset_meta m), max(substr(o.data_as_of, 1, 10))), max(substr(o.data_as_of, 1, 10))) from sf_civic_raw.raw_dbi_complaints o) as date) then 1 end), count(case when days_to_end <= 90 and date_filed + 90 <= cast((select least(coalesce((select nullif(max(m.as_of_date), '''') from sf_civic_raw._sf_civic_preset_meta m), max(substr(o.data_as_of, 1, 10))), max(substr(o.data_as_of, 1, 10))) from sf_civic_raw.raw_dbi_complaints o) as date) then 1 end) * 1e0 / nullif(count(case when date_filed + 90 <= cast((select least(coalesce((select nullif(max(m.as_of_date), '''') from sf_civic_raw._sf_civic_preset_meta m), max(substr(o.data_as_of, 1, 10))), max(substr(o.data_as_of, 1, 10))) from sf_civic_raw.raw_dbi_complaints o) as date) and (days_to_end is not null or is_open = 1) then 1 end), 0) from sf_civic_core.fct_dbi_complaints'}
+- metrics: [dbi_violation_items, dbi_unsafe_building_items, dbi_cited_complaints]
+  kinds: [int, int, int]
+  models: [fct_dbi_violations]
+  sql: select count(*), sum(is_unsafe_building), count(distinct complaint_number) from sf_civic_core.fct_dbi_violations
+- metrics: [dbi_open_complaint_backlog]
+  kinds: [int]
+  models: [fct_dbi_complaint_backlog_daily]
+  sql: select sum(open_complaint_count) from sf_civic_core.fct_dbi_complaint_backlog_daily where snapshot_date = (select max(snapshot_date) from sf_civic_core.fct_dbi_complaint_backlog_daily)
+- metrics: [dbi_open_complaint_backlog]
+  kinds: [int]
+  models: [fct_dbi_complaint_backlog_daily]
+  sql: select tenant_id, sum(open_complaint_count) from sf_civic_core.fct_dbi_complaint_backlog_daily where snapshot_date = (select max(snapshot_date) from sf_civic_core.fct_dbi_complaint_backlog_daily) group by tenant_id
+  group_by: [tenant]
+- metrics: [dbi_open_complaint_backlog]
+  kinds: [int]
+  models: [fct_dbi_complaint_backlog_daily]
+  sql: select s.date_month, sum(b.open_complaint_count) from sf_civic_core.fct_dbi_complaint_backlog_daily b join sf_civic_core.dim_time_spine s on b.snapshot_date = s.date_day where b.snapshot_date in (select max(b2.snapshot_date) from sf_civic_core.fct_dbi_complaint_backlog_daily b2 join sf_civic_core.dim_time_spine s2 on b2.snapshot_date = s2.date_day group by s2.date_month) group by s.date_month
+  group_by: [metric_time__month]
+- metrics: [parking_citations_sampled, parking_fines_usd_sampled]
+  kinds: [int, dec]
+  models: [fct_parking_citations]
+  sql: select s.fiscal_year, count(*), sum(p.fine_amount_usd) from sf_civic_core.fct_parking_citations p join sf_civic_core.dim_time_spine s on p.issued_date = s.date_day group by s.fiscal_year
+  group_by: [fiscal_day__fiscal_year]
+- metrics: [parking_citations_sampled, parking_fines_usd_sampled, parking_avg_fine_usd, parking_fined_citations_sampled, parking_avg_fine_per_fined_citation_usd, parking_citations_with_plate_state_sampled, parking_out_of_state_citations_sampled, parking_out_of_state_share, parking_street_cleaning_citations_sampled, parking_street_cleaning_share, parking_cited_block_sides_sampled, parking_citations_hourly_sampled]
+  kinds: [int, dec, float, int, float, int, int, float, int, float, int, int]
+  models: [fct_parking_citations]
+  sql: select count(*), sum(fine_amount_usd), sum(fine_amount_usd) * 1e0 / nullif(count(*), 0), sum(is_fined), sum(fine_amount_usd) * 1e0 / nullif(sum(is_fined), 0), sum(has_plate_state), sum(is_out_of_state), sum(is_out_of_state) * 1e0 / nullif(sum(has_plate_state), 0), sum(is_street_cleaning), sum(is_street_cleaning) * 1e0 / nullif(count(*), 0), count(distinct cited_block_side), count(*) from sf_civic_core.fct_parking_citations
+- metrics: [parking_citations_sampled, parking_fines_usd_sampled]
+  kinds: [int, dec]
+  models: [fct_parking_citations]
+  sql: select issued_date, tenant_id, count(*), sum(fine_amount_usd) from sf_civic_core.fct_parking_citations group by issued_date, tenant_id
+  group_by: [metric_time__day, tenant]
+- metrics: [parking_citations_mtd_sampled]
+  kinds: [int]
+  models: [fct_parking_citations]
+  # The cumulative metric carries a nonzero total through the end of each
+  # calendar month, even when the requested window ends mid-month.
+  sql: |
+    select d, running_total
+    from (
+      select s.date_day as d,
+        sum(count(p.issued_date)) over (
+          partition by s.date_month order by s.date_day
+          rows between unbounded preceding and current row
+        ) as running_total
+      from sf_civic_core.dim_time_spine s
+      left join sf_civic_core.fct_parking_citations p on p.issued_date = s.date_day
+      group by s.date_day, s.date_month
+    ) t
+    where running_total > 0
+  group_by: [metric_time__day]
+- metrics: [parking_citations_mom_change_sampled]
+  kinds: [int]
+  models: [fct_parking_citations]
+  sql: {duckdb: 'select a.m, a.n - b.n from (select s.date_month as m, count(*) as n from sf_civic_core.fct_parking_citations p join sf_civic_core.dim_time_spine s on p.issued_date = s.date_day group by s.date_month) a left join (select cast(m + interval ''1 month'' as date) as m, n from (select s.date_month as m, count(*) as n from sf_civic_core.fct_parking_citations p join sf_civic_core.dim_time_spine s on p.issued_date = s.date_day group by s.date_month) q) b on a.m = b.m union all select b.m, null from (select cast(m + interval ''1 month'' as date) as m, n from (select s.date_month as m, count(*) as n from sf_civic_core.fct_parking_citations p join sf_civic_core.dim_time_spine s on p.issued_date = s.date_day group by s.date_month) q) b left join (select s.date_month as m, count(*) as n from sf_civic_core.fct_parking_citations p join sf_civic_core.dim_time_spine s on p.issued_date = s.date_day group by s.date_month) a on a.m = b.m where a.m is null', clickhouse: 'select a.m, a.n - b.n from (select s.date_month as m, count(*) as n from sf_civic_core.fct_parking_citations p join sf_civic_core.dim_time_spine s on p.issued_date = s.date_day group by s.date_month) a left join (select addMonths(m, 1) as m, n from (select s.date_month as m, count(*) as n from sf_civic_core.fct_parking_citations p join sf_civic_core.dim_time_spine s on p.issued_date = s.date_day group by s.date_month) q) b on a.m = b.m union all select b.m, null from (select addMonths(m, 1) as m, n from (select s.date_month as m, count(*) as n from sf_civic_core.fct_parking_citations p join sf_civic_core.dim_time_spine s on p.issued_date = s.date_day group by s.date_month) q) b left join (select s.date_month as m, count(*) as n from sf_civic_core.fct_parking_citations p join sf_civic_core.dim_time_spine s on p.issued_date = s.date_day group by s.date_month) a on a.m = b.m where a.m is null', postgres: 'select a.m, a.n - b.n from (select s.date_month as m, count(*) as n from sf_civic_core.fct_parking_citations p join sf_civic_core.dim_time_spine s on p.issued_date = s.date_day group by s.date_month) a left join (select cast(m + interval ''1 month'' as date) as m, n from (select s.date_month as m, count(*) as n from sf_civic_core.fct_parking_citations p join sf_civic_core.dim_time_spine s on p.issued_date = s.date_day group by s.date_month) q) b on a.m = b.m union all select b.m, null from (select cast(m + interval ''1 month'' as date) as m, n from (select s.date_month as m, count(*) as n from sf_civic_core.fct_parking_citations p join sf_civic_core.dim_time_spine s on p.issued_date = s.date_day group by s.date_month) q) b left join (select s.date_month as m, count(*) as n from sf_civic_core.fct_parking_citations p join sf_civic_core.dim_time_spine s on p.issued_date = s.date_day group by s.date_month) a on a.m = b.m where a.m is null'}
+  group_by: [metric_time__month]
+- metrics: [speed_camera_warnings, speed_camera_citations, speed_camera_issued, speed_camera_active_camera_days, speed_camera_citation_period_citations, speed_camera_citation_period_issued, speed_camera_citation_share, speed_camera_bucketed_events, speed_camera_events_21_plus, speed_camera_share_21_plus, speed_camera_speed_weighted_total, speed_camera_speed_weight_events, speed_camera_avg_issued_speed_mph, speed_camera_issued_per_active_camera_day]
+  kinds: [int, int, int, int, int, int, float, int, int, float, float, int, float, float]
+  models: [fct_speed_camera_daily]
+  sql: select sum(warnings_issued), sum(citations_issued), sum(total_issued), sum(is_active_day), sum(citation_period_citations), sum(citation_period_issued), sum(citation_period_citations) * 1e0 / nullif(sum(citation_period_issued), 0), sum(bucketed_count), sum(bucketed_over_21_count), sum(bucketed_over_21_count) * 1e0 / nullif(sum(bucketed_count), 0), sum(speed_weighted_sum), sum(speed_weight), sum(speed_weighted_sum) * 1e0 / nullif(sum(speed_weight), 0), sum(total_issued) * 1e0 / nullif(sum(is_active_day), 0) from sf_civic_core.fct_speed_camera_daily
+- metrics: [speed_camera_warnings, speed_camera_citations]
+  kinds: [int, int]
+  models: [fct_speed_camera_daily]
+  sql: select enforcement_date, tenant_id, sum(warnings_issued), sum(citations_issued) from sf_civic_core.fct_speed_camera_daily group by enforcement_date, tenant_id
+  group_by: [metric_time__day, tenant]
+- metrics: [speed_camera_citations_every_day]
+  kinds: [int]
+  models: [fct_speed_camera_daily]
+  sql: select sum(citations_issued) from sf_civic_core.fct_speed_camera_daily
+- metrics: [speed_camera_citations_every_day]
+  kinds: [int]
+  models: [fct_speed_camera_daily]
+  sql: select s.date_month, sum(f.citations_issued) from sf_civic_core.dim_time_spine s left join sf_civic_core.fct_speed_camera_daily f on s.date_day = f.enforcement_date group by s.date_month
+  group_by: [metric_time__month]
+- metrics: [health_inspections_total, health_inspections_with_outcome, health_closures, health_conditional_passes, health_closure_rate, health_conditional_pass_rate, health_violations, health_inspections_with_violations, health_violations_per_inspection_with_violations]
+  kinds: [int, int, int, int, float, float, int, int, float]
+  models: [fct_health_inspections]
+  sql: select count(*), sum(has_outcome), sum(is_closure), sum(is_conditional_pass), sum(is_closure) * 1e0 / nullif(sum(has_outcome), 0), sum(is_conditional_pass) * 1e0 / nullif(sum(has_outcome), 0), sum(coalesce(violation_count, 0)), sum(has_violations), sum(coalesce(violation_count, 0)) * 1e0 / nullif(sum(has_violations), 0) from sf_civic_core.fct_health_inspections
+- metrics: [dbi_violation_items, dbi_unsafe_building_items, dbi_cited_complaints]
+  kinds: [int, int, int]
+  models: [fct_dbi_violations]
+  sql: select s.date_month, f.notice_category, f.tenant_id, count(*), sum(f.is_unsafe_building), count(distinct f.complaint_number) from sf_civic_core.fct_dbi_violations f join sf_civic_core.dim_time_spine s on f.complaint_filed_date = s.date_day group by s.date_month, f.notice_category, f.tenant_id
+  group_by: [metric_time__month, dbi_violation__notice_category, tenant]
+- metrics: [funnel_permits_filed, funnel_permits_inspected, funnel_permits_with_365d_followup, funnel_permits_with_same_parcel_complaint, funnel_permits_with_same_parcel_notice]
+  kinds: [int, int, int, int, int]
+  models: [fct_permit_inspection_funnel]
+  sql: select s.date_month, f.tenant_id, count(*), sum(f.is_inspected), sum(f.has_full_365d_followup), sum(f.has_full_365d_followup * f.has_same_parcel_complaint_365d), sum(f.has_full_365d_followup * f.has_same_parcel_notice_365d) from sf_civic_core.fct_permit_inspection_funnel f join sf_civic_core.dim_time_spine s on f.filed_date = s.date_day group by s.date_month, f.tenant_id
+  group_by: [metric_time__month, tenant]
+# Counted from the complaints, not from the snapshot table: a division with nothing open at month end must read 0.
+- metrics: [dbi_open_complaint_backlog]
+  kinds: [int]
+  models: [fct_dbi_complaint_backlog_daily, fct_dbi_complaints]
+  sql: select e.date_month, c.receiving_division, c.tenant_id, count(case when c.date_filed <= e.last_day and (c.end_date is null or c.end_date > e.last_day) then 1 end) from (select s.date_month as date_month, max(b.snapshot_date) as last_day from sf_civic_core.fct_dbi_complaint_backlog_daily b join sf_civic_core.dim_time_spine s on b.snapshot_date = s.date_day group by s.date_month) e cross join sf_civic_core.fct_dbi_complaints c group by e.date_month, c.receiving_division, c.tenant_id
+  group_by: [metric_time__month, dbi_backlog_row__backlog_division, tenant]
+- metrics: [dbi_complaints_filed, dbi_complaints_ended, dbi_median_days_to_end, dbi_complaints_with_90d_followup, dbi_complaints_ended_within_90d]
+  kinds: [int, int, float, int, int]
+  models: [fct_dbi_complaints]
+  sql: {duckdb: 'select s.date_month, count(*), count(f.days_to_end), percentile_cont(0.5) within group (order by f.days_to_end), sum(f.has_90d_followup), sum(f.is_ended_within_90d) from sf_civic_core.fct_dbi_complaints f join sf_civic_core.dim_time_spine s on f.date_filed = s.date_day group by s.date_month', clickhouse: 'select s.date_month, count(*), count(f.days_to_end), quantileExactInclusive(0.5)(toFloat64(f.days_to_end)), sum(f.has_90d_followup), sum(f.is_ended_within_90d) from sf_civic_core.fct_dbi_complaints f join sf_civic_core.dim_time_spine s on f.date_filed = s.date_day group by s.date_month', postgres: 'select s.date_month, count(*), count(f.days_to_end), percentile_cont(0.5) within group (order by f.days_to_end), sum(f.has_90d_followup), sum(f.is_ended_within_90d) from sf_civic_core.fct_dbi_complaints f join sf_civic_core.dim_time_spine s on f.date_filed = s.date_day group by s.date_month'}
+  group_by: [metric_time__month]
+- metrics: [parking_citations_per_paid_session_sampled]
+  kinds: [float]
+  models: [fct_parking_citations, fct_parking_transactions]
+  sql: select (select count(*) from sf_civic_core.fct_parking_citations) * 1e0 / nullif((select count(*) from sf_civic_core.fct_parking_transactions), 0)
+- metrics: [parking_citations_sampled, parking_transactions, parking_citations_per_paid_session_sampled]
+  kinds: [int, int, float]
+  models: [fct_parking_citations, fct_parking_transactions]
+  sql: select block_cnn, max(case when k = 0 then v end), max(case when k = 1 then v end), max(case when k = 0 then v end) * 1e0 / nullif(max(case when k = 1 then v end), 0) from (select g.block_cnn as block_cnn, 0 as k, count(*) as v from sf_civic_core.fct_parking_citations f left join sf_civic_core.dim_geo_hierarchy g on f.geo_id = g.geo_id group by g.block_cnn union all select g.block_cnn as block_cnn, 1 as k, count(*) as v from sf_civic_core.fct_parking_transactions f left join sf_civic_core.dim_geo_hierarchy g on f.geo_id = g.geo_id group by g.block_cnn) u group by block_cnn
+  group_by: [geo__block]
+- metrics: [camera_comparison_crashes, camera_comparison_injuries, camera_block_crashes, camera_block_crash_share]
+  kinds: [int, int, int, float]
+  models: [fct_crash_camera_blocks]
+  sql: select sum(case when is_at_camera_block in (0, 1) then 1 end), sum(case when is_at_camera_block in (0, 1) then number_injured end), sum(is_at_camera_block), sum(is_at_camera_block) * 1e0 / nullif(sum(case when is_at_camera_block in (0, 1) then 1 end), 0) from sf_civic_core.fct_crash_camera_blocks
+- metrics: [camera_comparison_crashes, camera_comparison_injuries]
+  kinds: [int, int]
+  models: [fct_crash_camera_blocks]
+  sql: select s.date_month, f.is_at_camera_block, f.tenant_id, sum(case when f.is_at_camera_block in (0, 1) then 1 end), sum(case when f.is_at_camera_block in (0, 1) then f.number_injured end) from sf_civic_core.fct_crash_camera_blocks f join sf_civic_core.dim_time_spine s on f.collision_date = s.date_day group by s.date_month, f.is_at_camera_block, f.tenant_id
+  group_by: [metric_time__month, camera_crash__is_at_camera_block, tenant]
+- metrics: [parking_citations_sampled, parking_fines_usd_sampled, dbi_inspections, dbi_inspections_failed, dbi_complaints_filed, dbi_complaints_with_notice, health_inspections_total, health_closures, speed_camera_warnings, speed_camera_citations]
+  kinds: [int, dec, int, int, int, int, int, int, int, int]
+  models: [fct_parking_citations, fct_building_inspections, fct_dbi_complaints, fct_health_inspections, fct_speed_camera_daily]
+  sql: 'select mo, nh, tn, max(case when k = 0 then v end), max(case when k = 1 then v end), max(case when k = 2 then v end), max(case when k = 3 then v end), max(case when k = 4 then v end), max(case when k = 5 then v end), max(case when k = 6 then v end), max(case when k = 7 then v end), max(case when k = 8 then v end), max(case when k = 9 then v end) from (select s.date_month as mo, n.neighborhood_name as nh, f.tenant_id as tn, 0 as k, count(*) as v from sf_civic_core.fct_parking_citations f join sf_civic_core.dim_time_spine s on f.issued_date = s.date_day left join sf_civic_core.dim_geo_hierarchy g on f.geo_id = g.geo_id left join sf_civic_core.dim_neighborhoods n on g.neighborhood_id = n.neighborhood_id group by s.date_month, n.neighborhood_name, f.tenant_id union all select s.date_month as mo, n.neighborhood_name as nh, f.tenant_id as tn, 1 as k, sum(f.fine_amount_usd) as v from sf_civic_core.fct_parking_citations f join sf_civic_core.dim_time_spine s on f.issued_date = s.date_day left join sf_civic_core.dim_geo_hierarchy g on f.geo_id = g.geo_id left join sf_civic_core.dim_neighborhoods n on g.neighborhood_id = n.neighborhood_id group by s.date_month, n.neighborhood_name, f.tenant_id union all select s.date_month as mo, n.neighborhood_name as nh, f.tenant_id as tn, 2 as k, sum(f.is_site_visit) as v from sf_civic_core.fct_building_inspections f join sf_civic_core.dim_time_spine s on f.appointment_date = s.date_day left join sf_civic_core.dim_geo_hierarchy g on f.geo_id = g.geo_id left join sf_civic_core.dim_neighborhoods n on g.neighborhood_id = n.neighborhood_id group by s.date_month, n.neighborhood_name, f.tenant_id union all select s.date_month as mo, n.neighborhood_name as nh, f.tenant_id as tn, 3 as k, sum(case when f.is_site_visit = 1 then f.is_failed else 0 end) as v from sf_civic_core.fct_building_inspections f join sf_civic_core.dim_time_spine s on f.appointment_date = s.date_day left join sf_civic_core.dim_geo_hierarchy g on f.geo_id = g.geo_id left join sf_civic_core.dim_neighborhoods n on g.neighborhood_id = n.neighborhood_id group by s.date_month, n.neighborhood_name, f.tenant_id union all select s.date_month as mo, n.neighborhood_name as nh, f.tenant_id as tn, 4 as k, count(*) as v from sf_civic_core.fct_dbi_complaints f join sf_civic_core.dim_time_spine s on f.date_filed = s.date_day left join sf_civic_core.dim_geo_hierarchy g on f.geo_id = g.geo_id left join sf_civic_core.dim_neighborhoods n on g.neighborhood_id = n.neighborhood_id group by s.date_month, n.neighborhood_name, f.tenant_id union all select s.date_month as mo, n.neighborhood_name as nh, f.tenant_id as tn, 5 as k, sum(f.has_violation_notice) as v from sf_civic_core.fct_dbi_complaints f join sf_civic_core.dim_time_spine s on f.date_filed = s.date_day left join sf_civic_core.dim_geo_hierarchy g on f.geo_id = g.geo_id left join sf_civic_core.dim_neighborhoods n on g.neighborhood_id = n.neighborhood_id group by s.date_month, n.neighborhood_name, f.tenant_id union all select s.date_month as mo, n.neighborhood_name as nh, f.tenant_id as tn, 6 as k, count(*) as v from sf_civic_core.fct_health_inspections f join sf_civic_core.dim_time_spine s on f.inspection_date = s.date_day left join sf_civic_core.dim_geo_hierarchy g on f.geo_id = g.geo_id left join sf_civic_core.dim_neighborhoods n on g.neighborhood_id = n.neighborhood_id group by s.date_month, n.neighborhood_name, f.tenant_id union all select s.date_month as mo, n.neighborhood_name as nh, f.tenant_id as tn, 7 as k, sum(f.is_closure) as v from sf_civic_core.fct_health_inspections f join sf_civic_core.dim_time_spine s on f.inspection_date = s.date_day left join sf_civic_core.dim_geo_hierarchy g on f.geo_id = g.geo_id left join sf_civic_core.dim_neighborhoods n on g.neighborhood_id = n.neighborhood_id group by s.date_month, n.neighborhood_name, f.tenant_id union all select s.date_month as mo, n.neighborhood_name as nh, f.tenant_id as tn, 8 as k, sum(f.warnings_issued) as v from sf_civic_core.fct_speed_camera_daily f join sf_civic_core.dim_time_spine s on f.enforcement_date = s.date_day left join sf_civic_core.dim_geo_hierarchy g on f.geo_id = g.geo_id left join sf_civic_core.dim_neighborhoods n on g.neighborhood_id = n.neighborhood_id group by s.date_month, n.neighborhood_name, f.tenant_id union all select s.date_month as mo, n.neighborhood_name as nh, f.tenant_id as tn, 9 as k, sum(f.citations_issued) as v from sf_civic_core.fct_speed_camera_daily f join sf_civic_core.dim_time_spine s on f.enforcement_date = s.date_day left join sf_civic_core.dim_geo_hierarchy g on f.geo_id = g.geo_id left join sf_civic_core.dim_neighborhoods n on g.neighborhood_id = n.neighborhood_id group by s.date_month, n.neighborhood_name, f.tenant_id) u group by mo, nh, tn'
+  group_by: [metric_time__month, geo__neighborhood__neighborhood_name, tenant]

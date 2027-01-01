@@ -1,0 +1,22 @@
+saved_queries:
+- name: sq_sfo_airline_month
+  description: Monthly SFO passengers, landings and landed weight by published airline and market; replaces legacy_mart_sfo_airline_month.
+  query_params:
+    metrics:
+    - sfo_deplaned_passengers
+    - sfo_enplaned_passengers
+    - sfo_transit_passengers
+    - sfo_landings
+    - sfo_passenger_landings
+    - sfo_landed_weight_lb
+    - sfo_deplaned_passengers_per_passenger_landing
+    group_by:
+    - TimeDimension('metric_time', 'month')
+    - Dimension('sfo_airline__airline_name')
+    - Dimension('sfo_market__market_name')
+  exports:
+  - name: mf_export_sfo_airline_month
+    config:
+      export_as: table
+      schema: sf_civic_exports
+      alias: mf_export_sfo_airline_month

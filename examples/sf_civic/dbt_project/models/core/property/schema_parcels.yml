@@ -1,0 +1,72 @@
+version: 2
+models:
+- name: dim_parcels
+  description: "One row per tenant and assessor parcel found in the city address list or in a parcel-level source (tax rolls, housing pipelines and production, building permits, DBI inspections, complaints and violations). It covers the parcels in the loaded data, not every parcel in the city. A parcel recorded under two tenants has one row in each, built from that tenant's records only. Block, neighborhood and district are filled only when the tenant's records agree, with city addresses deciding first. Parcel identifiers are PII."
+  columns:
+  - name: parcel_join_key
+    description: '{{ doc("pii_nullify") }} Primary key: `tenant_id`, a vertical bar and the parcel number. Facts build the same value from their own columns, so a join cannot leave the tenant.'
+    data_tests:
+    - unique
+    - not_null
+  - name: parcel_number
+    description: '{{ doc("pii_nullify") }} Assessor block followed by lot, uppercase without hyphens. Leading zeros and letters are kept.'
+    data_tests:
+    - not_null
+  - name: has_city_address
+    description: 1 when the tenant's city address list has the parcel. 0 for parcels known only from other records, mostly condominium lots.
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values: [0, 1]
+          quote: false
+  - name: geo_id
+    description: '{{ doc("geo_id") }} A combination missing from `dim_geo_hierarchy` uses the finest coarser row, so `block_cnn` here can be known when the hierarchy row has none.'
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_geo_hierarchy')
+          field: geo_id
+  - name: block_cnn
+    description: Street block the parcel's addresses lie on. Null when they lie on several, as on many corner lots, or when no record has a block.
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_street_blocks')
+          field: block_cnn
+  - name: neighborhood_id
+    description: '{{ doc("neighborhood_id") }}'
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_neighborhoods')
+          field: neighborhood_id
+  - name: supervisor_district_num
+    description: '{{ doc("supervisor_district_num") }}'
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_supervisor_districts')
+          field: supervisor_district_num
+  - name: election_precinct_id
+    description: 2022 voting precinct from a parcel centroid or matching address points. Only parcels with no usable point inherit a single street block. Ambiguous and out-of-map points stay null.
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_election_precincts')
+          field: election_precinct_id
+  - name: election_precinct_source
+    description: "`parcel` when the precinct was assigned to the parcel itself, `street_block` when it is the block's. Null when there is no precinct."
+    data_tests:
+    - accepted_values:
+        arguments:
+          values: [parcel, street_block]
+  - name: tenant_id
+    description: '{{ doc("tenant_id") }}'
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_tenants')
+          field: tenant_id

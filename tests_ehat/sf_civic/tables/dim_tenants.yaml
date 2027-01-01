@@ -1,0 +1,12 @@
+# Regions that own each record.
+table_snapshot:
+  table_name: dim_tenants
+  column_definitions:
+    - name: tenant_id
+      type: STRING
+    - name: tenant_label
+      type: STRING
+  rows:
+    - ["tenant_south", "South"]
+    - ["tenant_central", "Central"]
+    - ["tenant_nw", "Northwest"]

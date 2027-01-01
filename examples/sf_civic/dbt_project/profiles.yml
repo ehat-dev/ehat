@@ -1,0 +1,32 @@
+sf_civic:
+  target: "{{ env_var('SF_CIVIC_DBT_TARGET', 'clickhouse') }}"
+  outputs:
+    clickhouse:
+      type: clickhouse
+      host: "{{ env_var('SF_CIVIC_CH_HOST', '127.0.0.1') }}"
+      port: "{{ env_var('SF_CIVIC_CH_PORT', '18123') | int }}"
+      user: "{{ env_var('SF_CIVIC_CH_DBT_USER', 'sf_civic_dbt') }}"
+      password: "{{ env_var('SF_CIVIC_CH_DBT_PASSWORD', 'sf_civic_dbt_dev') }}"
+      schema: sf_civic_stg
+      secure: false
+      verify: false
+      threads: 4
+      connect_timeout: 15
+      send_receive_timeout: 3600
+      custom_settings:
+        join_use_nulls: 1
+        enable_extended_results_for_datetime_functions: 1
+    duckdb:
+      type: duckdb
+      path: "{{ env_var('SF_CIVIC_DUCKDB_PATH', 'data/sf_civic.duckdb') }}"
+      schema: sf_civic
+      threads: 4
+    postgres:
+      type: postgres
+      host: "{{ env_var('SF_CIVIC_PG_HOST', '127.0.0.1') }}"
+      port: "{{ env_var('SF_CIVIC_PG_PORT', '15432') | int }}"
+      user: "{{ env_var('SF_CIVIC_PG_DBT_USER', 'sf_civic') }}"
+      password: "{{ env_var('SF_CIVIC_PG_DBT_PASSWORD', 'sf_civic_dev') }}"
+      dbname: "{{ env_var('SF_CIVIC_PG_DBNAME', 'sf_civic') }}"
+      schema: sf_civic_stg
+      threads: 4

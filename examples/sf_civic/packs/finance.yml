@@ -1,0 +1,409 @@
+pack: finance
+description: 'City finance: budget, actual spending and revenue, vendor payments and employee compensation. All citywide, so every table is public.'
+
+models:
+  dim_city_department: [raw_city_budget, raw_city_spending_revenue, raw_vendor_payments_monthly, raw_employee_compensation_agg]
+  dim_city_character: [raw_city_budget, raw_city_spending_revenue, raw_vendor_payments_monthly]
+  dim_city_object: [raw_city_budget, raw_city_spending_revenue, raw_vendor_payments_monthly]
+  dim_city_sub_object: [raw_city_budget, raw_city_spending_revenue]
+  dim_city_fund: [raw_city_budget, raw_city_spending_revenue, raw_vendor_payments_monthly]
+  dim_city_program: [raw_city_budget, raw_city_spending_revenue, raw_vendor_payments_monthly]
+  dim_city_fund_category: [raw_city_budget, raw_city_spending_revenue, raw_vendor_payments_monthly]
+  fct_city_budget: [raw_city_budget]
+  fct_city_spending_revenue: [raw_city_spending_revenue]
+  fct_city_budget_vs_actual: [raw_city_budget, raw_city_spending_revenue]
+  fct_city_vendor_payments: [raw_city_budget, raw_city_spending_revenue, raw_vendor_payments_monthly]
+  fct_city_employee_compensation: [raw_employee_compensation_agg]
+  legacy_mart_finance_department_year: [raw_city_budget, raw_city_spending_revenue, raw_vendor_payments_monthly, raw_employee_compensation_agg]
+
+tenant_tables: []
+
+public_tables:
+  - dim_city_department
+  - dim_city_character
+  - dim_city_object
+  - dim_city_sub_object
+  - dim_city_fund
+  - dim_city_program
+  - dim_city_fund_category
+  - fct_city_budget
+  - fct_city_spending_revenue
+  - fct_city_budget_vs_actual
+  - fct_city_vendor_payments
+  - fct_city_employee_compensation
+
+saved_queries:
+  sq_export_finance_department_year: [raw_city_budget, raw_city_spending_revenue, raw_vendor_payments_monthly, raw_employee_compensation_agg]
+  sq_finance_budget_vs_actual_by_department: [raw_city_budget, raw_city_spending_revenue, raw_vendor_payments_monthly, raw_employee_compensation_agg]
+  sq_finance_vendor_payments_by_fund_type: [raw_city_budget, raw_city_spending_revenue, raw_vendor_payments_monthly]
+
+reconciliations:
+  # Use the loader cutoff independently. Adopted budgets start July 1. Actuals, comparisons and pay
+  # require a closed fiscal year, and vouchers require a closed month.
+  - name: fct_city_budget_rows
+    models: [fct_city_budget]
+    expected_sql: |-
+      select count(*) from sf_civic_raw.raw_city_budget
+      where concat(cast(cast(fiscal_year as integer) - 1 as varchar), '-07-01') <= (select coalesce(nullif(max(as_of_date), ''), '2099-12-31') from sf_civic_raw._sf_civic_preset_meta)
+    actual_sql: select count(*) from sf_civic_core.fct_city_budget
+  - name: fct_city_spending_revenue_rows
+    models: [fct_city_spending_revenue]
+    expected_sql: |-
+      select count(*) from sf_civic_raw.raw_city_spending_revenue
+      where concat(cast(fiscal_year as varchar), '-06-30') <= (select coalesce(nullif(max(as_of_date), ''), '2099-12-31') from sf_civic_raw._sf_civic_preset_meta)
+    actual_sql: select count(*) from sf_civic_core.fct_city_spending_revenue
+  - name: fct_city_vendor_payments_rows
+    models: [fct_city_vendor_payments]
+    expected_sql: |-
+      select count(*) from sf_civic_raw.raw_vendor_payments_monthly
+      where concat(cast(cast(fiscal_year as integer) - 1 as varchar), '-07-01') <= (select coalesce(nullif(max(as_of_date), ''), '2099-12-31') from sf_civic_raw._sf_civic_preset_meta)
+        and voucher_month < (select substr(cast(cast(coalesce(nullif(max(as_of_date), ''), '2099-12-31') as date) + 1 as varchar), 1, 7) from sf_civic_raw._sf_civic_preset_meta)
+    actual_sql: select count(*) from sf_civic_core.fct_city_vendor_payments
+  - name: fct_city_employee_compensation_rows
+    models: [fct_city_employee_compensation]
+    expected_sql: |-
+      select count(*) from sf_civic_raw.raw_employee_compensation_agg
+      where concat(cast(fiscal_year as varchar), '-06-30') <= (select coalesce(nullif(max(as_of_date), ''), '2099-12-31') from sf_civic_raw._sf_civic_preset_meta)
+    actual_sql: select count(*) from sf_civic_core.fct_city_employee_compensation
+  - name: budget_spending_total
+    models: [fct_city_budget]
+    expected_sql: |-
+      select coalesce(sum(cast(budget as decimal(18,2))), 0) from sf_civic_raw.raw_city_budget
+      where revenue_or_spending = 'Spending'
+        and concat(cast(cast(fiscal_year as integer) - 1 as varchar), '-07-01') <= (select coalesce(nullif(max(as_of_date), ''), '2099-12-31') from sf_civic_raw._sf_civic_preset_meta)
+    actual_sql: select coalesce(sum(budget_amount), 0) from sf_civic_core.fct_city_budget where revenue_or_spending = 'Spending'
+  - name: actual_spending_total
+    models: [fct_city_spending_revenue]
+    expected_sql: |-
+      select coalesce(sum(cast(amount as decimal(18,2))), 0) from sf_civic_raw.raw_city_spending_revenue
+      where revenue_or_spending = 'Spending'
+        and concat(cast(fiscal_year as varchar), '-06-30') <= (select coalesce(nullif(max(as_of_date), ''), '2099-12-31') from sf_civic_raw._sf_civic_preset_meta)
+    actual_sql: select coalesce(sum(amount), 0) from sf_civic_core.fct_city_spending_revenue where revenue_or_spending = 'Spending'
+  - name: comparable_budget_spending_total
+    models: [fct_city_budget_vs_actual]
+    expected_sql: |-
+      select coalesce(sum(cast(budget as decimal(18,2))), 0) from sf_civic_raw.raw_city_budget
+      where revenue_or_spending = 'Spending' and fund_type_code not in ('AGNCY_FUNDS', 'CMPNT_UNTS', 'INVEST_TRST_FUND', 'PSN_OTHR_EMP_BEN', 'PVT_PURPS_TRST')
+        and concat(cast(fiscal_year as varchar), '-06-30') <= (select coalesce(nullif(max(as_of_date), ''), '2099-12-31') from sf_civic_raw._sf_civic_preset_meta)
+    actual_sql: select coalesce(sum(budget_amount), 0) from sf_civic_core.fct_city_budget_vs_actual where revenue_or_spending = 'Spending'
+  - name: comparable_actual_spending_total
+    models: [fct_city_budget_vs_actual]
+    expected_sql: |-
+      select coalesce(sum(cast(amount as decimal(18,2))), 0) from sf_civic_raw.raw_city_spending_revenue
+      where revenue_or_spending = 'Spending' and upper(related_govt_units) = 'NO'
+        and concat(cast(fiscal_year as varchar), '-06-30') <= (select coalesce(nullif(max(as_of_date), ''), '2099-12-31') from sf_civic_raw._sf_civic_preset_meta)
+    actual_sql: select coalesce(sum(actual_amount), 0) from sf_civic_core.fct_city_budget_vs_actual where revenue_or_spending = 'Spending'
+  - name: budget_revenue_total
+    models: [fct_city_budget]
+    expected_sql: |-
+      select coalesce(sum(cast(budget as decimal(18,2))), 0) from sf_civic_raw.raw_city_budget
+      where revenue_or_spending = 'Revenue'
+        and concat(cast(cast(fiscal_year as integer) - 1 as varchar), '-07-01') <= (select coalesce(nullif(max(as_of_date), ''), '2099-12-31') from sf_civic_raw._sf_civic_preset_meta)
+    actual_sql: select coalesce(sum(budget_amount), 0) from sf_civic_core.fct_city_budget where revenue_or_spending = 'Revenue'
+  - name: actual_revenue_total
+    models: [fct_city_spending_revenue]
+    expected_sql: |-
+      select coalesce(sum(cast(amount as decimal(18,2))), 0) from sf_civic_raw.raw_city_spending_revenue
+      where revenue_or_spending = 'Revenue'
+        and concat(cast(fiscal_year as varchar), '-06-30') <= (select coalesce(nullif(max(as_of_date), ''), '2099-12-31') from sf_civic_raw._sf_civic_preset_meta)
+    actual_sql: select coalesce(sum(amount), 0) from sf_civic_core.fct_city_spending_revenue where revenue_or_spending = 'Revenue'
+  - name: comparable_budget_revenue_total
+    models: [fct_city_budget_vs_actual]
+    expected_sql: |-
+      select coalesce(sum(cast(budget as decimal(18,2))), 0) from sf_civic_raw.raw_city_budget
+      where revenue_or_spending = 'Revenue' and fund_type_code not in ('AGNCY_FUNDS', 'CMPNT_UNTS', 'INVEST_TRST_FUND', 'PSN_OTHR_EMP_BEN', 'PVT_PURPS_TRST')
+        and concat(cast(fiscal_year as varchar), '-06-30') <= (select coalesce(nullif(max(as_of_date), ''), '2099-12-31') from sf_civic_raw._sf_civic_preset_meta)
+    actual_sql: select coalesce(sum(budget_amount), 0) from sf_civic_core.fct_city_budget_vs_actual where revenue_or_spending = 'Revenue'
+  - name: comparable_actual_revenue_total
+    models: [fct_city_budget_vs_actual]
+    expected_sql: |-
+      select coalesce(sum(cast(amount as decimal(18,2))), 0) from sf_civic_raw.raw_city_spending_revenue
+      where revenue_or_spending = 'Revenue' and upper(related_govt_units) = 'NO'
+        and concat(cast(fiscal_year as varchar), '-06-30') <= (select coalesce(nullif(max(as_of_date), ''), '2099-12-31') from sf_civic_raw._sf_civic_preset_meta)
+    actual_sql: select coalesce(sum(actual_amount), 0) from sf_civic_core.fct_city_budget_vs_actual where revenue_or_spending = 'Revenue'
+  - name: vendor_paid_total
+    models: [fct_city_vendor_payments]
+    expected_sql: |-
+      select coalesce(sum(cast(paid_amount as decimal(18,4))), 0) from sf_civic_raw.raw_vendor_payments_monthly
+      where concat(cast(cast(fiscal_year as integer) - 1 as varchar), '-07-01') <= (select coalesce(nullif(max(as_of_date), ''), '2099-12-31') from sf_civic_raw._sf_civic_preset_meta)
+        and voucher_month < (select substr(cast(cast(coalesce(nullif(max(as_of_date), ''), '2099-12-31') as date) + 1 as varchar), 1, 7) from sf_civic_raw._sf_civic_preset_meta)
+    actual_sql: select coalesce(sum(paid_amount), 0) from sf_civic_core.fct_city_vendor_payments
+  - name: voucher_pending_amount_total
+    models: [fct_city_vendor_payments]
+    expected_sql: |-
+      select coalesce(sum(cast(pending_amount as decimal(18,4))), 0) from sf_civic_raw.raw_vendor_payments_monthly
+      where concat(cast(cast(fiscal_year as integer) - 1 as varchar), '-07-01') <= (select coalesce(nullif(max(as_of_date), ''), '2099-12-31') from sf_civic_raw._sf_civic_preset_meta)
+        and voucher_month < (select substr(cast(cast(coalesce(nullif(max(as_of_date), ''), '2099-12-31') as date) + 1 as varchar), 1, 7) from sf_civic_raw._sf_civic_preset_meta)
+    actual_sql: select coalesce(sum(pending_amount), 0) from sf_civic_core.fct_city_vendor_payments
+  - name: voucher_pending_retainage_amount_total
+    models: [fct_city_vendor_payments]
+    expected_sql: |-
+      select coalesce(sum(cast(pending_retainage_amount as decimal(18,4))), 0) from sf_civic_raw.raw_vendor_payments_monthly
+      where concat(cast(cast(fiscal_year as integer) - 1 as varchar), '-07-01') <= (select coalesce(nullif(max(as_of_date), ''), '2099-12-31') from sf_civic_raw._sf_civic_preset_meta)
+        and voucher_month < (select substr(cast(cast(coalesce(nullif(max(as_of_date), ''), '2099-12-31') as date) + 1 as varchar), 1, 7) from sf_civic_raw._sf_civic_preset_meta)
+    actual_sql: select coalesce(sum(pending_retainage_amount), 0) from sf_civic_core.fct_city_vendor_payments
+  - name: voucher_credit_amount_total
+    models: [fct_city_vendor_payments]
+    expected_sql: |-
+      select coalesce(sum(cast(credit_amount as decimal(18,4))), 0) from sf_civic_raw.raw_vendor_payments_monthly
+      where concat(cast(cast(fiscal_year as integer) - 1 as varchar), '-07-01') <= (select coalesce(nullif(max(as_of_date), ''), '2099-12-31') from sf_civic_raw._sf_civic_preset_meta)
+        and voucher_month < (select substr(cast(cast(coalesce(nullif(max(as_of_date), ''), '2099-12-31') as date) + 1 as varchar), 1, 7) from sf_civic_raw._sf_civic_preset_meta)
+    actual_sql: select coalesce(sum(credit_amount), 0) from sf_civic_core.fct_city_vendor_payments
+  - name: voucher_nonprofit_paid_amount_total
+    models: [fct_city_vendor_payments]
+    expected_sql: |-
+      select coalesce(sum(cast(nonprofit_paid_amount as decimal(18,4))), 0) from sf_civic_raw.raw_vendor_payments_monthly
+      where concat(cast(cast(fiscal_year as integer) - 1 as varchar), '-07-01') <= (select coalesce(nullif(max(as_of_date), ''), '2099-12-31') from sf_civic_raw._sf_civic_preset_meta)
+        and voucher_month < (select substr(cast(cast(coalesce(nullif(max(as_of_date), ''), '2099-12-31') as date) + 1 as varchar), 1, 7) from sf_civic_raw._sf_civic_preset_meta)
+    actual_sql: select coalesce(sum(nonprofit_paid_amount), 0) from sf_civic_core.fct_city_vendor_payments
+  - name: voucher_contract_paid_amount_total
+    models: [fct_city_vendor_payments]
+    expected_sql: |-
+      select coalesce(sum(cast(contract_paid_amount as decimal(18,4))), 0) from sf_civic_raw.raw_vendor_payments_monthly
+      where concat(cast(cast(fiscal_year as integer) - 1 as varchar), '-07-01') <= (select coalesce(nullif(max(as_of_date), ''), '2099-12-31') from sf_civic_raw._sf_civic_preset_meta)
+        and voucher_month < (select substr(cast(cast(coalesce(nullif(max(as_of_date), ''), '2099-12-31') as date) + 1 as varchar), 1, 7) from sf_civic_raw._sf_civic_preset_meta)
+    actual_sql: select coalesce(sum(contract_paid_amount), 0) from sf_civic_core.fct_city_vendor_payments
+  - name: voucher_line_total
+    models: [fct_city_vendor_payments]
+    expected_sql: |-
+      select coalesce(sum(cast(voucher_line_count as bigint)), 0) from sf_civic_raw.raw_vendor_payments_monthly
+      where concat(cast(cast(fiscal_year as integer) - 1 as varchar), '-07-01') <= (select coalesce(nullif(max(as_of_date), ''), '2099-12-31') from sf_civic_raw._sf_civic_preset_meta)
+        and voucher_month < (select substr(cast(cast(coalesce(nullif(max(as_of_date), ''), '2099-12-31') as date) + 1 as varchar), 1, 7) from sf_civic_raw._sf_civic_preset_meta)
+    actual_sql: select coalesce(sum(voucher_line_count), 0) from sf_civic_core.fct_city_vendor_payments
+  - name: compensation_total
+    models: [fct_city_employee_compensation]
+    expected_sql: |-
+      select coalesce(sum(cast(total_compensation as decimal(18,2))), 0) from sf_civic_raw.raw_employee_compensation_agg
+      where concat(cast(fiscal_year as varchar), '-06-30') <= (select coalesce(nullif(max(as_of_date), ''), '2099-12-31') from sf_civic_raw._sf_civic_preset_meta)
+    actual_sql: select coalesce(sum(total_compensation), 0) from sf_civic_core.fct_city_employee_compensation
+  - name: compensation_paid_hours
+    models: [fct_city_employee_compensation]
+    expected_sql: |-
+      select coalesce(sum(cast(hours as decimal(18,2))), 0) from sf_civic_raw.raw_employee_compensation_agg
+      where concat(cast(fiscal_year as varchar), '-06-30') <= (select coalesce(nullif(max(as_of_date), ''), '2099-12-31') from sf_civic_raw._sf_civic_preset_meta)
+    actual_sql: select coalesce(sum(hours), 0) from sf_civic_core.fct_city_employee_compensation
+  - name: compensation_source_rows
+    models: [fct_city_employee_compensation]
+    expected_sql: |-
+      select coalesce(sum(cast(source_row_count as bigint)), 0) from sf_civic_raw.raw_employee_compensation_agg
+      where concat(cast(fiscal_year as varchar), '-06-30') <= (select coalesce(nullif(max(as_of_date), ''), '2099-12-31') from sf_civic_raw._sf_civic_preset_meta)
+    actual_sql: select coalesce(sum(source_row_count), 0) from sf_civic_core.fct_city_employee_compensation
+  - name: compensation_job_assignments
+    models: [fct_city_employee_compensation]
+    expected_sql: |-
+      select coalesce(sum(cast(job_assignment_count as bigint)), 0) from sf_civic_raw.raw_employee_compensation_agg
+      where concat(cast(fiscal_year as varchar), '-06-30') <= (select coalesce(nullif(max(as_of_date), ''), '2099-12-31') from sf_civic_raw._sf_civic_preset_meta)
+    actual_sql: select coalesce(sum(job_assignment_count), 0) from sf_civic_core.fct_city_employee_compensation
+  - name: mart_spending_budget_total
+    models: [legacy_mart_finance_department_year]
+    expected_sql: |-
+      select coalesce(sum(cast(budget as decimal(18,2))), 0) from sf_civic_raw.raw_city_budget
+      where revenue_or_spending = 'Spending' and fund_type_code not in ('AGNCY_FUNDS', 'CMPNT_UNTS', 'INVEST_TRST_FUND', 'PSN_OTHR_EMP_BEN', 'PVT_PURPS_TRST')
+        and concat(cast(fiscal_year as varchar), '-06-30') <= (select coalesce(nullif(max(as_of_date), ''), '2099-12-31') from sf_civic_raw._sf_civic_preset_meta)
+    actual_sql: select coalesce(sum(spending_budget), 0) from sf_civic_marts.legacy_mart_finance_department_year
+  - name: mart_compensation_total
+    models: [legacy_mart_finance_department_year]
+    expected_sql: |-
+      select coalesce(sum(cast(total_compensation as decimal(18,2))), 0) from sf_civic_raw.raw_employee_compensation_agg
+      where concat(cast(fiscal_year as varchar), '-06-30') <= (select coalesce(nullif(max(as_of_date), ''), '2099-12-31') from sf_civic_raw._sf_civic_preset_meta)
+    actual_sql: select coalesce(sum(total_compensation), 0) from sf_civic_marts.legacy_mart_finance_department_year
+  - name: department_members
+    models: [dim_city_department]
+    expected_sql: |-
+      select count(*) from (
+        select department_code from sf_civic_raw.raw_city_budget
+        where concat(cast(cast(fiscal_year as integer) - 1 as varchar), '-07-01') <= (select coalesce(nullif(max(as_of_date), ''), '2099-12-31') from sf_civic_raw._sf_civic_preset_meta)
+        union distinct
+        select department_code from sf_civic_raw.raw_city_spending_revenue
+        where concat(cast(fiscal_year as varchar), '-06-30') <= (select coalesce(nullif(max(as_of_date), ''), '2099-12-31') from sf_civic_raw._sf_civic_preset_meta)
+        union distinct
+        select department_code from sf_civic_raw.raw_vendor_payments_monthly
+        where concat(cast(cast(fiscal_year as integer) - 1 as varchar), '-07-01') <= (select coalesce(nullif(max(as_of_date), ''), '2099-12-31') from sf_civic_raw._sf_civic_preset_meta)
+          and voucher_month < (select substr(cast(cast(coalesce(nullif(max(as_of_date), ''), '2099-12-31') as date) + 1 as varchar), 1, 7) from sf_civic_raw._sf_civic_preset_meta)
+        union distinct
+        select department_code from sf_civic_raw.raw_employee_compensation_agg
+        where concat(cast(fiscal_year as varchar), '-06-30') <= (select coalesce(nullif(max(as_of_date), ''), '2099-12-31') from sf_civic_raw._sf_civic_preset_meta)
+      ) as codes
+    actual_sql: select count(*) from sf_civic_core.dim_city_department
+
+# Promote ratios with a floating-point constant. A cast on SUM itself would
+# reject the NULL totals returned by ClickHouse before a fiscal year closes.
+metric_checks:
+  - metrics: [spending_budget_usd, revenue_budget_usd]
+    models: [fct_city_budget]
+    kinds: [dec, dec]
+    sql: |-
+      select fiscal_year, sum(case when revenue_or_spending = 'Spending' then budget_amount else 0 end), sum(case when revenue_or_spending = 'Revenue' then budget_amount else 0 end)
+      from sf_civic_core.fct_city_budget group by fiscal_year
+    group_by: [fiscal_day__fiscal_year]
+  - metrics: [actual_spending_usd, actual_revenue_usd, negative_spending_lines_usd, departments_with_spending]
+    models: [fct_city_spending_revenue]
+    kinds: [dec, dec, dec, int]
+    sql: |-
+      select fiscal_year, sum(case when revenue_or_spending = 'Spending' then amount else 0 end), sum(case when revenue_or_spending = 'Revenue' then amount else 0 end),
+        sum(case when revenue_or_spending = 'Spending' and amount < 0 then amount else 0 end),
+        count(distinct case when revenue_or_spending = 'Spending' and amount <> 0 then department_code end)
+      from sf_civic_core.fct_city_spending_revenue group by fiscal_year
+    group_by: [fiscal_day__fiscal_year]
+  - metrics: [compared_spending_budget_usd, compared_spending_actual_usd, compared_revenue_budget_usd, compared_revenue_actual_usd, spending_budget_variance_usd, spending_budget_utilization]
+    models: [fct_city_budget_vs_actual, fct_city_budget, fct_city_spending_revenue, dim_city_fund]
+    kinds: [dec, dec, dec, dec, dec, float]
+    sql: |-
+      select fiscal_year, sum(case when revenue_or_spending = 'Spending' then budget else 0 end), sum(case when revenue_or_spending = 'Spending' then actual else 0 end),
+        sum(case when revenue_or_spending = 'Revenue' then budget else 0 end), sum(case when revenue_or_spending = 'Revenue' then actual else 0 end),
+        sum(case when revenue_or_spending = 'Spending' then budget - actual else 0 end),
+        cast(1 as double precision) * sum(case when revenue_or_spending = 'Spending' then actual else 0 end) / nullif(sum(case when revenue_or_spending = 'Spending' then budget else 0 end), 0)
+      from (
+        select b.fiscal_year, b.department_code, b.revenue_or_spending, b.budget_amount as budget, 0 as actual
+        from sf_civic_core.fct_city_budget b join sf_civic_core.dim_city_fund f on f.fund_code = b.fund_code
+        where concat(cast(b.fiscal_year as varchar), '-06-30') <= (select coalesce(nullif(max(as_of_date), ''), '2099-12-31') from sf_civic_raw._sf_civic_preset_meta)
+          and f.fund_type_code not in ('AGNCY_FUNDS', 'CMPNT_UNTS', 'INVEST_TRST_FUND', 'PSN_OTHR_EMP_BEN', 'PVT_PURPS_TRST')
+        union all
+        select a.fiscal_year, a.department_code, a.revenue_or_spending, 0, a.amount
+        from sf_civic_core.fct_city_spending_revenue a join sf_civic_core.dim_city_fund f on f.fund_code = a.fund_code
+        where f.fund_type_code not in ('AGNCY_FUNDS', 'CMPNT_UNTS', 'INVEST_TRST_FUND', 'PSN_OTHR_EMP_BEN', 'PVT_PURPS_TRST')
+      ) as lines group by fiscal_year
+    group_by: [fiscal_day__fiscal_year]
+  - metrics: [compared_spending_budget_usd, compared_spending_actual_usd, compared_revenue_budget_usd, compared_revenue_actual_usd, spending_budget_variance_usd, spending_budget_utilization]
+    models: [fct_city_budget_vs_actual, fct_city_budget, fct_city_spending_revenue, dim_city_fund]
+    kinds: [dec, dec, dec, dec, dec, float]
+    sql: |-
+      select sum(case when revenue_or_spending = 'Spending' then budget else 0 end), sum(case when revenue_or_spending = 'Spending' then actual else 0 end),
+        sum(case when revenue_or_spending = 'Revenue' then budget else 0 end), sum(case when revenue_or_spending = 'Revenue' then actual else 0 end),
+        sum(case when revenue_or_spending = 'Spending' then budget - actual else 0 end),
+        cast(1 as double precision) * sum(case when revenue_or_spending = 'Spending' then actual else 0 end) / nullif(sum(case when revenue_or_spending = 'Spending' then budget else 0 end), 0)
+      from (
+        select b.fiscal_year, b.department_code, b.revenue_or_spending, b.budget_amount as budget, 0 as actual
+        from sf_civic_core.fct_city_budget b join sf_civic_core.dim_city_fund f on f.fund_code = b.fund_code
+        where concat(cast(b.fiscal_year as varchar), '-06-30') <= (select coalesce(nullif(max(as_of_date), ''), '2099-12-31') from sf_civic_raw._sf_civic_preset_meta)
+          and f.fund_type_code not in ('AGNCY_FUNDS', 'CMPNT_UNTS', 'INVEST_TRST_FUND', 'PSN_OTHR_EMP_BEN', 'PVT_PURPS_TRST')
+        union all
+        select a.fiscal_year, a.department_code, a.revenue_or_spending, 0, a.amount
+        from sf_civic_core.fct_city_spending_revenue a join sf_civic_core.dim_city_fund f on f.fund_code = a.fund_code
+        where f.fund_type_code not in ('AGNCY_FUNDS', 'CMPNT_UNTS', 'INVEST_TRST_FUND', 'PSN_OTHR_EMP_BEN', 'PVT_PURPS_TRST')
+      ) as lines
+  - metrics: [compared_spending_budget_usd, compared_spending_actual_usd, spending_budget_utilization]
+    models: [fct_city_budget_vs_actual, fct_city_budget, fct_city_spending_revenue, dim_city_fund, dim_city_department]
+    kinds: [dec, dec, float]
+    sql: |-
+      select l.fiscal_year, d.department_name, sum(case when revenue_or_spending = 'Spending' then budget else 0 end), sum(case when revenue_or_spending = 'Spending' then actual else 0 end),
+        cast(1 as double precision) * sum(case when revenue_or_spending = 'Spending' then actual else 0 end) / nullif(sum(case when revenue_or_spending = 'Spending' then budget else 0 end), 0)
+      from (
+        select b.fiscal_year, b.department_code, b.revenue_or_spending, b.budget_amount as budget, 0 as actual
+        from sf_civic_core.fct_city_budget b join sf_civic_core.dim_city_fund f on f.fund_code = b.fund_code
+        where concat(cast(b.fiscal_year as varchar), '-06-30') <= (select coalesce(nullif(max(as_of_date), ''), '2099-12-31') from sf_civic_raw._sf_civic_preset_meta)
+          and f.fund_type_code not in ('AGNCY_FUNDS', 'CMPNT_UNTS', 'INVEST_TRST_FUND', 'PSN_OTHR_EMP_BEN', 'PVT_PURPS_TRST')
+        union all
+        select a.fiscal_year, a.department_code, a.revenue_or_spending, 0, a.amount
+        from sf_civic_core.fct_city_spending_revenue a join sf_civic_core.dim_city_fund f on f.fund_code = a.fund_code
+        where f.fund_type_code not in ('AGNCY_FUNDS', 'CMPNT_UNTS', 'INVEST_TRST_FUND', 'PSN_OTHR_EMP_BEN', 'PVT_PURPS_TRST')
+      ) as l left join sf_civic_core.dim_city_department d on d.department_code = l.department_code
+      group by l.fiscal_year, d.department_name
+    group_by: [fiscal_day__fiscal_year, city_department__department_name]
+  - metrics: [vendor_paid_usd, vendor_pending_usd, vendor_retainage_usd, vendor_credits_usd, vendor_nonprofit_paid_usd, vendor_contract_paid_usd, voucher_lines, vendors_in_largest_group, vendor_nonprofit_share, vendor_contract_share]
+    models: [fct_city_vendor_payments]
+    kinds: [dec, dec, dec, dec, dec, dec, int, int, float, float]
+    sql: |-
+      select fiscal_year, sum(paid_amount), sum(pending_amount), sum(pending_retainage_amount), sum(credit_amount),
+        sum(nonprofit_paid_amount), sum(contract_paid_amount), sum(voucher_line_count), max(vendor_count),
+        cast(1 as double precision) * sum(nonprofit_paid_amount) / nullif(sum(paid_amount), 0),
+        cast(1 as double precision) * sum(contract_paid_amount) / nullif(sum(paid_amount), 0)
+      from sf_civic_core.fct_city_vendor_payments group by fiscal_year
+    group_by: [fiscal_day__fiscal_year]
+  - metrics: [vendor_spending_paid_usd, vendor_spending_nonprofit_paid_usd]
+    models: [fct_city_vendor_payments, dim_city_character, dim_city_fund]
+    kinds: [dec, dec]
+    sql: |-
+      select v.fiscal_year, sum(v.paid_amount), sum(v.nonprofit_paid_amount)
+      from sf_civic_core.fct_city_vendor_payments v
+      join sf_civic_core.dim_city_character c on c.character_code = v.character_code
+      join sf_civic_core.dim_city_fund f on f.fund_code = v.fund_code
+      where c.account_side = 'Spending' and f.fund_type_code not in ('AGNCY_FUNDS', 'CMPNT_UNTS', 'INVEST_TRST_FUND', 'PSN_OTHR_EMP_BEN', 'PVT_PURPS_TRST')
+      group by v.fiscal_year
+    group_by: [fiscal_day__fiscal_year]
+  - metrics: [vendor_paid_usd, vendor_nonprofit_share]
+    models: [fct_city_vendor_payments, dim_city_fund]
+    kinds: [dec, float]
+    sql: |-
+      select v.fiscal_year, f.fund_type_name, sum(v.paid_amount), cast(1 as double precision) * sum(v.nonprofit_paid_amount) / nullif(sum(v.paid_amount), 0)
+      from sf_civic_core.fct_city_vendor_payments v left join sf_civic_core.dim_city_fund f on f.fund_code = v.fund_code
+      group by v.fiscal_year, f.fund_type_name
+    group_by: [fiscal_day__fiscal_year, city_fund__fund_type_name]
+  - metrics: [salaries_usd, overtime_usd, total_salary_usd, total_benefits_usd, total_compensation_usd, paid_hours, job_assignment_years, overtime_share_of_salary, compensation_per_job_assignment]
+    models: [fct_city_employee_compensation]
+    kinds: [dec, dec, dec, dec, dec, dec, int, float, float]
+    sql: |-
+      select fiscal_year, sum(salaries), sum(overtime), sum(total_salary), sum(total_benefits), sum(total_compensation), sum(hours), sum(job_assignment_count),
+        cast(1 as double precision) * sum(overtime) / nullif(sum(total_salary), 0),
+        cast(1 as double precision) * sum(total_compensation) / nullif(sum(job_assignment_count), 0)
+      from sf_civic_core.fct_city_employee_compensation group by fiscal_year
+    group_by: [fiscal_day__fiscal_year]
+  - metrics: [total_compensation_usd, job_assignment_years, compensation_per_job_assignment]
+    models: [fct_city_employee_compensation]
+    kinds: [dec, int, float]
+    sql: |-
+      select sum(total_compensation), sum(job_assignment_count), cast(1 as double precision) * sum(total_compensation) / nullif(sum(job_assignment_count), 0)
+      from sf_civic_core.fct_city_employee_compensation
+  - metrics: [job_assignments]
+    models: [fct_city_employee_compensation]
+    kinds: [int]
+    sql: |-
+      select sum(job_assignment_count) from sf_civic_core.fct_city_employee_compensation
+      where fiscal_year = (select max(fiscal_year) from sf_civic_core.fct_city_employee_compensation)
+  - metrics: [job_assignments]
+    models: [fct_city_employee_compensation]
+    kinds: [int]
+    sql: |-
+      select s.date_day, sum(e.job_assignment_count)
+      from sf_civic_core.dim_time_spine s
+      join sf_civic_core.fct_city_employee_compensation e on e.fiscal_year = s.calendar_year
+      where s.calendar_month = 1 and s.day_of_month = 1
+      group by s.date_day
+    group_by: [metric_time__year]
+  - metrics: [cumulative_actual_spending_usd]
+    models: [fct_city_spending_revenue]
+    kinds: [dec]
+    sql: |-
+      select s.date_day, sum(y.spending)
+      from sf_civic_core.dim_time_spine s
+      join (select fiscal_year, sum(case when revenue_or_spending = 'Spending' then amount else 0 end) as spending
+        from sf_civic_core.fct_city_spending_revenue group by fiscal_year) as y
+        on y.fiscal_year <= s.calendar_year
+      where s.calendar_month = 1 and s.day_of_month = 1
+      group by s.date_day
+    group_by: [metric_time__year]
+  - metrics: [actual_spending_prior_year_usd]
+    models: [fct_city_spending_revenue]
+    kinds: [dec]
+    sql: |-
+      select s.date_day, y.spending
+      from sf_civic_core.dim_time_spine s
+      join (select fiscal_year, sum(case when revenue_or_spending = 'Spending' then amount else 0 end) as spending
+        from sf_civic_core.fct_city_spending_revenue group by fiscal_year) as y
+        on y.fiscal_year = s.calendar_year - 1
+      where s.calendar_month = 1 and s.day_of_month = 1
+    group_by: [metric_time__year]
+  - metrics: [actual_spending_yoy_change_usd]
+    models: [fct_city_spending_revenue]
+    kinds: [dec]
+    sql: |-
+      select s.date_day, c.spending - p.spending
+      from sf_civic_core.dim_time_spine s
+      left join (select fiscal_year, sum(case when revenue_or_spending = 'Spending' then amount else 0 end) as spending
+        from sf_civic_core.fct_city_spending_revenue group by fiscal_year) as c
+        on c.fiscal_year = s.calendar_year
+      left join (select fiscal_year, sum(case when revenue_or_spending = 'Spending' then amount else 0 end) as spending
+        from sf_civic_core.fct_city_spending_revenue group by fiscal_year) as p
+        on p.fiscal_year = s.calendar_year - 1
+      where s.calendar_month = 1 and s.day_of_month = 1
+        and (c.fiscal_year is not null or p.fiscal_year is not null)
+    group_by: [metric_time__year]
+  - metrics: [compared_spending_budget_usd, compared_spending_actual_usd, spending_budget_variance_usd, compared_revenue_budget_usd, compared_revenue_actual_usd, vendor_spending_paid_usd, vendor_spending_nonprofit_paid_usd, total_salary_usd, overtime_usd, total_compensation_usd]
+    models: [legacy_mart_finance_department_year]
+    kinds: [dec, dec, dec, dec, dec, dec, dec, dec, dec, dec]
+    sql: |-
+      select fiscal_year, department_code, department_name, organization_group_name,
+        spending_budget, spending_actual, spending_remaining, revenue_budget, revenue_actual,
+        vendor_paid_on_spending, nonprofit_paid_on_spending, total_salary, overtime, total_compensation
+      from sf_civic_marts.legacy_mart_finance_department_year
+    group_by: [fiscal_day__fiscal_year, city_department, city_department__department_name, city_department__organization_group_name]

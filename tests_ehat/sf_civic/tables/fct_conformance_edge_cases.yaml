@@ -1,0 +1,22 @@
+# Events for the business in dim_conformance_scd2. event_3's business has no row there.
+table_snapshot:
+  table_name: fct_conformance_edge_cases
+  column_definitions:
+    - name: edge_event_id
+      type: STRING
+    - name: biz_key
+      type: STRING
+    - name: event_date
+      type: TIME
+    - name: tenant_id
+      type: STRING
+    - name: label_text
+      type: STRING
+    - name: amount_usd
+      type: FLOAT
+    - name: latency_ms
+      type: INT
+  rows:
+    - ["event_1", "biz_a", "2026-01-31", "tenant_south", "O'Brien", "10.0", "100"]
+    - ["event_2", "biz_a", "2026-02-01", "tenant_south", "50% off", "20.0", "300"]
+    - ["event_3", "biz_b", "2026-02-01", "tenant_central", null, "5.0", "200"]

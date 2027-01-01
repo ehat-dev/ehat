@@ -1,0 +1,300 @@
+version: 2
+
+models:
+  - name: legacy_mart_block_safety_daily
+    description: "Legacy Mart #1. Daily multi-fact safety & 311 rollup at `(metric_date, block_cnn, neighborhood_name, precinct_name, tenant_id)` grain combining `fct_traffic_crashes`, `fct_sfpd_incidents`, `fct_311_cases`, and `fct_fire_ems_calls` with block and weather attributes. Parity-tested against core facts by `assert_mart_parity_block_safety`."
+    data_tests:
+      - unique_combination:
+          arguments:
+            combination_of_columns: [metric_date, block_cnn, neighborhood_name, precinct_name, tenant_id]
+    columns:
+      - name: metric_date
+        description: "SF local event date."
+        data_tests: [not_null]
+      - name: block_cnn
+        description: '{{ doc("block_cnn") }} Nullable when the source event could not be snapped to a block.'
+      - name: street_name
+        description: "Street name from `dim_street_blocks`."
+      - name: has_bike_lane
+        description: "Integer boolean (`1`/`0`) from `dim_street_blocks.has_bike_lane`."
+      - name: neighborhood_name
+        description: "SF Analysis Neighborhood (`'Unknown'` when null)."
+        data_tests: [not_null]
+      - name: precinct_name
+        description: "SFPD precinct name (`'UNKNOWN'` when null)."
+        data_tests: [not_null]
+      - name: tenant_id
+        description: '{{ doc("tenant_id") }}'
+        data_tests: [not_null]
+      - name: weather_regime
+        description: "Daily weather regime from `dim_weather_daily`."
+      - name: is_rainy_day
+        description: "One when SFO had at least 2 mm of precipitation, zero below 2 mm and null without a reading."
+      - name: crash_count
+        description: "Count of Vision Zero injury crashes."
+      - name: injuries_total
+        description: "Sum of `number_injured` across crashes."
+      - name: fatalities_total
+        description: "Sum of `number_killed` across crashes."
+      - name: pedestrian_crashes
+        description: "Count of crashes involving a pedestrian."
+      - name: cyclist_crashes
+        description: "Count of crashes involving a cyclist."
+      - name: sfpd_incident_count
+        description: "Distinct `incident_id` count from `fct_sfpd_incidents`."
+      - name: cases_311_opened
+        description: "Count of 311 cases opened."
+      - name: cases_311_closed
+        description: "Count of opened 311 cases closed."
+      - name: sum_resolution_hours
+        description: "Additive numerator: sum of `resolution_hours` across timed closed 311 cases."
+      - name: cnt_resolved_with_hours
+        description: "Additive denominator: count of resolved 311 cases with non-null `resolution_hours`."
+      - name: fire_ems_dispatches
+        description: "Count of Fire/EMS unit dispatches."
+      - name: sum_response_seconds
+        description: "Additive numerator: sum of `response_time_seconds` across timed Fire/EMS dispatches."
+      - name: cnt_response_timed
+        description: "Additive denominator: count of Fire/EMS dispatches with non-null `response_time_seconds`."
+
+  - name: legacy_mart_transit_mobility_daily
+    description: "Legacy Mart #2. Daily transit & mobility rollup at `(metric_date, neighborhood_name, tenant_id)` grain joining `fct_bike_trips`, `fct_parking_transactions`, and `dim_weather_daily`. Parity-tested by `assert_mart_parity_transit_mobility`."
+    data_tests:
+      - unique_combination:
+          arguments:
+            combination_of_columns: [metric_date, neighborhood_name, tenant_id]
+    columns:
+      - name: metric_date
+        description: "SF local event date."
+        data_tests: [not_null]
+      - name: neighborhood_name
+        description: "SF Analysis Neighborhood (`'Unknown'` when null)."
+        data_tests: [not_null]
+      - name: tenant_id
+        description: '{{ doc("tenant_id") }}'
+        data_tests: [not_null]
+      - name: weather_regime
+        description: "Daily weather regime from `dim_weather_daily`."
+      - name: is_rainy_day
+        description: "One when SFO had at least 2 mm of precipitation, zero below 2 mm and null without a reading."
+      - name: precipitation_mm
+        description: "Daily precipitation in millimeters, null without a reading."
+      - name: bike_ride_count
+        description: "Count of Bay Wheels rides starting in this neighborhood."
+      - name: electric_bike_rides
+        description: "Count of electric Bay Wheels rides."
+      - name: electric_bike_share
+        description: "Ratio `electric_bike_rides / bike_ride_count` (null when 0 rides)."
+      - name: member_bike_rides
+        description: "Count of rides taken by Bay Wheels members."
+      - name: bike_duration_seconds_sum
+        description: "Sum of trip `duration_seconds`."
+      - name: parking_txn_count
+        description: "Count of SFMTA parking meter transactions."
+      - name: parking_revenue_usd
+        description: "Sum of `gross_paid_usd` parking meter revenue."
+      - name: parking_paid_minutes_sum
+        description: "Sum of `paid_minutes`."
+
+  - name: legacy_mart_311_sla_weekly
+    description: "Legacy Mart #3 (corresponds to `sq_311_sla_weekly`). Monday-anchored weekly SF 311 SLA rollup at `(metric_week, neighborhood_name, precinct_name, tenant_id)` grain with calendar-bounded 4-week rolling case opens (`metric_week - 21 days .. metric_week`) to test cross-month weeks and late-closing 311 updates."
+    data_tests:
+      - unique_combination:
+          arguments:
+            combination_of_columns: [metric_week, neighborhood_name, precinct_name, tenant_id]
+    columns:
+      - name: metric_week
+        description: "Monday-anchored week start date (`trunc_week(opened_date)`)."
+        data_tests: [not_null]
+      - name: neighborhood_name
+        description: "SF Analysis Neighborhood (`'Unknown'` when null)."
+        data_tests: [not_null]
+      - name: precinct_name
+        description: "SFPD precinct (`'UNKNOWN'` when null)."
+        data_tests: [not_null]
+      - name: tenant_id
+        description: '{{ doc("tenant_id") }}'
+        data_tests: [not_null]
+      - name: cases_opened
+        description: "Weekly count of 311 cases opened."
+      - name: cases_closed
+        description: "Count of those cases closed."
+      - name: closure_rate
+        description: "Ratio `cases_closed / cases_opened`."
+      - name: avg_resolution_hours
+        description: "Mean hours from open to close across resolved timed cases."
+      - name: rolling_4w_cases_opened
+        description: "Calendar-bounded 4-week trailing sum of `cases_opened` (`metric_week - 21 days` through `metric_week`)."
+
+  - name: legacy_mart_open_backlog_monthly
+    description: "Legacy Mart #4 (corresponds to `sq_311_open_backlog_monthly`). Semi-additive month-end snapshot at `(metric_month, neighborhood_name, tenant_id)` grain pairing `fct_311_open_backlog` at `max(snapshot_date)` per month with point-in-time active SCD2 businesses from `dim_businesses_scd2`."
+    data_tests:
+      - unique_combination:
+          arguments:
+            combination_of_columns: [metric_month, neighborhood_name, tenant_id]
+    columns:
+      - name: metric_month
+        description: "First day of calendar month (`trunc_month(snapshot_date)`)."
+        data_tests: [not_null]
+      - name: month_end_date
+        description: "Actual latest `snapshot_date` available within `metric_month`."
+        data_tests: [not_null]
+      - name: neighborhood_id
+        description: "Surrogate FK to `dim_neighborhoods.neighborhood_id` (nullable when `neighborhood_name = 'Unknown'`)."
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_neighborhoods')
+                field: neighborhood_id
+      - name: neighborhood_name
+        description: "SF Analysis Neighborhood (`'Unknown'` when null)."
+        data_tests: [not_null]
+      - name: tenant_id
+        description: '{{ doc("tenant_id") }}'
+        data_tests: [not_null]
+      - name: ending_open_311_cases
+        description: "Semi-additive count of open 311 cases as of `month_end_date`."
+      - name: ending_active_businesses
+        description: "Point-in-time count of active registered businesses in `dim_businesses_scd2` on `month_end_date` (`valid_from <= month_end_date`, `valid_to is null or > month_end_date`, and not admin-closed when open-ended)."
+
+  - name: legacy_mart_crashes_enriched
+    description: "Legacy Mart #5. Wide crash-grain denormalized table joining `fct_traffic_crashes` with `dim_intersections` signal/APS flags, `dim_street_blocks` bike-lane/meter density, `dim_muni_stops` block counts, and `dim_weather_daily`."
+    columns:
+      - name: crash_id
+        description: "Unique Vision Zero crash ID (primary key)."
+        data_tests: [unique, not_null]
+      - name: case_id
+        description: "SFPD/SWITRS collision case ID."
+      - name: collision_ts
+        description: '{{ doc("utc_timestamp") }} Collision timestamp.'
+      - name: collision_date
+        description: "SF local collision date."
+        data_tests: [not_null]
+      - name: tenant_id
+        description: '{{ doc("tenant_id") }}'
+        data_tests: [not_null]
+      - name: intersection_cnn
+        description: '{{ doc("intersection_cnn") }}'
+      - name: intersection_name
+        description: "Intersection display name from `dim_intersections`."
+      - name: has_traffic_signal
+        description: "Integer boolean (`1`/`0`): intersection has an SFMTA signal."
+      - name: has_ped_signal
+        description: "Integer boolean (`1`/`0`): intersection has pedestrian signal heads."
+      - name: has_accessible_ped_signal
+        description: "Integer boolean (`1`/`0`): intersection has APS."
+      - name: block_cnn
+        description: '{{ doc("block_cnn") }}'
+      - name: street_name
+        description: "Street name from `dim_street_blocks`."
+      - name: street_class_code
+        description: "Street functional class code."
+      - name: has_bike_lane
+        description: "Integer boolean (`1`/`0`): block has any bike facility."
+      - name: has_protected_bike_lane
+        description: "Integer boolean (`1`/`0`): block has Class IV or Class I bikeway."
+      - name: parking_meter_count
+        description: "Count of parking meters on the block."
+      - name: muni_stop_count
+        description: "Count of Muni transit stops snapped to the block."
+      - name: neighborhood_name
+        description: '{{ doc("neighborhood_name") }}'
+      - name: precinct_name
+        description: '{{ doc("precinct_name") }}'
+      - name: supervisor_district_num
+        description: '{{ doc("supervisor_district_num") }}'
+      - name: weather_regime
+        description: "Daily weather regime from `dim_weather_daily`."
+      - name: is_rainy_day
+        description: "One when SFO had at least 2 mm of precipitation, zero below 2 mm and null without a reading."
+      - name: precipitation_mm
+        description: "Daily precipitation in millimeters, null without a reading."
+      - name: collision_severity
+        description: "Injury severity label."
+      - name: number_injured
+        description: "Injured person count."
+      - name: number_killed
+        description: "Fatality count."
+      - name: is_fatal_crash
+        description: "Integer boolean (`1`/`0`): fatal collision flag."
+      - name: involves_pedestrian
+        description: "Integer boolean (`1`/`0`): pedestrian involvement flag."
+      - name: involves_cyclist
+        description: "Integer boolean (`1`/`0`): cyclist involvement flag."
+      - name: collision_type
+        description: "Collision maneuver type."
+      - name: party1_type
+        description: "Primary party transport mode."
+      - name: party2_type
+        description: "Secondary party transport mode."
+      - name: lighting_condition
+        description: "Ambient lighting condition."
+
+  - name: legacy_mart_permit_conversion
+    description: "Legacy Mart #6. Monthly building permit filed -> issued 30-day conversion funnel at `(filed_month, neighborhood_name, tenant_id)` grain."
+    data_tests:
+      - unique_combination:
+          arguments:
+            combination_of_columns: [filed_month, neighborhood_name, tenant_id]
+    columns:
+      - name: filed_month
+        description: "First day of calendar month permit was filed (`trunc_month(filed_date)`)."
+        data_tests: [not_null]
+      - name: neighborhood_name
+        description: "SF Analysis Neighborhood (`'Unknown'` when null)."
+        data_tests: [not_null]
+      - name: tenant_id
+        description: '{{ doc("tenant_id") }}'
+        data_tests: [not_null]
+      - name: permits_filed
+        description: "Count of permits filed in `filed_month`."
+      - name: permits_issued_ever
+        description: "Count of filed permits issued on any date."
+      - name: permits_issued_within_30d
+        description: "Count of filed permits issued within 30 calendar days of `filed_date`."
+      - name: conversion_rate_30d
+        description: "Ratio `permits_issued_within_30d / permits_filed`."
+      - name: total_estimated_cost_usd
+        description: "Sum of initial `estimated_cost_usd`."
+      - name: total_effective_cost_usd
+        description: "Sum of `effective_cost_usd` (revised if > 0 else estimated)."
+      - name: net_new_housing_units
+        description: "Sum of `net_new_units`."
+
+  - name: exec_city_pulse_weekly
+    description: "Downstream executive view (`sf_civic_marts.exec_city_pulse_weekly`) consumed by exposure `sf_civic_executive_pulse_dashboard`. Pre-aggregates `legacy_mart_block_safety_daily` and `legacy_mart_transit_mobility_daily` independently to `(report_week, neighborhood_name, tenant_id)` before joining to prove zero-breakage, zero-fanout downstream migration. Parity-tested by `assert_mart_parity_exec_pulse`."
+    data_tests:
+      - unique_combination:
+          arguments:
+            combination_of_columns: [report_week, neighborhood_name, tenant_id]
+    columns:
+      - name: report_week
+        description: "Monday-anchored report week start date (`trunc_week(metric_date)`)."
+        data_tests: [not_null]
+      - name: neighborhood_id
+        description: "Surrogate FK to `dim_neighborhoods.neighborhood_id` (nullable when `neighborhood_name = 'Unknown'`)."
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_neighborhoods')
+                field: neighborhood_id
+      - name: neighborhood_name
+        description: "SF Analysis Neighborhood (`'Unknown'` when null)."
+        data_tests: [not_null]
+      - name: tenant_id
+        description: '{{ doc("tenant_id") }}'
+        data_tests: [not_null]
+      - name: weekly_crashes
+        description: "Weekly sum of Vision Zero injury crashes."
+      - name: weekly_injuries
+        description: "Weekly sum of traffic injuries."
+      - name: weekly_sfpd_incidents
+        description: "Weekly sum of SFPD incident counts (sum of daily distinct incident counts from `legacy_mart_block_safety_daily`)."
+      - name: weekly_311_cases
+        description: "Weekly sum of 311 cases opened."
+      - name: weekly_fire_ems_dispatches
+        description: "Weekly sum of Fire/EMS unit dispatches."
+      - name: weekly_bike_rides
+        description: "Weekly sum of Bay Wheels bike-share rides."
+      - name: weekly_parking_revenue_usd
+        description: "Weekly sum of SFMTA parking meter revenue in USD."

@@ -1,0 +1,132 @@
+version: 2
+models:
+- name: stg_election_precincts
+  description: Typed 2022 election precincts.
+  columns:
+  - name: election_precinct_id
+    description: Four-digit precinct code.
+    data_tests:
+    - unique
+    - not_null
+  - name: supervisor_district_num
+    description: Published supervisor district.
+  - name: neighborhood_name
+    description: Neighborhood name mapped to the warehouse's analysis neighborhoods.
+  - name: published_neighborhood_name
+    description: Neighborhood name as published.
+  - name: historic_neighborhood_name
+    description: Historic neighborhood name.
+  - name: assembly_district_num
+    description: State assembly district.
+  - name: congressional_district_num
+    description: Congressional district.
+  - name: bart_district_num
+    description: BART director district.
+  - name: state_senate_district_num
+    description: State senate district.
+  - name: board_of_equalization_district_num
+    description: State Board of Equalization district.
+- name: stg_ballot_propositions
+  description: Typed ballot measures. Local San Francisco measures only, 1907-11-05 to 2024-03-05, with citywide
+    totals. No precinct or neighborhood results, no turnout, no state or federal measures, no candidate contests,
+    and nothing after March 2024.
+  columns:
+  - name: election_date
+    description: Election date.
+    data_tests:
+    - not_null
+  - name: published_date
+    description: Publication date of the DataSF row.
+  - name: proposition_letter
+    description: Letter or number.
+  - name: source_row_id
+    description: DataSF identifier for one citywide measure, including measures without a proposition letter.
+    data_tests:
+    - not_null
+    - unique
+  - name: pass_fail_code
+    description: Published outcome code.
+  - name: yes_votes
+    description: Citywide yes votes; null when unpublished or not a single number.
+  - name: no_votes
+    description: Citywide no votes; null when unpublished or not a single number.
+  - name: published_threshold
+    description: Published passing threshold.
+  - name: published_kind
+    description: Published measure kind.
+  - name: published_how_placed
+    description: Who placed it.
+- name: stg_street_use_permits
+  description: Typed street-use permit segments. Public Works street and sidewalk permits, mostly construction
+    (excavation and temporary occupancy). They are not events and not street closures. Only permits whose start date falls in the
+    loaded window are present.
+  columns:
+  - name: permit_segment_id
+    description: Permit number and CNN.
+    data_tests:
+    - unique
+    - not_null
+  - name: permit_number
+    description: Permit number.
+    data_tests:
+    - not_null
+  - name: cnn
+    description: Block or intersection network number.
+  - name: permit_type
+    description: Permit type code.
+  - name: permit_status
+    description: Upper-cased current status.
+  - name: approved_date
+    description: Approval date.
+  - name: permit_start_date
+    description: Start date.
+    data_tests:
+    - not_null
+  - name: permit_end_date
+    description: Scheduled end date.
+  - name: zip_code
+    description: ZIP code.
+  - name: neighborhood_name
+    description: Mapped neighborhood name.
+  - name: supervisor_district_num
+    description: Published supervisor district.
+  - name: latitude
+    description: Latitude.
+  - name: longitude
+    description: Longitude.
+- name: stg_earthquakes
+  description: Typed seismic events with the San Francisco calendar date.
+  columns:
+  - name: seismic_event_id
+    description: USGS event id.
+    data_tests:
+    - unique
+    - not_null
+  - name: event_ts
+    description: Origin time (UTC instant).
+    data_tests:
+    - not_null
+  - name: event_date
+    description: Calendar date in America/Los_Angeles.
+    data_tests:
+    - not_null
+  - name: event_type
+    description: Event type.
+    data_tests:
+    - not_null
+  - name: magnitude
+    description: Magnitude.
+  - name: magnitude_type
+    description: Magnitude method.
+  - name: depth_km
+    description: Depth in kilometres.
+  - name: review_status
+    description: Review status.
+  - name: source_network
+    description: Reporting network.
+  - name: place_description
+    description: Published place description.
+  - name: latitude
+    description: Latitude.
+  - name: longitude
+    description: Longitude.

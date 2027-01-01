@@ -1,0 +1,22 @@
+version: 2
+
+models:
+  - name: dim_time_spine_hourly
+    description: "Hourly UTC time spine (default 2023-12-01 00:00:00Z through 2028-12-31 23:00:00Z, configurable via `sf_civic_spine_start`/`sf_civic_spine_end` vars) backing MetricFlow 0.214.0 native `hour`-granularity semantic models and hourly `join_to_timespine` queries across ClickHouse, DuckDB, and Postgres."
+    time_spine:
+      standard_granularity_column: date_hour
+    columns:
+      - name: date_hour
+        description: "Canonical UTC hour timestamp (primary key for MetricFlow `hour` granularity)."
+        granularity: hour
+        data_tests:
+          - unique
+          - not_null
+      - name: date_day
+        description: "UTC calendar date corresponding to `date_hour`."
+        data_tests:
+          - not_null
+      - name: hour_of_day
+        description: "UTC hour of day integer (`0`-`23`)."
+        data_tests:
+          - not_null

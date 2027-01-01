@@ -1,0 +1,139 @@
+semantic_models:
+- name: sfo_airlines
+  description: Published airlines at SFO, the airline shared by passenger and landing metrics.
+  model: ref('dim_sfo_airlines')
+  entities:
+  - name: sfo_airline
+    type: primary
+    expr: airline_name
+  dimensions:
+  - name: airline_name
+    type: categorical
+  - name: airline_iata_code
+    type: categorical
+- name: sfo_markets
+  description: SFO domestic or international market, shared by passenger and landing metrics.
+  model: ref('dim_sfo_markets')
+  entities:
+  - name: sfo_market
+    type: primary
+    expr: geo_summary
+  dimensions:
+  - name: market_name
+    type: categorical
+    expr: geo_summary
+- name: sfo_passengers
+  description: Monthly SFO passengers by airline, region, activity type, terminal and boarding area. Data ended 2026-08 when fetched.
+  model: ref('fct_sfo_passengers')
+  defaults:
+    agg_time_dimension: activity_month
+  entities:
+  - name: sfo_passenger
+    type: primary
+    expr: passenger_row_id
+  - name: sfo_airline
+    type: foreign
+    expr: airline_name
+  - name: sfo_market
+    type: foreign
+    expr: geo_summary
+  - name: fiscal_day
+    type: foreign
+    expr: activity_month
+  - name: city_department
+    type: foreign
+    expr: department_code
+  dimensions:
+  - name: activity_month
+    type: time
+    type_params:
+      time_granularity: month
+  - name: operating_airline
+    type: categorical
+  - name: geo_region
+    type: categorical
+  - name: activity_type_code
+    type: categorical
+  - name: price_category_code
+    type: categorical
+  - name: terminal
+    type: categorical
+  - name: boarding_area
+    type: categorical
+  - name: is_matched_month
+    type: categorical
+  measures:
+  - name: sfo_passenger_sum
+    agg: sum
+    expr: case when activity_type_code != 'Thru / Transit' then passenger_count else 0 end
+  - name: sfo_deplaned_passenger_sum
+    agg: sum
+    expr: case when activity_type_code = 'Deplaned' then passenger_count else 0 end
+  - name: sfo_enplaned_passenger_sum
+    agg: sum
+    expr: case when activity_type_code = 'Enplaned' then passenger_count else 0 end
+  - name: sfo_transit_passenger_sum
+    agg: sum
+    expr: case when activity_type_code = 'Thru / Transit' then passenger_count else 0 end
+  - name: sfo_international_passenger_sum
+    agg: sum
+    expr: case when activity_type_code != 'Thru / Transit' and geo_summary = 'International' then passenger_count else 0 end
+  - name: sfo_low_fare_passenger_sum
+    agg: sum
+    expr: case when activity_type_code != 'Thru / Transit' and price_category_code = 'Low Fare' then passenger_count else 0 end
+  - name: sfo_passenger_airline_distinct
+    agg: count_distinct
+    expr: airline_name
+- name: sfo_landings
+  description: Monthly SFO landings and landed weight by airline, region and aircraft.
+  model: ref('fct_sfo_landings')
+  defaults:
+    agg_time_dimension: activity_month
+  entities:
+  - name: sfo_landing
+    type: primary
+    expr: landing_row_id
+  - name: sfo_airline
+    type: foreign
+    expr: airline_name
+  - name: sfo_market
+    type: foreign
+    expr: geo_summary
+  - name: fiscal_day
+    type: foreign
+    expr: activity_month
+  - name: city_department
+    type: foreign
+    expr: department_code
+  dimensions:
+  - name: activity_month
+    type: time
+    type_params:
+      time_granularity: month
+  - name: operating_airline
+    type: categorical
+  - name: geo_region
+    type: categorical
+  - name: landing_aircraft_type
+    type: categorical
+  - name: aircraft_body_type
+    type: categorical
+  - name: aircraft_manufacturer
+    type: categorical
+  - name: aircraft_model
+    type: categorical
+  - name: is_matched_month
+    type: categorical
+  measures:
+  - name: sfo_landing_sum
+    agg: sum
+    expr: landing_count
+  - name: sfo_passenger_landing_sum
+    agg: sum
+    expr: case when landing_aircraft_type = 'Passenger' then landing_count else 0 end
+  - name: sfo_freighter_landing_sum
+    agg: sum
+    expr: case when landing_aircraft_type = 'Freighter' then landing_count else 0 end
+  - name: sfo_landed_weight_sum
+    agg: sum
+    expr: landed_weight_lb

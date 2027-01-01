@@ -1,0 +1,38 @@
+# Permits. permit_2 is issued more than 30 days after filing, permit_3 never. permit_4 has no place.
+table_snapshot:
+  table_name: fct_building_permits
+  column_definitions:
+    - name: permit_record_id
+      type: STRING
+    - name: parcel_number
+      type: STRING
+    - name: filed_date
+      type: TIME
+    - name: issued_date
+      type: TIME
+    - name: weather_date
+      type: TIME
+    - name: geo_id
+      type: STRING
+    - name: tenant_id
+      type: STRING
+    - name: department_code
+      type: STRING
+    - name: is_issued
+      type: INT
+    - name: is_issued_within_30d
+      type: INT
+    - name: effective_cost_usd
+      type: FLOAT
+    - name: permit_status
+      type: STRING
+    - name: permit_type_desc
+      type: STRING
+    - name: proposed_use
+      type: STRING
+  rows:
+    - ["permit_0", "0001-001", "2025-12-20", "2026-01-10", "2025-12-20", "geo_castro", "tenant_central", "DBI", "1", "1", "1000.0", "issued", "alterations", "apartments"]
+    - ["permit_1", "0001-001", "2026-01-10", "2026-01-20", "2026-01-10", "geo_mission", "tenant_south", "DBI", "1", "1", "200.0", "issued", "alterations", "apartments"]
+    - ["permit_2", "0001-001", "2026-01-15", "2026-03-01", "2026-01-15", "geo_mission", "tenant_south", "DBI", "1", "0", "30.0", "issued", "alterations", "apartments"]
+    - ["permit_3", "0001-001", "2026-02-01", null, "2026-02-01", "geo_castro", "tenant_central", "DBI", "0", "0", "4.0", "filed", "alterations", "apartments"]
+    - ["permit_4", "0001-001", "2026-02-10", "2026-02-10", "2026-02-10", null, "tenant_south", "DBI", "1", "1", "0.5", "issued", "alterations", "apartments"]

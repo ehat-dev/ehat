@@ -1,0 +1,380 @@
+metrics:
+- name: ballot_measures
+  label: Ballot Measures
+  description: Local measures placed on the ballot (withdrawn and unqualified entries excluded). Citywide results
+    for local measures, 1907 to March 2024; no precinct, neighborhood or turnout figures exist.
+  type: simple
+  type_params:
+    measure: ballot_measure_count
+- name: ballot_measures_passed
+  label: Ballot Measures Passed
+  description: Measures whose published outcome is passed. Citywide results for local measures, 1907 to March 2024;
+    no precinct, neighborhood or turnout figures exist.
+  type: simple
+  type_params:
+    measure: ballot_measure_passed_count
+- name: ballot_measures_decided
+  label: Ballot Measures With Recorded Outcome
+  description: Measures published as passed or failed.
+  type: simple
+  type_params:
+    measure: ballot_measure_decided_count
+- name: ballot_measure_pass_rate
+  label: Ballot Measure Pass Rate
+  description: Passed measures over measures with a recorded outcome.
+  type: ratio
+  type_params:
+    numerator: ballot_measures_passed
+    denominator: ballot_measures_decided
+- name: majority_but_failed_measures
+  label: Majority Yes but Failed
+  description: Measures where yes outnumbered no and the measure failed because it needed more than a majority. The
+    nine measures whose published votes and outcome contradict each other are not counted.
+  type: simple
+  type_params:
+    measure: ballot_majority_but_failed_count
+- name: ballot_yes_votes
+  label: Ballot Yes Votes
+  description: Citywide yes votes. Meaningful within one measure; votes summed across measures are not voters. Leaves
+    out the nine measures whose published votes and outcome contradict each other.
+  type: simple
+  type_params:
+    measure: ballot_yes_vote_sum
+- name: ballot_total_votes
+  label: Ballot Votes Cast on Measures
+  description: Citywide yes plus no votes. Not turnout, and not voters when summed across measures. Leaves out the
+    nine measures whose published votes and outcome contradict each other.
+  type: simple
+  type_params:
+    measure: ballot_total_vote_sum
+- name: ballot_yes_vote_share
+  label: Ballot Yes Vote Share
+  description: Yes over yes plus no. Across several measures this pools votes, so larger elections weigh more.
+  type: ratio
+  type_params:
+    numerator: ballot_yes_votes
+    denominator: ballot_total_votes
+- name: median_ballot_yes_share
+  label: Median Yes Share per Measure
+  description: Median of each measure's yes share, weighting every measure equally.
+  type: simple
+  type_params:
+    measure: ballot_yes_share_median
+- name: ballot_elections
+  label: Elections With Local Measures
+  description: Distinct election dates with at least one local measure. Not additive across groups.
+  type: simple
+  type_params:
+    measure: ballot_election_count
+- name: street_permits_started
+  label: Street-Use Permits Started
+  description: Distinct approved permits by scheduled start date. Permits without an approval date and void, cancelled,
+    withdrawn or denied permits are left out. Not additive across neighborhoods. Mostly construction (excavation and
+    temporary occupancy); not events or street closures.
+  type: simple
+  type_params:
+    measure: street_permit_distinct_count
+- name: street_permit_blocks_started
+  label: Permitted Blocks Started
+  description: Approved permit rows, one per permit and street segment or intersection, by scheduled start date. Mostly
+    construction (excavation and temporary occupancy); not events or street closures.
+  type: simple
+  type_params:
+    measure: street_permit_block_sum
+- name: street_permit_rows
+  label: Street Permit Rows
+  description: All permit and CNN rows, including dropped permits and permits without an approval date.
+  type: simple
+  type_params:
+    measure: street_permit_row_count
+- name: dropped_street_permit_blocks
+  label: Dropped Permit Blocks
+  description: Void, cancelled, withdrawn or denied permit rows.
+  type: simple
+  type_params:
+    measure: street_permit_dropped_block_sum
+- name: unapproved_street_permit_blocks
+  label: Permit Blocks Without Approval
+  description: Permit rows that were not dropped but have no approval date, mostly applications still in review.
+  type: simple
+  type_params:
+    measure: street_permit_unapproved_block_sum
+- name: street_permit_drop_rate
+  label: Dropped Permit Row Share
+  description: Share of permit rows that are void, cancelled, withdrawn or denied.
+  type: ratio
+  type_params:
+    numerator: dropped_street_permit_blocks
+    denominator: street_permit_rows
+- name: excavation_permit_blocks
+  label: Excavation Permit Blocks
+  description: Approved excavation permit rows.
+  type: simple
+  type_params:
+    measure: street_permit_excavation_block_sum
+- name: excavation_permit_block_share
+  label: Excavation Share of Permit Blocks
+  description: Approved excavation rows over all approved rows.
+  type: ratio
+  type_params:
+    numerator: excavation_permit_blocks
+    denominator: street_permit_blocks_started
+- name: blocks_per_street_permit
+  label: Blocks per Street Permit
+  description: Permitted rows per distinct permit.
+  type: ratio
+  type_params:
+    numerator: street_permit_blocks_started
+    denominator: street_permits_started
+- name: median_street_permit_duration_days
+  label: Median Scheduled Permit Days
+  description: Median scheduled days (both ends counted) per approved permit row; rows with no usable end date are left
+    out.
+  type: simple
+  type_params:
+    measure: street_permit_duration_median
+- name: p90_street_permit_duration_days
+  label: P90 Scheduled Permit Days
+  description: 90th percentile of scheduled days per approved permit row.
+  type: simple
+  type_params:
+    measure: street_permit_duration_p90
+- name: cumulative_street_permit_blocks
+  label: Cumulative Permitted Blocks
+  description: Running total of permitted blocks from the start of the loaded window. It stays flat on time-spine days
+    after the window.
+  type: cumulative
+  type_params:
+    measure: street_permit_block_sum
+  config:
+    meta:
+      ehat_server:
+        summable: false
+- name: street_permit_blocks_monthly_change
+  label: Permitted Blocks vs Prior Month
+  description: Permitted blocks minus the same measure one month earlier.
+  type: derived
+  type_params:
+    expr: current_blocks - prior_blocks
+    metrics:
+    - name: street_permit_blocks_started
+      alias: current_blocks
+    - name: street_permit_blocks_started
+      alias: prior_blocks
+      offset_window: 1 month
+- name: active_street_permit_blocks
+  label: Permit Blocks in Force
+  description: Approved permit blocks inside their scheduled period on the last loaded day of each period (semi-additive).
+    Permits that started before the loaded window are missing, so the level climbs through the window; do not read
+    the climb as growth. A permit approved after its start date counts from the start date.
+  type: simple
+  type_params:
+    measure: street_permit_active_block_sum
+- name: street_permit_block_days_in_force
+  label: Permit Block-Days in Force
+  description: Sum over loaded days of permit blocks in force. Permits that started before the loaded window are missing,
+    and a permit approved after its start date counts from the start date.
+  type: simple
+  type_params:
+    measure: street_permit_active_block_day_sum
+- name: street_permit_days_with_activity
+  label: Days With a Permit in Force
+  description: Distinct days with at least one permit block in force; days on which the group reads 0 are not counted.
+  type: simple
+  type_params:
+    measure: street_permit_active_day_count
+- name: avg_daily_street_permit_blocks_in_force
+  label: Permit Blocks in Force per Active Day
+  description: Block-days over the days on which the group had at least one permit block in force. Days with none are
+    not in the denominator, so a sparse group reads higher than its calendar-day average.
+  type: ratio
+  type_params:
+    numerator: street_permit_block_days_in_force
+    denominator: street_permit_days_with_activity
+- name: seismic_events
+  label: Seismic Events
+  description: All catalog events, including quarry blasts and explosions. Bay Area box, magnitude 1.0 and above,
+    San Francisco calendar dates.
+  type: simple
+  type_params:
+    measure:
+      name: seismic_event_count
+      fill_nulls_with: 0
+- name: earthquakes
+  label: Earthquakes
+  description: Earthquakes only; quarry blasts and explosions excluded. Bay Area box, magnitude 1.0 and above, San
+    Francisco calendar dates.
+  type: simple
+  type_params:
+    measure: earthquake_count_sum
+- name: blasts_and_explosions
+  label: Quarry Blasts and Explosions
+  description: Catalog events that are not earthquakes. Bay Area box, magnitude 1.0 and above, San Francisco calendar
+    dates.
+  type: simple
+  type_params:
+    measure: non_earthquake_count_sum
+- name: significant_earthquakes
+  label: Earthquakes M3.0+
+  description: 'Earthquakes of magnitude 3.0 and above. Sparse: most periods have none. Bay Area box, magnitude
+    1.0 and above, San Francisco calendar dates.'
+  type: simple
+  type_params:
+    measure: significant_earthquake_sum
+- name: significant_earthquake_share
+  label: M3.0+ Share of Earthquakes
+  description: Earthquakes of magnitude 3.0 and above over all earthquakes.
+  type: ratio
+  type_params:
+    numerator: significant_earthquakes
+    denominator: earthquakes
+- name: max_earthquake_magnitude
+  label: Largest Earthquake Magnitude
+  description: Largest magnitude in the period; empty periods are absent. Magnitude is logarithmic and is never
+    summed or averaged.
+  type: simple
+  type_params:
+    measure: earthquake_magnitude_max
+- name: median_earthquake_magnitude
+  label: Median Earthquake Magnitude
+  description: Median (not mean) magnitude of earthquakes in the period.
+  type: simple
+  type_params:
+    measure: earthquake_magnitude_median
+- name: earthquakes_zero_filled
+  label: Earthquakes (Zero-Filled)
+  description: Earthquake count that reads 0 instead of empty when a combined query returns a period in which none was
+    recorded. Combine it only with metrics of the same loaded window; for a daily series use daily_series_earthquakes.
+  type: simple
+  type_params:
+    measure:
+      name: earthquake_count_sum
+      fill_nulls_with: 0
+- name: earthquakes_on_time_spine
+  label: Earthquakes (Time Spine)
+  description: Earthquake count on every time-spine period. A complete period without earthquakes is 0; a period outside
+    the loaded window is empty, because nothing was loaded for it.
+  type: simple
+  type_params:
+    measure:
+      name: daily_earthquake_sum
+      join_to_timespine: true
+- name: max_earthquake_magnitude_on_time_spine
+  label: Largest Magnitude (Empty Periods Kept)
+  description: Largest magnitude on every time-spine period. Empty (not 0) where no earthquake occurred and outside the
+    loaded window.
+  type: simple
+  type_params:
+    measure:
+      name: earthquake_magnitude_max
+      join_to_timespine: true
+- name: cumulative_earthquakes
+  label: Cumulative Earthquakes
+  description: Running earthquake count from the start of the loaded window; 0 on days before the first earthquake,
+    flat on time-spine days after the window.
+  type: cumulative
+  type_params:
+    measure: daily_earthquake_sum
+  config:
+    meta:
+      ehat_server:
+        summable: false
+- name: earthquakes_trailing_7d
+  label: Earthquakes, Trailing 7 Days
+  description: Earthquakes in the 7 days ending on each day. The first six days of the loaded window cover fewer days,
+    and so do the days after its end.
+  type: cumulative
+  type_params:
+    measure: daily_earthquake_sum
+    cumulative_type_params:
+      window: 7 days
+  config:
+    meta:
+      ehat_server:
+        summable: false
+- name: earthquakes_month_to_date
+  label: Earthquakes, Month to Date
+  description: Earthquakes since the first of the month, or since the window start in the first loaded month; 0 until the
+    first one, and flat after the window until its month ends.
+  type: cumulative
+  type_params:
+    measure: daily_earthquake_sum
+    cumulative_type_params:
+      grain_to_date: month
+  config:
+    meta:
+      ehat_server:
+        summable: false
+- name: earthquakes_monthly_change
+  label: Earthquakes vs Prior Month
+  description: Monthly earthquake count minus the month before. Empty for the first loaded month, which has no loaded
+    month before it.
+  type: derived
+  type_params:
+    expr: current_quakes - prior_quakes
+    metrics:
+    - name: daily_series_earthquakes
+      alias: current_quakes
+    - name: daily_series_earthquakes
+      alias: prior_quakes
+      offset_window: 1 month
+- name: hourly_earthquakes
+  label: Earthquakes (Hourly)
+  description: Earthquakes per UTC hour.
+  type: simple
+  type_params:
+    measure: hourly_earthquake_count_sum
+- name: seismic_days_observed
+  label: Days Observed
+  description: Complete San Francisco calendar days observed before the USGS download.
+  type: simple
+  type_params:
+    measure: seismic_day_count
+- name: quiet_days
+  label: Days Without an Earthquake
+  description: Complete days with no earthquake of magnitude 1.0 or above in the box.
+  type: simple
+  type_params:
+    measure: quiet_day_sum
+- name: quiet_day_share
+  label: Share of Days Without an Earthquake
+  description: Quiet days divided by complete days.
+  type: ratio
+  type_params:
+    numerator: quiet_days
+    denominator: seismic_days_observed
+- name: daily_series_earthquakes
+  label: Earthquakes (Daily Series)
+  description: Earthquake count from the complete-day series, so a day without earthquakes is 0 and a day outside
+    the loaded window is absent.
+  type: simple
+  type_params:
+    measure: daily_earthquake_sum
+- name: daily_series_significant_earthquakes
+  label: Earthquakes M3.0+ (Daily Series)
+  description: Count of earthquakes of magnitude 3.0 and above from the complete-day series; 0 on a loaded day
+    with none.
+  type: simple
+  type_params:
+    measure: daily_significant_earthquake_sum
+- name: peak_daily_earthquakes
+  label: Busiest Day Earthquake Count
+  description: Most earthquakes on one day in the period.
+  type: simple
+  type_params:
+    measure: daily_earthquake_peak
+- name: median_daily_earthquakes
+  label: Median Earthquakes per Day
+  description: Median daily earthquake count, including days with none.
+  type: simple
+  type_params:
+    measure: daily_earthquake_median
+- name: busiest_day_earthquake_share
+  label: Busiest Day Share of Earthquakes
+  description: Share of the period's earthquakes that fell on its busiest day.
+  type: derived
+  type_params:
+    expr: cast(1 as double precision) * peak_daily_earthquakes / nullif(daily_series_earthquakes, 0)
+    metrics:
+    - name: peak_daily_earthquakes
+    - name: daily_series_earthquakes

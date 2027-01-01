@@ -1,0 +1,1160 @@
+# Canonical registry of all raw San Francisco civic & mobility datasets for `sf_civic`.
+# Each source states its own license. Most DataSF sources are PDDL 1.0 (public domain); the exceptions say so.
+# Downloaded on demand into `examples/sf_civic/data/raw/` (gitignored; never committed to git).
+#
+# observed_every_day: the source has a record for every day it covers, so an empty day is missing data.
+# conditional_columns: some records leave these blank, because the value comes from a later event or applies to some
+#   records only. A custom window with up to 14 days of records may have no value at all. Anything longer needs one.
+
+version: 1
+project: sf_civic
+presets:
+  # Bounded Socrata fact date windows use deterministic subsampling predicates with a high
+  # runaway safeguard ceiling (`max_rows_per_fact: 2000000`). Large dimensions (`raw_addresses`,
+  # `raw_businesses`) paginate uncapped to exhaustion (zero tail-truncation bias).
+  dev:
+    description: "Fast local & CI slice (3 months: 2026-07-01..2026-09-30, Q3 and the start of the SF fiscal year)"
+    start_date: "2026-07-01"
+    end_date: "2026-09-30"
+    max_rows_per_fact: 2000000
+    baywheels_months: ["202607", "202608", "202609"]
+    max_bike_rows_per_month: 15000
+  medium:
+    description: "15-month multi-year slice (2024-01-01..2025-03-31, includes 2024 leap year + all 15 months & seasonal cycles)"
+    start_date: "2024-01-01"
+    end_date: "2025-03-31"
+    max_rows_per_fact: 2000000
+    baywheels_months:
+      - "202401"
+      - "202402"
+      - "202403"
+      - "202404"
+      - "202405"
+      - "202406"
+      - "202407"
+      - "202408"
+      - "202409"
+      - "202410"
+      - "202411"
+      - "202412"
+      - "202501"
+      - "202502"
+      - "202503"
+    max_bike_rows_per_month: 25000
+  full:
+    description: "Full 2-year scale warehouse slice (2024-01-01..2025-12-31) for ClickHouse rollup & FinOps benchmarks"
+    start_date: "2024-01-01"
+    end_date: "2025-12-31"
+    max_rows_per_fact: 2000000
+    baywheels_months:
+      - "202401"
+      - "202402"
+      - "202403"
+      - "202404"
+      - "202405"
+      - "202406"
+      - "202407"
+      - "202408"
+      - "202409"
+      - "202410"
+      - "202411"
+      - "202412"
+      - "202501"
+      - "202502"
+      - "202503"
+      - "202504"
+      - "202505"
+      - "202506"
+      - "202507"
+      - "202508"
+      - "202509"
+      - "202510"
+      - "202511"
+      - "202512"
+    max_bike_rows_per_month: 100000
+  recent:
+    description: "Recent 2026 10-month live civic slice (2026-01-01..2026-10-31, complete monthly coverage of the 20 original datasets, including Feb 28 <-> Mar 31 calendar trap, Vision Zero crashes, Bay Wheels 202601..202610, and NOAA 2026 weather)"
+    start_date: "2026-01-01"
+    end_date: "2026-10-31"
+    max_rows_per_fact: 2000000
+    baywheels_months:
+      - "202601"
+      - "202602"
+      - "202603"
+      - "202604"
+      - "202605"
+      - "202606"
+      - "202607"
+      - "202608"
+      - "202609"
+      - "202610"
+    max_bike_rows_per_month: 15000
+  full_through_2026:
+    description: "Full ~3-year warehouse slice (2024-01-01..2026-10-31, 34 complete months of the 20 original datasets, including 2024 leap year, 2025 full year, and 2026 YTD through latest Vision Zero crash month)"
+    start_date: "2024-01-01"
+    end_date: "2026-10-31"
+    max_rows_per_fact: 2000000
+    baywheels_months:
+      - "202401"
+      - "202402"
+      - "202403"
+      - "202404"
+      - "202405"
+      - "202406"
+      - "202407"
+      - "202408"
+      - "202409"
+      - "202410"
+      - "202411"
+      - "202412"
+      - "202501"
+      - "202502"
+      - "202503"
+      - "202504"
+      - "202505"
+      - "202506"
+      - "202507"
+      - "202508"
+      - "202509"
+      - "202510"
+      - "202511"
+      - "202512"
+      - "202601"
+      - "202602"
+      - "202603"
+      - "202604"
+      - "202605"
+      - "202606"
+      - "202607"
+      - "202608"
+      - "202609"
+      - "202610"
+    max_bike_rows_per_month: 100000
+
+# Named modular test suites — pick a lightweight domain slice for fast smoke/unit tests,
+# or `full` for the complete San Francisco civic warehouse (all sources and packs).
+# You can also pass arbitrary individual sources via `--sources muni,baywheels` etc.
+suites:
+  muni:
+    description: "Ultra-light SFMTA Muni stops & routes + SF street/neighborhood/precinct spine"
+    datasets:
+      - raw_police_precincts
+      - raw_muni_stops
+      - raw_muni_routes
+  baywheels:
+    description: "Lightweight Bay Wheels bike-share + SF weather + street/precinct spine"
+    datasets:
+      - raw_police_precincts
+      - raw_weather_daily
+      - raw_bike_trips
+  transit:
+    description: "SF Transit & Mobility: Muni, Bay Wheels, bike lanes, SFMTA parking, precincts & weather"
+    datasets:
+      - raw_police_precincts
+      - raw_weather_daily
+      - raw_bike_network
+      - raw_muni_stops
+      - raw_muni_routes
+      - raw_parking_meters
+      - raw_parking_transactions
+      - raw_bike_trips
+  safety:
+    description: "SF Public Safety & 311: crashes, SFPD, 311 backlog/SLAs, Fire/EMS, signals, Muni & precincts"
+    datasets:
+      - raw_traffic_signals
+      - raw_addresses
+      - raw_police_precincts
+      - raw_bike_network
+      - raw_muni_stops
+      - raw_weather_daily
+      - raw_traffic_crashes
+      - raw_sfpd_incidents
+      - raw_311_cases
+      - raw_fire_ems_calls
+      - raw_businesses
+  housing:
+    description: "SF Housing & Business: building permits, evictions, precincts & SCD2 registered businesses"
+    datasets:
+      - raw_police_precincts
+      - raw_addresses
+      - raw_businesses
+      - raw_building_permits
+      - raw_evictions
+  elections_events:
+    description: "Election precincts, historical ballot propositions, California election results, street-use permits & Bay Area seismic events, plus the SF geo spine"
+    datasets:
+      - raw_election_precincts
+      - raw_ballot_propositions
+      - raw_ca_election_results
+      - raw_street_use_permits
+      - raw_earthquakes
+  property:
+    description: "SF Property & Land Use: parcel locations, assessment rolls, development and affordable housing pipelines, housing completions + street/precinct spine"
+    datasets:
+      - raw_parcel_locations
+      - raw_property_tax_rolls
+      - raw_development_pipeline
+      - raw_affordable_housing_pipeline
+      - raw_housing_production
+  environment:
+    description: "SFO air traffic and San Francisco street trees + street/precinct spine"
+    datasets:
+      - raw_police_precincts
+      - raw_sfo_passengers
+      - raw_sfo_landings
+      - raw_street_trees
+  bart:
+    description: "BART station-pair trips, station-hour totals and stations + SF street/neighborhood/precinct spine"
+    datasets:
+      - raw_bart_od_hourly
+      - raw_bart_station_hourly
+      - raw_bart_stations
+  finance:
+    description: "City finance: budget, actual spending and revenue, vendor payments and employee compensation"
+    datasets:
+      - raw_city_budget
+      - raw_city_spending_revenue
+      - raw_vendor_payments_monthly
+      - raw_employee_compensation_agg
+  enforcement:
+    description: "Building and street enforcement: DBI inspections, complaints, violations, sampled parking citations, speed cameras and health inspections"
+    datasets:
+      - raw_police_precincts
+      - raw_addresses
+      - raw_building_permits
+      - raw_parking_meters
+      - raw_parking_transactions
+      - raw_traffic_signals
+      - raw_bike_network
+      - raw_traffic_crashes
+      - raw_building_inspections
+      - raw_dbi_complaints
+      - raw_dbi_violations
+      - raw_parking_citations
+      - raw_speed_camera_citations
+      - raw_health_inspections
+  full:
+    description: "Complete San Francisco civic & mobility warehouse: every source and every pack"
+    datasets: all
+
+# Short friendly names accepted by `--sources` (pure name-to-raw mappings; dependencies expanded uniformly)
+source_aliases:
+  muni: [raw_muni_stops, raw_muni_routes]
+  muni_stops: [raw_muni_stops]
+  muni_routes: [raw_muni_routes]
+  baywheels: [raw_bike_trips]
+  bikes: [raw_bike_trips]
+  bike_network: [raw_bike_network]
+  bike_lanes: [raw_bike_network]
+  parking: [raw_parking_meters, raw_parking_transactions]
+  parking_meters: [raw_parking_meters]
+  weather: [raw_weather_daily]
+  crashes: [raw_traffic_crashes]
+  sfpd: [raw_sfpd_incidents]
+  "311": [raw_311_cases]
+  cases_311: [raw_311_cases]
+  fire: [raw_fire_ems_calls]
+  ems: [raw_fire_ems_calls]
+  permits: [raw_building_permits]
+  evictions: [raw_evictions]
+  businesses: [raw_businesses]
+  signals: [raw_traffic_signals]
+  addresses: [raw_addresses]
+  parcels: [raw_parcel_locations]
+  blocks: [raw_street_blocks]
+  neighborhoods: [raw_neighborhoods]
+  precincts: [raw_police_precincts]
+  districts: [raw_supervisor_districts]
+  election_precincts: [raw_election_precincts]
+  ballot_propositions: [raw_ballot_propositions]
+  ca_election_results: [raw_ca_election_results]
+  street_permits: [raw_street_use_permits]
+  earthquakes: [raw_earthquakes]
+
+datasets:
+  # --- Geospatial, Street Graph, Administrative Regions & Transit Dimensions ---
+  raw_street_blocks:
+    kind: socrata
+    dataset_id: "3psu-pn9h"
+    url: "https://data.sf.gov/resource/3psu-pn9h.json"
+    license: "PDDL-1.0"
+    category: dimension
+    primary_key: cnn
+    description: "Every active & retired SF street segment (block between intersections) keyed by CNN with from/to intersection CNNs and address ranges."
+
+  raw_traffic_signals:
+    kind: socrata
+    dataset_id: "ybh5-27n2"
+    url: "https://data.sf.gov/resource/ybh5-27n2.json"
+    license: "PDDL-1.0"
+    category: dimension
+    primary_key: objectid
+    description: "Every signalized intersection in SF keyed by intersection CNN, including pedestrian & accessible pedestrian signals (APS)."
+
+  raw_addresses:
+    kind: socrata
+    dataset_id: "3mea-di5p"
+    url: "https://data.sf.gov/resource/3mea-di5p.json"
+    license: "PDDL-1.0"
+    category: large_dimension
+    primary_key: eas_address_id
+    description: "SF Enterprise Addressing System (EAS) mapping street addresses to block CNN, parcel, neighborhood, and supervisor district."
+
+  raw_neighborhoods:
+    kind: socrata
+    dataset_id: "ajp5-b2md"
+    url: "https://data.sf.gov/resource/ajp5-b2md.json"
+    license: "PDDL-1.0"
+    category: dimension
+    primary_key: nhood
+    description: "41 official SF Analysis Neighborhoods with acreage and square mileage."
+
+  raw_supervisor_districts:
+    kind: socrata
+    dataset_id: "26cr-cadq"
+    url: "https://data.sf.gov/resource/26cr-cadq.json"
+    license: "PDDL-1.0"
+    category: dimension
+    primary_key: supdistpad
+    description: "11 SF Board of Supervisors districts (personal supervisor display name `supname` omitted at ingest)."
+
+  raw_police_precincts:
+    kind: socrata
+    dataset_id: "qgnn-b9vv"
+    url: "https://data.sf.gov/resource/qgnn-b9vv.json"
+    license: "PDDL-1.0"
+    category: dimension
+    primary_key: district
+    description: "10 SFPD Police Districts (precincts) and company codes."
+
+  raw_bike_network:
+    kind: socrata
+    dataset_id: "ygmz-vaxd"
+    url: "https://data.sf.gov/resource/ygmz-vaxd.json"
+    license: "PDDL-1.0"
+    category: dimension
+    primary_key: objectid
+    description: "SFMTA Bike Network linear facilities (Class I-IV, buffered, raised, greenwave, contraflow) keyed by block CNN."
+
+  raw_muni_stops:
+    kind: socrata
+    dataset_id: "i28k-bkz6"
+    url: "https://data.sf.gov/resource/i28k-bkz6.json"
+    license: "PDDL-1.0"
+    category: dimension
+    primary_key: stopid
+    description: "SFMTA Muni transit stops with street/cross-street, coordinates, and accessibility flags."
+
+  raw_muni_routes:
+    kind: socrata
+    dataset_id: "9exe-acju"
+    url: "https://data.sf.gov/resource/9exe-acju.json"
+    license: "PDDL-1.0"
+    category: dimension
+    primary_key: objectid
+    description: "SFMTA Muni simple transit routes and patterns."
+
+  raw_parking_meters:
+    kind: socrata
+    dataset_id: "8vzz-qzz9"
+    url: "https://data.sf.gov/resource/8vzz-qzz9.json"
+    license: "PDDL-1.0"
+    category: dimension
+    primary_key: post_id
+    description: "SFMTA parking meters natively keyed by street_seg_ctrln_id (block CNN) and post_id."
+
+  raw_businesses:
+    kind: socrata
+    dataset_id: "g8m3-pdis"
+    url: "https://data.sf.gov/resource/g8m3-pdis.json"
+    license: "PDDL-1.0"
+    category: large_dimension
+    primary_key: uniqueid
+    conditional_columns: [administratively_closed]
+    description: "SF Registered Business Locations with real SCD2 start/end dates (paginated uncapped; personal ownership_name, mailing_address_1, and dba_name stripped at ingest)."
+
+  raw_weather_daily:
+    kind: noaa_ncei
+    url: "https://www.ncei.noaa.gov/access/services/data/v1"
+    station_id: "USW00023234"
+    license: "US-Government-Works"
+    category: dimension
+    primary_key: weather_date
+    observed_every_day: true
+    description: "Daily NOAA weather observed at SFO Airport (station USW00023234, outside the city): max/min temp, precipitation, fastest 2-minute wind, mean cloud cover. Days are midnight to midnight Pacific Standard Time all year."
+
+  # --- Civic, Safety, Infrastructure & Mobility Fact Tables ---
+  raw_traffic_crashes:
+    kind: socrata
+    dataset_id: "ubvf-ztfx"
+    url: "https://data.sf.gov/resource/ubvf-ztfx.json"
+    license: "PDDL-1.0"
+    category: fact
+    date_column: collision_datetime
+    primary_key: unique_id
+    conditional_columns: [party2_type, party_at_fault]
+    description: "Vision Zero Traffic Crashes Resulting in Injury keyed by intersection CNN (cnn_intrsctn_fkey) with party types, injuries, fatalities."
+
+  raw_sfpd_incidents:
+    kind: socrata
+    dataset_id: "wg3w-h783"
+    url: "https://data.sf.gov/resource/wg3w-h783.json"
+    license: "PDDL-1.0"
+    category: fact
+    date_column: incident_datetime
+    primary_key: row_id
+    observed_every_day: true
+    description: "SFPD Incident Reports keyed by CNN with multi-date incident_datetime vs report_datetime (real late-filed reports)."
+
+  raw_311_cases:
+    kind: socrata
+    dataset_id: "vw6y-z8j6"
+    url: "https://data.sf.gov/resource/vw6y-z8j6.json"
+    license: "PDDL-1.0"
+    category: fact
+    split_by_month: true  # avoid rescanning multi-year ranges on each DataSF page
+    date_column: requested_datetime
+    primary_key: service_request_id
+    observed_every_day: true
+    conditional_columns: [closed_date]
+    description: "SF 311 service requests with requested_datetime, closed_date, and updated_datetime (real late-closing mutations & open backlog)."
+
+  raw_fire_ems_calls:
+    kind: socrata
+    dataset_id: "nuek-vuh3"
+    url: "https://data.sf.gov/resource/nuek-vuh3.json"
+    license: "PDDL-1.0"
+    category: fact
+    date_column: received_dttm
+    primary_key: rowid
+    observed_every_day: true
+    description: "SF Fire & EMS Dispatched Calls with full response SLA timestamps (received -> dispatch -> on_scene -> available)."
+
+  raw_parking_transactions:
+    kind: socrata
+    dataset_id: "imvp-dq3v"
+    url: "https://data.sf.gov/resource/imvp-dq3v.json"
+    license: "PDDL-1.0"
+    category: fact
+    split_by_month: true  # avoid rescanning multi-year ranges on each DataSF page
+    date_column: session_start_dt
+    primary_key: null
+    description: "SFMTA Parking Meter Detailed Revenue Transactions joining to dim_parking_meters -> block CNN."
+
+  raw_building_permits:
+    kind: socrata
+    dataset_id: "i98e-djp9"
+    url: "https://data.sf.gov/resource/i98e-djp9.json"
+    license: "PDDL-1.0"
+    category: fact
+    date_column: filed_date
+    primary_key: record_id
+    conditional_columns: [approved_date, issued_date, last_permit_activity_date, revised_cost, existing_use, proposed_use, existing_units, proposed_units]
+    description: "SF Building Permits with filed -> approved -> issued lifecycle and estimated vs revised cost (no personal contact fields stored)."
+
+  raw_evictions:
+    kind: socrata
+    dataset_id: "5cei-gny5"
+    url: "https://data.sf.gov/resource/5cei-gny5.json"
+    license: "PDDL-1.0"
+    category: fact
+    date_column: file_date
+    primary_key: eviction_id
+    description: "SF Rent Board Eviction Notices by neighborhood, supervisor district, address, and legal ground."
+
+  raw_bike_trips:
+    kind: baywheels_s3
+    bucket_url: "https://s3.amazonaws.com/baywheels-data"
+    license: "Lyft-Bike-License-Agreement (downloaded at test time only; never committed)"
+    category: fact
+    date_column: started_at
+    primary_key: ride_id
+    observed_every_day: true
+    description: "Bay Wheels SF Bay Area bike share trips (classic vs electric bike, member vs casual, start/end station & coordinates)."
+
+  # --- Pack 6: elections and events ---
+  raw_election_precincts:
+    pack: elections_events
+    kind: socrata
+    dataset_id: "d6x4-hefw"
+    url: "https://data.sf.gov/resource/d6x4-hefw.json"
+    license: "PDDL-1.0 (DataSF Terms of Use default; the dataset page states no license)"
+    category: dimension
+    cadence: snapshot
+    primary_key: prec_2022
+    columns: [prec_2022, supe22, neigh22, histnhood, assemb22, cong22, bart22, sen22, boe22, shape_area, the_geom]
+    min_rows: 488  # 95% of the published 2022 precinct map, allowing corrections
+    populated_columns: [prec_2022, supe22, neigh22, histnhood, assemb22, cong22, bart22, sen22, boe22, the_geom]
+    code_columns: [prec_2022]
+    requires: [raw_neighborhoods, raw_supervisor_districts]
+    description: "San Francisco voting precincts defined in 2022, with political districts and MultiPolygon boundaries for matching street blocks and parcels."
+
+  raw_ca_election_results:
+    pack: elections_events
+    kind: ca_sov
+    url: "https://www.sos.ca.gov/elections/prior-elections/statewide-election-results"
+    license: "California state-created public election tallies (https://www.ca.gov/legal/conditions-of-use/). Workbooks fetched at run time, never redistributed."
+    category: dimension
+    cadence: snapshot
+    primary_key: result_id
+    as_of_column: certified_date
+    columns: [result_id, election_date, certified_date, district_type, district_number, district_vintage, contest_code, choice_code, votes, source_file]
+    populated_columns: [result_id, election_date, certified_date, district_type, district_number, district_vintage, contest_code, choice_code, votes, source_file]
+    description: "Certified state election results for San Francisco County and its political districts, March 2024 to November 2026. Statewide contests repeat the county's votes once per district type, so filter to one district_type before adding votes. OPTION_n is a published column position, comparable only within one election and contest."
+    fetch:
+      # Districts that divide San Francisco. Other districts in the workbooks must have zero San Francisco votes.
+      districts:
+        supervisorial: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"]
+        congressional: ["11", "15"]
+        state_senate: ["11"]
+        assembly: ["17", "19"]
+        board_of_equalization: ["2"]
+      elections:
+        - election_date: "2024-03-05"
+          certified_dates: {sov: "2024-04-12", ssov: "2024-06-07"}
+          district_vintage: &map_2022 {county: "2022", supervisorial: "2022", congressional: "2022", state_senate: "2022", assembly: "2022", board_of_equalization: "2022"}
+          workbooks:
+            - {url: "https://elections.cdn.sos.ca.gov/sov/2024-primary/sov/115-state-ballot-measures-formatted.xlsx", county_measures: ["1"]}
+            - url: "https://elections.cdn.sos.ca.gov/sov/2024-primary/sov/csv-all-candidates-updated.xlsx"
+              by_congress:
+                President Democratic: "President - Democratic CD-"
+                President Republican: "President - Republican CD-"
+              # Published office name -> [contest code, ballot positions, write-in records]
+              county_offices:
+                President Democratic: [PRESIDENT_DEMOCRATIC, 8, 6]
+                President Republican: [PRESIDENT_REPUBLICAN, 9, 3]
+                President American Independent: [PRESIDENT_AMERICAN_INDEPENDENT, 1, 1]
+                President Green: [PRESIDENT_GREEN, 1, 3]
+                President Libertarian: [PRESIDENT_LIBERTARIAN, 1, 1]
+                President P and F: [PRESIDENT_P_AND_F, 3, 0]
+                US Senate - 2: [US_SENATE_FULL_TERM, 27, 4]
+                US Senate - 3 Partial/Unexpired Term: [US_SENATE_PARTIAL_TERM, 7, 1]
+            - {url: "https://elections.cdn.sos.ca.gov/sov/2024-primary/ssov/ballot-measure-all.xlsx", propositions: ["1"]}
+            - {url: "https://elections.cdn.sos.ca.gov/sov/2024-primary/ssov/us-senate-by-political-districts-ft.xlsx", contest: US_SENATE_FULL_TERM, options: 27}
+            - {url: "https://elections.cdn.sos.ca.gov/sov/2024-primary/ssov/us-senate-by-political-districts.xlsx", contest: US_SENATE_PARTIAL_TERM, options: 7}
+            - {url: "https://elections.cdn.sos.ca.gov/sov/2024-primary/sov/79-us-rep-congress.xlsx", contest: US_HOUSE, races: {"11": 8, "15": 2}}
+            - {url: "https://elections.cdn.sos.ca.gov/sov/2024-primary/sov/92-state-senators-formatted.xlsx", contest: STATE_SENATE, races: {"11": 4}}
+            - {url: "https://elections.cdn.sos.ca.gov/sov/2024-primary/sov/97-state-assembly-updated.xlsx", contest: STATE_ASSEMBLY, races: {"17": 3, "19": 4}}
+        - election_date: "2024-11-05"
+          certified_dates: {sov: "2024-12-13", ssov: "2025-04-04"}
+          district_vintage: *map_2022
+          workbooks:
+            - {url: "https://elections.cdn.sos.ca.gov/sov/2024-general/sov/59-state-ballot-measures.xlsx", county_measures: ["2", "3", "4", "5", "6", "32", "33", "34", "35", "36"]}
+            - url: "https://elections.cdn.sos.ca.gov/sov/2024-general/sov/csv-all-candidates.xlsx"
+              # Published office name -> [contest code, ballot positions, write-in records]
+              county_offices:
+                President: [PRESIDENT, 6, 1]
+                US Senate - 2: [US_SENATE_FULL_TERM, 2, 0]
+                US Senate - 3 Partial/Unexpired Term: [US_SENATE_PARTIAL_TERM, 2, 0]
+            - {url: "https://elections.cdn.sos.ca.gov/sov/2024-general/ssov/ballot-measure-all.xlsx", propositions: ["2", "3", "4", "5", "6", "32", "33", "34", "35", "36"]}
+            - {url: "https://elections.cdn.sos.ca.gov/sov/2024-general/ssov/pres-by-political-districts.xlsx", contest: PRESIDENT, options: 6}
+            - {url: "https://elections.cdn.sos.ca.gov/sov/2024-general/ssov/us-senate-by-political-districts-ft.xlsx", contest: US_SENATE_FULL_TERM, options: 2}
+            - {url: "https://elections.cdn.sos.ca.gov/sov/2024-general/ssov/us-senate-by-political-districts-pt.xlsx", contest: US_SENATE_PARTIAL_TERM, options: 2}
+            - {url: "https://elections.cdn.sos.ca.gov/sov/2024-general/sov/25-us-rep-congress.xlsx", contest: US_HOUSE, races: {"11": 2, "15": 2}}
+            - {url: "https://elections.cdn.sos.ca.gov/sov/2024-general/sov/37-state-senator.xlsx", contest: STATE_SENATE, races: {"11": 2}}
+            - {url: "https://elections.cdn.sos.ca.gov/sov/2024-general/sov/42-state-assembly.xlsx", contest: STATE_ASSEMBLY, races: {"17": 2, "19": 2}}
+        - election_date: "2025-11-04"
+          certified_dates: {sov: "2025-12-12", ssov: "2025-12-23"}
+          district_vintage: *map_2022
+          workbooks:
+            - {url: "https://elections.cdn.sos.ca.gov/sov/2025-special/sov/10-state-ballot-measure.xlsx", county_measures: ["50"]}
+            - {url: "https://elections.cdn.sos.ca.gov/sov/2025-special/ssov/ballot-measure-all.xlsx", propositions: ["50"]}
+        # Proposition 50 replaced the congressional map from the June 2026 primary on
+        - election_date: "2026-06-02"
+          certified_dates: {sov: "2026-07-10", ssov: "2026-10-31"}
+          district_vintage: &map_2026 {county: "2022", supervisorial: "2022", congressional: "2026", state_senate: "2022", assembly: "2022", board_of_equalization: "2022"}
+          workbooks:
+            - url: "https://elections.cdn.sos.ca.gov/sov/2026-primary/sov/csv-voter-nominated.xlsx"
+              # Published office name -> [contest code, ballot positions, write-in records]
+              county_offices:
+                Governor: [GOVERNOR, 61, 7]
+                Lieutenant Governor: [LIEUTENANT_GOVERNOR, 16, 2]
+                Secretary of State: [SECRETARY_OF_STATE, 4, 0]
+                Controller: [CONTROLLER, 3, 0]
+                Treasurer: [TREASURER, 6, 0]
+                Attorney General: [ATTORNEY_GENERAL, 3, 0]
+                Insurance Commissioner: [INSURANCE_COMMISSIONER, 11, 0]
+                Superintendent of Public Instruction: [SUPERINTENDENT_OF_PUBLIC_INSTRUCTION, 10, 0]
+            - {url: "https://elections.cdn.sos.ca.gov/sov/2026-primary/ssov/gov-by-political-districts.xlsx", contest: GOVERNOR, options: 61}
+            - {url: "https://elections.cdn.sos.ca.gov/sov/2026-primary/sov/73-boe.xlsx", contest: BOARD_OF_EQUALIZATION, races: {"2": 6}}
+            - {url: "https://elections.cdn.sos.ca.gov/sov/2026-primary/sov/76-us-rep.xlsx", contest: US_HOUSE, races: {"11": 12, "15": 5}}
+            - {url: "https://elections.cdn.sos.ca.gov/sov/2026-primary/sov/95-state-assembly.xlsx", contest: STATE_ASSEMBLY, races: {"17": 4, "19": 2}}
+        - election_date: "2026-11-03"
+          certified_dates: {sov: "2026-12-11"}
+          district_vintage: *map_2026
+          workbooks:
+            - {url: "https://elections.cdn.sos.ca.gov/statewide-elections/2026-general/sov/80-state-ballot-measures.xlsx", county_measures: ["1", "2", "3", "4", "5", "37", "38", "39", "40", "41", "42", "43", "44", "45"]}
+            - url: "https://elections.cdn.sos.ca.gov/statewide-elections/2026-general/sov/csv-voter-nominated.xlsx"
+              # Published office name -> [contest code, ballot positions, write-in records]
+              county_offices:
+                Governor: [GOVERNOR, 2, 0]
+                Lieutenant Governor: [LIEUTENANT_GOVERNOR, 2, 0]
+                Secretary of State: [SECRETARY_OF_STATE, 2, 0]
+                Controller: [CONTROLLER, 2, 0]
+                Treasurer: [TREASURER, 2, 0]
+                Attorney General: [ATTORNEY_GENERAL, 2, 0]
+                Insurance Commissioner: [INSURANCE_COMMISSIONER, 2, 0]
+                Superintendent of Public Instruction: [SUPERINTENDENT_OF_PUBLIC_INSTRUCTION, 2, 0]
+            - {url: "https://elections.cdn.sos.ca.gov/statewide-elections/2026-general/sov/41-boe.xlsx", contest: BOARD_OF_EQUALIZATION, races: {"2": 2}}
+            - {url: "https://elections.cdn.sos.ca.gov/statewide-elections/2026-general/sov/43-us-rep.xlsx", contest: US_HOUSE, races: {"11": 2, "15": 2}}
+            - {url: "https://elections.cdn.sos.ca.gov/statewide-elections/2026-general/sov/60-state-assembly.xlsx", contest: STATE_ASSEMBLY, races: {"17": 2, "19": 2}}
+
+  raw_ballot_propositions:
+    pack: elections_events
+    kind: socrata
+    dataset_id: "88s2-6ua9"
+    url: "https://data.sf.gov/resource/88s2-6ua9.json"
+    license: "PDDL-1.0"
+    category: dimension
+    cadence: snapshot
+    primary_key: source_row_id
+    as_of_column: published_at
+    columns: [election_date, published_at, propletter, source_row_id, pass_fail, vote_counts_yes, vote_counts_no, percent_vote_yes, percent_vote_no, percent_required_to_pass, kind, howplaced]
+    select:
+      election_date: "date"
+      published_at: ":updated_at"
+      source_row_id: ":id"
+    order_by: "date,propletter,:id"
+    min_rows: 1898  # 95% of the reference history, allowing corrections
+    populated_columns: [election_date, published_at, propletter, source_row_id, pass_fail, vote_counts_yes, vote_counts_no, percent_vote_yes, percent_required_to_pass, kind, howplaced]
+    forbidden_columns: [proptitle, description, voter_information_pamphlet]
+    description: "Local San Francisco ballot measures 1907 to March 2024 with citywide yes/no votes, threshold and outcome."
+
+  raw_street_use_permits:
+    pack: elections_events
+    kind: socrata
+    dataset_id: "b6tj-gt35"
+    url: "https://data.sf.gov/resource/b6tj-gt35.json"
+    license: "PDDL-1.0"
+    category: fact
+    cadence: daily
+    allow_empty: [custom]
+    date_column: permit_start_date
+    primary_key: unique_identifier
+    columns: [unique_identifier, permit_number, cnn, streetname, cross_street_1, cross_street_2, permit_type, status, approved_date, permit_start_date, permit_end_date, permit_zipcode, curbrampwork, latitude, longitude, analysis_neighborhood, supervisor_district]
+    populated_columns: [unique_identifier, permit_number, cnn, permit_type, status, approved_date, permit_start_date, permit_end_date, permit_zipcode, latitude, longitude, analysis_neighborhood, supervisor_district]
+    conditional_columns: [approved_date, permit_end_date]
+    code_columns: [unique_identifier, permit_number, cnn]
+    forbidden_columns: [agent, agentphone, contact, inspector, planchecker, permit_purpose, permit_address, bpa]
+    requires: [raw_street_blocks, raw_neighborhoods, raw_supervisor_districts, raw_police_precincts]
+    description: "Public Works street and sidewalk permits, mostly construction, one row per permit and street segment or intersection CNN. Not events or closures: Temporary Street Closures (8x25-yybr) is left out because it lists only current and upcoming closures, so past windows cannot be loaded or reproduced."
+
+  raw_earthquakes:
+    pack: elections_events
+    kind: usgs_fdsn
+    url: "https://earthquake.usgs.gov/fdsnws/event/1/query"
+    license: "US-Public-Domain"
+    category: fact
+    cadence: sparse
+    date_column: event_time
+    primary_key: id
+    columns: [id, event_time, updated, latitude, longitude, depth, mag, mag_type, type, status, net, place]
+    populated_columns: [id, event_time, latitude, longitude, depth, mag, mag_type, type, status, place]
+    allow_empty: [custom]
+    code_columns: [id]
+    fetch:
+      params:
+        format: csv
+        minlatitude: 37.2
+        maxlatitude: 38.2
+        minlongitude: -122.9
+        maxlongitude: -121.6
+        minmagnitude: 1.0
+        orderby: time-asc
+        limit: 20000
+      window_timezone: "America/Los_Angeles"
+    description: "Seismic events of magnitude 1.0 and above in a Bay Area box, including quarry blasts and explosions."
+
+  raw_parcel_locations:
+    pack: property
+    requires: [raw_addresses, raw_street_blocks, raw_election_precincts]
+    kind: socrata
+    dataset_id: acdm-wktn
+    url: https://data.sf.gov/resource/acdm-wktn.json
+    license: PDDL-1.0
+    category: dimension
+    cadence: snapshot
+    primary_key: blklot
+    description: "SF Public Works parcel centroids, active and retired. Map lots link condominium parcels that share a footprint. No street addresses or owner fields."
+    columns: [blklot, mapblklot, centroid_latitude, centroid_longitude, supervisor_district, analysis_neighborhood]
+    code_columns: [blklot, mapblklot]
+    populated_columns: [blklot, mapblklot, centroid_latitude, centroid_longitude, supervisor_district, analysis_neighborhood]
+    min_rows: 224752  # 95% of the published 236,582 active and retired parcels
+
+  raw_property_tax_rolls:
+    pack: property
+    requires: [raw_street_blocks, raw_addresses, raw_building_permits, raw_parcel_locations]
+    kind: socrata
+    dataset_id: wv5m-vpq2
+    url: https://data.sf.gov/resource/wv5m-vpq2.json
+    license: PDDL-1.0
+    category: fact
+    cadence: annual
+    date_column: closed_roll_year
+    primary_key: row_id
+    description: SF Assessor secured property tax roll, one row per parcel per roll year (assessed values, characteristics, most recent recorded transfer date; exact address omitted at ingest).
+    columns: [row_id, closed_roll_year, parcel_number, block, lot, use_code, use_definition, property_class_code, property_class_code_definition, year_property_built, number_of_units, number_of_bedrooms, number_of_bathrooms, number_of_stories, property_area, lot_area, zoning_code, construction_type, exemption_code, status_code, misc_exemption_value, homeowner_exemption_value, current_sales_date, assessed_land_value, assessed_improvement_value, assessed_fixtures_value, assessed_personal_property_value, analysis_neighborhood, supervisor_district, data_as_of]
+    preset_where:
+      dev: closed_roll_year in (2024,2025) AND lot like '__6%'
+      medium: closed_roll_year in (2023,2024,2025) AND (lot like '__6%' OR lot like '__3%')
+      full: closed_roll_year between 2021 and 2025
+      recent: closed_roll_year in (2024,2025) AND lot like '__6%'
+      full_through_2026: closed_roll_year between 2021 and 2025
+    forbidden_columns: [property_location]
+    code_columns: [row_id, parcel_number, block, lot, property_class_code, zoning_code]
+    populated_columns: [row_id, closed_roll_year, parcel_number, use_code, use_definition, property_class_code, current_sales_date, assessed_land_value, assessed_improvement_value, assessed_fixtures_value, assessed_personal_property_value, homeowner_exemption_value, misc_exemption_value, number_of_units, property_area, analysis_neighborhood, supervisor_district, block, lot, property_class_code_definition, year_property_built, lot_area, zoning_code, exemption_code]
+
+  raw_development_pipeline:
+    pack: property
+    requires: [raw_street_blocks, raw_parcel_locations]
+    kind: socrata
+    dataset_id: 6jgi-cpb4
+    url: https://data.sf.gov/resource/6jgi-cpb4.json
+    license: CC0-1.0
+    category: dimension
+    cadence: snapshot
+    primary_key: project_key
+    description: SF Planning development pipeline, current quarterly snapshot, one row per planning case or building permit (contact, phone, planner, sponsor, address and free-text descriptions omitted at ingest).
+    columns: [project_key, case_no, bpa_no, blklot, current_status, current_status_date, approved_date_planning, has_approved_entitlement, new_pipeline_units, net_pipeline_units, existing_units, proposed_units, demo_units, completed_new_units, pipeline_affordable_units, bmr_units_ex_low, bmr_units_very_low, bmr_units_low, bmr_units_moderate, aff_estimation_type, affordability_type, bpa_form_no, is_site_permit, legalization, adu, state_density, has_development_agreement, non_residential_total_gsf, non_residential_net_gsf, cienet, mednet, mipsnet, pdrnet, retnet, visitnet, zoning_district, planning_district, nhood41, sd22, latitude, longitude, published_at]
+    select:
+      published_at: ":updated_at"
+      project_key: coalesce(case_no,bpa_no)
+      has_development_agreement: "case(da is null or trim(da)='','0',true,'1')"
+    min_rows: 1824
+    forbidden_columns: [contact, contactph, description_dbi, description_planning, nameaddr, planner, sponsor]
+    code_columns: [project_key, case_no, bpa_no, blklot]
+    populated_columns: [published_at, project_key, blklot, current_status, net_pipeline_units, pipeline_affordable_units, non_residential_net_gsf, adu, has_development_agreement, nhood41, sd22, latitude, longitude, case_no, bpa_no, current_status_date, approved_date_planning, has_approved_entitlement, new_pipeline_units, proposed_units, completed_new_units, state_density, zoning_district]
+
+  raw_affordable_housing_pipeline:
+    pack: property
+    requires: [raw_street_blocks, raw_development_pipeline]
+    kind: socrata
+    dataset_id: aaxw-2cb8
+    url: https://data.sf.gov/resource/aaxw-2cb8.json
+    license: PDDL-1.0
+    category: dimension
+    cadence: snapshot
+    primary_key: project_id
+    description: MOHCD/OCII affordable housing pipeline, current snapshot, one row per project (sponsor, owner, address and project names omitted at ingest; several names are street addresses).
+    columns: [project_id, project_status, construction_status, block, lot, planning_case_number, supervisor_district, city_analysis_neighborhood, lead_agency, general_housing_program, program_area, project_type, housing_tenure, issuance_of_building_permit, issuance_of_first_construction_document, estimated_actual_construction_start_date, estimated_construction_completion, entitlement_approval, total_project_units, mohcd_affordable_units, affordable_percent, sro_units, studio_units, _1bd_units, _2bd_units, _3bd_units, _4bd_units, _5_bd_units, bedroom_type_undeclared, family_units, senior_units, tay_units, homeless_units, losp_units, public_housing_replacement_units, _20_ami, _30_ami, _40_ami, _50_ami, _55_ami, _60_ami, _80_ami, _90_ami, _100_ami, _105_ami, _110_ami, _120_ami, _130_ami, _150_ami, ami_undeclared, latitude, longitude, published_at]
+    select:
+      published_at: ":updated_at"
+    min_rows: 95
+    forbidden_columns: [multiphase_or_multisite_project_name, project_name, planning_entitlements, plannning_approval_address, project_co_sponsor, project_lead_sponsor, project_owner]
+    code_columns: [project_id, block, lot, planning_case_number]
+    populated_columns: [published_at, project_id, project_status, construction_status, block, lot, supervisor_district, city_analysis_neighborhood, total_project_units, mohcd_affordable_units, latitude, longitude, planning_case_number, lead_agency, general_housing_program, project_type, housing_tenure, issuance_of_building_permit, estimated_construction_completion, family_units, senior_units, homeless_units, _20_ami, _30_ami, _40_ami, _50_ami, _55_ami, _60_ami, _80_ami, _90_ami, _100_ami, _105_ami, _110_ami, _120_ami, _130_ami, _150_ami, ami_undeclared]
+
+  raw_housing_production:
+    pack: property
+    requires: [raw_street_blocks, raw_property_tax_rolls]
+    kind: socrata
+    dataset_id: xdht-4php
+    url: https://data.sf.gov/resource/xdht-4php.json
+    license: US-Government-Works
+    category: dimension
+    cadence: snapshot
+    primary_key: source_row_id
+    description: Completed housing units per building permit, 2005 to present, with authorization, issue and completion dates and affordability mix (address and description omitted at ingest; permit labels outside the permit-number format can name a site and are left blank).
+    columns: [source_row_id, project_key, blocklot, ppts_project_id, permit_type, form_no, authorization_date, issued_date, first_completion_date, latest_completion_date, pts_existing_units, pts_proposed_units, proposed_units, net_units, net_units_completed, adu_legalization_units, extremely_low_income, very_low_income, low_income, moderate_income, affordable_units, market_rate, affordable_is_estimate, project_affordability_type, bmr_reporting_year, zoning_district, plan_area, planning_dist, analysis_neighborhood, supervisor_district]
+    select:
+      source_row_id: ":id"
+      # Permit numbers are digits, a few ending in S or _100%. SoQL has no regular expressions: no spaces and no other letter
+      project_key: "case(bpa not like '% %' and upper(replace(bpa,'S',''))=lower(replace(bpa,'S','')),bpa)"
+    min_rows: 6000
+    forbidden_columns: [address, description]
+    code_columns: [source_row_id, project_key, blocklot, ppts_project_id, zoning_district]
+    populated_columns: [source_row_id, project_key, blocklot, issued_date, authorization_date, first_completion_date, latest_completion_date, net_units_completed, affordable_units, market_rate, adu_legalization_units, analysis_neighborhood, supervisor_district, permit_type, net_units, affordable_is_estimate, project_affordability_type]
+
+  # --- Environment pack: SFO air traffic, street trees, air quality ---
+  raw_sfo_passengers:
+    pack: environment
+    kind: socrata
+    dataset_id: rkru-6vcg
+    url: https://data.sf.gov/resource/rkru-6vcg.json
+    license: PDDL-1.0
+    category: fact
+    cadence: monthly
+    allow_empty: [custom]
+    date_column: activity_period_start_date
+    primary_key: [activity_period, operating_airline, published_airline, geo_region, activity_type_code, terminal, boarding_area]
+    description: Monthly SFO passenger counts by operating/published airline, region, activity type, terminal and boarding area.
+    columns: [activity_period, activity_period_start_date, operating_airline, operating_airline_iata_code, published_airline, published_airline_iata_code, geo_summary, geo_region, activity_type_code, price_category_code, terminal, boarding_area, passenger_count]
+    populated_columns: [activity_period, activity_period_start_date, operating_airline, published_airline, published_airline_iata_code, geo_summary, geo_region, activity_type_code, price_category_code, terminal, boarding_area, passenger_count]
+
+  raw_sfo_landings:
+    pack: environment
+    kind: socrata
+    dataset_id: fpux-q53t
+    url: https://data.sf.gov/resource/fpux-q53t.json
+    license: PDDL-1.0
+    category: fact
+    cadence: monthly
+    allow_empty: [custom]
+    date_column: activity_period_start_date
+    primary_key: null
+    description: Monthly SFO aircraft landings and landed weight (lb) by operating/published airline, region and aircraft model.
+    columns: [activity_period, activity_period_start_date, operating_airline, operating_airline_iata_code, published_airline, published_airline_iata_code, geo_summary, geo_region, landing_aircraft_type, aircraft_body_type, aircraft_manufacturer, aircraft_model, landing_count, total_landed_weight]
+    populated_columns: [activity_period, activity_period_start_date, operating_airline, published_airline, published_airline_iata_code, geo_summary, geo_region, landing_aircraft_type, aircraft_body_type, aircraft_manufacturer, aircraft_model, landing_count, total_landed_weight]
+
+  raw_street_trees:
+    pack: environment
+    kind: socrata
+    dataset_id: tkzw-k3nq
+    url: https://data.sf.gov/resource/tkzw-k3nq.json
+    license: PDDL-1.0
+    category: large_dimension
+    cadence: snapshot
+    primary_key: treeid
+    description: Current SF Public Works street tree inventory (overwritten daily, no history) with species, diameter, CNN, neighborhood and district.
+    columns: [treeid, legalstatus, species, siteinfo, planttype, planter, planteddate, mapdbh, dbhrange, plotsize, latitude, longitude, supervisordistrict, analysis_neighborhood, cnn, zip_code]
+    min_rows: 137543
+    forbidden_columns: [description, onstreet, crossstreet]
+    requires: [raw_street_blocks, raw_neighborhoods, raw_supervisor_districts, raw_police_precincts]
+    populated_columns: [treeid, legalstatus, species, siteinfo, planter, planteddate, mapdbh, dbhrange, latitude, longitude, supervisordistrict, analysis_neighborhood, cnn, zip_code]
+    code_columns: [treeid, cnn, plotsize]
+
+  # --- BART pack ---
+  raw_bart_od_hourly:
+    pack: bart
+    kind: bart_od
+    url: https://ridership.bart.gov/data/hourly-od/
+    license: CC-BY (version unstated by BART; downloaded at test time only; never committed)
+    category: fact
+    cadence: hourly
+    observed_every_day: true
+    date_column: exit_date
+    primary_key: od_hour_id
+    requires: [raw_bart_stations]
+    description: BART trips by exit hour, origin and destination station for selected SF station pairs. Exact for every kept pair; not total BART ridership.
+    columns: [od_hour_id, exit_date, exit_hour, service_date, origin_station, destination_station, trip_count]
+    populated_columns: [exit_date, exit_hour, service_date, origin_station, destination_station, trip_count]
+    fetch:
+      index_url: https://ridership.bart.gov/data/hourly-od/index.html
+      file_patterns:
+        through_2024: date-hour-soo-dest-{YYYY}.csv.gz
+        from_2025: '{YYYYMM}_FlatODbyHour.zip'
+        from_2025_provisional: '{YYYYMM}_FlatODbyHour_provisional.zip'
+      header: ['Date', '60 min - Exit', 'Entry Station Four-Letter Code', 'Exit Station Four-Letter Code', '# of Total Exits']
+      preset_rule:
+        dev: (origin_station IN ('EMBR','MONT','POWL','CIVC') AND destination_station IN ('16TH','24TH','GLEN','BALB')) OR (origin_station IN ('16TH','24TH','GLEN','BALB') AND destination_station IN ('EMBR','MONT','POWL','CIVC'))
+        recent: (origin_station IN ('EMBR','MONT','POWL','CIVC') AND destination_station IN ('16TH','24TH','GLEN','BALB')) OR (origin_station IN ('16TH','24TH','GLEN','BALB') AND destination_station IN ('EMBR','MONT','POWL','CIVC'))
+        medium: origin_station IN ('EMBR','MONT','POWL','CIVC','16TH','24TH','GLEN','BALB') AND destination_station IN ('EMBR','MONT','POWL','CIVC','16TH','24TH','GLEN','BALB')
+        full: (origin_station IN ('EMBR','MONT','POWL','CIVC','16TH','24TH','GLEN','BALB') AND destination_station IN ('EMBR','MONT','POWL','CIVC','16TH','24TH','GLEN','BALB','SFIA','12TH')) OR (origin_station IN ('SFIA','12TH') AND destination_station IN ('EMBR','MONT','POWL','CIVC','16TH','24TH','GLEN','BALB'))
+        full_through_2026: (origin_station IN ('EMBR','MONT','POWL','CIVC','16TH','24TH','GLEN','BALB') AND destination_station IN ('EMBR','MONT','POWL','CIVC','16TH','24TH','GLEN','BALB','SFIA','12TH')) OR (origin_station IN ('SFIA','12TH') AND destination_station IN ('EMBR','MONT','POWL','CIVC','16TH','24TH','GLEN','BALB'))
+
+  raw_bart_station_hourly:
+    pack: bart
+    kind: bart_od
+    url: https://ridership.bart.gov/data/hourly-od/
+    license: CC-BY (version unstated by BART; downloaded at test time only; never committed)
+    category: fact
+    cadence: hourly
+    observed_every_day: true
+    date_column: exit_date
+    primary_key: station_hour_id
+    requires: [raw_bart_stations]
+    description: Exact entries and exits per BART station and exit hour, grouped locally from every row of the same files before the pair rule.
+    columns: [station_hour_id, exit_date, exit_hour, service_date, station_code, entries, exits]
+    populated_columns: [exit_date, exit_hour, service_date, station_code, entries, exits]
+    fetch:
+      index_url: https://ridership.bart.gov/data/hourly-od/index.html
+      file_patterns:
+        through_2024: date-hour-soo-dest-{YYYY}.csv.gz
+        from_2025: '{YYYYMM}_FlatODbyHour.zip'
+        from_2025_provisional: '{YYYYMM}_FlatODbyHour_provisional.zip'
+      header: ['Date', '60 min - Exit', 'Entry Station Four-Letter Code', 'Exit Station Four-Letter Code', '# of Total Exits']
+      preset_rule:
+        dev: station_code IN ('EMBR','MONT','POWL','CIVC','16TH','24TH','GLEN','BALB')
+        recent: station_code IN ('EMBR','MONT','POWL','CIVC','16TH','24TH','GLEN','BALB')
+
+  raw_bart_stations:
+    pack: bart
+    kind: bart_stations
+    url: https://www.bart.gov/dev/schedules/google_transit.zip
+    license: BART-Developer-License-Agreement (limited, revocable; downloaded at test time only; never committed)
+    category: dimension
+    cadence: snapshot
+    primary_key: stop_id
+    requires: [raw_street_blocks, raw_neighborhoods, raw_supervisor_districts, raw_police_precincts]
+    description: 50 BART stations; stop_id is the same 4-letter code used in the ridership files. County and SF geography come from an authored seed.
+    columns: [stop_id, stop_name, stop_lat, stop_lon, stop_url]
+    populated_columns: [stop_id, stop_name, stop_lat, stop_lon]
+    fetch:
+      member: stops.txt
+      row_filter: location_type = '1'
+    min_rows: 47
+
+  # --- Source pack: finance (citywide SF Controller data) ---
+
+  raw_city_budget:
+    pack: finance
+    kind: socrata
+    dataset_id: xdgd-c79v
+    url: https://data.sf.gov/resource/xdgd-c79v.json
+    license: PDDL-1.0
+    category: fact
+    cadence: annual
+    primary_key: [fiscal_year, department_code, program_code, sub_object_code, fund_code, fund_category_code]
+    description: SF Annual Appropriation Ordinance budget by fiscal year and chart-of-accounts line (whole dollars; Revenue and Spending).
+    columns: [fiscal_year, revenue_or_spending, organization_group_code, organization_group, department_code, department, program_code, program, character_code, character, object_code, object, sub_object_code, sub_object, fund_type_code, fund_type, fund_code, fund, fund_category_code, fund_category, budget]
+    preset_where:
+      dev: fiscal_year in('2026','2027')
+      medium: fiscal_year in('2024','2025')
+      full: fiscal_year in('2024','2025','2026')
+      recent: fiscal_year in('2026','2027')
+      full_through_2026: fiscal_year in('2024','2025','2026','2027')
+    populated_columns: [fiscal_year, revenue_or_spending, organization_group_code, organization_group, department_code, department, program_code, program, character_code, character, object_code, object, sub_object_code, sub_object, fund_type_code, fund_type, fund_code, fund, fund_category_code, fund_category, budget]
+    # Upstream fills related_govt_unit with Revenue or Spending in every year; staging derives the flag from the fund type
+    forbidden_columns: [related_govt_unit]
+    min_rows: 20000
+
+  raw_city_spending_revenue:
+    pack: finance
+    kind: socrata
+    dataset_id: bpnb-jwfb
+    url: https://data.sf.gov/resource/bpnb-jwfb.json
+    license: PDDL-1.0
+    category: fact
+    cadence: annual
+    primary_key: [fiscal_year, department_code, program_code, sub_object_code, fund_code, fund_category_code]
+    description: SF actual spending and revenue by fiscal year and chart-of-accounts line (weekly snapshot of amounts posted by the download date).
+    columns: [fiscal_year, revenue_or_spending, related_govt_units, organization_group_code, organization_group, department_code, department, program_code, program, character_code, character, object_code, object, sub_object_code, sub_object, fund_type_code, fund_type, fund_code, fund, fund_category_code, fund_category, amount]
+    preset_where:
+      dev: fiscal_year in('2026','2027')
+      medium: fiscal_year in('2024','2025')
+      full: fiscal_year in('2024','2025','2026')
+      recent: fiscal_year in('2026','2027')
+      full_through_2026: fiscal_year in('2024','2025','2026','2027')
+    populated_columns: [fiscal_year, revenue_or_spending, related_govt_units, organization_group_code, organization_group, department_code, department, program_code, program, character_code, character, object_code, object, sub_object_code, sub_object, fund_type_code, fund_type, fund_code, fund, fund_category_code, fund_category, amount]
+    min_rows: 20000
+
+  raw_vendor_payments_monthly:
+    pack: finance
+    kind: socrata_query
+    dataset_id: n9pm-xkyq
+    url: https://data.sf.gov/resource/n9pm-xkyq.json
+    license: PDDL-1.0
+    category: fact
+    cadence: annual
+    primary_key: [fiscal_year, voucher_month, department_code, program_code, object_code, fund_code, fund_category_code]
+    requires: [raw_city_budget, raw_city_spending_revenue]
+    description: SF vendor vouchers aggregated server-side to fiscal year x month of last voucher activity (not a payment date) x chart-of-accounts line; no vendor names, voucher numbers or contract titles downloaded.
+    columns: [fiscal_year, voucher_month, related_govt_units, organization_group_code, organization_group, department_code, department, program_code, program, character_code, character, object_code, object, fund_type_code, fund_type, fund_code, fund, fund_category_code, fund_category, voucher_line_count, voucher_count, vendor_count, paid_amount, pending_amount, pending_retainage_amount, credit_amount, nonprofit_paid_amount, contract_paid_amount]
+    preset_where:
+      dev: fiscal_year in('2026','2027')
+      medium: fiscal_year in('2024','2025')
+      full: fiscal_year in('2024','2025','2026')
+      recent: fiscal_year in('2026','2027')
+      full_through_2026: fiscal_year in('2024','2025','2026','2027')
+    fetch:
+      partition_by: [fiscal_year, organization_group_code]
+      soql: >-
+        select
+          fiscal_year, substring(data_as_of,1,7) as voucher_month, related_govt_units, organization_group_code, organization_group, department_code, department, program_code, program, character_code, character, object_code, object, fund_type_code, fund_type, fund_code, fund, fund_category_code, fund_category,
+          count(*) as voucher_line_count,
+          count(distinct voucher) as voucher_count,
+          count(distinct vendor) as vendor_count,
+          sum(vouchers_paid) as paid_amount,
+          sum(vouchers_pending) as pending_amount,
+          sum(vouchers_pending_retainage) as pending_retainage_amount,
+          sum(case(vouchers_paid<0,vouchers_paid,true,0)) as credit_amount,
+          sum(case(non_profit_indicator='X',vouchers_paid,true,0)) as nonprofit_paid_amount,
+          sum(case(contract_number is not null,vouchers_paid,true,0)) as contract_paid_amount
+        where {where}
+        group by fiscal_year, voucher_month, related_govt_units, organization_group_code, organization_group, department_code, department, program_code, program, character_code, character, object_code, object, fund_type_code, fund_type, fund_code, fund, fund_category_code, fund_category
+        order by fiscal_year, voucher_month, department_code, program_code, object_code, fund_code, fund_category_code
+        limit {limit} offset {offset}
+      totals_soql: >-
+        select
+          count(*) as voucher_line_count,
+          sum(vouchers_paid) as paid_amount,
+          sum(vouchers_pending) as pending_amount,
+          sum(vouchers_pending_retainage) as pending_retainage_amount,
+          sum(case(vouchers_paid<0,vouchers_paid,true,0)) as credit_amount,
+          sum(case(non_profit_indicator='X',vouchers_paid,true,0)) as nonprofit_paid_amount,
+          sum(case(contract_number is not null,vouchers_paid,true,0)) as contract_paid_amount
+        where {where}
+    populated_columns: [fiscal_year, voucher_month, related_govt_units, organization_group_code, organization_group, department_code, department, program_code, program, character_code, character, object_code, object, fund_type_code, fund_type, fund_code, fund, fund_category_code, fund_category, voucher_line_count, voucher_count, vendor_count, paid_amount, pending_amount, pending_retainage_amount, credit_amount, nonprofit_paid_amount, contract_paid_amount]
+    min_rows: 20000
+    forbidden_columns: [vendor, voucher, purchase_order, contract_number, contract_title, purchasing_authority_title]
+
+  raw_employee_compensation_agg:
+    pack: finance
+    kind: socrata_query
+    dataset_id: 88g8-5mnd
+    url: https://data.sf.gov/resource/88g8-5mnd.json
+    license: PDDL-1.0
+    category: fact
+    cadence: annual
+    primary_key: [fiscal_year, department_code, union_code, job_family_code, job_code]
+    description: SF employee compensation aggregated server-side to fiscal year x department x union x job family x job class; groups under 5 distinct people are pooled on the server and labelled SUPPRESSED; headcount counts distinct employee names in the row and job_assignment_count the person and job pairs behind it, counted before pooling.
+    columns: [fiscal_year, organization_group_code, organization_group, department_code, department, union_code, union_name, job_family_code, job_family, job_code, job, source_row_count, headcount, job_assignment_count, salaries, overtime, other_salaries, total_salary, retirement, health_and_dental, other_benefits, total_benefits, total_compensation, hours]
+    preset_where:
+      dev: year_type='Fiscal' and year in('2026','2027')
+      medium: year_type='Fiscal' and year in('2024','2025')
+      full: year_type='Fiscal' and year in('2024','2025','2026')
+      recent: year_type='Fiscal' and year in('2026','2027')
+      full_through_2026: year_type='Fiscal' and year in('2024','2025','2026','2027')
+    fetch:
+      soql: >-
+        select year,organization_group_code as og,organization_group as ogn,department_code as d,department as dn,union_code as u,`union` as un,job_family_code as jf,job_family as jfn,job_code as j,job as jn,case(trim(employee_identifier)!='',employee_identifier) as e,count(*) as rows_1,sum(salaries) as salaries_1,sum(overtime) as overtime_1,sum(other_salaries) as other_salaries_1,sum(total_salary) as total_salary_1,sum(retirement) as retirement_1,sum(health_and_dental) as health_and_dental_1,sum(other_benefits) as other_benefits_1,sum(total_benefits) as total_benefits_1,sum(total_compensation) as total_compensation_1,sum(hours) as hours_1 where {where} group by year,organization_group_code,organization_group,department_code,department,union_code,`union`,job_family_code,job_family,job_code,job,e
+        |> select year,og,ogn,d,dn,u,un,jf,jfn,j,jn,e,rows_1,salaries_1,overtime_1,other_salaries_1,total_salary_1,retirement_1,health_and_dental_1,other_benefits_1,total_benefits_1,total_compensation_1,hours_1,count(e) over (partition by year,og,d,u,jf,j) as people_2
+        |> select year,og,ogn,d,dn,jf,jfn,case(people_2<5,'SUPPRESSED',true,u) as u2,case(people_2<5,'SUPPRESSED',true,un) as un2,case(people_2<5,'SUPPRESSED',true,j) as j2,case(people_2<5,'SUPPRESSED',true,jn) as jn2,e,count(*) as jobs_3,sum(rows_1) as rows_3,sum(salaries_1) as salaries_3,sum(overtime_1) as overtime_3,sum(other_salaries_1) as other_salaries_3,sum(total_salary_1) as total_salary_3,sum(retirement_1) as retirement_3,sum(health_and_dental_1) as health_and_dental_3,sum(other_benefits_1) as other_benefits_3,sum(total_benefits_1) as total_benefits_3,sum(total_compensation_1) as total_compensation_3,sum(hours_1) as hours_3 group by year,og,ogn,d,dn,jf,jfn,u2,un2,j2,jn2,e
+        |> select year,og,ogn,d,dn,jf,jfn,u2,un2,j2,jn2,e,jobs_3,rows_3,salaries_3,overtime_3,other_salaries_3,total_salary_3,retirement_3,health_and_dental_3,other_benefits_3,total_benefits_3,total_compensation_3,hours_3,count(e) over (partition by year,og,d,jf,u2,j2) as people_4
+        |> select year,og,ogn,d,dn,case(j2='SUPPRESSED' and people_4<10,'SUPPRESSED',true,jf) as jf5,case(j2='SUPPRESSED' and people_4<10,'SUPPRESSED',true,jfn) as jfn5,u2,un2,j2,jn2,e,sum(jobs_3) as jobs_5,sum(rows_3) as rows_5,sum(salaries_3) as salaries_5,sum(overtime_3) as overtime_5,sum(other_salaries_3) as other_salaries_5,sum(total_salary_3) as total_salary_5,sum(retirement_3) as retirement_5,sum(health_and_dental_3) as health_and_dental_5,sum(other_benefits_3) as other_benefits_5,sum(total_benefits_3) as total_benefits_5,sum(total_compensation_3) as total_compensation_5,sum(hours_3) as hours_5 group by year,og,ogn,d,dn,jf5,jfn5,u2,un2,j2,jn2,e
+        |> select year,og,ogn,d,dn,jf5,jfn5,u2,un2,j2,jn2,e,jobs_5,rows_5,salaries_5,overtime_5,other_salaries_5,total_salary_5,retirement_5,health_and_dental_5,other_benefits_5,total_benefits_5,total_compensation_5,hours_5,count(e) over (partition by year,og,d,jf5,u2,j2) as people_6
+        |> select year,case(j2='SUPPRESSED' and people_6<10,'SUPPRESSED',true,og) as og7,case(j2='SUPPRESSED' and people_6<10,'SUPPRESSED',true,ogn) as ogn7,case(j2='SUPPRESSED' and people_6<10,'SUPPRESSED',true,d) as d7,case(j2='SUPPRESSED' and people_6<10,'SUPPRESSED',true,dn) as dn7,jf5,jfn5,u2,un2,j2,jn2,e,sum(jobs_5) as jobs_7,sum(rows_5) as rows_7,sum(salaries_5) as salaries_7,sum(overtime_5) as overtime_7,sum(other_salaries_5) as other_salaries_7,sum(total_salary_5) as total_salary_7,sum(retirement_5) as retirement_7,sum(health_and_dental_5) as health_and_dental_7,sum(other_benefits_5) as other_benefits_7,sum(total_benefits_5) as total_benefits_7,sum(total_compensation_5) as total_compensation_7,sum(hours_5) as hours_7 group by year,og7,ogn7,d7,dn7,jf5,jfn5,u2,un2,j2,jn2,e
+        |> select year,og7,ogn7,d7,dn7,jf5,jfn5,u2,un2,j2,jn2,count(e) as people_8,sum(jobs_7) as jobs_8,sum(rows_7) as rows_8,sum(salaries_7) as salaries_8,sum(overtime_7) as overtime_8,sum(other_salaries_7) as other_salaries_8,sum(total_salary_7) as total_salary_8,sum(retirement_7) as retirement_8,sum(health_and_dental_7) as health_and_dental_8,sum(other_benefits_7) as other_benefits_8,sum(total_benefits_7) as total_benefits_8,sum(total_compensation_7) as total_compensation_8,sum(hours_7) as hours_8 group by year,og7,ogn7,d7,dn7,jf5,jfn5,u2,un2,j2,jn2
+        |> select year as fiscal_year,og7 as organization_group_code,ogn7 as organization_group,d7 as department_code,dn7 as department,u2 as union_code,un2 as union_name,jf5 as job_family_code,jfn5 as job_family,j2 as job_code,jn2 as job,rows_8 as source_row_count,people_8 as headcount,jobs_8 as job_assignment_count,salaries_8 as salaries,overtime_8 as overtime,other_salaries_8 as other_salaries,total_salary_8 as total_salary,retirement_8 as retirement,health_and_dental_8 as health_and_dental,other_benefits_8 as other_benefits,total_benefits_8 as total_benefits,total_compensation_8 as total_compensation,hours_8 as hours where people_8>=5 order by fiscal_year,organization_group_code,department_code,union_code,job_family_code,job_code limit {limit} offset {offset}
+      totals_soql: >-
+        select count(*) as source_row_count,sum(salaries) as salaries,sum(overtime) as overtime,sum(other_salaries) as other_salaries,sum(total_salary) as total_salary,sum(retirement) as retirement,sum(health_and_dental) as health_and_dental,sum(other_benefits) as other_benefits,sum(total_benefits) as total_benefits,sum(total_compensation) as total_compensation,sum(hours) as hours where {where}
+      min_group: {column: headcount, at_least: 5}
+    populated_columns: [fiscal_year, organization_group_code, organization_group, department_code, department, union_code, union_name, job_family_code, job_family, job_code, job, source_row_count, headcount, job_assignment_count, salaries, overtime, other_salaries, total_salary, retirement, health_and_dental, other_benefits, total_benefits, total_compensation, hours]
+    min_rows: 1000
+    forbidden_columns: [employee_identifier]
+
+  # --- Pack: enforcement ---
+  raw_building_inspections:
+    pack: enforcement
+    kind: socrata
+    dataset_id: vckc-dh2h
+    url: https://data.sf.gov/resource/vckc-dh2h.json
+    license: PDDL-1.0
+    category: fact
+    cadence: daily
+    allow_empty: [custom]
+    date_column: appointment_date
+    primary_key: null
+    requires: [raw_street_blocks, raw_neighborhoods, raw_supervisor_districts, raw_police_precincts, raw_addresses, raw_parcel_locations]
+    description: DBI building-division inspections, one row per scheduled inspection line, linked to a building permit or complaint number (inspector and staff names, notes and street address omitted at ingest).
+    columns: [reference_number, reference_number_type, parcel_number, block, lot, eas_baseid, code, inspection_description, result, ampm, scheduled_date, rescheduled_date, appointment_date, request_date, request_taken_date, bid_district, zip_code, analysis_neighborhood, supervisor_district, point, data_as_of]
+    geo_point: point
+    order_by: appointment_date,reference_number,code
+    populated_columns: [reference_number, reference_number_type, parcel_number, eas_baseid, code, inspection_description, result, appointment_date, zip_code, analysis_neighborhood, supervisor_district, latitude, longitude]
+    conditional_columns: [reference_number, eas_baseid, result, zip_code, analysis_neighborhood, supervisor_district, latitude, longitude]
+    forbidden_columns: [inspector, inspector_note, request_taken_by, changed_by, cancelled_by, street_number, avs_street_name, avs_street_sfx, unit, unit_sfx]
+
+  raw_dbi_complaints:
+    pack: enforcement
+    kind: socrata
+    dataset_id: gm2e-bten
+    url: https://data.sf.gov/resource/gm2e-bten.json
+    license: PDDL-1.0
+    category: fact
+    cadence: daily
+    allow_empty: [custom]
+    date_column: date_filed
+    primary_key: complaint_number
+    requires: [raw_dbi_violations, raw_street_blocks, raw_neighborhoods, raw_supervisor_districts, raw_police_precincts, raw_addresses, raw_parcel_locations]
+    description: DBI complaints for all divisions, one row per complaint, with notice of violation, hearing, abatement and closing dates (free-text description and street address omitted at ingest).
+    columns: [complaint_number, date_filed, date_1st_nov_issued, date_2nd_nov_issued, date_final_warning_letter_issued, date_referred_to_city_attorney, director_hearing_date, last_inspection_date, date_abated, closed_date, parcel_number, block, lot, status, nov_type, receiving_division, assigned_division, zip_code, analysis_neighborhood, supervisor_district, point, data_as_of]
+    geo_point: point
+    populated_columns: [complaint_number, date_filed, date_1st_nov_issued, date_abated, closed_date, status, nov_type, receiving_division, assigned_division, parcel_number, zip_code, analysis_neighborhood, supervisor_district, latitude, longitude, data_as_of]
+    conditional_columns: [date_1st_nov_issued, date_abated, closed_date, nov_type, analysis_neighborhood, supervisor_district, latitude, longitude]
+    forbidden_columns: [complaint_description, street_number, street_name, street_suffix, unit]
+
+  raw_dbi_violations:
+    pack: enforcement
+    kind: socrata
+    dataset_id: nbtm-fbw5
+    url: https://data.sf.gov/resource/nbtm-fbw5.json
+    license: PDDL-1.0
+    category: fact
+    cadence: daily
+    allow_empty: [custom]
+    date_column: date_filed
+    primary_key: null
+    description: DBI notice of violation line items, one row per cited item, child of raw_dbi_complaints on complaint_number (all inspector free text and street address omitted at ingest).
+    columns: [complaint_number, item_sequence_number, date_filed, block, lot, status, receiving_division, assigned_division, nov_category_description, work_without_permit, additional_work_beyond_permit, expired_permit, cancelled_permit, unsafe_building, neighborhoods_analysis_boundaries, supervisor_district, zipcode, data_as_of]
+    order_by: complaint_number,item_sequence_number
+    populated_columns: [complaint_number, item_sequence_number, date_filed, status, receiving_division, nov_category_description, work_without_permit, unsafe_building]
+    conditional_columns: [item_sequence_number, nov_category_description, work_without_permit, unsafe_building]
+    requires: [raw_dbi_complaints, raw_street_blocks, raw_neighborhoods, raw_supervisor_districts, raw_police_precincts, raw_addresses, raw_parcel_locations]
+    forbidden_columns: [item, nov_item_description, code_violation_desc, street_number, street_name, street_suffix, unit]
+
+  raw_parking_citations:
+    pack: enforcement
+    kind: socrata
+    dataset_id: ab4h-6ztd
+    url: https://data.sf.gov/resource/ab4h-6ztd.json
+    license: PDDL-1.0
+    category: fact
+    cadence: daily
+    observed_every_day: true
+    allow_empty: [custom]
+    date_column: citation_issued_datetime
+    primary_key: null
+    requires: [raw_street_blocks, raw_neighborhoods, raw_supervisor_districts, raw_police_precincts]
+    order_by: ":id"
+    split_by_month: true  # one query per month: a single two-year query runs into the read timeout
+    description: SFMTA, police and sheriff parking citations, one row per citation, deterministic sample by the second-to-last character of the citation number (licence plate omitted; citation number cut to its last two characters, street address to its hundred-block and side, coordinates to a 0.0005 degree grid; Muni fare citations, numbers ending in T, excluded).
+    columns: [citation_suffix, citation_issued_datetime, violation, violation_desc, block_start, street_side, street_name, vehicle_plate_state, fine_amount, date_added, analysis_neighborhood, supervisor_districts, latitude, longitude, data_as_of]
+    # Return a hundred block, parity and street only. No original address field.
+    street_block: {column: citation_location, start: 1}
+    select:
+      citation_suffix: "substring(citation_number,length(citation_number)-1,2)"
+      latitude: "round(latitude*2000,0)/2000"
+      longitude: "round(longitude*2000,0)/2000"
+    where: citation_number NOT LIKE '%T'
+    preset_where:
+      dev: substring(citation_number,length(citation_number)-1,1) IN ('7')
+      medium: substring(citation_number,length(citation_number)-1,1) IN ('3','5','7')
+      full: substring(citation_number,length(citation_number)-1,1) IN ('1','3','5','7','9')
+      recent: substring(citation_number,length(citation_number)-1,1) IN ('7')
+      full_through_2026: substring(citation_number,length(citation_number)-1,1) IN ('1','3','5','7','9')
+    populated_columns: [citation_suffix, citation_issued_datetime, violation, violation_desc, block_start, street_side, street_name, vehicle_plate_state, fine_amount, analysis_neighborhood, supervisor_districts, latitude, longitude]
+    forbidden_columns: [vehicle_plate]
+
+  raw_speed_camera_citations:
+    pack: enforcement
+    kind: socrata
+    dataset_id: d5uh-bk84
+    url: https://data.sf.gov/resource/d5uh-bk84.json
+    license: PDDL-1.0
+    category: fact
+    cadence: daily
+    observed_every_day: true
+    data_start: "2025-04-01"  # first day the publisher has: no months are required before it, and no row may be older
+    date_column: enforcement_date
+    primary_key: [enforcement_date, site_id]
+    requires: [raw_street_blocks, raw_neighborhoods, raw_supervisor_districts, raw_police_precincts]
+    description: SFMTA automated speed enforcement, one row per camera direction per day with warnings, citations, average speed and over-limit buckets (program data starts 2025-04-01).
+    columns: [enforcement_date, site_id, direction, block_start, street_side, street_name, enforcement_type, issued_warnings, issued_citations, posted_speed, avg_issued_speed, over_11_15_mph, over_16_20_mph, over_21_plus_mph, latitude, longitude, analysis_neighborhood, supervisor_district, data_as_of]
+    street_block: {column: location, start: 4}  # after the two-letter direction and space
+    select:
+      direction: "substring(location,1,2)"
+      enforcement_date: date
+      over_11_15_mph: _11_to_15_mph_over
+      over_16_20_mph: _16_to_20_mph_over
+      over_21_plus_mph: _21_plus_mph_over
+    lag_tolerance_days: 95
+    allow_empty: [medium, custom]
+    populated_columns: [enforcement_date, site_id, direction, block_start, street_side, street_name, issued_warnings, issued_citations, posted_speed, avg_issued_speed, over_11_15_mph, over_16_20_mph, over_21_plus_mph, latitude, longitude, analysis_neighborhood, supervisor_district]
+    conditional_columns: [avg_issued_speed, over_11_15_mph, over_16_20_mph, over_21_plus_mph]
+
+  raw_health_inspections:
+    pack: enforcement
+    kind: socrata
+    dataset_id: tvy3-wexg
+    url: https://data.sf.gov/resource/tvy3-wexg.json
+    license: PDDL-1.0
+    category: fact
+    cadence: daily
+    allow_empty: [custom]
+    conditional_columns: [district, facility_rating_status, violation_count, analysis_neighborhood, supervisor_district]
+    date_column: inspection_date
+    primary_key: null
+    requires: [raw_street_blocks, raw_neighborhoods, raw_supervisor_districts, raw_police_precincts]
+    description: SF Public Health facility inspections since 2024, one row per inspection record with pass, conditional pass or closure outcome and violation count (only permit types that name a fixed place keep their type and location; inspector, business name, address, coordinates, permit number and all violation text omitted at ingest).
+    columns: [inspection_date, district, subdistrict, facility_type, inspection_type, inspection_frequency_type, total_time, facility_rating_status, violation_count, analysis_neighborhood, supervisor_district, data_as_of]
+    # Location is kept only for permit types that name a fixed place. Every other type, new and blank ones included, has none.
+    # facility_type, not permit_type: an alias named permit_type would replace the column inside the other expressions.
+    select:
+      district: "case(substring(permit_type,1,3) in ('H03','H04','H05','H06','H07','H08','H09','H14','H15','H18','H21','H24','H25','H26','H28','H29','H30','H33','H36','H40','H42','H43','H44','H46','H48','H56','H80','H81','H83','H84','H85','H86','H87','H88','H89','H90','H91','J01','J06','J07','J08','J09','J10','J11','J12') or permit_type in ('PUBLIC SCHOOL CAFETERIA WITH FOOD PREP','Senior Nutrition Center'), district)"
+      subdistrict: "case(substring(permit_type,1,3) in ('H03','H04','H05','H06','H07','H08','H09','H14','H15','H18','H21','H24','H25','H26','H28','H29','H30','H33','H36','H40','H42','H43','H44','H46','H48','H56','H80','H81','H83','H84','H85','H86','H87','H88','H89','H90','H91','J01','J06','J07','J08','J09','J10','J11','J12') or permit_type in ('PUBLIC SCHOOL CAFETERIA WITH FOOD PREP','Senior Nutrition Center'), subdistrict)"
+      facility_type: "case(substring(permit_type,1,3) in ('H03','H04','H05','H06','H07','H08','H09','H14','H15','H18','H21','H24','H25','H26','H28','H29','H30','H33','H36','H40','H42','H43','H44','H46','H48','H56','H80','H81','H83','H84','H85','H86','H87','H88','H89','H90','H91','J01','J06','J07','J08','J09','J10','J11','J12') or permit_type in ('PUBLIC SCHOOL CAFETERIA WITH FOOD PREP','Senior Nutrition Center'), permit_type, true, 'Other or unknown premises')"
+      analysis_neighborhood: "case(substring(permit_type,1,3) in ('H03','H04','H05','H06','H07','H08','H09','H14','H15','H18','H21','H24','H25','H26','H28','H29','H30','H33','H36','H40','H42','H43','H44','H46','H48','H56','H80','H81','H83','H84','H85','H86','H87','H88','H89','H90','H91','J01','J06','J07','J08','J09','J10','J11','J12') or permit_type in ('PUBLIC SCHOOL CAFETERIA WITH FOOD PREP','Senior Nutrition Center'), analysis_neighborhood)"
+      supervisor_district: "case(substring(permit_type,1,3) in ('H03','H04','H05','H06','H07','H08','H09','H14','H15','H18','H21','H24','H25','H26','H28','H29','H30','H33','H36','H40','H42','H43','H44','H46','H48','H56','H80','H81','H83','H84','H85','H86','H87','H88','H89','H90','H91','J01','J06','J07','J08','J09','J10','J11','J12') or permit_type in ('PUBLIC SCHOOL CAFETERIA WITH FOOD PREP','Senior Nutrition Center'), supervisor_district)"
+    order_by: inspection_date
+    populated_columns: [inspection_date, district, facility_type, facility_rating_status, violation_count, analysis_neighborhood, supervisor_district]
+    forbidden_columns: [inspector, dba, street_address, street_address_clean, permit_number, violation_codes, inspection_notes, suspension_notes, census, latitude, longitude, point]

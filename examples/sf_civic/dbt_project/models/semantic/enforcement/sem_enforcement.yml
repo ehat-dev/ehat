@@ -1,0 +1,584 @@
+semantic_models:
+  - name: dbi_inspection_lines
+    description: "DBI building inspections, one row per scheduled inspection line."
+    model: ref('fct_building_inspections')
+    defaults:
+      agg_time_dimension: inspection_date
+    entities:
+      - name: parcel
+        type: foreign
+        expr: "tenant_id || '|' || upper(replace(parcel_number, '-', ''))"
+      - name: dbi_inspection
+        type: primary
+        expr: inspection_id
+      - name: permit
+        type: foreign
+        expr: permit_record_id
+      - name: dbi_complaint
+        type: foreign
+        expr: linked_complaint_number
+      - name: geo
+        type: foreign
+        expr: geo_id
+      - name: tenant
+        type: foreign
+        expr: tenant_id
+      - name: weather_day
+        type: foreign
+        expr: weather_date
+      - name: fiscal_day
+        type: foreign
+        expr: appointment_date
+      - name: city_department
+        type: foreign
+        expr: department_code
+    dimensions:
+      - name: inspection_date
+        type: time
+        type_params: { time_granularity: day }
+        expr: appointment_date
+      - name: inspection_code
+        type: categorical
+      - name: inspection_description
+        type: categorical
+      - name: inspection_result
+        type: categorical
+        expr: result
+      - name: inspection_reference_type
+        type: categorical
+        expr: reference_number_type
+      - name: is_site_visit
+        type: categorical
+      - name: tenant_id
+        type: categorical
+    measures:
+      - name: dbi_inspection_line_count
+        agg: count
+        expr: "inspection_id"
+      - name: dbi_site_visit_count
+        agg: sum
+        expr: "is_site_visit"
+      - name: dbi_failed_inspection_count
+        agg: sum
+        expr: "case when is_site_visit = 1 then is_failed else 0 end"
+      - name: dbi_resulted_inspection_count
+        agg: sum
+        expr: "case when is_site_visit = 1 then is_passed + is_failed else 0 end"
+      - name: dbi_inspected_permit_distinct
+        agg: count_distinct
+        expr: "case when is_site_visit = 1 and is_passed + is_failed > 0 then permit_number end"
+
+  - name: permit_inspection_funnel
+    description: "Permits filed in the loaded window, one row per permit number and tenant, with their first inspection and same-parcel follow-ups."
+    model: ref('fct_permit_inspection_funnel')
+    defaults:
+      agg_time_dimension: funnel_filed_date
+    entities:
+      - name: parcel
+        type: foreign
+        expr: "tenant_id || '|' || upper(replace(parcel_number, '-', ''))"
+      - name: funnel_permit
+        type: primary
+        expr: permit_tenant_id
+      - name: permit
+        type: foreign
+        expr: permit_record_id
+      - name: geo
+        type: foreign
+        expr: geo_id
+      - name: tenant
+        type: foreign
+        expr: tenant_id
+      - name: fiscal_day
+        type: foreign
+        expr: filed_date
+      - name: city_department
+        type: foreign
+        expr: department_code
+    dimensions:
+      - name: funnel_filed_date
+        type: time
+        type_params: { time_granularity: day }
+        expr: filed_date
+      - name: funnel_permit_type
+        type: categorical
+        expr: permit_type_desc
+      - name: is_inspected
+        type: categorical
+      - name: has_full_365d_followup
+        type: categorical
+      - name: tenant_id
+        type: categorical
+    measures:
+      - name: funnel_permit_count
+        agg: count
+        expr: "permit_tenant_id"
+      - name: funnel_inspected_permit_count
+        agg: sum
+        expr: "is_inspected"
+      - name: funnel_followed_permit_count
+        agg: sum
+        expr: "has_full_365d_followup"
+      - name: funnel_same_parcel_complaint_count
+        agg: sum
+        expr: "case when has_full_365d_followup = 1 then has_same_parcel_complaint_365d else 0 end"
+      - name: funnel_same_parcel_notice_count
+        agg: sum
+        expr: "case when has_full_365d_followup = 1 then has_same_parcel_notice_365d else 0 end"
+      - name: funnel_days_to_first_inspection_median
+        agg: median
+        expr: "days_to_first_inspection"
+
+  - name: dbi_complaints
+    description: "DBI complaints for all divisions, one row per complaint."
+    model: ref('fct_dbi_complaints')
+    defaults:
+      agg_time_dimension: complaint_filed_date
+    entities:
+      - name: parcel
+        type: foreign
+        expr: "tenant_id || '|' || upper(replace(parcel_number, '-', ''))"
+      - name: dbi_complaint
+        type: primary
+        expr: complaint_number
+      - name: geo
+        type: foreign
+        expr: geo_id
+      - name: tenant
+        type: foreign
+        expr: tenant_id
+      - name: weather_day
+        type: foreign
+        expr: weather_date
+      - name: fiscal_day
+        type: foreign
+        expr: date_filed
+      - name: city_department
+        type: foreign
+        expr: department_code
+    dimensions:
+      - name: complaint_filed_date
+        type: time
+        type_params: { time_granularity: day }
+        expr: date_filed
+      - name: receiving_division
+        type: categorical
+      - name: complaint_status
+        type: categorical
+      - name: notice_type
+        type: categorical
+      - name: is_open
+        type: categorical
+      - name: tenant_id
+        type: categorical
+    measures:
+      - name: dbi_complaint_count
+        agg: count
+        expr: "complaint_number"
+      - name: dbi_noticed_complaint_count
+        agg: sum
+        expr: "has_violation_notice"
+      - name: dbi_open_complaint_count_now
+        agg: sum
+        expr: "is_open"
+      - name: dbi_ended_complaint_count
+        agg: count
+        expr: "days_to_end"
+      - name: dbi_followed_90d_complaint_count
+        agg: sum
+        expr: "has_90d_followup"
+      - name: dbi_ended_90d_complaint_count
+        agg: sum
+        expr: "is_ended_within_90d"
+      - name: dbi_complaint_item_count
+        agg: sum
+        expr: "violation_item_count"
+      - name: dbi_days_to_end_median
+        agg: median
+        expr: "days_to_end"
+      - name: dbi_days_to_end_p90
+        agg: percentile
+        expr: "days_to_end"
+        agg_params:
+          percentile: 0.9
+          use_discrete_percentile: false
+          use_approximate_percentile: false
+      - name: dbi_days_notice_to_abatement_median
+        agg: median
+        expr: "days_notice_to_abatement"
+
+  - name: dbi_violations
+    description: "Notice of violation line items, dated by the complaint's filing date."
+    model: ref('fct_dbi_violations')
+    defaults:
+      agg_time_dimension: violation_complaint_filed_date
+    entities:
+      - name: parcel
+        type: foreign
+        expr: "tenant_id || '|' || upper(replace(parcel_number, '-', ''))"
+      - name: dbi_violation
+        type: primary
+        expr: violation_id
+      - name: dbi_complaint
+        type: foreign
+        expr: complaint_number
+      - name: geo
+        type: foreign
+        expr: geo_id
+      - name: tenant
+        type: foreign
+        expr: tenant_id
+      - name: fiscal_day
+        type: foreign
+        expr: complaint_filed_date
+      - name: city_department
+        type: foreign
+        expr: department_code
+    dimensions:
+      - name: violation_complaint_filed_date
+        type: time
+        type_params: { time_granularity: day }
+        expr: complaint_filed_date
+      - name: notice_date
+        type: time
+        type_params: { time_granularity: day }
+      - name: notice_category
+        type: categorical
+      - name: violation_division
+        type: categorical
+        expr: receiving_division
+      - name: is_unsafe_building
+        type: categorical
+      - name: tenant_id
+        type: categorical
+    measures:
+      - name: dbi_violation_item_count
+        agg: count
+        expr: "violation_id"
+      - name: dbi_unsafe_building_item_count
+        agg: sum
+        expr: "is_unsafe_building"
+      - name: dbi_cited_complaint_distinct
+        agg: count_distinct
+        expr: "complaint_number"
+
+  - name: dbi_complaint_backlog
+    description: "Daily count of open DBI complaints filed inside the loaded window."
+    model: ref('fct_dbi_complaint_backlog_daily')
+    defaults:
+      agg_time_dimension: backlog_date
+    entities:
+      - name: dbi_backlog_row
+        type: primary
+        expr: backlog_row_id
+      - name: tenant
+        type: foreign
+        expr: tenant_id
+      - name: city_department
+        type: foreign
+        expr: department_code
+      - name: fiscal_day
+        type: foreign
+        expr: snapshot_date
+    dimensions:
+      - name: backlog_date
+        type: time
+        type_params: { time_granularity: day }
+        expr: snapshot_date
+      - name: backlog_division
+        type: categorical
+        expr: receiving_division
+      - name: tenant_id
+        type: categorical
+    measures:
+      - name: dbi_open_backlog_snapshot
+        agg: sum
+        expr: "open_complaint_count"
+        non_additive_dimension:
+          name: backlog_date
+          window_choice: max
+
+  - name: parking_citations
+    description: "Sampled parking citations (deterministic citation-number digit sample, not every citation)."
+    model: ref('fct_parking_citations')
+    defaults:
+      agg_time_dimension: citation_date
+    entities:
+      - name: parking_citation
+        type: primary
+        expr: citation_id
+      - name: geo
+        type: foreign
+        expr: geo_id
+      - name: tenant
+        type: foreign
+        expr: tenant_id
+      - name: weather_day
+        type: foreign
+        expr: weather_date
+      - name: fiscal_day
+        type: foreign
+        expr: issued_date
+      - name: city_department
+        type: foreign
+        expr: department_code
+    dimensions:
+      - name: citation_date
+        type: time
+        type_params: { time_granularity: day }
+        expr: issued_date
+      - name: parking_violation
+        type: categorical
+        expr: violation_desc
+      - name: parking_violation_code
+        type: categorical
+        expr: violation_code
+      - name: plate_state
+        type: categorical
+      - name: issued_local_hour
+        type: categorical
+      - name: is_fined
+        type: categorical
+      - name: tenant_id
+        type: categorical
+    measures:
+      - name: parking_citation_count_sampled
+        agg: count
+        expr: "citation_id"
+      - name: parking_fine_usd_sampled
+        agg: sum
+        expr: "fine_amount_usd"
+      - name: parking_fined_citation_count_sampled
+        agg: sum
+        expr: "is_fined"
+      - name: parking_plate_state_citation_count_sampled
+        agg: sum
+        expr: "has_plate_state"
+      - name: parking_out_of_state_count_sampled
+        agg: sum
+        expr: "is_out_of_state"
+      - name: parking_street_cleaning_count_sampled
+        agg: sum
+        expr: "is_street_cleaning"
+      - name: parking_cited_block_side_distinct_sampled
+        agg: count_distinct
+        expr: "cited_block_side"
+
+  - name: parking_citations_hourly
+    description: "Sampled parking citations at hourly (UTC) grain."
+    model: ref('fct_parking_citations')
+    defaults:
+      agg_time_dimension: citation_issued_hour
+    entities:
+      - name: parking_citation_hr
+        type: primary
+        expr: citation_id
+      - name: geo
+        type: foreign
+        expr: geo_id
+      - name: tenant
+        type: foreign
+        expr: tenant_id
+      - name: city_department
+        type: foreign
+        expr: department_code
+      - name: fiscal_day
+        type: foreign
+        expr: issued_date
+    dimensions:
+      - name: citation_issued_hour
+        type: time
+        type_params: { time_granularity: hour }
+        expr: issued_ts
+      - name: hr_parking_violation
+        type: categorical
+        expr: violation_desc
+    measures:
+      - name: parking_hourly_citation_count_sampled
+        agg: count
+        expr: "citation_id"
+
+  - name: speed_camera_days
+    description: "Automated speed enforcement, one row per camera direction per day. Empty before April 2025."
+    model: ref('fct_speed_camera_daily')
+    defaults:
+      agg_time_dimension: enforcement_date
+    entities:
+      - name: speed_camera_day
+        type: primary
+        expr: camera_day_id
+      - name: geo
+        type: foreign
+        expr: geo_id
+      - name: tenant
+        type: foreign
+        expr: tenant_id
+      - name: fiscal_day
+        type: foreign
+        expr: enforcement_date
+      - name: weather_day
+        type: foreign
+        expr: enforcement_date
+      - name: speed_camera_site
+        type: foreign
+        expr: site_id
+      - name: city_department
+        type: foreign
+        expr: department_code
+    dimensions:
+      - name: enforcement_date
+        type: time
+        type_params: { time_granularity: day }
+      - name: camera_posted_speed
+        type: categorical
+        expr: posted_speed_mph
+      - name: is_citation_period
+        type: categorical
+      - name: tenant_id
+        type: categorical
+    measures:
+      - name: speed_camera_warning_count
+        agg: sum
+        expr: "warnings_issued"
+      - name: speed_camera_citation_count
+        agg: sum
+        expr: "citations_issued"
+      - name: speed_camera_issued_count
+        agg: sum
+        expr: "total_issued"
+      - name: speed_camera_active_day_count
+        agg: sum
+        expr: "is_active_day"
+      - name: speed_camera_period_citation_count
+        agg: sum
+        expr: "citation_period_citations"
+      - name: speed_camera_period_issued_count
+        agg: sum
+        expr: "citation_period_issued"
+      - name: speed_camera_bucketed_count
+        agg: sum
+        expr: "bucketed_count"
+      - name: speed_camera_bucketed_over_21_count
+        agg: sum
+        expr: "bucketed_over_21_count"
+      - name: speed_camera_speed_weight
+        agg: sum
+        expr: "speed_weight"
+      - name: speed_camera_speed_weighted_sum
+        agg: sum
+        expr: "speed_weighted_sum"
+
+  - name: health_inspections
+    description: "Public health facility inspections without facility identity. Publisher reporting changed on 2025-07-01."
+    model: ref('fct_health_inspections')
+    defaults:
+      agg_time_dimension: health_inspection_date
+    entities:
+      - name: health_inspection
+        type: primary
+        expr: health_inspection_id
+      - name: geo
+        type: foreign
+        expr: geo_id
+      - name: tenant
+        type: foreign
+        expr: tenant_id
+      - name: weather_day
+        type: foreign
+        expr: weather_date
+      - name: fiscal_day
+        type: foreign
+        expr: inspection_date
+      - name: city_department
+        type: foreign
+        expr: department_code
+    dimensions:
+      - name: health_inspection_date
+        type: time
+        type_params: { time_granularity: day }
+        expr: inspection_date
+      - name: health_facility_type
+        type: categorical
+        expr: facility_type
+      - name: health_inspection_type
+        type: categorical
+        expr: inspection_type
+      - name: health_outcome
+        type: categorical
+        expr: outcome
+      - name: publisher_period
+        type: categorical
+      - name: tenant_id
+        type: categorical
+    measures:
+      - name: health_inspection_count
+        agg: count
+        expr: "health_inspection_id"
+      - name: health_outcome_inspection_count
+        agg: sum
+        expr: "has_outcome"
+      - name: health_closure_count
+        agg: sum
+        expr: "is_closure"
+      - name: health_conditional_pass_count
+        agg: sum
+        expr: "is_conditional_pass"
+      - name: health_violation_total
+        agg: sum
+        expr: "coalesce(violation_count, 0)"
+      - name: health_inspection_with_violations_count
+        agg: sum
+        expr: "has_violations"
+
+  - name: crash_camera_blocks
+    description: "Injury crashes split by whether they happened at an end of a block with a speed camera. Describes places, not the effect of a camera."
+    model: ref('fct_crash_camera_blocks')
+    defaults:
+      agg_time_dimension: camera_crash_date
+    entities:
+      - name: camera_crash
+        type: primary
+        expr: crash_id
+      - name: geo
+        type: foreign
+        expr: geo_id
+      - name: tenant
+        type: foreign
+        expr: tenant_id
+    dimensions:
+      - name: camera_crash_date
+        type: time
+        type_params: { time_granularity: day }
+        expr: collision_date
+      - name: is_at_camera_block
+        type: categorical
+      - name: tenant_id
+        type: categorical
+    measures:
+      - name: camera_crash_classified_count
+        agg: sum
+        expr: "case when is_at_camera_block is not null then 1 end"
+      - name: camera_block_crash_count
+        agg: sum
+        expr: "is_at_camera_block"
+      - name: camera_crash_classified_injuries
+        agg: sum
+        expr: "case when is_at_camera_block is not null then number_injured end"
+
+  - name: speed_camera_sites
+    description: "Speed camera directions seen in the loaded window."
+    model: ref('dim_speed_camera_sites')
+    entities:
+      - name: speed_camera_site
+        type: primary
+        expr: site_id
+      - name: tenant
+        type: foreign
+        expr: tenant_id
+      - name: city_department
+        type: foreign
+        expr: department_code
+    dimensions:
+      - name: site_posted_speed
+        type: categorical
+        expr: posted_speed_mph

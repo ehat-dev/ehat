@@ -1,0 +1,38 @@
+# Bike trips.
+table_snapshot:
+  table_name: fct_bike_trips
+  column_definitions:
+    - name: ride_id
+      type: STRING
+    - name: started_ts
+      type: TIME
+    - name: trip_date
+      type: TIME
+    - name: ended_date
+      type: TIME
+    - name: weather_date
+      type: TIME
+    - name: start_geo_id
+      type: STRING
+    - name: tenant_id
+      type: STRING
+    - name: rideable_type
+      type: STRING
+    - name: rider_type
+      type: STRING
+    - name: is_electric_bike
+      type: INT
+    - name: is_member_ride
+      type: INT
+    - name: duration_seconds
+      type: INT
+    - name: start_station_name
+      type: STRING
+    - name: end_station_name
+      type: STRING
+  rows:
+    - ["ride_1", "2026-01-30 08:15:00", "2026-01-30", "2026-01-30", "2026-01-30", "geo_mission", "tenant_south", "electric_bike", "member", "1", "1", "600", "Valencia", "Castro"]
+    - ["ride_2", "2026-01-30 08:45:00", "2026-01-30", "2026-01-30", "2026-01-30", "geo_mission", "tenant_south", "classic_bike", "casual", "0", "0", "900", "Valencia", "Castro"]
+    - ["ride_3", "2026-01-31 10:05:00", "2026-01-31", "2026-01-31", "2026-01-31", "geo_castro", "tenant_central", "electric_bike", "member", "1", "1", "300", "Valencia", "Castro"]
+    - ["ride_4", "2026-02-01 09:00:00", "2026-02-01", "2026-02-01", "2026-02-01", "geo_castro", "tenant_central", "electric_bike", "casual", "1", "0", "1200", "Valencia", "Castro"]
+    - ["ride_5", "2026-02-02 09:30:00", "2026-02-02", "2026-02-02", "2026-02-02", null, "tenant_central", "classic_bike", "member", "0", "1", "60", "Valencia", "Castro"]

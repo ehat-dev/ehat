@@ -1,0 +1,41 @@
+version: 2
+models:
+- name: legacy_mart_sfo_airline_month
+  description: Legacy wide table of SFO passengers and landings by month, published airline and market. Missing feed values stay null. Passenger-to-landing ratios use sums from months published in both feeds. The ratio column must be recomputed from sums, never averaged.
+  data_tests:
+  - unique_combination:
+      arguments:
+        combination_of_columns:
+        - activity_month
+        - airline_name
+        - geo_summary
+  columns:
+  - name: activity_month
+    description: First day of the reporting month. One row covers the whole month.
+    data_tests:
+    - not_null
+  - name: airline_name
+    description: Published airline (who sells the flight), the airline shared by passenger and landing facts.
+    data_tests:
+    - not_null
+  - name: geo_summary
+    description: '`Domestic` or `International`.'
+    data_tests:
+    - not_null
+  - name: is_matched_month
+    description: One when both SFO feeds have published at least one row for the month.
+    data_tests: [not_null]
+  - name: deplaned_passengers
+    description: Arriving passengers.
+  - name: enplaned_passengers
+    description: Departing passengers.
+  - name: transit_passengers
+    description: Thru / Transit passengers.
+  - name: landings
+    description: All landings.
+  - name: passenger_landings
+    description: Landings of passenger aircraft.
+  - name: landed_weight_lb
+    description: Total landed weight in pounds.
+  - name: deplaned_per_passenger_landing
+    description: Deplaned passengers divided by passenger landings; null when the month has no passenger landing or no passenger record for the airline and market.

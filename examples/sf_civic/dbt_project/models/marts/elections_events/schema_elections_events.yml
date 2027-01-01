@@ -1,0 +1,42 @@
+version: 2
+models:
+- name: legacy_mart_street_permits_monthly
+  description: Analyst-style monthly rollup of street-use permits by neighborhood, tenant and category. `permits_started`
+    is a distinct count and must not be summed across rows, because one permit can span neighborhoods. Public Works
+    street and sidewalk permits, mostly construction
+    (excavation and temporary occupancy). They are not events and not street closures.
+    Only permits whose start date falls in the loaded window are present.
+  columns:
+  - name: report_month
+    description: First day of the start month.
+    data_tests:
+    - not_null
+  - name: neighborhood_name
+    description: Neighborhood; null when unmapped.
+  - name: tenant_id
+    description: Regional tenant.
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - tenant_sf_north_west
+          - tenant_sf_central
+          - tenant_sf_south
+          - tenant_sf_citywide
+  - name: permit_category
+    description: Grouped permit type.
+    data_tests:
+    - not_null
+  - name: permits_started
+    description: Distinct approved permits.
+  - name: permit_blocks_started
+    description: Approved permit and CNN rows.
+  - name: dropped_permit_blocks
+    description: Void, cancelled, withdrawn or denied rows.
+  - name: unapproved_permit_blocks
+    description: Rows not dropped that have no approval date.
+  - name: permit_block_days_scheduled
+    description: Sum of scheduled durations over approved rows.
+  - name: permit_blocks_with_duration
+    description: Approved rows with a usable duration.

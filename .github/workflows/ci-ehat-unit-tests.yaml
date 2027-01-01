@@ -74,6 +74,29 @@ jobs:
         shell: bash
         run: "make test-build-packages"
 
+  sf-civic-generated-files:
+    name: SF Civic Generated Files
+    runs-on: ubuntu-latest
+    steps:
+
+      - name: Check-out the repo
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # actions/checkout@v4
+
+      - name: Install uv
+        run: pipx install uv
+
+      - name: Export the semantic manifest
+        working-directory: examples/sf_civic
+        run: |
+          uv run --locked dbt parse --project-dir dbt_project --profiles-dir dbt_project --target duckdb
+          uv run --locked python scripts/export_semantic_manifest.py
+
+      - name: Compile the cases with MetricFlow v2
+        run: uv run --locked --project examples/sf_civic/metricflow_v2 python examples/sf_civic/metricflow_v2/compile_cases.py
+
+      - name: Check that the committed files are current
+        run: git diff --exit-code -- tests_ehat/sf_civic
+
   ehat-unit-tests:
     # This step is used to simplify setup for branch protection. Branch protection is configured to check if this step
     # fails vs. checking all test steps.

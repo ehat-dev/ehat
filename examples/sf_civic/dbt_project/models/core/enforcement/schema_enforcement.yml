@@ -1,0 +1,744 @@
+version: 2
+models:
+- name: dim_speed_camera_sites
+  description: Camera directions seen in the loaded window. Empty in dev and medium.
+  columns:
+  - name: site_id
+    description: Camera direction id.
+    data_tests:
+    - unique
+    - not_null
+  - name: camera_location
+    description: Direction and hundred block. Location data.
+  - name: posted_speed_mph
+    description: Posted limit.
+  - name: first_report_date
+    description: First day the site appears in the loaded window.
+  - name: first_citation_date
+    description: First day with a citation in the loaded window.
+  - name: geo_id
+    description: Key into dim_geo_hierarchy.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_geo_hierarchy')
+          field: geo_id
+  - name: tenant_id
+    description: Regional tenant used for row-level security.
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - tenant_sf_north_west
+          - tenant_sf_central
+          - tenant_sf_south
+          - tenant_sf_citywide
+    - relationships:
+        arguments:
+          to: ref('dim_tenants')
+          field: tenant_id
+  - name: department_code
+    description: "City department responsible for this activity, always `MTA` (Municipal Transportation Agency). Key into dim_city_department, not a link to a budget line."
+    data_tests:
+      - not_null
+      - accepted_values:
+          arguments:
+            values: ["MTA"]
+      - relationships:
+          arguments:
+            to: ref('dim_city_department')
+            field: department_code
+- name: fct_building_inspections
+  description: DBI building inspections, one row per scheduled inspection line. A line is a visit on the calendar; only a PASSED or FAILED result shows that it took place. Administrative lines are flagged by is_site_visit. Many inspections belong to permits filed before the window (about 4 in 5 on dev), so permit_number often has no row in fct_building_permits.
+  columns:
+  - name: inspection_id
+    description: 'Row id: hash of the raw values plus a sequence number for identical rows.'
+    data_tests:
+    - unique
+    - not_null
+  - name: appointment_date
+    description: Appointment date, the event date; may be a scheduled line rather than a completed visit.
+    data_tests:
+    - not_null
+  - name: weather_date
+    description: Event date when a weather row exists for it, else null.
+  - name: scheduled_date
+    description: Date first scheduled.
+  - name: request_date
+    description: Requested date.
+  - name: reference_number_type
+    description: permit, complaint or address.
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - permit
+          - complaint
+          - address
+  - name: permit_number
+    description: Building permit number; repeats in the permit source.
+  - name: complaint_number
+    description: DBI complaint number.
+  - name: permit_record_id
+    description: Key into fct_building_permits, which has one record per permit and address. Set only when exactly one record of the same tenant has this permit number and a parcel that does not contradict the line's; null when the permit was filed outside the window or its record is ambiguous.
+  - name: linked_complaint_number
+    description: Key into fct_dbi_complaints. complaint_number when that complaint was filed in the window and belongs to the same tenant, else null.
+  - name: inspection_code
+    description: DBI inspection code.
+  - name: inspection_description
+    description: Label of the inspection code.
+  - name: result
+    description: PASSED or FAILED; recorded only on permit inspections, and blank on some of those.
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - PASSED
+          - FAILED
+  - name: am_pm
+    description: Scheduled half of day.
+  - name: is_site_visit
+    description: 1 for a scheduled site visit; 0 for the administrative codes 500 (batch auto close) and 800/802 (audit rows).
+  - name: is_passed
+    description: 1 when result is PASSED.
+  - name: is_failed
+    description: 1 when result is FAILED.
+  - name: parcel_number
+    description: Assessor block and lot. Location data.
+  - name: zip_code
+    description: ZIP code.
+  - name: latitude
+    description: WGS84 latitude. Location data.
+  - name: longitude
+    description: WGS84 longitude. Location data.
+  - name: geo_id
+    description: Key into dim_geo_hierarchy.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_geo_hierarchy')
+          field: geo_id
+  - name: tenant_id
+    description: Regional tenant used for row-level security.
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - tenant_sf_north_west
+          - tenant_sf_central
+          - tenant_sf_south
+          - tenant_sf_citywide
+    - relationships:
+        arguments:
+          to: ref('dim_tenants')
+          field: tenant_id
+  - name: department_code
+    description: "City department responsible for this activity, always `DBI` (Building Inspection). Key into dim_city_department, not a link to a budget line."
+    data_tests:
+      - not_null
+      - accepted_values:
+          arguments:
+            values: ["DBI"]
+      - relationships:
+          arguments:
+            to: ref('dim_city_department')
+            field: department_code
+- name: fct_dbi_complaint_backlog_daily
+  description: Daily open complaints by tenant and division (semi-additive), with a row of 0 on days when nothing is open. Complaints filed before the window are not counted, so the early days understate the backlog.
+  columns:
+  - name: backlog_row_id
+    description: snapshot_date, tenant_id and receiving_division, the row key.
+    data_tests:
+    - unique
+    - not_null
+  - name: snapshot_date
+    description: Day the backlog is measured.
+    data_tests:
+    - not_null
+  - name: tenant_id
+    description: Regional tenant used for row-level security.
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - tenant_sf_north_west
+          - tenant_sf_central
+          - tenant_sf_south
+          - tenant_sf_citywide
+    - relationships:
+        arguments:
+          to: ref('dim_tenants')
+          field: tenant_id
+  - name: receiving_division
+    description: DBI division that received the complaint.
+  - name: open_complaint_count
+    description: Open complaints at the end of the day, among those filed inside the loaded window.
+  - name: department_code
+    description: "City department responsible for this activity, always `DBI` (Building Inspection). Key into dim_city_department, not a link to a budget line."
+    data_tests:
+      - not_null
+      - accepted_values:
+          arguments:
+            values: ["DBI"]
+      - relationships:
+          arguments:
+            to: ref('dim_city_department')
+            field: department_code
+  data_tests:
+  - unique_combination:
+      arguments:
+        combination_of_columns:
+        - snapshot_date
+        - tenant_id
+        - receiving_division
+- name: fct_dbi_complaints
+  description: DBI complaints, one row per complaint filed in the window. End dates are known up to the download date, not the window end. days_to_end covers ended complaints only, so medians make recent periods look faster than they are; the 90-day flags count open complaints too.
+  columns:
+  - name: complaint_number
+    description: DBI complaint number.
+    data_tests:
+    - unique
+    - not_null
+  - name: date_filed
+    description: Complaint filing date.
+    data_tests:
+    - not_null
+  - name: weather_date
+    description: Event date when a weather row exists for it, else null.
+  - name: first_notice_date
+    description: First notice of violation date; often blank even when violation items exist.
+  - name: abated_date
+    description: Abatement date.
+  - name: closed_date
+    description: Closing date.
+  - name: end_date
+    description: Abatement date, or the closing date where there is no abatement date.
+  - name: complaint_status
+    description: Publisher status when the data was downloaded (Active or Not Active). Null in a build with sf_civic_as_of, because the source does not say when it changed.
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - Active
+          - Not Active
+  - name: notice_type
+    description: Notice type. Null in a build with sf_civic_as_of, because the source does not say when it changed.
+  - name: receiving_division
+    description: DBI division that received the complaint.
+  - name: assigned_division
+    description: DBI division assigned.
+  - name: is_open
+    description: 1 when the complaint had no abatement or closing date when the data was downloaded. The publisher status says Active on a few complaints that have an end date.
+  - name: has_violation_notice
+    description: 1 when the complaint has violation line items.
+  - name: violation_item_count
+    description: Violation line items on the complaint. With sf_civic_as_of, only items whose complaint has a first notice dated by that day are counted.
+  - name: days_to_end
+    description: Days from filing to end date. Null while open and when the end precedes filing, so averages and medians leave open complaints out.
+  - name: has_90d_followup
+    description: 1 when the complaint was filed at least 90 days before the data was downloaded, open or not; 0 when its end date precedes filing.
+  - name: is_ended_within_90d
+    description: 1 when has_90d_followup is 1 and the complaint was abated or closed within 90 days of filing.
+  - name: days_notice_to_abatement
+    description: Days from first notice to abatement. Null unless both dates exist in that order, so violations not yet abated are left out.
+  - name: parcel_number
+    description: Assessor block and lot. Location data.
+  - name: zip_code
+    description: ZIP code.
+  - name: latitude
+    description: WGS84 latitude. Location data.
+  - name: longitude
+    description: WGS84 longitude. Location data.
+  - name: geo_id
+    description: Key into dim_geo_hierarchy.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_geo_hierarchy')
+          field: geo_id
+  - name: tenant_id
+    description: Regional tenant used for row-level security.
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - tenant_sf_north_west
+          - tenant_sf_central
+          - tenant_sf_south
+          - tenant_sf_citywide
+    - relationships:
+        arguments:
+          to: ref('dim_tenants')
+          field: tenant_id
+  - name: department_code
+    description: "City department responsible for this activity, always `DBI` (Building Inspection). Key into dim_city_department, not a link to a budget line."
+    data_tests:
+      - not_null
+      - accepted_values:
+          arguments:
+            values: ["DBI"]
+      - relationships:
+          arguments:
+            to: ref('dim_city_department')
+            field: department_code
+- name: fct_dbi_violations
+  description: 'Notice of violation line items, one row per cited item, dated by the parent complaint''s filing date. The source has no key: identical rows are kept and numbered. Items carry no date of their own: with sf_civic_as_of only items whose complaint has a first notice dated by that day are kept, so items under an undated notice are missing.'
+  columns:
+  - name: violation_id
+    description: 'Row id: hash of the raw values plus a sequence number for identical rows.'
+    data_tests:
+    - unique
+    - not_null
+  - name: complaint_number
+    description: DBI complaint number.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('fct_dbi_complaints')
+          field: complaint_number
+  - name: item_sequence_number
+    description: Publisher item number; often blank and not unique.
+  - name: complaint_filed_date
+    description: The parent complaint's filing date (not the notice date).
+    data_tests:
+    - not_null
+  - name: notice_date
+    description: The parent complaint's first notice date; may be blank.
+  - name: violation_status
+    description: Item status. Null in a build with sf_civic_as_of, because the source does not say when it changed.
+  - name: receiving_division
+    description: DBI division that received the complaint.
+  - name: notice_category
+    description: Violation category.
+  - name: is_work_without_permit
+    description: 1 when flagged work without permit.
+  - name: is_work_beyond_permit
+    description: 1 when flagged work beyond permit.
+  - name: is_expired_permit
+    description: 1 when flagged expired permit.
+  - name: is_cancelled_permit
+    description: 1 when flagged cancelled permit.
+  - name: is_unsafe_building
+    description: 1 when flagged unsafe building.
+  - name: parcel_number
+    description: Assessor block and lot. Location data.
+  - name: geo_id
+    description: Key into dim_geo_hierarchy.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_geo_hierarchy')
+          field: geo_id
+  - name: tenant_id
+    description: Regional tenant used for row-level security.
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - tenant_sf_north_west
+          - tenant_sf_central
+          - tenant_sf_south
+          - tenant_sf_citywide
+    - relationships:
+        arguments:
+          to: ref('dim_tenants')
+          field: tenant_id
+  - name: department_code
+    description: "City department responsible for this activity, always `DBI` (Building Inspection). Key into dim_city_department, not a link to a budget line."
+    data_tests:
+      - not_null
+      - accepted_values:
+          arguments:
+            values: ["DBI"]
+      - relationships:
+          arguments:
+            to: ref('dim_city_department')
+            field: department_code
+- name: fct_health_inspections
+  description: 'Health inspections without facility identity, so there are no per-facility or reinspection measures. From 2025-07-01 the publisher lists about 80% fewer rows and almost never leaves the outcome blank: never trend counts or rates across that date.'
+  columns:
+  - name: health_inspection_id
+    description: 'Row id: hash of the raw values plus a sequence number for identical rows.'
+    data_tests:
+    - unique
+    - not_null
+  - name: inspection_date
+    description: Inspection date.
+    data_tests:
+    - not_null
+  - name: weather_date
+    description: Event date when a weather row exists for it, else null.
+  - name: publisher_period
+    description: before_2025_07_01 or from_2025_07_01; volume and blank outcomes change at this break.
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - before_2025_07_01
+          - from_2025_07_01
+  - name: health_district
+    description: Health department zone, normally 1-5 (some rows say 'No District'); not a supervisor district. Blank unless the permit type names a fixed place.
+  - name: facility_type
+    description: Facility permit type when it names a fixed place, such as a restaurant or school cafeteria. All other types share the label 'Other or unknown premises' and carry no location.
+    data_tests:
+    - not_null
+  - name: inspection_type
+    description: Inspection type. Older downloads leave it blank from 2025-07-01.
+  - name: total_time
+    description: Reported time on site; negative values removed.
+  - name: outcome
+    description: Pass, Conditional Pass, Closure or blank.
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - Pass
+          - Conditional Pass
+          - Closure
+  - name: has_outcome
+    description: 1 when an outcome is recorded.
+  - name: is_closure
+    description: 1 for Closure.
+  - name: is_conditional_pass
+    description: 1 for Conditional Pass.
+  - name: violation_count
+    description: Violations recorded, never 0 in the source; a blank is read as none recorded, which the publisher does not confirm.
+  - name: has_violations
+    description: 1 when a violation count is recorded.
+  - name: geo_id
+    description: Key into dim_geo_hierarchy.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_geo_hierarchy')
+          field: geo_id
+  - name: tenant_id
+    description: Regional tenant used for row-level security.
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - tenant_sf_north_west
+          - tenant_sf_central
+          - tenant_sf_south
+          - tenant_sf_citywide
+    - relationships:
+        arguments:
+          to: ref('dim_tenants')
+          field: tenant_id
+  - name: department_code
+    description: "City department responsible for this activity, always `DPH` (Public Health). Key into dim_city_department, not a link to a budget line."
+    data_tests:
+      - not_null
+      - accepted_values:
+          arguments:
+            values: ["DPH"]
+      - relationships:
+          arguments:
+            to: ref('dim_city_department')
+            field: department_code
+- name: fct_parking_citations
+  description: Parking citations, one row per sampled citation. Only citations whose number has certain second-to-last characters are loaded (1 in 10 on dev and recent, 3 in 10 on medium, 5 in 10 on full and full_through_2026; a custom window follows the preset it was fetched with), so counts and fines are sample totals, not city totals.
+  columns:
+  - name: citation_id
+    description: 'Row id: hash of the raw values plus a sequence number for identical rows.'
+    data_tests:
+    - unique
+    - not_null
+  - name: issued_ts
+    description: Issue time in UTC. Use issued_date and issued_local_hour for San Francisco time.
+    data_tests:
+    - not_null
+  - name: issued_date
+    description: Local issue date.
+    data_tests:
+    - not_null
+  - name: weather_date
+    description: Event date when a weather row exists for it, else null.
+  - name: issued_local_hour
+    description: Local hour of day, 0-23.
+    data_tests:
+    - not_null
+  - name: violation_code
+    description: Violation code; codes changed during 2024.
+  - name: violation_desc
+    description: Violation short description; stable across the code change.
+  - name: cited_block_side
+    description: Hundred block and street side that was cited, for example '2400 block of SAN BRUNO AVE, even side'. Null for lots, corners and other texts without a house number, which is dropped at download.
+  - name: plate_state
+    description: Plate state; the plate is never downloaded.
+  - name: fine_amount_usd
+    description: Fine set at issue, not money collected.
+    data_tests:
+    - not_null
+  - name: is_fined
+    description: 1 when the fine is above zero.
+  - name: has_plate_state
+    description: 1 when a plate state is recorded.
+  - name: is_out_of_state
+    description: 1 when the plate state is recorded and is not CA; foreign and unrecognized codes count as out of state.
+  - name: is_street_cleaning
+    description: 1 for violation STR CLEAN.
+  - name: latitude
+    description: WGS84 latitude rounded to a 0.0005 degree grid (about 50 m) at download. Location data.
+  - name: longitude
+    description: WGS84 longitude rounded to a 0.0005 degree grid (about 50 m) at download. Location data.
+  - name: geo_id
+    description: Key into dim_geo_hierarchy.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_geo_hierarchy')
+          field: geo_id
+  - name: tenant_id
+    description: Regional tenant used for row-level security.
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - tenant_sf_north_west
+          - tenant_sf_central
+          - tenant_sf_south
+          - tenant_sf_citywide
+    - relationships:
+        arguments:
+          to: ref('dim_tenants')
+          field: tenant_id
+  - name: department_code
+    description: "City department responsible for this activity, always `MTA` (Municipal Transportation Agency). Key into dim_city_department, not a link to a budget line."
+    data_tests:
+      - not_null
+      - accepted_values:
+          arguments:
+            values: ["MTA"]
+      - relationships:
+          arguments:
+            to: ref('dim_city_department')
+            field: department_code
+- name: fct_permit_inspection_funnel
+  description: Permits filed in the window, one row per permit number and tenant, and what followed. Only visits with a recorded result count as inspections, known up to the end of the window, so later filings have had less time. The complaint and notice flags mean the same parcel only, not that the permit caused them, and need has_full_365d_followup = 1; no permit has it on dev or recent.
+  columns:
+  - name: permit_tenant_id
+    description: permit_number and tenant_id, the row key.
+    data_tests:
+    - unique
+    - not_null
+  - name: permit_number
+    description: Building permit number; repeats in the permit source, and here when its parcels lie in two tenants.
+    data_tests:
+    - not_null
+  - name: permit_record_id
+    description: Key into fct_building_permits when the number has exactly one record in this tenant. Null when the row stands for several records.
+  - name: filed_date
+    description: Permit filing date.
+    data_tests:
+    - not_null
+  - name: permit_type_desc
+    description: Permit type.
+  - name: parcel_number
+    description: Assessor block and lot when every record of this permit in its tenant names the same parcel. Otherwise null.
+  - name: parcel_count
+    description: Distinct known parcels on the permit. Complaint checks use every known parcel.
+  - name: scheduled_visit_count
+    description: Visits in the same tenant scheduled on or after filing inside the loaded window, whether or not a result was recorded.
+  - name: first_inspection_date
+    description: First visit with a PASSED or FAILED result on or after filing inside the loaded window.
+  - name: inspection_count
+    description: Visits in the same tenant with a PASSED or FAILED result on or after filing inside the loaded window.
+  - name: is_inspected
+    description: 1 when inspection_count, which covers the same tenant only, is above zero by the end of the loaded window.
+  - name: days_to_first_inspection
+    description: Days from filing to the first visit with a result.
+  - name: has_same_parcel_complaint_365d
+    description: 1 when the loaded complaints include one on one of the permit's parcels and in the same tenant filed within 365 days after the permit. Complete only when has_full_365d_followup is 1; not necessarily about this permit.
+  - name: has_same_parcel_notice_365d
+    description: 1 when a complaint on one of the permit's parcels and in the same tenant, filed in that year, had a first notice dated within 365 days after the permit. Complete only when has_full_365d_followup is 1.
+  - name: has_full_365d_followup
+    description: 1 when at least one parcel is known and the loaded window extends 365 days past filing.
+  - name: geo_id
+    description: Key into dim_geo_hierarchy.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_geo_hierarchy')
+          field: geo_id
+  - name: tenant_id
+    description: Regional tenant used for row-level security.
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - tenant_sf_north_west
+          - tenant_sf_central
+          - tenant_sf_south
+          - tenant_sf_citywide
+    - relationships:
+        arguments:
+          to: ref('dim_tenants')
+          field: tenant_id
+  - name: department_code
+    description: "City department responsible for this activity, always `DBI` (Building Inspection). Key into dim_city_department, not a link to a budget line."
+    data_tests:
+      - not_null
+      - accepted_values:
+          arguments:
+            values: ["DBI"]
+      - relationships:
+          arguments:
+            to: ref('dim_city_department')
+            field: department_code
+- name: fct_speed_camera_daily
+  description: 'Speed camera activity, one row per camera direction and day. Data starts 2025-04-01, not all cameras were live until June 2025, and only warnings were issued before 2025-08-05. Published quarterly, so the last weeks of a window can be missing: a day without rows is unknown, not zero. It counts vehicles warned or cited, not all speeding. Empty in dev and medium.'
+  columns:
+  - name: camera_day_id
+    description: enforcement_date and site_id.
+    data_tests:
+    - unique
+    - not_null
+  - name: enforcement_date
+    description: Calendar day.
+    data_tests:
+    - not_null
+  - name: site_id
+    description: Camera direction id.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_speed_camera_sites')
+          field: site_id
+  - name: camera_location
+    description: Direction and hundred block. Location data.
+  - name: warnings_issued
+    description: Warnings that day.
+    data_tests:
+    - not_null
+  - name: citations_issued
+    description: Citations that day; none before 2025-08-05.
+    data_tests:
+    - not_null
+  - name: total_issued
+    description: Warnings plus citations.
+  - name: posted_speed_mph
+    description: Posted limit.
+  - name: avg_issued_speed_mph
+    description: Average speed of warned or cited vehicles only.
+  - name: over_11_15_mph
+    description: Events 11-15 mph over.
+  - name: over_16_20_mph
+    description: Events 16-20 mph over.
+  - name: over_21_plus_mph
+    description: Events 21+ mph over.
+  - name: is_active_day
+    description: 1 when at least one warning or citation was issued, 0 when the camera reported none.
+  - name: is_citation_period
+    description: 1 from 2025-08-05.
+  - name: citation_period_citations
+    description: Citations, null before 2025-08-05.
+  - name: citation_period_issued
+    description: Warnings plus citations, null before 2025-08-05.
+  - name: bucketed_count
+    description: Sum of the three over-limit buckets; null when any is blank.
+  - name: bucketed_over_21_count
+    description: 21+ bucket on rows with all buckets.
+  - name: speed_weight
+    description: Events on rows with an average speed.
+  - name: speed_weighted_sum
+    description: avg_issued_speed_mph times speed_weight.
+  - name: latitude
+    description: WGS84 latitude. Location data.
+  - name: longitude
+    description: WGS84 longitude. Location data.
+  - name: geo_id
+    description: Key into dim_geo_hierarchy.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_geo_hierarchy')
+          field: geo_id
+  - name: tenant_id
+    description: Regional tenant used for row-level security.
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - tenant_sf_north_west
+          - tenant_sf_central
+          - tenant_sf_south
+          - tenant_sf_citywide
+    - relationships:
+        arguments:
+          to: ref('dim_tenants')
+          field: tenant_id
+  - name: department_code
+    description: "City department responsible for this activity, always `MTA` (Municipal Transportation Agency). Key into dim_city_department, not a link to a budget line."
+    data_tests:
+      - not_null
+      - accepted_values:
+          arguments:
+            values: ["MTA"]
+      - relationships:
+          arguments:
+            to: ref('dim_city_department')
+            field: department_code
+- name: fct_crash_camera_blocks
+  description: 'Injury crashes in the loaded window, split by whether they happened at an end of a block with a speed camera. The flag describes the place, not a time or an effect: crashes from before the cameras started carry it too, and cameras were put on streets that already had many crashes. Do not read a difference as the effect of a camera.'
+  columns:
+  - name: crash_id
+    description: Crash id, as in fct_traffic_crashes.
+    data_tests:
+    - unique
+    - not_null
+  - name: collision_date
+    description: Crash date.
+    data_tests:
+    - not_null
+  - name: number_injured
+    description: People injured.
+  - name: number_killed
+    description: People killed.
+  - name: is_at_camera_block
+    description: 1 when the crash intersection is an end of a block that has a camera in the loaded window and in the same tenant, else 0. Null when the crash has no known intersection or no camera data is loaded.
+  - name: geo_id
+    description: Key into dim_geo_hierarchy.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_geo_hierarchy')
+          field: geo_id
+  - name: tenant_id
+    description: Regional tenant used for row-level security.
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - tenant_sf_north_west
+          - tenant_sf_central
+          - tenant_sf_south
+          - tenant_sf_citywide
+    - relationships:
+        arguments:
+          to: ref('dim_tenants')
+          field: tenant_id
