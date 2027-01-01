@@ -28,9 +28,9 @@ _TAG_TABLES = """
     CREATE SCHEMA shop;
     CREATE TABLE shop.days AS
         SELECT ds FROM range(TIMESTAMP '2024-01-01', TIMESTAMP '2024-03-01', INTERVAL 1 DAY) AS days(ds);
-    CREATE TABLE shop.orders (order_id INT, buyer_id INT, channel TEXT, ordered_at TIMESTAMP, amount INT);
+    CREATE TABLE shop.orders (order_id INT, buyer_id INT, first_order_id INT, channel TEXT, ordered_at TIMESTAMP, amount INT);
     INSERT INTO shop.orders VALUES
-        (1, 1, 'web', TIMESTAMP '2024-01-05', 10), (2, 2, 'web', TIMESTAMP '2024-01-06', 20);
+        (1, 1, NULL, 'web', TIMESTAMP '2024-01-05', 10), (2, 2, NULL, 'web', TIMESTAMP '2024-01-06', 20);
     CREATE TABLE shop.reviews AS SELECT 1 AS review_id, 1 AS buyer_id;
     CREATE TABLE shop.tags (tag_id INT, order_id INT, tag_name TEXT, tagged_at TIMESTAMP);
     INSERT INTO shop.tags VALUES (1, 1, 'sale', TIMESTAMP '2024-01-05'), (2, 2, 'gift', TIMESTAMP '2024-01-06');
@@ -50,6 +50,7 @@ semantic_model:
   entities:
     - {{name: order, type: primary, expr: order_id}}
     - {{name: buyer, type: foreign, expr: buyer_id}}
+    - {{name: order, role: first_order, type: foreign, expr: first_order_id, related_name: later_orders}}
   dimensions:
     - {{name: ordered_at, type: time, type_params: {{time_granularity: day}}}}
     - {{name: channel, type: categorical}}
@@ -118,6 +119,12 @@ saved_query:
 saved_query:
   name: gift_metric
   query_params: {{metrics: [gift_revenue, tag_count], group_by: ["TimeDimension('metric_time', 'day')"]}}
+---
+saved_query:
+  name: each_later_order
+  query_params:
+    metrics: [revenue]
+    group_by: ["TimeDimension('metric_time', 'day')", "EACH(order__later_orders.channel)"]
 ---
 saved_query:
   name: each_review
@@ -219,7 +226,7 @@ _ADDED_TAG = (
 )
 _ADDED_ORDER = (
     ChangedDates("shop.orders", "ordered_at", ("2024-02-20",)),
-    "INSERT INTO shop.orders VALUES (3, 1, 'store', TIMESTAMP '2024-02-20', 40)",
+    "INSERT INTO shop.orders VALUES (3, 1, 1, 'store', TIMESTAMP '2024-02-20', 40)",
 )
 
 
@@ -230,6 +237,8 @@ _ADDED_ORDER = (
         ("gift_filter", *_ADDED_TAG, False),
         ("gift_dimension_in_filter", *_ADDED_TAG, False),
         ("gift_metric", *_ADDED_TAG, False),
+        ("each_later_order", *_ADDED_ORDER, False),
+        # A field of the reviews is defined with an `EXISTS` that reads the orders.
         ("each_review", *_ADDED_ORDER, False),
         # Without an `EXISTS` or `EACH`, only the day of the new row changes.
         ("no_gift", *_ADDED_TAG, True),

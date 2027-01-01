@@ -88,16 +88,8 @@ class AffectedBucketMapper:
     The plan must be built without optimizers, since those can merge the joins and filters that this looks for.
     """
 
-    def __init__(self, plan: DataflowPlan, manifest: SemanticManifest, collection_models: Set[str]) -> None:
-        """Initializer.
-
-        Args:
-            plan: The plan of the query.
-            manifest: The manifest that the plan was built with.
-            collection_models: The names of the models that are read to find the rows of an `EXISTS` or `EACH`.
-        """
+    def __init__(self, plan: DataflowPlan, manifest: SemanticManifest) -> None:  # noqa: D107
         self._sink_node = plan.sink_node
-        self._collection_models = collection_models
         self._model_by_name = {model.name: model for model in manifest.semantic_models}
 
     @cached_property
@@ -123,6 +115,7 @@ class AffectedBucketMapper:
         changes: Sequence[ChangedDates],
         output_grain: str,
         aggregation_time_dimensions: Mapping[str, Set[str]],
+        collection_models: Set[str],
     ) -> AffectedBucketsResult:
         """Return the periods of `output_grain` that the changes affect.
 
@@ -130,11 +123,12 @@ class AffectedBucketMapper:
             changes: The changed dates of each fact table.
             output_grain: Grain of `metric_time` in the output.
             aggregation_time_dimensions: Model name to the names of the time dimensions that the metrics use.
+            collection_models: The names of the models that are read to find the rows of an `EXISTS` or `EACH`.
         """
         try:
             return AffectedBucketsResult(
                 full_rebuild_required=False,
-                ranges=self._map_changes(changes, output_grain, aggregation_time_dimensions),
+                ranges=self._map_changes(changes, output_grain, aggregation_time_dimensions, collection_models),
             )
         except _FullRebuildRequired as exception:
             return AffectedBucketsResult(full_rebuild_required=True, reason=str(exception))
@@ -144,6 +138,7 @@ class AffectedBucketMapper:
         changes: Sequence[ChangedDates],
         output_grain: str,
         aggregation_time_dimensions: Mapping[str, Set[str]],
+        collection_models: Set[str],
     ) -> tuple[DateRange, ...]:
         if output_grain not in ROLLUP_GRAINS:
             raise _FullRebuildRequired(f"unsupported_output_grain:{output_grain}")
@@ -151,7 +146,7 @@ class AffectedBucketMapper:
             raise _FullRebuildRequired(self.full_rebuild_reason)
 
         chains = self._sink_node.accept(_StepChainCollector())
-        fact_columns = self._relation_to_time_columns(aggregation_time_dimensions)
+        fact_columns = self._relation_to_time_columns(aggregation_time_dimensions, collection_models)
         periods: list[tuple[date, date]] = []
         for change in changes:
             # e.g. `duckdb:analytics.fct_bookings` -> `analytics.fct_bookings`
@@ -181,7 +176,9 @@ class AffectedBucketMapper:
                         )
         return tuple(DateRange(start.isoformat(), end.isoformat()) for start, end in _merge_ranges(periods))
 
-    def _relation_to_time_columns(self, aggregation_time_dimensions: Mapping[str, Set[str]]) -> Mapping[str, Set[str]]:
+    def _relation_to_time_columns(
+        self, aggregation_time_dimensions: Mapping[str, Set[str]], collection_models: Set[str]
+    ) -> Mapping[str, Set[str]]:
         """Map the names of each fact table to the columns whose dates the metrics are aggregated by.
 
         A table that's also joined as a dimension, or read for an `EXISTS` or `EACH`, is left out. Its rows can affect any
@@ -190,7 +187,7 @@ class AffectedBucketMapper:
         """
         joined_names = {
             name for node in _iter_nodes(self._sink_node) for name in node.accept(_JoinedModelNameVisitor())
-        } | self._collection_models
+        } | collection_models
         joined_relations = {
             relation for name in joined_names for relation in _relation_names(self._model_by_name[name])
         }

@@ -150,12 +150,10 @@ class _Planner:
     def bucket_mapper(self, query_spec: EhatQuerySpec) -> AffectedBucketMapper:
         """The mapper needs the filters and joins that the optimizers can merge."""
         return AffectedBucketMapper(
-            self._plan_builder().build_plan(query_spec, optimizations=frozenset()),
-            self.manifest,
-            self._collection_models(query_spec),
+            self._plan_builder().build_plan(query_spec, optimizations=frozenset()), self.manifest
         )
 
-    def _collection_models(self, query_spec: EhatQuerySpec) -> Set[str]:
+    def collection_models(self, query_spec: EhatQuerySpec) -> Set[str]:
         """Return the names of the models that are read to find the rows of an `EXISTS` or `EACH`.
 
         Dimensions are looked up by name in all models, so this can have a model too many if two models have a dimension with
@@ -542,6 +540,7 @@ class EhatCompiler:
             changes=changed_entries,
             output_grain=grains.pop(),
             aggregation_time_dimensions=model_to_time_dimensions,
+            collection_models=self._planner.collection_models(query_spec),
         )
 
     def _saved_query(self, name: str) -> SavedQuery:
