@@ -12,6 +12,7 @@ from ehat_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 from ehat_semantics.test_helpers.config_helpers import EhatTestConfiguration
 from ehat_semantics.toolkit.ehat_logging.pretty_print import PrettyFormatDictOption, ehat_pformat_dict
 
+from ehat.dataflow.optimizer.dataflow_optimizer_factory import DataflowPlanOptimization
 from ehat.engine.ehat_engine import EhatEngine, EhatExplainResult, EhatQueryRequest
 from ehat.protocols.sql_client import SqlClient
 from ehat.sql.optimizer.optimization_levels import SqlOptimizationLevel
@@ -24,6 +25,12 @@ logger = logging.getLogger(__name__)
 def _explain_one_query(ehat_engine: EhatEngine) -> str:
     explain_result: EhatExplainResult = ehat_engine.explain(EhatQueryRequest.create(saved_query_name="p0_booking"))
     return explain_result.sql_statement.sql
+
+
+def test_default_optimizations() -> None:
+    """All dataflow plan optimizations are applied to a query by default."""
+    request = EhatQueryRequest.create(metric_names=("bookings",))
+    assert request.dataflow_plan_optimizations == frozenset(DataflowPlanOptimization)
 
 
 def test_concurrent_explain_consistency(

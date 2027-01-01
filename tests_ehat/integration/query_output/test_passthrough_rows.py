@@ -133,15 +133,37 @@ def test_shared_query_keeps_missing_values(
         ("average_booking_value", "instant_booking_fraction_of_max_value"),
         # One input is `booking_value` with a time offset.
         ("booking_value", "booking_fees_last_week_per_booker_this_week"),
+        # The filtered input has the alias `AVERAGE_BOOKING_VALUE`.
+        ("average_booking_value", "upper_case_alias_ratio"),
     ],
-    ids=["filter", "filter_on_derived", "offset"],
+    ids=["filter", "filter_on_derived", "offset", "upper_case_alias"],
 )
 def test_shared_query_keeps_metric_variants_apart(
-    it_helpers: IntegrationTestHelpers, metric_names: tuple[str, ...]
+    it_helpers: IntegrationTestHelpers,
+    simple_semantic_manifest: PydanticSemanticManifest,
+    metric_names: tuple[str, ...],
 ) -> None:
     """A metric must not take the values of the same metric with a filter or a time offset."""
+    manifest = simple_semantic_manifest.copy(deep=True)
+    manifest.metrics.append(
+        PydanticMetric.parse_obj(
+            {
+                "name": "upper_case_alias_ratio",
+                "type": "ratio",
+                "type_params": {
+                    "numerator": {
+                        "name": "average_booking_value",
+                        "alias": "AVERAGE_BOOKING_VALUE",
+                        "filter": "{{ Dimension('booking__is_instant') }}",
+                    },
+                    "denominator": {"name": "max_booking_value"},
+                },
+            }
+        )
+    )
+    engine = EhatEngine(semantic_manifest_lookup=SemanticManifestLookup(manifest), sql_client=it_helpers.sql_client)
     separate, shared = (
-        it_helpers.ehat_engine.query(
+        engine.query(
             EhatQueryRequest.create(
                 metric_names=metric_names,
                 group_by_names=("metric_time__month",),

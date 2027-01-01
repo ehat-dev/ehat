@@ -330,10 +330,11 @@ class PassThroughMetricEvaluationPlanner(MetricEvaluationPlanner):
 
         The column name doesn't include the filter or the time offset, so e.g. `bookings` and `bookings` with a filter
         for luxury listings have the same name. If both are inputs, a reference to `bookings` could read either one.
+        SQL engines may ignore case, so an input with the alias `BOOKINGS` is also the same name.
         """
         for node in evaluation_plan.nodes:
             column_names = tuple(
-                self._column_association_resolver.resolve_spec(metric_spec).column_name
+                self._column_association_resolver.resolve_spec(metric_spec).column_name.casefold()
                 for source_node in evaluation_plan.source_nodes(node)
                 for metric_spec in source_node.output_metric_specs
             )

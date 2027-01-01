@@ -158,12 +158,10 @@ def test_expr_renderer_propagates_bind_parameters_in_logical_and_case() -> None:
     }
 
 
-def test_registration_and_ratio_metric_collapses_full_outer_join(
+def test_ratio_metric_collapses_full_outer_join(
     ehat_engine_test_fixture_mapping: Mapping[SemanticManifestSetup, EhatEngineTestFixture],
 ) -> None:
-    """`CONDITIONAL_AGGREGATION` is on by default and collapses `instant_booking_value_ratio` into one pass."""
-    assert DataflowPlanOptimization.CONDITIONAL_AGGREGATION in DataflowPlanOptimization.all_optimizations()
-
+    """`CONDITIONAL_AGGREGATION` collapses `instant_booking_value_ratio` into one pass."""
     fixture = ehat_engine_test_fixture_mapping[SemanticManifestSetup.SIMPLE_MANIFEST]
     base_opts = frozenset((DataflowPlanOptimization.SOURCE_SCAN,))
     opt_opts = base_opts | frozenset((DataflowPlanOptimization.CONDITIONAL_AGGREGATION,))
