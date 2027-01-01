@@ -2,7 +2,12 @@ test_name: test_subdaily_offset_window_metric
 test_filename: test_granularity_date_part_rendering.py
 sql_engine: Redshift
 ---
-WITH archived_users_by_hour AS (
+-- Join to Time Spine Dataset
+SELECT
+  mf_time_spine_hour.ts AS metric_time__hour
+  , archived_users_by_hour.__archived_users AS subdaily_offset_window_metric
+FROM ***************************.mf_time_spine_hour
+INNER JOIN (
   -- Read Elements From Semantic Model 'users_ds_source'
   -- Metric Time Dimension 'archived_at'
   SELECT
@@ -11,21 +16,6 @@ WITH archived_users_by_hour AS (
   FROM ***************************.dim_users
   GROUP BY
     DATE_TRUNC('hour', archived_at)
-)
-
-, archived_users_by_hour_2 AS (
-  -- Join to Time Spine Dataset
-  SELECT
-    mf_time_spine_hour.ts AS metric_time__hour
-    , archived_users_by_hour.__archived_users AS archived_users
-  FROM ***************************.mf_time_spine_hour
-  INNER JOIN
-    archived_users_by_hour
-  ON
-    DATEADD(hour, -1, mf_time_spine_hour.ts) = archived_users_by_hour.metric_time__hour
-)
-
-SELECT
-  metric_time__hour
-  , archived_users AS subdaily_offset_window_metric
-FROM archived_users_by_hour_2
+) archived_users_by_hour
+ON
+  DATEADD(hour, -1, mf_time_spine_hour.ts) = archived_users_by_hour.metric_time__hour

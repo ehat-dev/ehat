@@ -26,6 +26,7 @@ from ehat.dataflow.nodes.join_conversion_events import JoinConversionEventsNode
 from ehat.dataflow.nodes.join_over_time import JoinOverTimeRangeNode
 from ehat.dataflow.nodes.join_to_base import JoinOnEntitiesNode
 from ehat.dataflow.nodes.join_to_custom_granularity import JoinToCustomGranularityNode
+from ehat.dataflow.nodes.join_to_each import JoinToEachNode
 from ehat.dataflow.nodes.join_to_time_spine import JoinToTimeSpineNode
 from ehat.dataflow.nodes.metric_time_transform import MetricTimeDimensionTransformNode
 from ehat.dataflow.nodes.min_max import MinMaxNode
@@ -37,7 +38,6 @@ from ehat.dataflow.nodes.semi_additive_join import SemiAdditiveJoinNode
 from ehat.dataflow.nodes.where_filter import WhereFilterNode
 from ehat.dataflow.nodes.window_reaggregation_node import WindowReaggregationNode
 from ehat.dataflow.nodes.write_to_data_table import WriteToResultDataTableNode
-from ehat.dataflow.nodes.write_to_table import WriteToResultTableNode
 from ehat.dataflow.optimizer.dataflow_plan_optimizer import DataflowPlanOptimizer
 from ehat.dataflow.optimizer.source_scan.cm_branch_combiner import (
     ComputeMetricsBranchCombiner,
@@ -208,10 +208,6 @@ class SourceScanOptimizer(
         self._log_visit_node_type(node)
         return self._default_base_output_handler(node)
 
-    def visit_write_to_result_table_node(self, node: WriteToResultTableNode) -> OptimizeBranchResult:  # noqa: D102
-        self._log_visit_node_type(node)
-        return self._default_base_output_handler(node)
-
     def visit_selector_node(self, node: SelectorNode) -> OptimizeBranchResult:  # noqa: D102
         self._log_visit_node_type(node)
         return self._default_base_output_handler(node)
@@ -377,6 +373,10 @@ class SourceScanOptimizer(
         return self._default_base_output_handler(node)
 
     def visit_min_max_node(self, node: MinMaxNode) -> OptimizeBranchResult:  # noqa: D102
+        self._log_visit_node_type(node)
+        return self._default_base_output_handler(node)
+
+    def visit_join_to_each_node(self, node: JoinToEachNode) -> OptimizeBranchResult:  # noqa: D102
         self._log_visit_node_type(node)
         return self._default_base_output_handler(node)
 

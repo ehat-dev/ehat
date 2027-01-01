@@ -86,6 +86,11 @@ class SqlExpressionNode(DagNode["SqlExpressionNode"], Visitable, ABC):
         return None
 
     @property
+    def as_ratio_computation_expression(self) -> Optional[SqlRatioComputationExpression]:
+        """If this is the division for a ratio metric, return self."""
+        return None
+
+    @property
     def is_verbose(self) -> bool:
         """Denotes if the statement is typically verbose, and therefore can be hard to read when optimized.
 
@@ -372,7 +377,9 @@ class SqlStringExpression(SqlExpressionNode):
         should_render_table_alias: Optional[bool] = None,
     ) -> SqlExpressionNode:
         if not self.has_known_columns:
-            if column_replacements and not column_replacements.only_table_aliases:
+            # e.g. `FALSE` has no columns to replace.
+            uses_no_columns = self.used_columns is not None and len(self.used_columns) == 0
+            if column_replacements and not column_replacements.only_table_aliases and not uses_no_columns:
                 raise NotImplementedError()
             return self
         return SqlStringExpression.create(
@@ -1120,6 +1127,7 @@ class SqlWindowFunction(Enum):
     AVERAGE = "AVG"
     MIN = "MIN"
     MAX = "MAX"
+    SUM = "SUM"
     ROW_NUMBER = "ROW_NUMBER"
     LEAD = "LEAD"
 
@@ -1133,7 +1141,12 @@ class SqlWindowFunction(Enum):
             or self is SqlWindowFunction.LEAD
         ):
             return True
-        elif self is SqlWindowFunction.AVERAGE or self is SqlWindowFunction.MIN or self is SqlWindowFunction.MAX:
+        elif (
+            self is SqlWindowFunction.AVERAGE
+            or self is SqlWindowFunction.MIN
+            or self is SqlWindowFunction.MAX
+            or self is SqlWindowFunction.SUM
+        ):
             return False
         else:
             assert_values_exhausted(self)
@@ -1147,6 +1160,7 @@ class SqlWindowFunction(Enum):
             or self is SqlWindowFunction.AVERAGE
             or self is SqlWindowFunction.MIN
             or self is SqlWindowFunction.MAX
+            or self is SqlWindowFunction.SUM
         ):
             return True
         if self is SqlWindowFunction.ROW_NUMBER or self is SqlWindowFunction.LEAD:
@@ -1781,6 +1795,10 @@ class SqlRatioComputationExpression(SqlExpressionNode):
     @property
     def requires_parenthesis(self) -> bool:  # noqa: D102
         return True
+
+    @property
+    def as_ratio_computation_expression(self) -> Optional[SqlRatioComputationExpression]:  # noqa: D102
+        return self
 
     def accept(self, visitor: SqlExpressionNodeVisitor[VisitorOutputT]) -> VisitorOutputT:  # noqa: D102
         return visitor.visit_ratio_computation_expr(self)

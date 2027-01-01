@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from dataclasses import dataclass
 from typing import List, Optional, Sequence, Tuple
 
@@ -8,6 +9,7 @@ from ehat_semantics.sql.sql_exprs import (
     SqlAggregateFunctionExpression,
     SqlColumnAliasReferenceExpression,
     SqlColumnReference,
+    SqlColumnReferenceExpression,
     SqlColumnReplacements,
     SqlExpressionNode,
     SqlExpressionTreeLineage,
@@ -21,7 +23,6 @@ from ehat_semantics.toolkit.string_helpers import ehat_indent
 from typing_extensions import override
 
 from ehat.sql.optimizer.sql_query_plan_optimizer import SqlPlanOptimizer
-from ehat.sql.sql_ctas_node import SqlCreateTableAsNode
 from ehat.sql.sql_cte_node import SqlCteNode
 from ehat.sql.sql_plan import (
     SqlPlanNode,
@@ -219,8 +220,21 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         return True
 
     @staticmethod
-    def _select_columns_with_window_functions(select_columns: Tuple[SqlSelectColumn, ...]) -> List[SqlSelectColumn]:
-        return [select_column for select_column in select_columns if select_column.expr.as_window_function_expression]
+    def _only_copies_columns(node: SqlSelectStatementNode, parent_node: SqlSelectStatementNode) -> bool:
+        """Whether `node` has the columns of its parent and the same rows, except for the order and a limit."""
+        return (
+            node.where is None
+            and len(node.group_bys) == 0
+            and len(parent_node.order_bys) == 0
+            and [column.column_alias for column in node.select_columns]
+            == [column.column_alias for column in parent_node.select_columns]
+            and all(
+                column.expr.matches(
+                    SqlColumnReferenceExpression.from_column_reference(node.from_source_alias, column.column_alias)
+                )
+                for column in node.select_columns
+            )
+        )
 
     @staticmethod
     def _select_column_for_alias(column_alias: str, select_columns: Sequence[SqlSelectColumn]) -> SqlSelectColumn:
@@ -351,9 +365,20 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         ):
             return False
 
-        # Don't reduce distinct selects
-        if node.distinct or from_source_node_as_select_node.distinct:
-            return False
+        # Don't reduce if the ORDER BYs aren't column reference expressions or column alias reference expressions for simplicity.
+        # Also for simplicity, the ORDER BY must match one of the SELECT expressions.
+        for order_by in node.order_bys or from_source_node_as_select_node.order_bys:
+            try:
+                if not self._get_matching_column_for_order_by(
+                    order_by_expr=order_by.expr, select_columns=node.select_columns
+                ):
+                    return False
+            except RuntimeError:
+                return False
+
+        # Only a SELECT that copies the columns of a distinct select can be dropped.
+        if from_source_node_as_select_node.distinct:
+            return self._only_copies_columns(node, from_source_node_as_select_node)
 
         # Flattening only substitutes referenced columns. Dropping the last aggregate here
         # would undo the pruner's cardinality protection, e.g. SELECT 1 FROM (SELECT SUM(x) ...).
@@ -374,8 +399,27 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         if len(from_source_node_as_select_node.group_bys) > 0 and len(node.group_bys) > 0:
             return False
 
-        # Skip this case for readability.
-        if any(col.expr.is_verbose for col in from_source_node_as_select_node.select_columns):
+        current_select_column_refs = {
+            select_column.expr.as_column_reference_expression.col_ref.column_name
+            for select_column in node.select_columns
+            if select_column.expr.as_column_reference_expression
+        }
+
+        # Skip this case for readability. The keys of joined metrics are long as well, e.g. `COALESCE(a.day, b.day)`. They are
+        # fine if this only copies them.
+        if any(
+            col.expr.is_verbose
+            and not (from_source_node_as_select_node.join_descs and col.column_alias in current_select_column_refs)
+            for col in from_source_node_as_select_node.select_columns
+        ):
+            return False
+
+        # A window function needs all rows of the parent, so a filter or a group can't be in the same SELECT.
+        if any(
+            function_expr.as_window_function_expression
+            for col in from_source_node_as_select_node.select_columns
+            for function_expr in col.expr.lineage.function_exprs
+        ):
             return False
 
         # Reducing substitutes the parent's select expressions into the places that
@@ -403,11 +447,6 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         # Note: this is not as fine-tuned as it could be. This checks if all parent group bys are used in the current select
         # columns as column reference expressions. If any are used in different types of expressions, we could reduce but
         # won't. This is just limited by the complexity of different expressions that might be used.
-        current_select_column_refs = {
-            select_column.expr.as_column_reference_expression.col_ref.column_name
-            for select_column in node.select_columns
-            if select_column.expr.as_column_reference_expression
-        }
         all_parent_group_bys_used_in_current_select = True
         for group_by in from_source_node_as_select_node.group_bys:
             parent_group_by_select = SqlGroupByRewritingVisitor._find_matching_select(
@@ -418,17 +457,6 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         if not all_parent_group_bys_used_in_current_select:
             return False
 
-        # Don't reduce if the ORDER BYs aren't column reference expressions or column alias reference expressions for simplicity.
-        # Also for simplicity, the ORDER BY must match one of the SELECT expressions.
-        for order_by in node.order_bys or from_source_node_as_select_node.order_bys:
-            try:
-                if not self._get_matching_column_for_order_by(
-                    order_by_expr=order_by.expr, select_columns=node.select_columns
-                ):
-                    return False
-            except RuntimeError:
-                return False
-
         # If the parent has a GROUP BY and this has a WHERE, avoid reducing as the WHERE could reference an
         # aggregation expression.
         if len(from_source_node_as_select_node.group_bys) > 0 and node.where:
@@ -437,41 +465,36 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         if self._has_ambiguous_alias_resolution and _captures_raw_sql_alias(node, from_source_node_as_select_node):
             return False
 
-        # If the parent has a GROUP BY, the case where it's easiest to merge this with the parent is if all select
-        # columns are column references.
-        if len(
-            from_source_node_as_select_node.group_bys
-        ) > 0 and not SqlRewritingSubQueryReducerVisitor._select_columns_are_column_references(node.select_columns):
-            return False
+        if not self._select_columns_are_column_references(node.select_columns):
+            # Merge only if that doesn't repeat an aggregate, a formula or a ratio, e.g. `trips / NULLIF(trips, 0)` ->
+            # `SUM(ones) / NULLIF(SUM(ones), 0)`.
+            column_name_to_use_count = Counter(
+                column.col_ref.column_name
+                for select in node.select_columns
+                for column in select.expr.lineage.column_reference_exprs
+            )
+            if any(
+                column_name_to_use_count[column.column_alias] > 1
+                and (
+                    column.expr.lineage.contains_aggregate_exprs
+                    or any(not x.is_row_level for x in column.expr.lineage.string_exprs)
+                    or any(x.as_ratio_computation_expression for x in column.expr.lineage.other_exprs)
+                )
+                for column in from_source_node_as_select_node.select_columns
+            ):
+                return False
 
-        # If the group by is referencing a window function in the parent node, it can't be reduced.
-        # Window functions can't be included in group by.
-        parent_column_aliases_with_window_functions = {
-            select_column.column_alias
-            for select_column in SqlRewritingSubQueryReducerVisitor._select_columns_with_window_functions(
-                from_source_node_as_select_node.select_columns
-            )
-        }
-        # WHERE is evaluated before window functions, so a filter on one has to stay outside the subquery.
-        if node.where and parent_column_aliases_with_window_functions:
-            return False
-        if len(node.group_bys) > 0 and [
-            group_by
-            for group_by in node.group_bys
+            # After joining metrics, only the formula of a user stays readable, e.g. `a - b` -> `MAX(x.a) - MAX(y.b)`. The
+            # division for a ratio has casts as well.
             if (
-                group_by.column_alias in parent_column_aliases_with_window_functions
-                or (
-                    group_by.expr.as_column_reference_expression
-                    and group_by.expr.as_column_reference_expression.col_ref.column_name
-                    in parent_column_aliases_with_window_functions
+                from_source_node_as_select_node.group_bys
+                and from_source_node_as_select_node.join_descs
+                and not all(
+                    select.expr.as_column_reference_expression or select.expr.as_string_expression
+                    for select in node.select_columns
                 )
-                or (
-                    group_by.expr.as_string_expression
-                    and group_by.expr.as_string_expression.sql_expr in parent_column_aliases_with_window_functions
-                )
-            )
-        ]:
-            return False
+            ):
+                return False
 
         # If this has a GROUP BY that uses string columns from the parent select node, don't reduce as string columns can
         # have special meanings in a GROUP BY. For example,
@@ -915,7 +938,7 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
                 parent_node_where=from_source_select_node.where,
             ),
             limit=new_limit,
-            distinct=from_source_select_node.distinct,
+            distinct=node.distinct or from_source_select_node.distinct,
         )
         return self._use_count(self._without_repeated_range(reduced_node))
 
@@ -951,12 +974,6 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
 
     def visit_query_from_clause_node(self, node: SqlSelectTextNode) -> SqlPlanNode:  # noqa: D102
         return node
-
-    def visit_create_table_as_node(self, node: SqlCreateTableAsNode) -> SqlPlanNode:  # noqa: D102
-        return SqlCreateTableAsNode.create(
-            sql_table=node.sql_table,
-            parent_node=node.parent_node.accept(self),
-        )
 
 
 class SqlGroupByRewritingVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
@@ -1026,12 +1043,6 @@ class SqlGroupByRewritingVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
 
     def visit_query_from_clause_node(self, node: SqlSelectTextNode) -> SqlPlanNode:  # noqa: D102
         return node
-
-    def visit_create_table_as_node(self, node: SqlCreateTableAsNode) -> SqlPlanNode:  # noqa: D102
-        return SqlCreateTableAsNode.create(
-            sql_table=node.sql_table,
-            parent_node=node.parent_node.accept(self),
-        )
 
 
 class SqlRewritingSubQueryReducer(SqlPlanOptimizer):

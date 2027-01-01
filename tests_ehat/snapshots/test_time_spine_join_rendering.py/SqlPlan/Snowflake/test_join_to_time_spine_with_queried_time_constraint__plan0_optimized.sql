@@ -24,19 +24,11 @@ WITH filtered_mf_time_spine AS (
     DATE_TRUNC('day', ds)
 )
 
-, bookings_fill_nulls_with_0_by_day_2 AS (
-  -- Join to Time Spine Dataset
-  SELECT
-    filtered_mf_time_spine.metric_time__day AS metric_time__day
-    , bookings_fill_nulls_with_0_by_day.__bookings_fill_nulls_with_0 AS __bookings_fill_nulls_with_0
-  FROM filtered_mf_time_spine
-  LEFT OUTER JOIN
-    bookings_fill_nulls_with_0_by_day
-  ON
-    filtered_mf_time_spine.metric_time__day = bookings_fill_nulls_with_0_by_day.metric_time__day
-)
-
 SELECT
-  metric_time__day
-  , COALESCE(__bookings_fill_nulls_with_0, 0) AS bookings_fill_nulls_with_0
-FROM bookings_fill_nulls_with_0_by_day_2
+  filtered_mf_time_spine.metric_time__day AS metric_time__day
+  , COALESCE(bookings_fill_nulls_with_0_by_day.__bookings_fill_nulls_with_0, 0) AS bookings_fill_nulls_with_0
+FROM filtered_mf_time_spine
+LEFT OUTER JOIN
+  bookings_fill_nulls_with_0_by_day
+ON
+  filtered_mf_time_spine.metric_time__day = bookings_fill_nulls_with_0_by_day.metric_time__day

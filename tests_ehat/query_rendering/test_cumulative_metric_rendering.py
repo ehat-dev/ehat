@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Mapping
 
 import pytest
@@ -24,7 +25,8 @@ from ehat_semantics.time.granularity import ExpandedTimeGranularity
 
 from ehat.dataflow.builder.dataflow_plan_builder import DataflowPlanBuilder
 from ehat.plan_conversion.to_sql_plan.dataflow_to_sql import DataflowToSqlPlanConverter
-from ehat.protocols.sql_client import SqlClient
+from ehat.protocols.sql_client import SqlClient, SqlEngine
+from ehat.sql.render.sql_plan_renderer import DefaultSqlPlanRenderer
 from ehat_semantic_interfaces.implementations.filters.where_filter import PydanticWhereFilter
 from ehat_semantic_interfaces.naming.keywords import METRIC_TIME_ELEMENT_NAME
 from ehat_semantic_interfaces.references import EntityReference
@@ -227,6 +229,28 @@ def test_cumulative_metric_no_window_with_time_constraint(
         dataflow_plan_builder=dataflow_plan_builder,
         query_spec=query_spec,
     )
+
+
+@pytest.mark.parametrize("sql_engine", tuple(SqlEngine))
+def test_month_to_date_condition(
+    dataflow_plan_builder: DataflowPlanBuilder,
+    dataflow_to_sql_converter: DataflowToSqlPlanConverter,
+    sql_engine: SqlEngine,
+) -> None:
+    """In ClickHouse and Snowflake, equal months can have different starts, as the time zones can differ."""
+    query_spec = EhatQuerySpec(
+        metric_specs=(MetricSpec.create(element_name="revenue_mtd"),), time_dimension_specs=(MTD_SPEC_DAY,)
+    )
+    sql_plan = dataflow_to_sql_converter.convert_to_sql_plan(
+        sql_engine_type=sql_engine,
+        dataflow_plan_node=dataflow_plan_builder.build_plan(query_spec).sink_node,
+    ).sql_plan
+    sql = DefaultSqlPlanRenderer().render_sql_plan(sql_plan).sql
+    has_time_zones = sql_engine in (SqlEngine.CLICKHOUSE, SqlEngine.SNOWFLAKE)
+    compares_months = len(re.findall(r"DATE_TRUNC\('month', \S+\) = DATE_TRUNC\('month', ", sql)) == 1
+    compares_range = len(re.findall(r">= DATE_TRUNC\('month', ", sql)) == 1
+    if (compares_months, compares_range) != (not has_time_zones, has_time_zones):
+        pytest.fail(f"Unexpected condition for {sql_engine} in:\n{sql}")
 
 
 @pytest.mark.sql_engine_snapshot
@@ -646,3 +670,51 @@ def test_cumulative_metric_with_metric_definition_filter(
 # - Query 2 metrics with different default_grains using metric_time (no grain specified)
 # - If default grain is WEEK, query with a higher grain (check that we still get correct values)
 # - Query cumulative metric with sub-daily grain
+
+
+@pytest.mark.sql_engine_snapshot
+def test_all_time_metric_by_entity(
+    request: FixtureRequest,
+    ehat_test_configuration: EhatTestConfiguration,
+    dataflow_plan_builder: DataflowPlanBuilder,
+    dataflow_to_sql_converter: DataflowToSqlPlanConverter,
+    sql_client: SqlClient,
+    query_parser: EhatQueryParser,
+) -> None:
+    """Tests that each day is joined to the running total of each user, instead of to all earlier days."""
+    parsed_query = query_parser.parse_and_validate_query(
+        metric_names=("revenue_all_time",), group_by_names=("metric_time__day", "user")
+    )
+
+    render_and_check(
+        request=request,
+        ehat_test_configuration=ehat_test_configuration,
+        dataflow_to_sql_converter=dataflow_to_sql_converter,
+        sql_client=sql_client,
+        dataflow_plan_builder=dataflow_plan_builder,
+        query_spec=parsed_query.query_spec,
+    )
+
+
+@pytest.mark.sql_engine_snapshot
+def test_all_time_metric_by_dimension(
+    request: FixtureRequest,
+    ehat_test_configuration: EhatTestConfiguration,
+    dataflow_plan_builder: DataflowPlanBuilder,
+    dataflow_to_sql_converter: DataflowToSqlPlanConverter,
+    sql_client: SqlClient,
+    query_parser: EhatQueryParser,
+) -> None:
+    """Tests the same for a dimension. BigQuery can't partition by a FLOAT64, so it still joins all earlier days."""
+    parsed_query = query_parser.parse_and_validate_query(
+        metric_names=("revenue_all_time",), group_by_names=("metric_time__day", "user__home_state_latest")
+    )
+
+    render_and_check(
+        request=request,
+        ehat_test_configuration=ehat_test_configuration,
+        dataflow_to_sql_converter=dataflow_to_sql_converter,
+        sql_client=sql_client,
+        dataflow_plan_builder=dataflow_plan_builder,
+        query_spec=parsed_query.query_spec,
+    )

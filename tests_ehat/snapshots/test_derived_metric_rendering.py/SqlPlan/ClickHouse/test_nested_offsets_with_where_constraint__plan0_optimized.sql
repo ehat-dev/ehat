@@ -8,6 +8,12 @@ WITH mf_time_spine_rows AS (
   FROM ***************************.mf_time_spine
 )
 
+, mf_time_spine_rows_2 AS (
+  SELECT
+    metric_time__day
+  FROM mf_time_spine_rows
+)
+
 , bookings_by_day AS (
   SELECT
     toStartOfDay(ds) AS metric_time__day
@@ -17,10 +23,10 @@ WITH mf_time_spine_rows AS (
     toStartOfDay(ds)
 )
 
-, bookings_by_day_2 AS (
+, bookings_offset_once_by_day AS (
   SELECT
     mf_time_spine_rows.metric_time__day AS metric_time__day
-    , bookings_by_day.__bookings AS bookings
+    , 2 * bookings_by_day.__bookings AS bookings_offset_once
   FROM mf_time_spine_rows
   INNER JOIN
     bookings_by_day
@@ -28,27 +34,13 @@ WITH mf_time_spine_rows AS (
     addDays(mf_time_spine_rows.metric_time__day, -5) = bookings_by_day.metric_time__day
 )
 
-, bookings_offset_once_by_day AS (
-  SELECT
-    metric_time__day
-    , 2 * bookings AS bookings_offset_once
-  FROM bookings_by_day_2
-)
-
-, filtered_bookings_offset_once_by_day AS (
-  SELECT
-    mf_time_spine_rows.metric_time__day AS metric_time__day
-    , bookings_offset_once_by_day.bookings_offset_once AS bookings_offset_once
-  FROM mf_time_spine_rows
-  INNER JOIN
-    bookings_offset_once_by_day
-  ON
-    addDays(mf_time_spine_rows.metric_time__day, -2) = bookings_offset_once_by_day.metric_time__day
-  WHERE mf_time_spine_rows.metric_time__day = '2020-01-12' or mf_time_spine_rows.metric_time__day = '2020-01-13'
-)
-
 SELECT
-  metric_time__day
-  , 2 * bookings_offset_once AS bookings_offset_twice
-FROM filtered_bookings_offset_once_by_day
+  mf_time_spine_rows_2.metric_time__day AS metric_time__day
+  , 2 * bookings_offset_once_by_day.bookings_offset_once AS bookings_offset_twice
+FROM mf_time_spine_rows_2
+INNER JOIN
+  bookings_offset_once_by_day
+ON
+  addDays(mf_time_spine_rows_2.metric_time__day, -2) = bookings_offset_once_by_day.metric_time__day
+WHERE mf_time_spine_rows_2.metric_time__day = '2020-01-12' or mf_time_spine_rows_2.metric_time__day = '2020-01-13'
 SETTINGS join_use_nulls = 1

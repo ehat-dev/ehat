@@ -29,4 +29,8 @@ LEFT OUTER JOIN
   bookers_by_listing
 ON
   fct_bookings_rows.listing = bookers_by_listing.listing
-WHERE bookers_by_listing.listing__bookers > 1.00
+WHERE COALESCE(bookers_by_listing.listing__bookers, CASE
+  WHEN fct_bookings_rows.listing IS NULL
+    THEN NULL
+  ELSE 0
+END) > 1.00
