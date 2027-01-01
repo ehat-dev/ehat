@@ -10,7 +10,7 @@ SELECT
 FROM (
   SELECT DISTINCT
     subq_9.metric_time__month
-    , FIRST_VALUE(subq_9.revenue_mtd) OVER (
+    , FIRST_VALUE(subq_9.revenue_mtd) RESPECT NULLS OVER (
       PARTITION BY subq_9.metric_time__month
       ORDER BY subq_9.metric_time__day
       ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING

@@ -151,12 +151,12 @@ FROM (
                       SELECT
                         subq_6.ds__day
                         , subq_6.ds__alien_day
-                        , FIRST_VALUE(subq_6.ds__day) OVER (
+                        , FIRST_VALUE(subq_6.ds__day) RESPECT NULLS OVER (
                           PARTITION BY subq_6.ds__alien_day
                           ORDER BY subq_6.ds__day
                           ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                         ) AS ds__alien_day__first_value
-                        , LAST_VALUE(subq_6.ds__day) OVER (
+                        , LAST_VALUE(subq_6.ds__day) RESPECT NULLS OVER (
                           PARTITION BY subq_6.ds__alien_day
                           ORDER BY subq_6.ds__day
                           ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING

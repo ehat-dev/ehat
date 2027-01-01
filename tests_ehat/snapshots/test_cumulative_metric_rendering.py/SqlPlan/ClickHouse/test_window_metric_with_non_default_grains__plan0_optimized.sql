@@ -34,7 +34,7 @@ WITH distinct_day AS (
 SELECT DISTINCT
   toStartOfWeek(mf_time_spine.ds, 1) AS metric_time__week
   , toStartOfMonth(mf_time_spine.ds) AS booking__ds__month
-  , FIRST_VALUE(COALESCE(bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m.__bookers_fill_nulls_with_0_join_to_timespine, 0)) OVER (
+  , FIRST_VALUE(COALESCE(bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m.__bookers_fill_nulls_with_0_join_to_timespine, 0)) RESPECT NULLS OVER (
     PARTITION BY
       toStartOfWeek(mf_time_spine.ds, 1)
       , toStartOfMonth(mf_time_spine.ds)

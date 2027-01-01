@@ -38,7 +38,7 @@ WITH revenue_by_quarter_year_and_day AS (
 SELECT DISTINCT
   revenue_instance__ds__quarter
   , revenue_instance__ds__year
-  , FIRST_VALUE(revenue_mtd) OVER (
+  , FIRST_VALUE(revenue_mtd) RESPECT NULLS OVER (
     PARTITION BY revenue_instance__ds__quarter, revenue_instance__ds__year
     ORDER BY metric_time__day
     ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
