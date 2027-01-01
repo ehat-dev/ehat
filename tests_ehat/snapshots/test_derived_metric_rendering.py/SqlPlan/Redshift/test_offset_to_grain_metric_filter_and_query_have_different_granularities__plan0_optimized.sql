@@ -5,7 +5,6 @@ docstring:
 sql_engine: Redshift
 ---
 WITH distinct_month AS (
-  -- Read From Time Spine 'mf_time_spine'
   SELECT
     DATE_TRUNC('month', ds) AS metric_time__month
   FROM ***************************.mf_time_spine
@@ -16,7 +15,6 @@ WITH distinct_month AS (
 
 , bookings_by_month AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('month', ds) AS metric_time__month
     , SUM(1) AS __bookings
@@ -25,19 +23,11 @@ WITH distinct_month AS (
     DATE_TRUNC('month', ds)
 )
 
-, bookings_start_of_month_by_month AS (
-  -- Join to Time Spine Dataset
-  SELECT
-    distinct_month.metric_time__month AS metric_time__month
-    , bookings_by_month.__bookings AS bookings_start_of_month
-  FROM distinct_month
-  INNER JOIN
-    bookings_by_month
-  ON
-    DATE_TRUNC('month', distinct_month.metric_time__month) = bookings_by_month.metric_time__month
-)
-
 SELECT
-  metric_time__month
-  , bookings_start_of_month AS bookings_at_start_of_month
-FROM bookings_start_of_month_by_month
+  distinct_month.metric_time__month
+  , bookings_by_month.__bookings AS bookings_at_start_of_month
+FROM distinct_month
+INNER JOIN
+  bookings_by_month
+ON
+  DATE_TRUNC('month', distinct_month.metric_time__month) = bookings_by_month.metric_time__month

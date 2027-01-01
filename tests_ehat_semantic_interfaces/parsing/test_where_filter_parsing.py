@@ -18,7 +18,9 @@ import pytest
 from ehat_semantic_interfaces.call_parameter_sets import (
     DimensionCallParameterSet,
     EntityCallParameterSet,
+    JinjaCallParameterSets,
     MetricCallParameterSet,
+    ParseJinjaObjectException,
     TimeDimensionCallParameterSet,
 )
 from ehat_semantic_interfaces.implementations.base import HashableBaseModel
@@ -230,6 +232,59 @@ def test_time_dimension_grain(  # noqa
     )
     assert len(param_sets.time_dimension_call_parameter_sets) == 1
     assert param_sets.time_dimension_call_parameter_sets[0] == expected_call_params
+
+
+@pytest.mark.parametrize("grain", ("month", "martian_year"))
+@pytest.mark.parametrize("name", ("metric_time", "order__ordered_at"))
+@pytest.mark.parametrize("suffix", ("", ".date_part('year')", ".descending(True)"))
+def test_dimension_grain_in_name(name: str, grain: str, suffix: str) -> None:
+    """A standard or custom grain in the name is the same as one in `.grain()`."""
+    grain_in_name, grain_in_method = (
+        JinjaObjectParser.parse_call_parameter_sets(
+            "{{ " + item + suffix + " }}",
+            custom_granularity_names=("martian_year",),
+            query_item_location=QueryItemLocation.ORDER_BY,
+        )
+        for item in (f"Dimension('{name}__{grain}')", f"Dimension('{name}').grain('{grain}')")
+    )
+    assert grain_in_name == grain_in_method
+    assert [item.time_granularity_name for item in grain_in_name.time_dimension_call_parameter_sets] == [grain]
+
+
+@pytest.mark.parametrize(
+    "item",
+    (
+        "Dimension('metric_time__month').grain('day')",
+        "Dimension('metric_time__martian_year').grain('day')",
+        "Dimension('order__ordered_at__day').grain('martian_year')",
+        "TimeDimension('metric_time__month', 'day')",
+    ),
+)
+def test_different_grain_in_name(item: str) -> None:
+    """A grain in the name can't be changed by another one."""
+    with pytest.raises(ParseJinjaObjectException, match="Received different grains"):
+        JinjaObjectParser.parse_call_parameter_sets(
+            "{{ " + item + " }}",
+            custom_granularity_names=("martian_year",),
+            query_item_location=QueryItemLocation.NON_ORDER_BY,
+        )
+
+
+def test_dimension_without_grain_in_name() -> None:
+    """Names that only contain a grain, or have one as an entity, are for dimensions without a grain."""
+    for name, entity, element in (("order__month_name", "order", "month_name"), ("month__status", "month", "status")):
+        param_sets = JinjaObjectParser.parse_call_parameter_sets(
+            f"{{{{ Dimension('{name}') }}}}",
+            custom_granularity_names=("martian_year",),
+            query_item_location=QueryItemLocation.NON_ORDER_BY,
+        )
+        assert param_sets == JinjaCallParameterSets(
+            dimension_call_parameter_sets=(
+                DimensionCallParameterSet(
+                    dimension_reference=DimensionReference(element), entity_path=(EntityReference(entity),)
+                ),
+            )
+        )
 
 
 def test_entity_without_primary_entity_prefix() -> None:  # noqa

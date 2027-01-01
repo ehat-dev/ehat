@@ -6,7 +6,6 @@ sql_engine: Snowflake
 ---
 WITH dim_listings_latest_rows AS (
   -- Read Elements From Semantic Model 'listings_latest'
-  -- Metric Time Dimension 'ds'
   SELECT
     listing_id AS listing
     , 1 AS __listings
@@ -15,7 +14,6 @@ WITH dim_listings_latest_rows AS (
 
 , booking_value_by_listing AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     listing_id AS listing
     , SUM(booking_value) AS booking_value
@@ -26,7 +24,6 @@ WITH dim_listings_latest_rows AS (
 
 , views_by_listing AS (
   -- Read Elements From Semantic Model 'views_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     listing_id AS listing
     , SUM(1) AS views
@@ -35,12 +32,10 @@ WITH dim_listings_latest_rows AS (
     listing_id
 )
 
-, booking_value_and_views_by_listing AS (
-  -- Combine Aggregated Outputs
+, views_times_booking_value_by_listing AS (
   SELECT
     COALESCE(booking_value_by_listing.listing, views_by_listing.listing) AS listing
-    , MAX(booking_value_by_listing.booking_value) AS booking_value
-    , MAX(views_by_listing.views) AS views
+    , MAX(booking_value_by_listing.booking_value) * MAX(views_by_listing.views) AS listing__views_times_booking_value
   FROM booking_value_by_listing
   FULL OUTER JOIN
     views_by_listing
@@ -50,17 +45,10 @@ WITH dim_listings_latest_rows AS (
     COALESCE(booking_value_by_listing.listing, views_by_listing.listing)
 )
 
-, views_times_booking_value_by_listing AS (
-  SELECT
-    listing
-    , booking_value * views AS listing__views_times_booking_value
-  FROM booking_value_and_views_by_listing
-)
-
 SELECT
   SUM(dim_listings_latest_rows.__listings) AS listings
 FROM dim_listings_latest_rows
-LEFT OUTER JOIN
+INNER JOIN
   views_times_booking_value_by_listing
 ON
   dim_listings_latest_rows.listing = views_times_booking_value_by_listing.listing

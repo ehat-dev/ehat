@@ -26,6 +26,7 @@ from ehat.dataflow.nodes.join_conversion_events import JoinConversionEventsNode
 from ehat.dataflow.nodes.join_over_time import JoinOverTimeRangeNode
 from ehat.dataflow.nodes.join_to_base import JoinOnEntitiesNode
 from ehat.dataflow.nodes.join_to_custom_granularity import JoinToCustomGranularityNode
+from ehat.dataflow.nodes.join_to_each import JoinToEachNode
 from ehat.dataflow.nodes.join_to_time_spine import JoinToTimeSpineNode
 from ehat.dataflow.nodes.metric_time_transform import MetricTimeDimensionTransformNode
 from ehat.dataflow.nodes.min_max import MinMaxNode
@@ -37,7 +38,6 @@ from ehat.dataflow.nodes.semi_additive_join import SemiAdditiveJoinNode
 from ehat.dataflow.nodes.where_filter import WhereFilterNode
 from ehat.dataflow.nodes.window_reaggregation_node import WindowReaggregationNode
 from ehat.dataflow.nodes.write_to_data_table import WriteToResultDataTableNode
-from ehat.dataflow.nodes.write_to_table import WriteToResultTableNode
 from ehat.dataflow.optimizer.source_scan.matching_linkable_specs import MatchingLinkableSpecsTransform
 
 logger = logging.getLogger(__name__)
@@ -443,11 +443,6 @@ class ComputeMetricsBranchCombiner(DataflowPlanNodeVisitor[ComputeMetricsBranchC
         return self._handle_unsupported_node(node)
 
     @override
-    def visit_write_to_result_table_node(self, node: WriteToResultTableNode) -> ComputeMetricsBranchCombinerResult:
-        self._log_visit_node_type(node)
-        return self._handle_unsupported_node(node)
-
-    @override
     def visit_selector_node(self, node: SelectorNode) -> ComputeMetricsBranchCombinerResult:
         cache_key = (self._current_left_node, node)
         cache_entry = self._branch_combiner_cache.get(cache_key)
@@ -564,6 +559,11 @@ class ComputeMetricsBranchCombiner(DataflowPlanNodeVisitor[ComputeMetricsBranchC
 
     @override
     def visit_min_max_node(self, node: MinMaxNode) -> ComputeMetricsBranchCombinerResult:
+        self._log_visit_node_type(node)
+        return self._default_handler(node)
+
+    @override
+    def visit_join_to_each_node(self, node: JoinToEachNode) -> ComputeMetricsBranchCombinerResult:
         self._log_visit_node_type(node)
         return self._default_handler(node)
 

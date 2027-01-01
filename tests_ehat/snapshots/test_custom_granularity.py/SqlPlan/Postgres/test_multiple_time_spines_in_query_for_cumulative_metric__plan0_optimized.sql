@@ -3,7 +3,6 @@ test_filename: test_custom_granularity.py
 sql_engine: Postgres
 ---
 -- Join Self Over Time Range
--- Join to Custom Granularity Dataset
 SELECT
   mf_time_spine.alien_day AS metric_time__alien_day
   , mf_time_spine_hour.ts AS metric_time__hour
@@ -11,7 +10,6 @@ SELECT
 FROM ***************************.mf_time_spine_hour
 INNER JOIN (
   -- Read Elements From Semantic Model 'users_ds_source'
-  -- Metric Time Dimension 'archived_at'
   SELECT
     DATE_TRUNC('hour', archived_at) AS metric_time__hour
     , DATE_TRUNC('day', archived_at) AS metric_time__day

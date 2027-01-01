@@ -223,50 +223,19 @@ FROM (
                   , subq_16.__buys AS buys
                   , subq_16.__visits AS visits
                 FROM (
-                  -- Dedupe the fanout with mf_internal_uuid in the conversion data set
-                  SELECT DISTINCT
-                    FIRST_VALUE(subq_12.__visits) OVER (
-                      PARTITION BY
-                        subq_15.user
-                        , subq_15.metric_time__day
-                        , subq_15.mf_internal_uuid
+                  -- Number the base events of each conversion, starting with the latest one
+                  SELECT
+                    subq_12.metric_time__day
+                    , subq_12.user
+                    , subq_12.visit__referrer_id
+                    , subq_12.__visits
+                    , subq_15.__buys
+                    , ROW_NUMBER() OVER (
+                      PARTITION BY subq_15.mf_internal_uuid
                       ORDER BY
                         subq_12.metric_time__day DESC
                         , subq_12.visit__referrer_id
-                      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                    ) AS __visits
-                    , FIRST_VALUE(subq_12.visit__referrer_id) OVER (
-                      PARTITION BY
-                        subq_15.user
-                        , subq_15.metric_time__day
-                        , subq_15.mf_internal_uuid
-                      ORDER BY
-                        subq_12.metric_time__day DESC
-                        , subq_12.visit__referrer_id
-                      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                    ) AS visit__referrer_id
-                    , FIRST_VALUE(subq_12.metric_time__day) OVER (
-                      PARTITION BY
-                        subq_15.user
-                        , subq_15.metric_time__day
-                        , subq_15.mf_internal_uuid
-                      ORDER BY
-                        subq_12.metric_time__day DESC
-                        , subq_12.visit__referrer_id
-                      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                    ) AS metric_time__day
-                    , FIRST_VALUE(subq_12.user) OVER (
-                      PARTITION BY
-                        subq_15.user
-                        , subq_15.metric_time__day
-                        , subq_15.mf_internal_uuid
-                      ORDER BY
-                        subq_12.metric_time__day DESC
-                        , subq_12.visit__referrer_id
-                      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                    ) AS user
-                    , subq_15.mf_internal_uuid AS mf_internal_uuid
-                    , subq_15.__buys AS __buys
+                    ) AS mf_internal_uuid__row_number
                   FROM (
                     -- Select: ['__visits', 'visit__referrer_id', 'metric_time__day', 'user']
                     SELECT
@@ -580,6 +549,7 @@ FROM (
                       )
                     )
                 ) subq_16
+                WHERE subq_16.mf_internal_uuid__row_number = 1
               ) subq_17
               WHERE visit__referrer_id = 'ref_id_01'
             ) subq_18

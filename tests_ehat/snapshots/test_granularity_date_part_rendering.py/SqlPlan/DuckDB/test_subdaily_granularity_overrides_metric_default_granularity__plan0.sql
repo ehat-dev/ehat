@@ -14,8 +14,8 @@ FROM (
   FROM (
     -- Join to Time Spine Dataset
     SELECT
-      subq_8.metric_time__hour AS metric_time__hour
-      , subq_4.__subdaily_join_to_time_spine_metric AS __subdaily_join_to_time_spine_metric
+      subq_8.metric_time__hour
+      , subq_4.__subdaily_join_to_time_spine_metric
     FROM (
       -- Select: ['metric_time__hour']
       SELECT

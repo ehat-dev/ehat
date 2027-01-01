@@ -8,7 +8,6 @@ SELECT
   SUM(__total_account_balance_first_day_of_month) AS total_account_balance_first_day_of_month
 FROM (
   -- Read Elements From Semantic Model 'accounts_source'
-  -- Metric Time Dimension 'ds_month'
   -- Find MIN(ds_month__month) in each partition
   SELECT
     DATE_TRUNC('month', ds_month) AS ds_month__month

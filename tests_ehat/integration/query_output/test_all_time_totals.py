@@ -1,0 +1,254 @@
+"""All-time totals by group, which are added up with window functions before the days are joined."""
+
+from __future__ import annotations
+
+import datetime
+import logging
+from collections.abc import Iterator, Sequence
+from typing import Optional
+
+import pytest
+from ehat_semantics.test_helpers.config_helpers import EhatTestConfiguration
+
+from ehat.dataflow.optimizer.dataflow_optimizer_factory import DataflowPlanOptimization
+from ehat.engine.ehat_engine import EhatEngine, EhatQueryRequest
+from ehat.protocols.sql_client import SqlClient, SqlEngine
+from ehat.sql.optimizer.optimization_levels import SqlOptimizationLevel
+from ehat_semantic_interfaces.parsing.dir_to_model import parse_yaml_files_to_validation_ready_semantic_manifest
+from ehat_semantic_interfaces.parsing.objects import YamlConfigFile
+from tests_ehat.fixtures.manifest_fixtures import EhatEngineTestFixture
+
+logger = logging.getLogger(__name__)
+
+_ORDERS_TABLE = "eh_test_all_time_orders"
+_SEGMENTS_TABLE = "eh_test_all_time_segments"
+
+# The shop 'north' has two orders on a day, and days without orders in between. Some orders have no shop, amount or time.
+_ORDER_ROWS = """
+    (1, 'north', 'big', 10, TIMESTAMP '2020-01-02 08:00:00'), (2, 'north', 'small', 5, TIMESTAMP '2020-01-02 09:00:00'),
+    (3, 'north', 'big', 1, TIMESTAMP '2020-01-05 10:00:00'), (4, 'north', 'small', NULL, TIMESTAMP '2020-01-06 10:00:00'),
+    (5, 'south', 'big', NULL, TIMESTAMP '2020-01-03 10:00:00'), (6, 'south', 'big', 7, TIMESTAMP '2020-01-04 10:00:00'),
+    (7, NULL, 'small', 3, TIMESTAMP '2020-01-03 10:00:00'), (8, NULL, 'big', 4, TIMESTAMP '2020-01-06 10:00:00'),
+    (9, 'north', 'big', 1000, NULL), (10, NULL, 'small', 2000, NULL)
+"""
+# The customer 'big' moves to the segment 'later' on a day without orders from 'big'.
+_SEGMENT_ROWS = """
+    ('big', 'early', TIMESTAMP '2019-01-01 00:00:00', TIMESTAMP '2020-01-07 00:00:00'),
+    ('big', 'later', TIMESTAMP '2020-01-07 00:00:00', NULL), ('small', 'early', TIMESTAMP '2019-01-01 00:00:00', NULL)
+"""
+
+_MANIFEST_YAML = """
+project_configuration:
+  time_spines:
+    - node_relation: {schema_name: $schema, alias: mf_time_spine}
+      primary_column: {name: ds, time_granularity: day}
+---
+semantic_model:
+  name: orders
+  node_relation: {schema_name: $schema, alias: $orders}
+  defaults: {agg_time_dimension: ordered_at}
+  entities:
+    - {name: order, type: primary, expr: order_id}
+    - {name: customer, type: foreign, expr: customer_id}
+  dimensions:
+    - {name: ordered_at, type: time, type_params: {time_granularity: day}}
+    - {name: ordered_week, type: time, expr: ordered_at, type_params: {time_granularity: week}}
+    - {name: shop, type: categorical}
+---
+semantic_model:
+  name: segments
+  node_relation: {schema_name: $schema, alias: $segments}
+  primary_entity: segment_row
+  entities:
+    - {name: customer, type: natural, expr: customer_id}
+  dimensions:
+    - {name: segment, type: categorical}
+    - {name: valid_from, type: time, type_params: {time_granularity: day, validity_params: {is_start: true}}}
+    - {name: valid_to, type: time, type_params: {time_granularity: day, validity_params: {is_end: true}}}
+---
+metric:
+  name: revenue
+  type: simple
+  type_params: {expr: amount, metric_aggregation_params: {semantic_model: orders, agg: sum}}
+---
+metric:
+  name: largest_order
+  type: simple
+  type_params: {expr: amount, metric_aggregation_params: {semantic_model: orders, agg: max}}
+---
+metric:
+  name: smallest_order
+  type: simple
+  type_params: {expr: amount, metric_aggregation_params: {semantic_model: orders, agg: min}}
+---
+metric:
+  name: orders_placed
+  type: simple
+  type_params: {expr: order_id, metric_aggregation_params: {semantic_model: orders, agg: count}}
+---
+metric:
+  name: revenue_by_week
+  type: simple
+  type_params:
+    expr: amount
+    metric_aggregation_params: {semantic_model: orders, agg: sum, agg_time_dimension: ordered_week}
+---
+metric:
+  name: revenue_by_week_so_far
+  type: cumulative
+  type_params: {cumulative_type_params: {metric: {name: revenue_by_week}}}
+---
+metric: {name: revenue_so_far, type: cumulative, type_params: {cumulative_type_params: {metric: {name: revenue}}}}
+---
+metric:
+  name: largest_order_so_far
+  type: cumulative
+  type_params: {cumulative_type_params: {metric: {name: largest_order}}}
+---
+metric:
+  name: smallest_order_so_far
+  type: cumulative
+  type_params: {cumulative_type_params: {metric: {name: smallest_order}}}
+---
+metric: {name: orders_so_far, type: cumulative, type_params: {cumulative_type_params: {metric: {name: orders_placed}}}}
+---
+metric:
+  name: revenue_month_to_date
+  type: cumulative
+  type_params: {cumulative_type_params: {metric: {name: revenue}, grain_to_date: month}}
+"""
+
+_BOUNDS = ("2020-01-01", "2020-01-08")
+_SHOP = "order__shop"
+_SEGMENT = "customer__segment"
+
+
+@pytest.fixture(scope="module")
+def engine(
+    sql_client: SqlClient, create_source_tables: None, ehat_test_configuration: EhatTestConfiguration
+) -> Iterator[EhatEngine]:
+    """An engine for the manifest above, with its own tables."""
+    schema = ehat_test_configuration.ehat_source_schema
+    orders = f"{schema}.{_ORDERS_TABLE}"
+    segments = f"{schema}.{_SEGMENTS_TABLE}"
+    for table, columns, rows in (
+        (orders, "order_id INT, shop VARCHAR, customer_id VARCHAR, amount INT, ordered_at TIMESTAMP", _ORDER_ROWS),
+        (segments, "customer_id VARCHAR, segment VARCHAR, valid_from TIMESTAMP, valid_to TIMESTAMP", _SEGMENT_ROWS),
+    ):
+        sql_client.execute(f"DROP TABLE IF EXISTS {table}")
+        sql_client.execute(f"CREATE TABLE {table} ({columns})")
+        sql_client.execute(f"INSERT INTO {table} VALUES {rows}")
+    # Some engines order NULL first. DuckDB doesn't by default, but it can.
+    is_duckdb = sql_client.sql_engine_type is SqlEngine.DUCKDB
+    if is_duckdb:
+        sql_client.execute("SET default_null_order = 'nulls_first'")
+
+    contents = (
+        _MANIFEST_YAML.replace("$schema", schema)
+        .replace("$orders", _ORDERS_TABLE)
+        .replace("$segments", _SEGMENTS_TABLE)
+    )
+    manifest = parse_yaml_files_to_validation_ready_semantic_manifest(
+        [YamlConfigFile(filepath="orders.yaml", contents=contents)]
+    ).semantic_manifest
+    yield EhatEngineTestFixture.from_parameters(sql_client, manifest).ehat_engine
+
+    if is_duckdb:
+        sql_client.execute("RESET default_null_order")
+    for table in (orders, segments):
+        sql_client.execute(f"DROP TABLE {table}")
+
+
+def _query(
+    engine: EhatEngine,
+    metric_names: Sequence[str],
+    group_by_names: Sequence[str],
+    where_constraints: Sequence[str] = (),
+    bounds: Optional[tuple[str, str]] = _BOUNDS,
+    is_optimized: bool = True,
+) -> tuple[list[tuple[object, ...]], str]:
+    """Return the sorted rows and the SQL."""
+    request = EhatQueryRequest.create(
+        metric_names=metric_names,
+        group_by_names=group_by_names,
+        where_constraints=where_constraints,
+        time_constraint_start=datetime.datetime.fromisoformat(bounds[0]) if bounds else None,
+        time_constraint_end=datetime.datetime.fromisoformat(bounds[1]) if bounds else None,
+        sql_optimization_level=SqlOptimizationLevel.O5 if is_optimized else SqlOptimizationLevel.O0,
+        dataflow_plan_optimizations=DataflowPlanOptimization.all_optimizations() if is_optimized else frozenset(),
+    )
+    table = engine.query(request).result_df
+    if table is None or not table.rows:
+        pytest.fail("No rows")
+    return sorted((tuple(row) for row in table.rows), key=str), engine.explain(request).sql_statement.sql
+
+
+def test_total_by_shop(engine: EhatEngine) -> None:
+    """A total stays the same on days without orders, and doesn't include the orders without a time."""
+    rows, sql = _query(engine, ("revenue_so_far",), ("metric_time__day", _SHOP))
+    # Some databases return 15.0 and others 15.
+    totals_by_day = [f"{str(day)[8:10]} {shop} {str(total).removesuffix('.0')}" for day, shop, total in rows]
+    expected = [
+        "02 north 15",
+        *("03 None 3", "03 north 15", "03 south None"),
+        *("04 None 3", "04 north 15", "04 south 7"),
+        *("05 None 3", "05 north 16", "05 south 7"),
+        *("06 None 7", "06 north 16", "06 south 7"),
+        *("07 None 7", "07 north 16", "07 south 7"),
+        *("08 None 7", "08 north 16", "08 south 7"),
+    ]
+    if sorted(totals_by_day) != expected:
+        pytest.fail(f"Expected {expected}, got {totals_by_day} from:\n{sql}")
+
+
+@pytest.mark.parametrize(
+    "metric_names, group_by_names, where_constraints, bounds, has_running_totals",
+    [
+        pytest.param(
+            ("revenue_so_far", "largest_order_so_far", "smallest_order_so_far", "orders_so_far"),
+            ("metric_time__day", _SHOP),
+            (),
+            _BOUNDS,
+            True,
+            id="all_functions",
+        ),
+        pytest.param(("revenue_so_far",), ("metric_time__month", _SHOP), (), None, True, id="month"),
+        pytest.param(("revenue_by_week_so_far",), ("metric_time__week", _SHOP), (), None, True, id="week"),
+        # The customer is part of the group until the days are joined.
+        pytest.param(("revenue_so_far",), ("metric_time__day", _SEGMENT), (), _BOUNDS, True, id="segment_on_that_day"),
+        pytest.param(
+            ("revenue_so_far",),
+            ("metric_time__day",),
+            ("{{ Dimension('order__shop') }} = 'north' OR {{ TimeDimension('metric_time', 'day') }} >= '2020-01-06'",),
+            _BOUNDS,
+            True,
+            id="filter_on_shop_or_day",
+        ),
+        # These have at most one row per day, don't include every earlier row, or can have two rows per week.
+        pytest.param(("revenue_so_far",), ("metric_time__day",), (), _BOUNDS, False, id="no_group"),
+        pytest.param(("revenue_month_to_date",), ("metric_time__day", _SHOP), (), _BOUNDS, False, id="month_to_date"),
+        pytest.param(
+            ("revenue_by_week_so_far",),
+            ("metric_time__week", "metric_time__month", _SHOP),
+            (),
+            None,
+            False,
+            id="week_and_month",
+        ),
+    ],
+)
+def test_same_rows_as_without_optimization(
+    engine: EhatEngine,
+    metric_names: Sequence[str],
+    group_by_names: Sequence[str],
+    where_constraints: Sequence[str],
+    bounds: Optional[tuple[str, str]],
+    has_running_totals: bool,
+) -> None:
+    """The rows are the same as with a join of each day to all earlier orders."""
+    expected, _ = _query(engine, metric_names, group_by_names, where_constraints, bounds, is_optimized=False)
+    rows, sql = _query(engine, metric_names, group_by_names, where_constraints, bounds)
+    if rows != expected:
+        pytest.fail(f"Expected {expected}, got {rows} from:\n{sql}")
+    if ("AND CURRENT ROW" in sql) is not has_running_totals:
+        pytest.fail(f"Expected {has_running_totals=} in:\n{sql}")

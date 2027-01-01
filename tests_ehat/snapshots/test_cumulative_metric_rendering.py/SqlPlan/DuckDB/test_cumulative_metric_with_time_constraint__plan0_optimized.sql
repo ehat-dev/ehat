@@ -9,7 +9,6 @@ docstring:
 sql_engine: DuckDB
 ---
 WITH filtered_mf_time_spine AS (
-  -- Read From Time Spine 'mf_time_spine'
   SELECT
     ds AS metric_time__day
   FROM ***************************.mf_time_spine
@@ -18,18 +17,17 @@ WITH filtered_mf_time_spine AS (
 
 , revenue_by_day AS (
   -- Read Elements From Semantic Model 'revenue'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', created_at) AS metric_time__day
     , SUM(revenue) AS __revenue
   FROM ***************************.fct_revenue
-  WHERE DATE_TRUNC('day', created_at) BETWEEN '2019-11-01' AND '2020-01-01'
+  WHERE created_at >= '2019-11-01' AND created_at < '2020-01-02'
   GROUP BY
     DATE_TRUNC('day', created_at)
 )
 
 SELECT
-  filtered_mf_time_spine.metric_time__day AS metric_time__day
+  filtered_mf_time_spine.metric_time__day
   , SUM(revenue_by_day.__revenue) AS trailing_2_months_revenue
 FROM filtered_mf_time_spine
 INNER JOIN

@@ -4,19 +4,7 @@ docstring:
   Test a query where an offset window metric is queried with one granularity and filtered by a different one.
 sql_engine: DuckDB
 ---
-WITH fct_bookings_rows AS (
-  -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
-  SELECT
-    DATE_TRUNC('day', ds) AS metric_time__day
-    , DATE_TRUNC('month', ds) AS metric_time__month
-    , booking_value AS __booking_value
-    , guest_id AS __bookers
-  FROM ***************************.fct_bookings
-)
-
-, filtered_mf_time_spine AS (
-  -- Read From Time Spine 'mf_time_spine'
+WITH filtered_mf_time_spine AS (
   SELECT
     ds AS metric_time__day
     , DATE_TRUNC('month', ds) AS metric_time__month
@@ -25,45 +13,35 @@ WITH fct_bookings_rows AS (
 )
 
 , booking_value_by_month AS (
-  -- Join to Time Spine Dataset
   SELECT
-    filtered_mf_time_spine.metric_time__month AS metric_time__month
-    , SUM(fct_bookings_rows.__booking_value) AS booking_value
+    filtered_mf_time_spine.metric_time__month
+    , SUM(fct_bookings.booking_value) AS booking_value
   FROM filtered_mf_time_spine
   INNER JOIN
-    fct_bookings_rows
+    ***************************.fct_bookings
   ON
-    filtered_mf_time_spine.metric_time__day - INTERVAL 1 week = fct_bookings_rows.metric_time__day
+    filtered_mf_time_spine.metric_time__day - INTERVAL 1 week = DATE_TRUNC('day', fct_bookings.ds)
   GROUP BY
     filtered_mf_time_spine.metric_time__month
 )
 
 , bookers_by_month AS (
+  -- Read Elements From Semantic Model 'bookings_source'
   SELECT
-    metric_time__month
-    , COUNT(DISTINCT __bookers) AS bookers
-  FROM fct_bookings_rows
-  WHERE metric_time__day = '2020-01-01'
+    DATE_TRUNC('month', ds) AS metric_time__month
+    , COUNT(DISTINCT guest_id) AS bookers
+  FROM ***************************.fct_bookings
+  WHERE DATE_TRUNC('day', ds) = '2020-01-01'
   GROUP BY
-    metric_time__month
-)
-
-, booking_value_and_bookers_by_month AS (
-  -- Combine Aggregated Outputs
-  SELECT
-    COALESCE(booking_value_by_month.metric_time__month, bookers_by_month.metric_time__month) AS metric_time__month
-    , MAX(booking_value_by_month.booking_value) AS booking_value
-    , MAX(bookers_by_month.bookers) AS bookers
-  FROM booking_value_by_month
-  FULL OUTER JOIN
-    bookers_by_month
-  ON
-    booking_value_by_month.metric_time__month = bookers_by_month.metric_time__month
-  GROUP BY
-    COALESCE(booking_value_by_month.metric_time__month, bookers_by_month.metric_time__month)
+    DATE_TRUNC('month', ds)
 )
 
 SELECT
   metric_time__month
-  , booking_value * 0.05 / bookers AS booking_fees_last_week_per_booker_this_week
-FROM booking_value_and_bookers_by_month
+  , MAX(booking_value_by_month.booking_value) * 0.05 / MAX(bookers_by_month.bookers) AS booking_fees_last_week_per_booker_this_week
+FROM booking_value_by_month
+FULL OUTER JOIN
+  bookers_by_month
+USING (metric_time__month)
+GROUP BY
+  metric_time__month

@@ -6,8 +6,8 @@ docstring:
 -- query
 SELECT
   SUM(bookings_src.bookings) AS bookings
-  , listings_src.listing__country_latest AS listing__country_latest
-  , bookings_src.ds AS ds
+  , listings_src.listing__country_latest
+  , bookings_src.ds
 FROM (
   -- bookings_src
   SELECT

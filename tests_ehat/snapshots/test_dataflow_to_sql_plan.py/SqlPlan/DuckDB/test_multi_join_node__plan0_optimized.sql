@@ -4,15 +4,7 @@ docstring:
   Tests converting a dataflow plan to a SQL query plan where there is a join between 1 simple-metric input and 2 dimensions.
 sql_engine: DuckDB
 ---
-WITH dim_listings_latest_rows AS (
-  -- Read Elements From Semantic Model 'listings_latest'
-  SELECT
-    listing_id AS listing
-    , country AS country_latest
-  FROM ***************************.dim_listings_latest
-)
-
-, fct_bookings_rows AS (
+WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
   SELECT
     listing_id AS listing
@@ -20,29 +12,31 @@ WITH dim_listings_latest_rows AS (
   FROM ***************************.fct_bookings
 )
 
-, dim_listings_latest_rows_2 AS (
+, dim_listings_latest_rows AS (
+  -- Read Elements From Semantic Model 'listings_latest'
   SELECT
-    listing
-    , country_latest
-  FROM dim_listings_latest_rows
+    listing_id AS listing
+    , country AS country_latest
+  FROM ***************************.dim_listings_latest
 )
 
-, dim_listings_latest_rows_3 AS (
+, dim_listings_latest_rows_2 AS (
+  -- Read Elements From Semantic Model 'listings_latest'
   SELECT
-    listing
-  FROM dim_listings_latest_rows
+    listing_id AS listing
+  FROM ***************************.dim_listings_latest
 )
 
 SELECT
-  dim_listings_latest_rows_2.country_latest AS listing__country_latest
-  , fct_bookings_rows.listing AS listing
-  , fct_bookings_rows.__bookings AS __bookings
+  dim_listings_latest_rows.country_latest AS listing__country_latest
+  , fct_bookings_rows.listing
+  , fct_bookings_rows.__bookings
 FROM fct_bookings_rows
+LEFT OUTER JOIN
+  dim_listings_latest_rows
+ON
+  fct_bookings_rows.listing = dim_listings_latest_rows.listing
 LEFT OUTER JOIN
   dim_listings_latest_rows_2
 ON
   fct_bookings_rows.listing = dim_listings_latest_rows_2.listing
-LEFT OUTER JOIN
-  dim_listings_latest_rows_3
-ON
-  fct_bookings_rows.listing = dim_listings_latest_rows_3.listing

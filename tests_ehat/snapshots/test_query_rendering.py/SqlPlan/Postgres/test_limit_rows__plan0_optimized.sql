@@ -5,7 +5,6 @@ docstring:
 sql_engine: Postgres
 ---
 -- Read Elements From Semantic Model 'bookings_source'
--- Metric Time Dimension 'ds'
 SELECT
   DATE_TRUNC('day', ds) AS ds__day
   , SUM(1) AS bookings

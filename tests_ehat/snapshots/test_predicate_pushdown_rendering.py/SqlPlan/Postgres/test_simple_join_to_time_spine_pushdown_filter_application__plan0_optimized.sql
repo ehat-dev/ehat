@@ -6,15 +6,13 @@ docstring:
   This should produce a SQL query that applies the filter outside of the time spine join.
 sql_engine: Postgres
 ---
--- Join to Time Spine Dataset
 SELECT
   mf_time_spine.ds AS metric_time__day
-  , bookings_join_to_time_spine_by_day_and_more.booking__is_instant AS booking__is_instant
+  , bookings_join_to_time_spine_by_day_and_more.booking__is_instant
   , bookings_join_to_time_spine_by_day_and_more.__bookings_join_to_time_spine AS bookings_join_to_time_spine
 FROM ***************************.mf_time_spine
-LEFT OUTER JOIN (
+INNER JOIN (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , is_instant AS booking__is_instant

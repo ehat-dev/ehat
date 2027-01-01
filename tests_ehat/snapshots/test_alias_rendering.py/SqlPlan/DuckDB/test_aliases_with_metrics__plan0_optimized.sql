@@ -6,29 +6,21 @@ sql_engine: DuckDB
 ---
 WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , listing_id AS listing
     , 1 AS __bookings
-    , booking_value AS __booking_value
   FROM ***************************.fct_bookings
 )
 
-, booking_value_by_listing AS (
-  SELECT
-    listing
-    , SUM(__booking_value) AS booking_value
-  FROM fct_bookings_rows
-  GROUP BY
-    listing
-)
-
 , booking_fees_by_listing AS (
+  -- Read Elements From Semantic Model 'bookings_source'
   SELECT
-    listing
-    , booking_value * 0.05 AS listing__booking_fees
-  FROM booking_value_by_listing
+    listing_id AS listing
+    , SUM(booking_value) * 0.05 AS listing__booking_fees
+  FROM ***************************.fct_bookings
+  GROUP BY
+    listing_id
 )
 
 SELECT
@@ -37,7 +29,7 @@ SELECT
   , dim_listings_latest.capacity AS listing_capacity
   , SUM(fct_bookings_rows.__bookings) AS bookings_alias
 FROM fct_bookings_rows
-LEFT OUTER JOIN
+INNER JOIN
   booking_fees_by_listing
 ON
   fct_bookings_rows.listing = booking_fees_by_listing.listing

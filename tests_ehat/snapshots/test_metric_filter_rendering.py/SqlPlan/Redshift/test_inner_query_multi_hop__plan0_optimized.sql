@@ -7,7 +7,7 @@ sql_engine: Redshift
 WITH bridge_table_with_customer_other_data AS (
   SELECT
     DATE_TRUNC('day', bridge_table.ds_partitioned) AS ds_partitioned__day
-    , bridge_table.account_id AS account_id
+    , bridge_table.account_id
     , customer_other_data.customer_third_hop_id AS customer_id__customer_third_hop_id
   FROM ***************************.bridge_table
   LEFT OUTER JOIN
@@ -40,4 +40,8 @@ LEFT OUTER JOIN
   txn_count_by_customer_third_hop_id
 ON
   third_hop_table.customer_third_hop_id = txn_count_by_customer_third_hop_id.account_id__customer_id__customer_third_hop_id
-WHERE txn_count_by_customer_third_hop_id.account_id__customer_id__customer_third_hop_id__txn_count > 2
+WHERE COALESCE(txn_count_by_customer_third_hop_id.account_id__customer_id__customer_third_hop_id__txn_count, CASE
+  WHEN third_hop_table.customer_third_hop_id IS NULL
+    THEN NULL
+  ELSE 0
+END) > 2

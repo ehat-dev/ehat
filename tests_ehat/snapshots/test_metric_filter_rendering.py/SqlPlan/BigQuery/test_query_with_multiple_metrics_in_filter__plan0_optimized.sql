@@ -4,19 +4,8 @@ docstring:
   Tests a query with 2 simple metrics in the query-level where filter.
 sql_engine: BigQuery
 ---
-WITH fct_bookings_rows AS (
-  -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
-  SELECT
-    listing_id AS listing
-    , 1 AS __bookings
-    , guest_id AS __bookers
-  FROM ***************************.fct_bookings
-)
-
-, dim_listings_latest_rows AS (
+WITH dim_listings_latest_rows AS (
   -- Read Elements From Semantic Model 'listings_latest'
-  -- Metric Time Dimension 'ds'
   SELECT
     listing_id AS listing
     , 1 AS __listings
@@ -24,19 +13,21 @@ WITH fct_bookings_rows AS (
 )
 
 , bookings_by_listing AS (
+  -- Read Elements From Semantic Model 'bookings_source'
   SELECT
-    listing
-    , SUM(__bookings) AS listing__bookings
-  FROM fct_bookings_rows
+    listing_id AS listing
+    , SUM(1) AS listing__bookings
+  FROM ***************************.fct_bookings
   GROUP BY
     listing
 )
 
 , bookers_by_listing AS (
+  -- Read Elements From Semantic Model 'bookings_source'
   SELECT
-    listing
-    , COUNT(DISTINCT __bookers) AS listing__bookers
-  FROM fct_bookings_rows
+    listing_id AS listing
+    , COUNT(DISTINCT guest_id) AS listing__bookers
+  FROM ***************************.fct_bookings
   GROUP BY
     listing
 )
@@ -52,4 +43,12 @@ LEFT OUTER JOIN
   bookers_by_listing
 ON
   dim_listings_latest_rows.listing = bookers_by_listing.listing
-WHERE bookings_by_listing.listing__bookings > 2 AND bookers_by_listing.listing__bookers > 1
+WHERE COALESCE(bookings_by_listing.listing__bookings, CASE
+  WHEN dim_listings_latest_rows.listing IS NULL
+    THEN NULL
+  ELSE 0
+END) > 2 AND COALESCE(bookers_by_listing.listing__bookers, CASE
+  WHEN dim_listings_latest_rows.listing IS NULL
+    THEN NULL
+  ELSE 0
+END) > 1

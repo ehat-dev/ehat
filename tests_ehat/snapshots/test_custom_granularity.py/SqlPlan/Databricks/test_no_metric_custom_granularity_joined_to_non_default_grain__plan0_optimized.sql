@@ -2,7 +2,6 @@ test_name: test_no_metric_custom_granularity_joined_to_non_default_grain
 test_filename: test_custom_granularity.py
 sql_engine: Databricks
 ---
--- Join to Custom Granularity Dataset
 SELECT
   mf_time_spine_3.alien_day AS user__bio_added_ts__alien_day
   , mf_time_spine_2.alien_day AS metric_time__alien_day

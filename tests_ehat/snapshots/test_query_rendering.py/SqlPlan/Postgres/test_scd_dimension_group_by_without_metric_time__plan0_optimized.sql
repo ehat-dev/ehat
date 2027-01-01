@@ -7,14 +7,13 @@ SELECT
   , SUM(fct_bookings_rows.__family_bookings) AS family_bookings
 FROM (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , listing_id AS listing
     , 1 AS __family_bookings
   FROM ***************************.fct_bookings
 ) fct_bookings_rows
-LEFT OUTER JOIN
+INNER JOIN
   ***************************.dim_listings
 ON
   (

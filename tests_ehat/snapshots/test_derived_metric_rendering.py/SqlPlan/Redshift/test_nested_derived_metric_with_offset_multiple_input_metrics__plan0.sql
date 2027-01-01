@@ -20,8 +20,8 @@ FROM (
     FROM (
       -- Join to Time Spine Dataset
       SELECT
-        subq_10.metric_time__day AS metric_time__day
-        , subq_6.booking_fees_start_of_month AS booking_fees_start_of_month
+        subq_10.metric_time__day
+        , subq_6.booking_fees_start_of_month
       FROM (
         -- Select: ['metric_time__day']
         SELECT

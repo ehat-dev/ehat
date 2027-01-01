@@ -2,15 +2,7 @@ test_name: test_simple_derived_metric
 test_filename: test_derived_metric_rendering.py
 sql_engine: DuckDB
 ---
+-- Read Elements From Semantic Model 'bookings_source'
 SELECT
-  alias_1 + alias_2 + alias_3 + alias_4 AS test_simple_derived_metric
-FROM (
-  -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
-  SELECT
-    SUM(1) AS alias_1
-    , SUM(CASE WHEN referrer_id IS NOT NULL THEN 1 ELSE 0 END) AS alias_2
-    , SUM(CASE WHEN is_instant THEN 1 ELSE 0 END) AS alias_3
-    , SUM(booking_value) AS alias_4
-  FROM ***************************.fct_bookings
-) overall_fct_bookings
+  SUM(1) + SUM(CASE WHEN referrer_id IS NOT NULL THEN 1 ELSE 0 END) + SUM(CASE WHEN is_instant THEN 1 ELSE 0 END) + SUM(booking_value) AS test_simple_derived_metric
+FROM ***************************.fct_bookings

@@ -6,7 +6,6 @@ sql_engine: Redshift
 ---
 WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     listing_id AS listing
     , 1 AS __bookings
@@ -16,7 +15,6 @@ WITH fct_bookings_rows AS (
 
 , dim_listings_latest_rows AS (
   -- Read Elements From Semantic Model 'listings_latest'
-  -- Metric Time Dimension 'ds'
   SELECT
     listing_id AS listing
     , 1 AS __listings
@@ -52,4 +50,12 @@ LEFT OUTER JOIN
   bookers_by_listing
 ON
   dim_listings_latest_rows.listing = bookers_by_listing.listing
-WHERE bookings_by_listing.listing__bookings > 2 AND bookers_by_listing.listing__bookers > 1
+WHERE COALESCE(bookings_by_listing.listing__bookings, CASE
+  WHEN dim_listings_latest_rows.listing IS NULL
+    THEN NULL
+  ELSE 0
+END) > 2 AND COALESCE(bookers_by_listing.listing__bookers, CASE
+  WHEN dim_listings_latest_rows.listing IS NULL
+    THEN NULL
+  ELSE 0
+END) > 1

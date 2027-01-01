@@ -6,7 +6,6 @@ sql_engine: DuckDB
 ---
 WITH revenue_by_day_and_week AS (
   -- Read Elements From Semantic Model 'revenue'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', created_at) AS metric_time__day
     , DATE_TRUNC('week', created_at) AS metric_time__week
@@ -35,22 +34,11 @@ WITH revenue_by_day_and_week AS (
     , DATE_TRUNC('week', mf_time_spine.ds)
 )
 
-, revenue_all_time_by_week AS (
-  -- Window Function for Metric Re-aggregation
-  SELECT
-    metric_time__week
-    , LAST_VALUE(revenue_all_time) OVER (
-      PARTITION BY metric_time__week
-      ORDER BY metric_time__day
-      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-    ) AS revenue_all_time
-  FROM revenue_all_time_by_day_and_week
-)
-
-SELECT
+SELECT DISTINCT
   metric_time__week
-  , revenue_all_time
-FROM revenue_all_time_by_week
-GROUP BY
-  metric_time__week
-  , revenue_all_time
+  , LAST_VALUE(revenue_all_time) OVER (
+    PARTITION BY metric_time__week
+    ORDER BY metric_time__day
+    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+  ) AS revenue_all_time
+FROM revenue_all_time_by_day_and_week

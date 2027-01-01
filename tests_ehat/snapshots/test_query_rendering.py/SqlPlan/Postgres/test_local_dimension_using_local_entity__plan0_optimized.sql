@@ -3,7 +3,6 @@ test_filename: test_query_rendering.py
 sql_engine: Postgres
 ---
 -- Read Elements From Semantic Model 'listings_latest'
--- Metric Time Dimension 'ds'
 SELECT
   country AS listing__country_latest
   , SUM(1) AS listings

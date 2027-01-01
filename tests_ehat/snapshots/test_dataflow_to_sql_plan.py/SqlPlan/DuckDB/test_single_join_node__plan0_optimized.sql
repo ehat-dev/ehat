@@ -5,8 +5,8 @@ docstring:
 sql_engine: DuckDB
 ---
 SELECT
-  fct_bookings_rows.listing AS listing
-  , fct_bookings_rows.__bookings AS __bookings
+  fct_bookings_rows.listing
+  , fct_bookings_rows.__bookings
 FROM (
   -- Read Elements From Semantic Model 'bookings_source'
   SELECT

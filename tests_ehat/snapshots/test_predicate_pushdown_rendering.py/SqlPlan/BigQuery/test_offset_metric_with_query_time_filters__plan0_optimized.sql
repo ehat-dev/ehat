@@ -8,7 +8,6 @@ sql_engine: BigQuery
 ---
 WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , listing_id AS listing
@@ -34,7 +33,6 @@ WITH fct_bookings_rows AS (
 )
 
 , bookings_2_weeks_ago_by_day_and_more AS (
-  -- Join to Time Spine Dataset
   SELECT
     mf_time_spine.ds AS metric_time__day
     , bookings_by_day_and_country_latest.listing__country_latest AS listing__country_latest
@@ -46,29 +44,14 @@ WITH fct_bookings_rows AS (
     DATE_SUB(CAST(mf_time_spine.ds AS DATETIME), INTERVAL 14 day) = bookings_by_day_and_country_latest.metric_time__day
 )
 
-, bookings_and_more_by_day_and_country_latest AS (
-  -- Combine Aggregated Outputs
-  SELECT
-    COALESCE(bookings_by_day_and_country_latest.metric_time__day, bookings_2_weeks_ago_by_day_and_more.metric_time__day) AS metric_time__day
-    , COALESCE(bookings_by_day_and_country_latest.listing__country_latest, bookings_2_weeks_ago_by_day_and_more.listing__country_latest) AS listing__country_latest
-    , MAX(bookings_by_day_and_country_latest.__bookings) AS bookings
-    , MAX(bookings_2_weeks_ago_by_day_and_more.bookings_2_weeks_ago) AS bookings_2_weeks_ago
-  FROM bookings_by_day_and_country_latest
-  FULL OUTER JOIN
-    bookings_2_weeks_ago_by_day_and_more
-  ON
-    (
-      bookings_by_day_and_country_latest.listing__country_latest = bookings_2_weeks_ago_by_day_and_more.listing__country_latest
-    ) AND (
-      bookings_by_day_and_country_latest.metric_time__day = bookings_2_weeks_ago_by_day_and_more.metric_time__day
-    )
-  GROUP BY
-    metric_time__day
-    , listing__country_latest
-)
-
 SELECT
   metric_time__day
   , listing__country_latest
-  , bookings - bookings_2_weeks_ago AS bookings_growth_2_weeks
-FROM bookings_and_more_by_day_and_country_latest
+  , MAX(bookings_by_day_and_country_latest.__bookings) - MAX(bookings_2_weeks_ago_by_day_and_more.bookings_2_weeks_ago) AS bookings_growth_2_weeks
+FROM bookings_by_day_and_country_latest
+FULL OUTER JOIN
+  bookings_2_weeks_ago_by_day_and_more
+USING (listing__country_latest, metric_time__day)
+GROUP BY
+  metric_time__day
+  , listing__country_latest

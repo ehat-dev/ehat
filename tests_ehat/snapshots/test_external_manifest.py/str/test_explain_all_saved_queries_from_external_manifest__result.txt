@@ -8,7 +8,6 @@ query_4d7d3bdf:
   explain_sql:
     WITH dummy_table_rows AS (
       -- Read Elements From Semantic Model 'revenue'
-      -- Metric Time Dimension 'ds'
       SELECT
         DATE_TRUNC('day', CAST('2020-01-01' AS TIMESTAMP)) AS metric_time__day
         , 1 AS __revenue
@@ -44,7 +43,6 @@ query_6b2f4c81:
   explain_sql:
     WITH dummy_table_rows AS (
       -- Read Elements From Semantic Model 'bookings_source'
-      -- Metric Time Dimension 'ds'
       SELECT
         DATE_TRUNC('day', CAST('2020-01-01' AS TIMESTAMP)) AS metric_time__day
         , 1 AS listing
@@ -55,7 +53,6 @@ query_6b2f4c81:
 
     , dummy_table_rows_2 AS (
       -- Read Elements From Semantic Model 'listings_latest'
-      -- Metric Time Dimension 'ds'
       SELECT
         1 AS listing
         , '1' AS capacity_latest
@@ -63,12 +60,12 @@ query_6b2f4c81:
     )
 
     SELECT
-      dummy_table_rows.metric_time__day AS metric_time__day
+      dummy_table_rows.metric_time__day
       , dummy_table_rows_2.capacity_latest AS listing__capacity_latest
       , SUM(dummy_table_rows.__bookings) AS bookings
       , SUM(dummy_table_rows.__instant_bookings) AS instant_bookings
     FROM dummy_table_rows
-    LEFT OUTER JOIN
+    INNER JOIN
       dummy_table_rows_2
     ON
       dummy_table_rows.listing = dummy_table_rows_2.listing
@@ -82,7 +79,7 @@ query_d4a2583e:
   explain_sql:
     SELECT
       DATE_TRUNC('month', time_spine.ds) AS metric_time__month
-      , dummy_table_rows.listing__capacity_latest AS listing__capacity_latest
+      , dummy_table_rows.listing__capacity_latest
     FROM (
       -- Read Elements From Semantic Model 'listings_latest'
       SELECT
@@ -99,17 +96,7 @@ query_e8bc1839:
   status: PASS
   explain_sql:
     WITH dummy_table_rows AS (
-      -- Read Elements From Semantic Model 'listings_latest'
-      -- Metric Time Dimension 'ds'
-      SELECT
-        1 AS listing
-        , '1' AS capacity_latest
-      FROM simple_semantic_manifest.dummy_table
-    )
-
-    , dummy_table_rows_2 AS (
       -- Read Elements From Semantic Model 'bookings_source'
-      -- Metric Time Dimension 'ds'
       SELECT
         DATE_TRUNC('day', CAST('2020-01-01' AS TIMESTAMP)) AS metric_time__day
         , 1 AS listing
@@ -117,24 +104,31 @@ query_e8bc1839:
       FROM simple_semantic_manifest.dummy_table
     )
 
+    , dummy_table_rows_2 AS (
+      -- Read Elements From Semantic Model 'listings_latest'
+      SELECT
+        1 AS listing
+        , '1' AS capacity_latest
+      FROM simple_semantic_manifest.dummy_table
+    )
+
     , bookings_by_day_and_capacity_latest AS (
       SELECT
-        dummy_table_rows_2.metric_time__day AS metric_time__day
-        , dummy_table_rows.capacity_latest AS listing__capacity_latest
-        , SUM(dummy_table_rows_2.__bookings) AS bookings
-      FROM dummy_table_rows_2
+        dummy_table_rows.metric_time__day
+        , dummy_table_rows_2.capacity_latest AS listing__capacity_latest
+        , SUM(dummy_table_rows.__bookings) AS bookings
+      FROM dummy_table_rows
       LEFT OUTER JOIN
-        dummy_table_rows
+        dummy_table_rows_2
       ON
-        dummy_table_rows_2.listing = dummy_table_rows.listing
+        dummy_table_rows.listing = dummy_table_rows_2.listing
       GROUP BY
-        dummy_table_rows_2.metric_time__day
-        , dummy_table_rows.capacity_latest
+        dummy_table_rows.metric_time__day
+        , dummy_table_rows_2.capacity_latest
     )
 
     , dummy_table_rows_3 AS (
       -- Read Elements From Semantic Model 'views_source'
-      -- Metric Time Dimension 'ds'
       SELECT
         DATE_TRUNC('day', CAST('2020-01-01' AS TIMESTAMP)) AS metric_time__day
         , 1 AS listing
@@ -142,38 +136,41 @@ query_e8bc1839:
       FROM simple_semantic_manifest.dummy_table
     )
 
+    , dummy_table_rows_4 AS (
+      -- Read Elements From Semantic Model 'listings_latest'
+      SELECT
+        1 AS listing
+        , '1' AS capacity_latest
+      FROM simple_semantic_manifest.dummy_table
+    )
+
     , views_by_day_and_capacity_latest AS (
       SELECT
-        dummy_table_rows_3.metric_time__day AS metric_time__day
-        , dummy_table_rows.capacity_latest AS listing__capacity_latest
+        dummy_table_rows_3.metric_time__day
+        , dummy_table_rows_4.capacity_latest AS listing__capacity_latest
         , SUM(dummy_table_rows_3.__views) AS views
       FROM dummy_table_rows_3
       LEFT OUTER JOIN
-        dummy_table_rows
+        dummy_table_rows_4
       ON
-        dummy_table_rows_3.listing = dummy_table_rows.listing
+        dummy_table_rows_3.listing = dummy_table_rows_4.listing
       GROUP BY
         dummy_table_rows_3.metric_time__day
-        , dummy_table_rows.capacity_latest
+        , dummy_table_rows_4.capacity_latest
     )
 
     SELECT
-      COALESCE(bookings_by_day_and_capacity_latest.metric_time__day, views_by_day_and_capacity_latest.metric_time__day) AS metric_time__day
-      , COALESCE(bookings_by_day_and_capacity_latest.listing__capacity_latest, views_by_day_and_capacity_latest.listing__capacity_latest) AS listing__capacity_latest
+      metric_time__day
+      , listing__capacity_latest
       , MAX(bookings_by_day_and_capacity_latest.bookings) AS bookings
       , MAX(views_by_day_and_capacity_latest.views) AS views
     FROM bookings_by_day_and_capacity_latest
     FULL OUTER JOIN
       views_by_day_and_capacity_latest
-    ON
-      (
-        bookings_by_day_and_capacity_latest.listing__capacity_latest = views_by_day_and_capacity_latest.listing__capacity_latest
-      ) AND (
-        bookings_by_day_and_capacity_latest.metric_time__day = views_by_day_and_capacity_latest.metric_time__day
-      )
+    USING (listing__capacity_latest, metric_time__day)
     GROUP BY
-      COALESCE(bookings_by_day_and_capacity_latest.metric_time__day, views_by_day_and_capacity_latest.metric_time__day)
-      , COALESCE(bookings_by_day_and_capacity_latest.listing__capacity_latest, views_by_day_and_capacity_latest.listing__capacity_latest)
+      metric_time__day
+      , listing__capacity_latest
     ORDER BY metric_time__day DESC, listing__capacity_latest, bookings DESC, views
     LIMIT 10
 
@@ -181,18 +178,7 @@ query_f0a43242:
   status: PASS
   explain_sql:
     WITH dummy_table_rows AS (
-      -- Read Elements From Semantic Model 'listings_latest'
-      -- Metric Time Dimension 'ds'
-      SELECT
-        1 AS listing
-        , '1' AS is_lux_latest
-        , '1' AS capacity_latest
-      FROM simple_semantic_manifest.dummy_table
-    )
-
-    , dummy_table_rows_2 AS (
       -- Read Elements From Semantic Model 'bookings_source'
-      -- Metric Time Dimension 'ds'
       SELECT
         DATE_TRUNC('day', CAST('2020-01-01' AS TIMESTAMP)) AS metric_time__day
         , 1 AS listing
@@ -200,27 +186,35 @@ query_f0a43242:
       FROM simple_semantic_manifest.dummy_table
     )
 
+    , dummy_table_rows_2 AS (
+      -- Read Elements From Semantic Model 'listings_latest'
+      SELECT
+        1 AS listing
+        , '1' AS is_lux_latest
+        , '1' AS capacity_latest
+      FROM simple_semantic_manifest.dummy_table
+    )
+
     , bookings_by_capacity_latest AS (
       SELECT
-        dummy_table_rows.capacity_latest AS listing__capacity_latest
-        , SUM(dummy_table_rows_2.__bookings) AS bookings
-      FROM dummy_table_rows_2
-      LEFT OUTER JOIN
-        dummy_table_rows
+        dummy_table_rows_2.capacity_latest AS listing__capacity_latest
+        , SUM(dummy_table_rows.__bookings) AS bookings
+      FROM dummy_table_rows
+      INNER JOIN
+        dummy_table_rows_2
       ON
-        dummy_table_rows_2.listing = dummy_table_rows.listing
+        dummy_table_rows.listing = dummy_table_rows_2.listing
       WHERE (
-        (dummy_table_rows.is_lux_latest IS NOT NULL)
+        (dummy_table_rows_2.is_lux_latest IS NOT NULL)
       ) AND (
-        (dummy_table_rows_2.metric_time__day IS NOT NULL)
+        (dummy_table_rows.metric_time__day IS NOT NULL)
       )
       GROUP BY
-        dummy_table_rows.capacity_latest
+        dummy_table_rows_2.capacity_latest
     )
 
     , dummy_table_rows_3 AS (
       -- Read Elements From Semantic Model 'views_source'
-      -- Metric Time Dimension 'ds'
       SELECT
         DATE_TRUNC('day', CAST('2020-01-01' AS TIMESTAMP)) AS metric_time__day
         , 1 AS listing
@@ -228,37 +222,44 @@ query_f0a43242:
       FROM simple_semantic_manifest.dummy_table
     )
 
+    , dummy_table_rows_4 AS (
+      -- Read Elements From Semantic Model 'listings_latest'
+      SELECT
+        1 AS listing
+        , '1' AS is_lux_latest
+        , '1' AS capacity_latest
+      FROM simple_semantic_manifest.dummy_table
+    )
+
     , views_by_capacity_latest AS (
       SELECT
-        dummy_table_rows.capacity_latest AS listing__capacity_latest
+        dummy_table_rows_4.capacity_latest AS listing__capacity_latest
         , SUM(dummy_table_rows_3.__views) AS views
       FROM dummy_table_rows_3
-      LEFT OUTER JOIN
-        dummy_table_rows
+      INNER JOIN
+        dummy_table_rows_4
       ON
-        dummy_table_rows_3.listing = dummy_table_rows.listing
+        dummy_table_rows_3.listing = dummy_table_rows_4.listing
       WHERE (
-        (dummy_table_rows.is_lux_latest IS NOT NULL)
+        (dummy_table_rows_4.is_lux_latest IS NOT NULL)
       ) AND (
         (dummy_table_rows_3.metric_time__day IS NOT NULL)
       )
       GROUP BY
-        dummy_table_rows.capacity_latest
+        dummy_table_rows_4.capacity_latest
     )
 
     , bookings_and_views_by_capacity_latest AS (
-      -- Combine Aggregated Outputs
       SELECT
-        COALESCE(bookings_by_capacity_latest.listing__capacity_latest, views_by_capacity_latest.listing__capacity_latest) AS listing__capacity_latest
+        listing__capacity_latest
         , MAX(bookings_by_capacity_latest.bookings) AS bookings
         , MAX(views_by_capacity_latest.views) AS views
       FROM bookings_by_capacity_latest
       FULL OUTER JOIN
         views_by_capacity_latest
-      ON
-        bookings_by_capacity_latest.listing__capacity_latest = views_by_capacity_latest.listing__capacity_latest
+      USING (listing__capacity_latest)
       GROUP BY
-        COALESCE(bookings_by_capacity_latest.listing__capacity_latest, views_by_capacity_latest.listing__capacity_latest)
+        listing__capacity_latest
     )
 
     SELECT

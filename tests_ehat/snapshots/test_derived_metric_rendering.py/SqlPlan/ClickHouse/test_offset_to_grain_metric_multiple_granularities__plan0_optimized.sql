@@ -4,7 +4,13 @@ docstring:
   Test a query where an offset to grain metric is queried with multiple granularities.
 sql_engine: ClickHouse
 ---
-WITH bookings_by_day_month_and_year AS (
+SELECT
+  mf_time_spine.ds AS metric_time__day
+  , toStartOfMonth(mf_time_spine.ds) AS metric_time__month
+  , toStartOfYear(mf_time_spine.ds) AS metric_time__year
+  , bookings_by_day_month_and_year.__bookings AS bookings_at_start_of_month
+FROM ***************************.mf_time_spine
+INNER JOIN (
   SELECT
     toStartOfDay(ds) AS metric_time__day
     , toStartOfMonth(ds) AS metric_time__month
@@ -15,25 +21,7 @@ WITH bookings_by_day_month_and_year AS (
     toStartOfDay(ds)
     , toStartOfMonth(ds)
     , toStartOfYear(ds)
-)
-
-, bookings_start_of_month_by_day_month_and_year AS (
-  SELECT
-    mf_time_spine.ds AS metric_time__day
-    , toStartOfMonth(mf_time_spine.ds) AS metric_time__month
-    , toStartOfYear(mf_time_spine.ds) AS metric_time__year
-    , bookings_by_day_month_and_year.__bookings AS bookings_start_of_month
-  FROM ***************************.mf_time_spine
-  INNER JOIN
-    bookings_by_day_month_and_year
-  ON
-    toStartOfMonth(mf_time_spine.ds) = bookings_by_day_month_and_year.metric_time__day
-)
-
-SELECT
-  metric_time__day
-  , metric_time__month
-  , metric_time__year
-  , bookings_start_of_month AS bookings_at_start_of_month
-FROM bookings_start_of_month_by_day_month_and_year
+) bookings_by_day_month_and_year
+ON
+  toStartOfMonth(mf_time_spine.ds) = bookings_by_day_month_and_year.metric_time__day
 SETTINGS join_use_nulls = 1

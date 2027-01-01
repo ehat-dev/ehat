@@ -3,7 +3,6 @@ test_filename: test_fill_nulls_with_rendering.py
 sql_engine: BigQuery
 ---
 WITH filtered_mf_time_spine AS (
-  -- Read From Time Spine 'mf_time_spine'
   SELECT
     ds AS booking__ds__day
   FROM ***************************.mf_time_spine
@@ -18,7 +17,6 @@ WITH filtered_mf_time_spine AS (
 
 , bookings_join_to_time_spine_with_tiered_filters_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS booking__ds__day
     , SUM(1) AS __bookings_join_to_time_spine_with_tiered_filters

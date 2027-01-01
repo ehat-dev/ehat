@@ -107,6 +107,12 @@ class ClickHouseSqlExpressionRenderer(DefaultSqlExpressionRenderer):
             SqlPercentileFunctionType.APPROXIMATE_CONTINUOUS,
         }
 
+    @property
+    @override
+    def can_filter_dates_without_truncation(self) -> bool:
+        """ClickHouse can use an index through toStartOf* functions, and some of them change dates before 1970."""
+        return False
+
     @override
     def visit_date_trunc_expr(self, node: SqlDateTruncExpression) -> SqlExpressionRenderResult:
         """Render DATE_TRUNC for ClickHouse using toStartOf* functions.
@@ -384,6 +390,9 @@ class ClickHouseSqlPlanRenderer(DefaultSqlPlanRenderer):
     """
 
     EXPR_RENDERER = ClickHouseSqlExpressionRenderer()
+
+    # ClickHouse's documentation doesn't say what `SELECT trips.fare` names its column if both joined tables have a `fare`.
+    REQUIRES_COLUMN_ALIAS_WITH_JOINS = True
 
     @override
     def render_sql_plan(self, sql_query_plan: SqlPlan) -> SqlPlanRenderResult:
