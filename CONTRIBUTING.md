@@ -35,7 +35,7 @@ with the result of handwritten SQL on the same [test data](tests_ehat/fixtures/s
 
 - `expected_results.yaml` lists queries and the rows they must return for the made-up rows in `tables/`. To add a case,
   work out the rows yourself or with separate SQL. Don't copy them from ehat's output.
-- CI runs the queries on DuckDB, PostgreSQL and ClickHouse. If an engine can't compute a metric, ehat must refuse it.
+- CI runs the queries on DuckDB, PostgreSQL, ClickHouse and Spark (for Databricks). If an engine can't compute a metric, ehat must refuse it.
 - Every metric and saved query must compile on all seven engines, apart from listed exceptions.
 - `metricflow_v2_differences.yaml` lists where MetricFlow v2 returns something else for the same query, and why.
 
