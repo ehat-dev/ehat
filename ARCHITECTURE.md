@@ -78,6 +78,9 @@ Use [ComputeMetricsNode](ehat/dataflow/nodes/compute_metrics.py) as an example.
 Give a rewrite an explicit eligibility check and preserve the original plan when its
 preconditions cannot be proved. Register it in the [dataflow factory](ehat/dataflow/optimizer/dataflow_optimizer_factory.py)
 or [SQL generation options](ehat/sql/optimizer/optimization_levels.py) for the plan it transforms.
+If it only works on some engines, check a field of [SqlEngineFeatures](ehat/protocols/sql_engine_features.py), not the
+name of the engine. Before an engine gets `has_tested_optimizers`, run the same queries on it with and without the
+optimizers and compare the rows.
 When multiple consumers share a node, gather their requirements before removing anything.
 The [column pruner](ehat/sql/optimizer/column_pruning/) illustrates how to
 [separate analysis from rewriting](https://github.com/dbt-labs/metricflow/pull/1501).

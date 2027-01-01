@@ -142,6 +142,7 @@ from ehat.plan_conversion.spec_transforms import (
 from ehat.plan_conversion.to_sql_plan.intermediate_metric_column_resolver import IntermediateMetricColumnResolver
 from ehat.plan_conversion.to_sql_plan.output_column_orderer import OutputColumnOrderer
 from ehat.plan_conversion.to_sql_plan.sql_join_builder import ColumnEqualityDescription, SqlPlanJoinBuilder
+from ehat.protocols.sql_engine_features import SqlEngineFeatures
 from ehat.sql.column_alias_renamer import ColumnAliasRenamer
 from ehat.sql.sql_cte_node import SqlCteNode
 from ehat.sql.sql_plan import (
@@ -185,7 +186,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         output_column_orderer: Optional[OutputColumnOrderer] = None,
         _retained_output_data_set_cache: Optional[Dict[DataflowPlanNode, SqlDataSet]] = None,
         max_cached_output_data_sets: int = DEFAULT_MAX_CACHED_OUTPUT_DATA_SETS,
-        avoid_nullable_scalar_case_aggregation: bool = False,
+        engine_features: SqlEngineFeatures = SqlEngineFeatures(),
     ) -> None:
         """Initializer.
 
@@ -196,6 +197,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             output_column_orderer: Controls the order of output columns.
             _retained_output_data_set_cache: Previously pinned data sets to retain when copying the visitor.
             max_cached_output_data_sets: Maximum number of data sets in the LRU cache. Must be positive.
+            engine_features: What the engine that runs the SQL can do.
         """
         if max_cached_output_data_sets < 1:
             raise ValueError("max_cached_output_data_sets must be positive")
@@ -217,7 +219,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         self._max_cached_output_data_sets = max_cached_output_data_sets
         self._lru_output_data_set_cache = LruCache[DataflowPlanNode, SqlDataSet](max_cached_output_data_sets)
         self._output_column_orderer = output_column_orderer
-        self._avoid_nullable_scalar_case_aggregation = avoid_nullable_scalar_case_aggregation
+        self._engine_features = engine_features
 
     @property
     def column_association_resolver(self) -> ColumnAssociationResolver:  # noqa: D102
@@ -266,7 +268,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             output_column_orderer=self._output_column_orderer,
             _retained_output_data_set_cache=self._retained_output_data_set_cache,
             max_cached_output_data_sets=self._max_cached_output_data_sets,
-            avoid_nullable_scalar_case_aggregation=self._avoid_nullable_scalar_case_aggregation,
+            engine_features=self._engine_features,
         )
 
     # TODO: replace this with a dataflow plan node for cumulative metrics - SL-3324
@@ -1308,7 +1310,8 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 input_column_alias_to_intermediate_column_alias[select_col.column_alias] = select_col.column_alias
                 used_intermediate_aliases[select_col.column_alias] = select_col.column_alias
 
-        if self._avoid_nullable_scalar_case_aggregation and len(node.group_by_specs.linkable_specs) == 0:
+        # Keep the filter in a subquery, since `CASE WHEN ... END` makes the column nullable, and the SUM of no rows NULL.
+        if not self._engine_features.empty_sum_is_null and len(node.group_by_specs.linkable_specs) == 0:
             return self._visit_scalar_conditional_metrics_via_cross_join(
                 node=node,
                 input_dataset=input_dataset,

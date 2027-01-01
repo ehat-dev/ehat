@@ -54,6 +54,7 @@ from ehat.compiler_query_parser import CompilerQueryParser
 from ehat.dataflow.builder.dataflow_plan_builder import DataflowPlanBuilder
 from ehat.dataflow.builder.source_node import SourceNodeBuilder, SourceNodeSet
 from ehat.dataflow.dataflow_plan import DataflowPlan
+from ehat.dataflow.optimizer.dataflow_optimizer_factory import DataflowPlanOptimization
 from ehat.dataset.convert_semantic_model import SemanticModelToDataSetConverter
 from ehat.interval_mapper import ROLLUP_GRAINS, AffectedBucketMapper
 from ehat.plan_conversion.to_sql_plan.dataflow_to_sql import DataflowToSqlPlanConverter
@@ -140,10 +141,11 @@ class _Planner:
             source_node_builder=self.source_node_builder,
         )
 
-    def build_plan(self, query_spec: EhatQuerySpec) -> DataflowPlan:
+    def build_plan(self, query_spec: EhatQuerySpec, sql_engine: SqlEngine) -> DataflowPlan:
+        optimizations = DataflowPlanOptimization.default_optimizations(sql_engine.features)
         if query_spec.metric_specs:
-            return self._plan_builder().build_plan(query_spec)
-        return self._plan_builder().build_plan_for_distinct_values(query_spec)
+            return self._plan_builder().build_plan(query_spec, optimizations=optimizations)
+        return self._plan_builder().build_plan_for_distinct_values(query_spec, optimizations=optimizations)
 
     def bucket_mapper(self, query_spec: EhatQuerySpec) -> AffectedBucketMapper:
         """The mapper needs the filters and joins that the optimizers can merge."""
@@ -426,7 +428,7 @@ class EhatCompiler:
             )
             sql_plan = self._planner.sql_converter.convert_to_sql_plan(
                 sql_engine_type=self._sql_engine,
-                dataflow_plan_node=self._planner.build_plan(query_spec).sink_node,
+                dataflow_plan_node=self._planner.build_plan(query_spec, self._sql_engine).sink_node,
                 output_column_orderer=TypeGroupedOrderer(query_spec.input_spec_order),
             ).sql_plan
             select_node = sql_plan.render_node.as_select_node

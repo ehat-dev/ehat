@@ -207,6 +207,16 @@ def test_dialects(shop_manifest: PydanticSemanticManifest) -> None:
     assert len({engine_to_sql[engine] for engine in (SqlEngine.BIGQUERY, SqlEngine.CLICKHOUSE, SqlEngine.DUCKDB)}) == 3
 
 
+@pytest.mark.parametrize("engine", SqlEngine)
+def test_optimizers_need_a_tested_engine(shop_manifest: PydanticSemanticManifest, engine: SqlEngine) -> None:
+    """A rolling total first adds up each day, but not on an engine that this optimizer wasn't tested on."""
+    sql = EhatCompiler(shop_manifest, engine).compile(["revenue_last_3_days"], ["metric_time__day"]).sql
+    sum_count = len(list(sqlglot.parse_one(sql, read=engine.value.lower()).find_all(expressions.Sum)))
+    expected_sum_count = 1 if engine is SqlEngine.REDSHIFT else 2
+    if sum_count != expected_sum_count:
+        pytest.fail(f"Expected {expected_sum_count} SUMs on {engine.value}, got {sum_count}:\n{sql}")
+
+
 def test_unsupported_dialect(shop_manifest: PydanticSemanticManifest) -> None:  # noqa: D103
     with pytest.raises(EhatQueryError) as exception_info:
         EhatCompiler(shop_manifest, "trino")
