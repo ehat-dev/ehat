@@ -126,7 +126,8 @@ class CollectionLookup:
                 continue
             for linked_model in self._semantic_models:
                 if (
-                    linked_model.reference != model.reference
+                    # With a role, a link to the same model is to another row, e.g. to the manager of an employee.
+                    (linked_model.reference != model.reference or link.role is not None)
                     and not linked_model.has_validity_dimensions
                     and self._join_evaluator.is_valid_semantic_model_join(
                         left_semantic_model_reference=model.reference,
@@ -181,6 +182,19 @@ class CollectionLookup:
         return model is not None and any(
             dimension.name == field.element_name and dimension.type is DimensionType.TIME
             for dimension in model.dimensions
+        )
+
+    @staticmethod
+    def has_one_row(collection: Collection, entity: AnnotatedSpec) -> bool:
+        """Whether a metric that has the entity already has one row of the collection for each of its rows.
+
+        e.g. a metric that counts tags gets to `order` through the entity that makes the tags a collection of the order.
+        The entity matters for a model that links to itself. An employee is one of the reports of the `manager`, and has
+        many reports as an `employee`.
+        """
+        return (
+            collection.model_reference in entity.origin_semantic_model_references
+            and collection.entity_reference.element_name == entity.element_name
         )
 
     def get_each_field_names(self, collection: Collection) -> Sequence[str]:

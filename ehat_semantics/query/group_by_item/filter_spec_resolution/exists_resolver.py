@@ -82,12 +82,8 @@ class ExistsResolver:
         return fields[0]
 
     def has_one_row(self, call: EachCallParameterSet, entity: AnnotatedSpec) -> bool:
-        """Whether the metric that has the entity already has one row of the collection for each of its rows.
-
-        e.g. a metric that counts tags gets to `order` through the model of the tags.
-        """
-        collection = self._find_collection("EACH", call.rows, entity)
-        return collection.model_reference in entity.origin_semantic_model_references
+        """See `CollectionLookup.has_one_row`."""
+        return self._collection_lookup.has_one_row(self._find_collection("EACH", call.rows, entity), entity)
 
     def get_normal_name(self, call: EachCallParameterSet, entity: AnnotatedSpec) -> str:
         """Return the name of the field in a group-by without `EACH`, e.g. `tag__tag_name`."""

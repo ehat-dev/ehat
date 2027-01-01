@@ -809,7 +809,7 @@ class EhatEngine(AbstractEhatEngine):
             for collection in self._semantic_manifest_lookup.collection_lookup.get_collections(entity):
                 name = DUNDER.join((entity.spec.dunder_name, collection.name))
                 name_to_collections[name].append(collection)
-                if collection.model_reference in entity.origin_semantic_model_references:
+                if self._semantic_manifest_lookup.collection_lookup.has_one_row(collection, entity):
                     metric_row_names.add(name)
         return [
             Collection(

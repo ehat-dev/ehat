@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 # The start of what ehat reads between the parentheses, e.g. `order__tags` or `order__tags WHERE weight > 2`. Anything else is
 # SQL for the warehouse, e.g. `SELECT 1 FROM tags`, `FROM tags` in DuckDB, or `tags, tag -> tag = 'gift'` in Databricks.
-_EXISTS_BODY_START = r"\s*(?!(?:SELECT|WITH|VALUES|TABLE|FROM)\b)[A-Za-z_]\w*\b(?!\s*[,.(])"
+_EXISTS_BODY_START = r"\s*(?!(?:SELECT|WITH|VALUES|TABLE|FROM|CASE)\b)[A-Za-z_]\w*\b(?!\s*[,.(:\[])"
 _EXISTS_START = re.compile(rf"\bEXISTS\s*\({_EXISTS_BODY_START}", re.IGNORECASE)
 
 # The parts of a template that matter to find the end of an `EXISTS`. Parentheses in text, quoted names and comments don't
@@ -26,7 +26,7 @@ _TOKEN = re.compile(
     r"""
     (?P<text>'(?:[^']|'')*')
     | (?P<name>"[^"]*"|`[^`]*`)
-    | (?P<comment>--|/\*)
+    | (?P<comment>--[^\n]*|/\*.*?\*/|\{\#.*?\#\})
     | (?P<braces_open>\{[{%])
     | (?P<braces_close>[}%]\})
     | (?P<exists>\bEXISTS\s*\()
@@ -34,7 +34,7 @@ _TOKEN = re.compile(
     | (?P<close>\))
     | (?P<unclosed_quote>['"`])
     """,
-    re.IGNORECASE | re.VERBOSE,
+    re.IGNORECASE | re.VERBOSE | re.DOTALL,
 )
 
 # The text between the parentheses, e.g. `order__tags WHERE tag_name = 'gift'` -> `order__tags`, ` tag_name = 'gift'`.
@@ -59,10 +59,12 @@ class ExistsTemplate:
 
     def render(self, replacements: Sequence[str]) -> str:
         """Return the template with a replacement for each of the calls."""
-        assert len(replacements) == len(self.calls)
-        return "".join(
-            text_part + replacement for text_part, replacement in zip(self.text_parts, (*replacements, ""), strict=True)
-        )
+        sql = self.text_parts[0]
+        for replacement, text_part in zip(replacements, self.text_parts[1:], strict=True):
+            # A space isn't needed after a parenthesis, e.g. in `EXISTS(order__tags)OR`.
+            separator = " " if re.match(r"\w", text_part) else ""
+            sql += f"{replacement}{separator}{text_part}"
+        return sql
 
     @staticmethod
     def parse(where_sql_template: str) -> ExistsTemplate:
@@ -102,10 +104,13 @@ class ExistsTemplate:
 
 
 def _check_quotes(token: re.Match[str]) -> None:
-    # Some warehouses read `\'` as a quote in the text, and others as the end of it.
-    if token.lastgroup == "unclosed_quote" or (token.lastgroup == "text" and token[0].endswith("\\'")):
+    # Some warehouses read `\'` as a quote in the text, and others as the end of it. After `\\`, it's the end in all of them.
+    if token.lastgroup == "unclosed_quote" or (
+        token.lastgroup == "text" and re.search(r"(?<!\\)(?:\\\\)*\\'$", token[0]) is not None
+    ):
         raise InvalidExistsException(
-            "Can't find the end of a text in EXISTS or EACH. Write a quote in a text as two quotes: 'it''s'."
+            "Can't find the end of a text in EXISTS or EACH. Write a quote in a text as two quotes: 'it''s'. A text can't "
+            "end with a single backslash."
         )
 
 

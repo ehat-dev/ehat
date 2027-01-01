@@ -72,6 +72,9 @@ semantic_model:
     - {name: product, type: foreign, expr: product_id}
 ```
 
+A model can also link to itself. With `{name: employee, role: manager, type: foreign, related_name: reports}` in
+`employees`, `EXISTS(employee__reports)` is for managers with at least one report.
+
 If a model links to the same entity twice, such as the buyer and the seller of a sale, each link needs its own
 `related_name`.
 
