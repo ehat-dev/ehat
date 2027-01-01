@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import textwrap
 from collections.abc import Sequence
-from typing import Dict, Optional
+from typing import TYPE_CHECKING, Dict, Optional
+
+if TYPE_CHECKING:
+    from ehat_semantics.query.query_resolution import InputToIssueSetMapping
 
 
 class EhatException(Exception):
@@ -107,9 +110,19 @@ class InvalidQuerySyntax(InformativeUserError):
 
 
 class InvalidQueryException(InformativeUserError):
-    """Exception thrown when there is an error with the parameters to a ehat query."""
+    """Exception thrown when there is an error with the parameters to a ehat query.
 
-    pass
+    If the error is from resolving the names in the query, `input_to_issue_set` has the issues for each input. e.g. to get
+    the names to choose from for an ambiguous one:
+
+        for item in exception.input_to_issue_set.items:
+            for issue in item.issue_set.issues:
+                issue.candidate_paths
+    """
+
+    def __init__(self, message: str, input_to_issue_set: Optional[InputToIssueSetMapping] = None) -> None:  # noqa: D107
+        super().__init__(message)
+        self.input_to_issue_set = input_to_issue_set
 
 
 class RenderSqlTemplateException(InformativeUserError):

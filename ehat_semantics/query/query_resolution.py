@@ -9,6 +9,7 @@ from ehat_semantics.query.group_by_item.filter_spec_resolution.filter_spec_looku
 )
 from ehat_semantics.query.group_by_item.resolution_dag.dag import GroupByItemResolutionDag
 from ehat_semantics.query.issues.issues_base import EhatQueryResolutionIssueSet
+from ehat_semantics.query.other_paths import OtherPaths
 from ehat_semantics.query.resolver_inputs.base_resolver_inputs import EhatQueryResolverInput
 from ehat_semantics.specs.query_spec import EhatQuerySpec
 from ehat_semantics.toolkit.ehat_logging.pretty_print import ehat_pformat
@@ -83,6 +84,8 @@ class EhatQueryResolution(SemanticModelDerivation):
     input_to_issue_set: InputToIssueSetMapping
     # The semantic models that would be queried to resolve the query.
     queried_semantic_models: Tuple[SemanticModelReference, ...]
+    # For the names in the query that have multiple paths.
+    other_paths: Tuple[OtherPaths, ...] = ()
 
     @property
     @override

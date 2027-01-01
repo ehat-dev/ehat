@@ -71,6 +71,12 @@ class SemanticModel(Protocol):
 
     @property
     @abstractmethod
+    def no_default_path_to(self) -> Sequence[str]:
+        """The entities with multiple paths to them, where none is the default. A query needs the full name for those."""
+        pass
+
+    @property
+    @abstractmethod
     def measures(self) -> Sequence[Measure]:  # noqa: D102
         pass
 

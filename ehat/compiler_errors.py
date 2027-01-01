@@ -39,7 +39,8 @@ from ehat_semantics.query.resolver_inputs.query_resolver_inputs import (
     ResolverInputForMetric,
     ResolverInputForWhereFilterIntersection,
 )
-from ehat_semantics.specs.instance_spec import LinkableInstanceSpec
+from ehat_semantics.specs.instance_spec import InstanceSpec, LinkableInstanceSpec
+from ehat_semantics.specs.spec_set import group_specs_by_type
 from typing_extensions import ParamSpec, TypeVar
 
 from ehat.compiler_models import EhatQueryError
@@ -120,11 +121,14 @@ def _error_for_issue(
         case WhereFilterParsingIssue():
             return EhatQueryError("INVALID_FILTER_SYNTAX")
         case AmbiguousGroupByItemIssue():
-            paths = _join_paths(issue.candidate_set.specs)
+            paths = join_path_names(issue.candidate_set.specs)
             # The candidates can also be parts or grains of the same date.
             if len(paths) > 1:
                 return EhatQueryError("AMBIGUOUS_JOIN_PATH", item, competing_paths=paths)
             return EhatQueryError("INVALID_DIMENSION", item, candidates=_dunder_names(issue.candidate_set.specs))
+        case NoMatchingItemsForSimpleMetric() | NoCommonItemsInParents() if issue.candidate_specs:
+            # The name is short for several paths without a default, or the metrics have different defaults.
+            return EhatQueryError("AMBIGUOUS_JOIN_PATH", item, competing_paths=join_path_names(issue.candidate_specs))
         case NoMatchingItemsForSimpleMetric():
             return EhatQueryError("INVALID_DIMENSION", item, candidates=_public_names(issue.suggestions))
         case NoCommonItemsInParents():
@@ -163,10 +167,21 @@ def _unwrapped_name(item: str) -> str:
     return match_result.group(1) if match_result else item
 
 
-def _join_paths(specs: Iterable[LinkableInstanceSpec]) -> tuple[str, ...]:
-    """Return the distinct names without grains or date parts, e.g. `buyer__home_state`."""
+def join_path_names(specs: Iterable[InstanceSpec]) -> tuple[str, ...]:
+    """Return the distinct names without grains or date parts, e.g. `buyer__home_state`.
+
+    For a metric in a filter, that's the name to use in its `group_by`.
+    """
+    spec_set = group_specs_by_type(specs)
+    metric_entities = tuple(spec.metric_subquery_entity_spec for spec in spec_set.group_by_metric_specs)
+    items: tuple[LinkableInstanceSpec, ...] = (
+        *spec_set.dimension_specs,
+        *spec_set.time_dimension_specs,
+        *spec_set.entity_specs,
+        *metric_entities,
+    )
     return tuple(
-        sorted({"__".join((*(link.element_name for link in spec.entity_links), spec.element_name)) for spec in specs})
+        sorted({"__".join((*(link.element_name for link in spec.entity_links), spec.element_name)) for spec in items})
     )
 
 

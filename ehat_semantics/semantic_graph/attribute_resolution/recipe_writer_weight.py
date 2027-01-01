@@ -8,7 +8,6 @@ from typing import Mapping, Optional, Set
 from ehat_semantics.model.linkable_element_property import GroupByItemProperty
 from ehat_semantics.model.semantics.element_filter import GroupByItemSetFilter
 from ehat_semantics.model.semantics.linkable_element import LinkableElementType
-from ehat_semantics.model.semantics.semantic_model_join_evaluator import MAX_JOIN_HOPS
 from ehat_semantics.semantic_graph.attribute_resolution.attribute_recipe import AttributeRecipe
 from ehat_semantics.semantic_graph.attribute_resolution.attribute_recipe_step import (
     AttributeRecipeStep,
@@ -29,6 +28,7 @@ from ehat_semantics.toolkit.ehat_logging.lazy_formattable import LazyFormat
 from ehat_semantics.toolkit.ehat_type_aliases import AnyLengthTuple
 from typing_extensions import override
 
+from ehat_semantic_interfaces.entity_joins import MAX_JOIN_HOPS
 from ehat_semantic_interfaces.enum_extension import assert_values_exhausted
 from ehat_semantic_interfaces.type_enums import DatePart, TimeGranularity
 

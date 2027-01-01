@@ -30,6 +30,7 @@ from ehat_semantics.protocols.query_parameter import (
     MetricQueryParameter,
     OrderByQueryParameter,
 )
+from ehat_semantics.query.other_paths import OtherPaths
 from ehat_semantics.query.query_parser import EhatQueryParser
 from ehat_semantics.specs.column_assoc import ColumnAssociationResolver
 from ehat_semantics.specs.dunder_column_association_resolver import DunderColumnAssociationResolver
@@ -253,6 +254,8 @@ class EhatQueryResult:
     dataflow_plan: DataflowPlan
     sql: str
     result_df: Optional[EhatDataTable] = None
+    # The names in the query that could have been used with another join path, e.g. for an agent to check the choice.
+    other_paths: Sequence[OtherPaths] = ()
 
     @property
     def overlapping_group_bys(self) -> tuple[str, ...]:
@@ -269,6 +272,8 @@ class EhatExplainResult:
     convert_to_sql_plan_result: ConvertToSqlPlanResult
     # The rendered SQL and the bind parameters to run it with.
     sql_statement: SqlPlanRenderResult
+    # See `EhatQueryResult`.
+    other_paths: Sequence[OtherPaths] = ()
 
     @property
     def overlapping_group_bys(self) -> tuple[str, ...]:
@@ -538,6 +543,7 @@ class EhatEngine(AbstractEhatEngine):
             dataflow_plan=explain_result.dataflow_plan,
             sql=sql_statement.sql,
             result_df=result_df,
+            other_paths=explain_result.other_paths,
         )
 
     @property
@@ -559,7 +565,7 @@ class EhatEngine(AbstractEhatEngine):
                 raise InvalidQueryException("Metrics can't be specified with a saved query.")
             if ehat_query_request.group_by or ehat_query_request.group_by_names:
                 raise InvalidQueryException("Group by items can't be specified with a saved query.")
-            query_spec = self._query_parser.parse_and_validate_saved_query(
+            parse_result = self._query_parser.parse_and_validate_saved_query(
                 saved_query_parameter=SavedQueryParameter(ehat_query_request.saved_query_name),
                 where_filters=(
                     [
@@ -576,9 +582,9 @@ class EhatEngine(AbstractEhatEngine):
                 order_by_parameters=ehat_query_request.order_by,
                 min_max_only=ehat_query_request.min_max_only,
                 apply_group_by=ehat_query_request.apply_group_by,
-            ).query_spec
+            )
         else:
-            query_spec = self._query_parser.parse_and_validate_query(
+            parse_result = self._query_parser.parse_and_validate_query(
                 metric_names=ehat_query_request.metric_names,
                 metrics=ehat_query_request.metrics,
                 group_by_names=ehat_query_request.group_by_names,
@@ -591,7 +597,8 @@ class EhatEngine(AbstractEhatEngine):
                 order_by=ehat_query_request.order_by,
                 min_max_only=ehat_query_request.min_max_only,
                 apply_group_by=ehat_query_request.apply_group_by,
-            ).query_spec
+            )
+        query_spec = parse_result.query_spec
         logger.debug(LazyFormat("Parsed query", query_spec=query_spec))
 
         output_selection_specs: Optional[InstanceSpecSet] = None
@@ -653,6 +660,7 @@ class EhatEngine(AbstractEhatEngine):
             dataflow_plan=dataflow_plan,
             convert_to_sql_plan_result=convert_to_sql_plan_result,
             sql_statement=self._sql_client.sql_plan_renderer.render_sql_plan(convert_to_sql_plan_result.sql_plan),
+            other_paths=parse_result.other_paths,
         )
 
     def explain(self, ehat_request: EhatQueryRequest) -> EhatExplainResult:  # noqa: D102

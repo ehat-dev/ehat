@@ -311,8 +311,12 @@ class MutableDunderNameTrie(DunderNameTrie):
                     current_descriptor = name_element_to_descriptor.get(current_name_element)
 
                     # If there are multiple names given, they are considered ambiguous.
-                    # Ambiguous names should be removed.
-                    if current_name_element in current_trie.ambiguous_name_element_to_descriptor_dict:
+                    # Ambiguous names should be removed. The merged descriptor has the models of all the join paths.
+                    ambiguous_descriptors = current_trie.ambiguous_name_element_to_descriptor_dict
+                    if current_name_element in ambiguous_descriptors:
+                        ambiguous_descriptors[current_name_element] = ambiguous_descriptors[current_name_element].merge(
+                            descriptor
+                        )
                         continue
 
                     if current_descriptor is None:
@@ -320,7 +324,7 @@ class MutableDunderNameTrie(DunderNameTrie):
                         continue
 
                     del name_element_to_descriptor[current_name_element]
-                    current_trie.ambiguous_name_element_to_descriptor_dict[current_name_element] = descriptor
+                    ambiguous_descriptors[current_name_element] = descriptor.merge(current_descriptor)
                     continue
 
                 next_trie = current_trie.name_element_to_next_trie_dict[current_name_element]

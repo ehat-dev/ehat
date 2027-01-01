@@ -299,7 +299,7 @@ class EhatCompiler:
                 _filters(saved_query),
                 order_by=params.order_by or (),
                 limit=params.limit,
-            )
+            ).query_spec
         except EhatQueryError as error:
             return replace(unresolved, unsupported_reason=error.message)
 
@@ -355,7 +355,7 @@ class EhatCompiler:
 
         `filter_metric_time_grains` also has the filters in the definitions of the metrics.
         """
-        query_spec = self._planner.query_parser.parse(metrics, group_by, where)
+        query_spec = self._planner.query_parser.parse(metrics, group_by, where).query_spec
         base_metrics = self._base_metrics(spec.element_name for spec in query_spec.metric_specs)
         filter_grains = []
         for resolution in query_spec.filter_spec_resolution_lookup.spec_resolutions:
@@ -418,7 +418,7 @@ class EhatCompiler:
 
         # Start at the same IDs each time to get the same SQL.
         with SequentialIdGenerator.id_number_space(0):
-            query_spec = self._planner.query_parser.parse(
+            parse_result = self._planner.query_parser.parse(
                 metrics,
                 group_by,
                 where,
@@ -426,6 +426,7 @@ class EhatCompiler:
                 time_constraint_start=time_constraint_start,
                 time_constraint_end=time_constraint_end,
             )
+            query_spec = parse_result.query_spec
             sql_plan = self._planner.sql_converter.convert_to_sql_plan(
                 sql_engine_type=self._sql_engine,
                 dataflow_plan_node=self._planner.build_plan(query_spec, self._sql_engine).sink_node,
@@ -451,6 +452,7 @@ class EhatCompiler:
             ),
             partition_composable=full_rebuild_reason is None,
             warnings=(full_rebuild_reason,) if full_rebuild_reason is not None else (),
+            other_paths=parse_result.other_paths,
         )
 
     def inspect_graph(self, metrics: Sequence[str], candidate_dims: Sequence[str]) -> GraphInspectionResult:
@@ -459,7 +461,7 @@ class EhatCompiler:
         unreachable: list[UnreachableDimension] = []
         for name in candidate_dims:
             try:
-                query_spec = self._planner.query_parser.parse(metrics, (name,))
+                query_spec = self._planner.query_parser.parse(metrics, (name,)).query_spec
             except EhatQueryError as error:
                 if error.code == "INVALID_MANIFEST":
                     raise
@@ -488,7 +490,7 @@ class EhatCompiler:
             saved_filters=_filters(saved),
             order_by=params.order_by or (),
             limit=params.limit,
-        )
+        ).query_spec
         if not query_spec.metric_specs or _is_live_only(query_spec):
             return AffectedBucketsResult(full_rebuild_required=True, reason=_LIVE_ONLY_REASON)
         grains = {

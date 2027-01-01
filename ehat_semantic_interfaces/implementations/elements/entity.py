@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from typing import Optional
+from typing import Optional, Sequence
 
+from ehat_pydantic_shim import Field
 from ehat_semantic_interfaces.implementations.base import (
     HashableBaseModel,
     ModelWithMetadataParsing,
@@ -24,6 +25,8 @@ class PydanticEntity(HashableBaseModel, ModelWithMetadataParsing):
     role: Optional[str]
     # What the other model calls the rows of this one. e.g. `tags` for the rows of `order_tags` that belong to an order.
     related_name: Optional[str] = None
+    # The entities that short names get to through this one, e.g. `customer` for the order of an event.
+    default_path_to: Sequence[str] = Field(default_factory=list)
     expr: Optional[str] = None
     metadata: Optional[PydanticMetadata] = None
     label: Optional[str] = None

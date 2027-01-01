@@ -6,7 +6,6 @@ from collections.abc import Mapping
 from typing import Set
 
 from ehat_semantics.model.semantics.linkable_element import LinkableElementType
-from ehat_semantics.model.semantics.semantic_model_join_evaluator import MAX_JOIN_HOPS
 from ehat_semantics.semantic_graph.attribute_resolution.attribute_recipe import (
     AttributeRecipe,
     IndexedDunderName,
@@ -30,6 +29,8 @@ from ehat_semantics.toolkit.dataclass_helpers import fast_frozen_dataclass
 from ehat_semantics.toolkit.ehat_logging.lazy_formattable import LazyFormat
 from ehat_semantics.toolkit.ehat_type_aliases import AnyLengthTuple
 from ehat_semantics.toolkit.performance_helpers import ExecutionTimer
+
+from ehat_semantic_interfaces.entity_joins import MAX_JOIN_HOPS
 
 logger = logging.getLogger(__name__)
 

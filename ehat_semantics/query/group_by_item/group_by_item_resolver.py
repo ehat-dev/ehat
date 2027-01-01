@@ -124,9 +124,7 @@ class GroupByItemResolver:
             return GroupByItemResolution(
                 spec=None,
                 linkable_element_set=GroupByItemSet(),
-                issue_set=self._explain_collection_field(spec_pattern, in_group_by=True).merge(
-                    push_down_result.issue_set
-                ),
+                issue_set=self._explain_collection_field(spec_pattern, push_down_result.issue_set, in_group_by=True),
             )
 
         for candidate_filter in (
@@ -204,9 +202,7 @@ class GroupByItemResolver:
             return GroupByItemResolution(
                 spec=None,
                 linkable_element_set=GroupByItemSet(),
-                issue_set=self._explain_collection_field(spec_pattern, in_group_by=False).merge(
-                    push_down_result.issue_set
-                ),
+                issue_set=self._explain_collection_field(spec_pattern, push_down_result.issue_set, in_group_by=False),
             )
 
         if push_down_result.candidate_set.num_candidates > 1:
@@ -227,18 +223,23 @@ class GroupByItemResolver:
             issue_set=push_down_result.issue_set,
         )
 
-    def _explain_collection_field(self, spec_pattern: SpecPattern, in_group_by: bool) -> EhatQueryResolutionIssueSet:
-        """If the pattern describes a field of a collection, return an issue that says how to use it."""
+    def _explain_collection_field(
+        self, spec_pattern: SpecPattern, issue_set: EhatQueryResolutionIssueSet, in_group_by: bool
+    ) -> EhatQueryResolutionIssueSet:
+        """If the pattern describes a field of a collection, add an issue that says how to use it.
+
+        That isn't what the input means if it's short for other names.
+        """
         path_and_field = self._manifest_lookup.collection_lookup.find_field(spec_pattern)
-        if path_and_field is None:
-            return EhatQueryResolutionIssueSet()
+        if path_and_field is None or any(issue.candidate_paths for issue in issue_set.issues):
+            return issue_set
         path, field = path_and_field
         # `EACH` can't group by a date, so a filter is all there is for those.
         use_each = in_group_by and not self._manifest_lookup.collection_lookup.is_date(field)
         create_issue = CollectionIssue.for_group_by if use_each else CollectionIssue.for_field
         return EhatQueryResolutionIssueSet.from_issue(
             create_issue(path, field.name, EhatQueryResolutionPath.from_path_item(self._resolution_dag.sink_node))
-        )
+        ).merge(issue_set)
 
     def resolve_available_items(
         self,

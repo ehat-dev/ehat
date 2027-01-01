@@ -8,6 +8,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Literal, NamedTuple, Optional
 
+from ehat_semantics.query.other_paths import OtherPaths
+
 logger = logging.getLogger(__name__)
 
 QueryErrorCode = Literal[
@@ -26,7 +28,7 @@ ItemKind = Literal["dimension", "time_dimension", "entity", "metric"]
 _ERROR_SUMMARIES: dict[QueryErrorCode, str] = {
     "UNKNOWN_METRIC": "The metric does not exist",
     "INVALID_DIMENSION": "The dimension or entity is not available for this query",
-    "AMBIGUOUS_JOIN_PATH": "The name matches more than one join path",
+    "AMBIGUOUS_JOIN_PATH": "It is not clear which join path the name means",
     "UNSUPPORTED_DIALECT_FEATURE": "The SQL dialect does not support this query",
     "INVALID_FILTER_SYNTAX": "A filter could not be parsed",
     "INVALID_QUERY": "The query is not valid",
@@ -58,7 +60,8 @@ class EhatQueryError(Exception):
             code: The kind of problem.
             offending_item: Name of the metric, dimension, entity or saved query that caused it.
             candidates: Names that could have been meant.
-            competing_paths: The names that an ambiguous name matches, e.g. `buyer__country` and `seller__country`.
+            competing_paths: The names that can be used for a name without a default path, e.g. `buyer__country` and
+                `seller__country`.
         """
         self.code = code
         self.offending_item = next(iter(_safe_names((offending_item or "",))), None)
@@ -234,6 +237,8 @@ class CompileResult:
     partition_composable: bool
     # Why the result is not partition composable.
     warnings: tuple[str, ...]
+    # The names in the query that could have been used with another join path, e.g. for an agent to check the choice.
+    other_paths: tuple[OtherPaths, ...]
 
 
 @dataclass(frozen=True)

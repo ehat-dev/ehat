@@ -1,54 +1,67 @@
 from __future__ import annotations
 
-from typing import Dict, Sequence
+from typing import Dict
 
+import pytest
 from ehat_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 from ehat_semantics.model.semantics.semantic_model_join_evaluator import (
-    SemanticModelEntityJoinType,
     SemanticModelJoinEvaluator,
 )
 
-from ehat_semantic_interfaces.enum_extension import assert_values_exhausted
+from ehat_semantic_interfaces.entity_joins import is_valid_entity_join
+from ehat_semantic_interfaces.implementations.elements.dimension import (
+    PydanticDimension,
+    PydanticDimensionTypeParams,
+    PydanticDimensionValidityParams,
+)
+from ehat_semantic_interfaces.implementations.elements.entity import PydanticEntity
+from ehat_semantic_interfaces.implementations.node_relation import PydanticNodeRelation
+from ehat_semantic_interfaces.implementations.semantic_model import PydanticSemanticModel
 from ehat_semantic_interfaces.protocols.entity import EntityType
 from ehat_semantic_interfaces.references import EntityReference, SemanticModelReference
+from ehat_semantic_interfaces.type_enums import DimensionType, TimeGranularity
 
 
-def _get_join_types_for_entity_type(entity_type: EntityType) -> Sequence[SemanticModelEntityJoinType]:
-    """Exhaustively evaluate entity types and return a sequence of all possible join type pairs.
+@pytest.mark.parametrize("right_has_validity_window", (False, True))
+def test_valid_entity_joins(right_has_validity_window: bool) -> None:
+    """Checks each pair of entity types for joining to a semantic model with or without a validity window."""
 
-    The exhaustive conditional statically enforces that every entity type is handled on the left.
-    The complete set of matching join types ensures that all pairs are used.
-    """
-    if (
-        entity_type is EntityType.FOREIGN
-        or entity_type is EntityType.PRIMARY
-        or entity_type is EntityType.UNIQUE
-        or entity_type is EntityType.NATURAL
-    ):
-        join_types = tuple(
-            SemanticModelEntityJoinType(left_entity_type=entity_type, right_entity_type=join_type)
-            for join_type in EntityType
+    def _create_model(name: str, entity_type: EntityType, has_validity_window: bool) -> PydanticSemanticModel:
+        dimensions = (
+            PydanticDimension(
+                name="valid_from",
+                type=DimensionType.TIME,
+                type_params=PydanticDimensionTypeParams(
+                    time_granularity=TimeGranularity.DAY,
+                    validity_params=PydanticDimensionValidityParams(is_start=True),
+                ),
+            ),
         )
-        return join_types
-    else:
-        assert_values_exhausted(entity_type)
+        return PydanticSemanticModel(
+            name=name,
+            node_relation=PydanticNodeRelation(schema_name="some_schema", alias=name),
+            entities=(PydanticEntity(name="user", type=entity_type),),
+            dimensions=dimensions if has_validity_window else (),
+        )
 
+    valid_joins = set()
+    for left_type in EntityType:
+        for right_type in EntityType:
+            left_model = _create_model("left", left_type, has_validity_window=False)
+            right_model = _create_model("right", right_type, has_validity_window=right_has_validity_window)
+            if is_valid_entity_join(left_model, left_model.entities[0], right_model, right_model.entities[0]):
+                valid_joins.add((left_type, right_type))
 
-def test_join_type_coverage() -> None:
-    """Ensures all entity type pairs are handled somewhere in the valid/invalid join mapping sets.
-
-    This will prevent surprise RuntimeErrors in production by raising static exceptions for unhandled entity types
-    and triggering a test failure for types which are handled in a non-exhaustive fashion
-    """
-    all_join_types = set(
-        SemanticModelJoinEvaluator._INVALID_ENTITY_JOINS + SemanticModelJoinEvaluator._VALID_ENTITY_JOINS
-    )
-    for entity_type in EntityType:
-        join_types = _get_join_types_for_entity_type(entity_type=entity_type)
-        for join_type in join_types:
-            assert (
-                join_type in all_join_types
-            ), f"Unhandled entity join type {join_type} not in valid or invalid entity join lists!"
+    expected_joins = {
+        (left_type, right_type)
+        for left_type in (EntityType.FOREIGN, EntityType.NATURAL, EntityType.PRIMARY, EntityType.UNIQUE)
+        for right_type in (EntityType.PRIMARY, EntityType.UNIQUE)
+    }
+    if right_has_validity_window:
+        expected_joins.update(
+            (left_type, EntityType.NATURAL) for left_type in (EntityType.FOREIGN, EntityType.PRIMARY, EntityType.UNIQUE)
+        )
+    assert valid_joins == expected_joins
 
 
 def __get_simple_model_user_semantic_model_references_by_type(

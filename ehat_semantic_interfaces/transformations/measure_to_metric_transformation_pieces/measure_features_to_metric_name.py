@@ -83,6 +83,7 @@ class MeasureFeaturesToMetricNameMapper:
                 and search_metric.type_params.fill_nulls_with == manifest_metric.type_params.fill_nulls_with
                 and search_metric.type_params.expr == manifest_metric.type_params.expr
                 and search_metric.filter == manifest_metric.filter
+                and search_metric.default_paths == manifest_metric.default_paths
                 and search_metric.time_granularity == manifest_metric.time_granularity
             )
             if not fields_match:

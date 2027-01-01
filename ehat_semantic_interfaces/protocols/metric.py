@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from abc import abstractmethod
-from typing import Optional, Protocol, Sequence
+from typing import Mapping, Optional, Protocol, Sequence
 
 from ehat_semantic_interfaces.protocols.measure import (
     MeasureAggregationParameters,
@@ -386,6 +386,15 @@ class Metric(Protocol):
     @abstractmethod
     def filter(self) -> Optional[WhereFilterIntersection]:
         """Return the set of filters to apply prior to calculating this metric."""
+        pass
+
+    @property
+    @abstractmethod
+    def default_paths(self) -> Mapping[str, str]:
+        """For a simple metric, the paths to use instead of the ones that the semantic model has in `default_path_to`.
+
+        e.g. with `{"customer": "subscription"}`, `customer__country` is `subscription__customer__country`.
+        """
         pass
 
     @property

@@ -152,12 +152,20 @@ class GroupByItemSet(BaseGroupByItemSet, SerializableDataclass):
         matching_specs = self._match_all(spec_patterns, self.annotated_specs)
 
         # A pattern can match a name through a longer entity path. If the name itself is ambiguous, don't replace it with the
-        # longer one. e.g. when `ride__status` is ambiguous, it shouldn't be resolved to `rider__ride__status`.
+        # longer one. e.g. when `ride__status` is ambiguous, it shouldn't be resolved to `rider__ride__status`. Similarly,
+        # `customer__country` shouldn't be resolved to `subscription__customer__country` only because
+        # `order__customer__country` is ambiguous.
         ambiguous_specs = self._match_all(spec_patterns, self.ambiguous_specs)
-        if matching_specs and ambiguous_specs:
-            shortest_path_length = min(len(annotated_spec.entity_link_names) for annotated_spec in matching_specs)
-            if any(len(annotated_spec.entity_link_names) < shortest_path_length for annotated_spec in ambiguous_specs):
-                return GroupByItemSet()
+        if ambiguous_specs:
+            matching_paths = {annotated_spec.entity_link_names for annotated_spec in matching_specs}
+            shortest_path_length = min((len(path) for path in matching_paths), default=None)
+            if shortest_path_length is None or any(
+                len(annotated_spec.entity_link_names) <= shortest_path_length
+                # With the same path, it's only ambiguous for some of the time grains.
+                and annotated_spec.entity_link_names not in matching_paths
+                for annotated_spec in ambiguous_specs
+            ):
+                return GroupByItemSet(ambiguous_specs=ambiguous_specs)
 
         return GroupByItemSet(annotated_specs=matching_specs)
 

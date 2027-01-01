@@ -57,7 +57,9 @@ def test_group_by(shop_compiler: EhatCompiler, shop_database: duckdb.DuckDBPyCon
             (datetime(2024, 2, 1), 29),
             (datetime(2024, 3, 1), 31),
         ]
-        query_spec = shop_compiler._planner.query_parser.parse(["order_count"], [item], order_by=[f"-{item}"])
+        query_spec = shop_compiler._planner.query_parser.parse(
+            ["order_count"], [item], order_by=[f"-{item}"]
+        ).query_spec
         (order_by_spec,) = query_spec.order_by_specs
         assert order_by_spec.descending
         assert order_by_spec.instance_spec == query_spec.time_dimension_specs[0]

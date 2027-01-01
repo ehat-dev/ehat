@@ -261,6 +261,12 @@
                 "config": {
                     "$ref": "#/definitions/entity_config_schema"
                 },
+                "default_path_to": {
+                    "items": {
+                        "type": "string"
+                    },
+                    "type": "array"
+                },
                 "entity": {
                     "type": "string"
                 },
@@ -597,6 +603,12 @@
                         "opaque"
                     ]
                 },
+                "default_paths": {
+                    "additionalProperties": {
+                        "type": "string"
+                    },
+                    "type": "object"
+                },
                 "description": {
                     "type": "string"
                 },
@@ -897,6 +909,12 @@
                 "name": {
                     "pattern": "(?!.*__).*^[a-z][a-z0-9_]*[a-z0-9]$",
                     "type": "string"
+                },
+                "no_default_path_to": {
+                    "items": {
+                        "type": "string"
+                    },
+                    "type": "array"
                 },
                 "node_relation": {
                     "$ref": "#/definitions/node_relation_schema"

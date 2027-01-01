@@ -35,6 +35,14 @@ class EhatQueryResolutionIssue(PathPrefixable, ABC):
     parent_issues: Tuple[EhatQueryResolutionIssue, ...]
     query_resolution_path: EhatQueryResolutionPath
 
+    @property
+    def candidate_paths(self) -> Tuple[str, ...]:
+        """The names that can be used in the query instead of the one that has the issue, e.g. `order__customer__country`.
+
+        Sorted and without duplicates. It's empty if this isn't about choosing between names.
+        """
+        return ()
+
     @abstractmethod
     def ui_description(self, associated_input: EhatQueryResolverInput) -> str:
         """Return a string that describes this issue and is suitable for displaying to the user.

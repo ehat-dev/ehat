@@ -25,6 +25,8 @@ from ehat_semantics.semantic_graph.sg_interfaces import (
 )
 from typing_extensions import override
 
+from ehat_semantic_interfaces.type_enums import EntityType
+
 logger = logging.getLogger(__name__)
 
 
@@ -133,9 +135,8 @@ class EntityJoinSubgraphGenerator(SemanticSubgraphGenerator):
         # This behavior can be modeled by adding the following edges.
         #
         #   LocalModel(listings_source) -> ConfiguredEntity(listing_source) -> JoinedModel(listings_source)
-        valid_join_to_entity_types = self._join_lookup.valid_join_to_entity_types
         for entity in left_model.entities:
-            if entity.type in valid_join_to_entity_types:
+            if entity.type is not EntityType.FOREIGN:
                 entity_node = ConfiguredEntityNode.get_instance(
                     entity_name=entity.reference.element_name,
                     model_id=left_model_id,

@@ -27,12 +27,14 @@ def _load(
     users_entities: Sequence[str] = (_USER,),
     visits_entity: str = _BUYER,
     accounts_primary_entity: str = "account",
+    orders_no_default_path_to: str = "[]",
 ) -> PydanticSemanticManifest:
     """Load a manifest from YAML, and then from JSON as that's the format that dbt writes."""
     contents = f"""\
 semantic_model:
   name: orders
   node_relation: {{schema_name: some_schema, alias: orders}}
+  no_default_path_to: {orders_no_default_path_to}
   defaults: {{agg_time_dimension: ds}}
   entities: [{{name: order, type: primary, expr: order_id}}, {", ".join(orders_entities)}]
   dimensions: [{{name: ds, type: time, type_params: {{time_granularity: day}}}}]
@@ -171,7 +173,10 @@ def test_swapped_name_and_role() -> None:  # noqa: D103
 def test_role_of_entity_in_the_same_semantic_model() -> None:
     """Tests that a semantic model can be joined to itself. e.g. from a user to the one who invited them."""
     errors = _find_errors(
-        _load(users_entities=(_USER, "{name: user, role: referrer, type: foreign, expr: referrer_id}"))
+        _load(
+            users_entities=(_USER, "{name: user, role: referrer, type: foreign, expr: referrer_id}"),
+            orders_no_default_path_to="[referrer]",
+        )
     )
     if errors:
         pytest.fail(f"Got {errors}")

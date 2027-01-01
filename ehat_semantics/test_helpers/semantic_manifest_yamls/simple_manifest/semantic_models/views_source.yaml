@@ -35,3 +35,4 @@ semantic_model:
     - name: user
       type: foreign
       expr: user_id
+      default_path_to: [company]
