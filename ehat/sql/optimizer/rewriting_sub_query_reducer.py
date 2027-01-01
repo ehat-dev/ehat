@@ -8,6 +8,7 @@ from ehat_semantics.sql.sql_exprs import (
     SqlAggregateFunctionExpression,
     SqlColumnAliasReferenceExpression,
     SqlColumnReference,
+    SqlColumnReferenceExpression,
     SqlColumnReplacements,
     SqlExpressionNode,
     SqlExpressionTreeLineage,
@@ -219,6 +220,24 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         return True
 
     @staticmethod
+    def _only_copies_columns(node: SqlSelectStatementNode, parent_node: SqlSelectStatementNode) -> bool:
+        """Whether `node` has the columns of its parent and the same rows, except for the order and a limit."""
+        return (
+            not node.distinct
+            and node.where is None
+            and len(node.group_bys) == 0
+            and len(parent_node.order_bys) == 0
+            and [column.column_alias for column in node.select_columns]
+            == [column.column_alias for column in parent_node.select_columns]
+            and all(
+                column.expr.matches(
+                    SqlColumnReferenceExpression.from_column_reference(node.from_source_alias, column.column_alias)
+                )
+                for column in node.select_columns
+            )
+        )
+
+    @staticmethod
     def _select_columns_with_window_functions(select_columns: Tuple[SqlSelectColumn, ...]) -> List[SqlSelectColumn]:
         return [select_column for select_column in select_columns if select_column.expr.as_window_function_expression]
 
@@ -351,8 +370,10 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         ):
             return False
 
-        # Don't reduce distinct selects
-        if node.distinct or from_source_node_as_select_node.distinct:
+        # A SELECT that only copies the columns of a distinct select can be dropped. Don't reduce other distinct selects.
+        if from_source_node_as_select_node.distinct:
+            return self._only_copies_columns(node, from_source_node_as_select_node)
+        if node.distinct:
             return False
 
         # Flattening only substitutes referenced columns. Dropping the last aggregate here

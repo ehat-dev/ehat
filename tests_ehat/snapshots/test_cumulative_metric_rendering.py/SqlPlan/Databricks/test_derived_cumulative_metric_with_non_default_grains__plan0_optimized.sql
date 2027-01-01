@@ -38,22 +38,18 @@ WITH revenue_by_day_and_week AS (
 )
 
 , t2mr_by_week AS (
-  -- Window Function for Metric Re-aggregation
   SELECT
     metric_time__week
-    , AVG(__revenue) OVER (PARTITION BY metric_time__week) AS t2mr
+    , __revenue AS t2mr
   FROM revenue_by_day_and_week_2
 )
 
 , distinct_t2mr_by_week AS (
-  -- Re-aggregate Metric via Group By
-  SELECT
+  -- Window Function for Metric Re-aggregation
+  SELECT DISTINCT
     metric_time__week
-    , t2mr
+    , AVG(t2mr) OVER (PARTITION BY metric_time__week) AS t2mr
   FROM t2mr_by_week
-  GROUP BY
-    metric_time__week
-    , t2mr
 )
 
 SELECT

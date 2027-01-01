@@ -1318,3 +1318,37 @@ def test_distinct_join_sources_preserve_cardinality() -> None:
         for plan in (query, SqlRewritingSubQueryReducer().optimize(query)):
             sql = renderer.render_sql_plan(SqlPlan(plan)).sql
             assert connection.execute(sql + " ORDER BY ALL").fetchall() == [(1,), (2,)]
+
+
+@pytest.mark.parametrize("has_filter", [False, True])
+def test_copy_of_a_distinct_select(has_filter: bool) -> None:
+    """A SELECT that only orders and limits the rows of a distinct select can be one with it. One with a filter can't."""
+    visits = SqlSelectStatementNode.create(
+        description="Distinct visits",
+        select_columns=tuple(SqlSelectColumn.from_column_reference("v", name) for name in ("visitor", "page")),
+        from_source=SqlTableNode.create(sql_table=SqlTable(schema_name=None, table_name="visits")),
+        from_source_alias="v",
+        distinct=True,
+    )
+    page = SqlColumnReferenceExpression.from_column_reference("d", "page")
+    query = SqlSelectStatementNode.create(
+        description="First visits",
+        select_columns=tuple(SqlSelectColumn.from_column_reference("d", name) for name in ("visitor", "page")),
+        from_source=visits,
+        from_source_alias="d",
+        where=SqlComparisonExpression.create(page, SqlComparison.GREATER_THAN, SqlStringLiteralExpression.create("1"))
+        if has_filter
+        else None,
+        order_bys=(SqlOrderByDescription(expr=page, desc=False),),
+        limit=2,
+    )
+    sql = DuckDbSqlPlanRenderer().render_sql_plan(SqlPlan(SqlRewritingSubQueryReducer().optimize(query))).sql
+    with duckdb.connect(":memory:") as connection:
+        connection.execute(
+            "CREATE TABLE visits AS SELECT * FROM (VALUES (7, 1), (7, 1), (7, 2), (7, 3)) v(visitor, page)"
+        )
+        rows = connection.execute(sql).fetchall()
+    if rows != ([(7, 2), (7, 3)] if has_filter else [(7, 1), (7, 2)]):
+        pytest.fail(f"Got {rows} from:\n{sql}")
+    if sql.count("SELECT") != (2 if has_filter else 1):
+        pytest.fail(f"Expected {has_filter=} to decide whether there is a subquery:\n{sql}")

@@ -37,15 +37,12 @@ WITH revenue_by_day_and_year AS (
 , trailing_2_months_revenue_by_year AS (
   SELECT
     metric_time__year
-    , AVG(__revenue) OVER (PARTITION BY metric_time__year) AS trailing_2_months_revenue
+    , __revenue AS trailing_2_months_revenue
   FROM revenue_by_day_and_year_2
 )
 
-SELECT
+SELECT DISTINCT
   metric_time__year
-  , trailing_2_months_revenue
+  , AVG(trailing_2_months_revenue) OVER (PARTITION BY metric_time__year) AS trailing_2_months_revenue
 FROM trailing_2_months_revenue_by_year
-GROUP BY
-  metric_time__year
-  , trailing_2_months_revenue
 SETTINGS join_use_nulls = 1
