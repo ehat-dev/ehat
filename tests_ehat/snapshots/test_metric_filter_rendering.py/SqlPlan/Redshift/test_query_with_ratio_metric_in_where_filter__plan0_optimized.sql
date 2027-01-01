@@ -28,7 +28,7 @@ WITH dim_listings_latest_rows AS (
 SELECT
   SUM(dim_listings_latest_rows.__listings) AS listings
 FROM dim_listings_latest_rows
-LEFT OUTER JOIN
+INNER JOIN
   fct_bookings_by_listing
 ON
   dim_listings_latest_rows.listing = fct_bookings_by_listing.listing

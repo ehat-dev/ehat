@@ -68,7 +68,7 @@ query_6b2f4c81:
       , SUM(dummy_table_rows.__bookings) AS bookings
       , SUM(dummy_table_rows.__instant_bookings) AS instant_bookings
     FROM dummy_table_rows
-    LEFT OUTER JOIN
+    INNER JOIN
       dummy_table_rows_2
     ON
       dummy_table_rows.listing = dummy_table_rows_2.listing
@@ -205,7 +205,7 @@ query_f0a43242:
         dummy_table_rows.capacity_latest AS listing__capacity_latest
         , SUM(dummy_table_rows_2.__bookings) AS bookings
       FROM dummy_table_rows_2
-      LEFT OUTER JOIN
+      INNER JOIN
         dummy_table_rows
       ON
         dummy_table_rows_2.listing = dummy_table_rows.listing
@@ -233,7 +233,7 @@ query_f0a43242:
         dummy_table_rows.capacity_latest AS listing__capacity_latest
         , SUM(dummy_table_rows_3.__views) AS views
       FROM dummy_table_rows_3
-      LEFT OUTER JOIN
+      INNER JOIN
         dummy_table_rows
       ON
         dummy_table_rows_3.listing = dummy_table_rows.listing

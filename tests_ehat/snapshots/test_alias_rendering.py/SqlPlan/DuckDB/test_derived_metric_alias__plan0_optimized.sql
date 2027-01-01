@@ -35,7 +35,7 @@ WITH fct_bookings_rows AS (
     fct_bookings_rows.metric_time__day AS metric_time__day
     , SUM(fct_bookings_rows.__booking_value) AS booking_value
   FROM fct_bookings_rows
-  LEFT OUTER JOIN
+  INNER JOIN
     booking_fees_by_listing
   ON
     fct_bookings_rows.listing = booking_fees_by_listing.listing

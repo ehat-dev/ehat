@@ -9,7 +9,7 @@ sql_engine: Redshift
 SELECT
   DATE_TRUNC('day', dim_listings_latest.created_at) AS listing__ds__day
 FROM ***************************.dim_listings_latest
-LEFT OUTER JOIN
+INNER JOIN
   ***************************.mf_time_spine
 ON
   DATE_TRUNC('day', dim_listings_latest.created_at) = mf_time_spine.ds

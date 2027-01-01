@@ -7,7 +7,7 @@ sql_engine: Redshift
 SELECT
   COUNT(DISTINCT third_hop_table.customer_third_hop_id) AS third_hop_count
 FROM ***************************.third_hop_table
-LEFT OUTER JOIN (
+INNER JOIN (
   -- Read Elements From Semantic Model 'customer_other_data'
   -- Metric Time Dimension 'acquired_ds'
   SELECT

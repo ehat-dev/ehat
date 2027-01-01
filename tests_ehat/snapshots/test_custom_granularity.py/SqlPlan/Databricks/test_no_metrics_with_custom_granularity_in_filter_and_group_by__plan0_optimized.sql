@@ -9,7 +9,7 @@ sql_engine: Databricks
 SELECT
   mf_time_spine.alien_day AS listing__ds__alien_day
 FROM ***************************.dim_listings_latest
-LEFT OUTER JOIN
+INNER JOIN
   ***************************.mf_time_spine
 ON
   DATE_TRUNC('day', dim_listings_latest.created_at) = mf_time_spine.ds

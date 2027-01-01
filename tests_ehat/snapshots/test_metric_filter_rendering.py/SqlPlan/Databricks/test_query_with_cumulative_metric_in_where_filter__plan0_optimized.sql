@@ -29,7 +29,7 @@ WITH dim_listings_latest_rows AS (
 SELECT
   SUM(dim_listings_latest_rows.__listings) AS listings
 FROM dim_listings_latest_rows
-LEFT OUTER JOIN
+INNER JOIN
   revenue_all_time_by_user
 ON
   dim_listings_latest_rows.user = revenue_all_time_by_user.user

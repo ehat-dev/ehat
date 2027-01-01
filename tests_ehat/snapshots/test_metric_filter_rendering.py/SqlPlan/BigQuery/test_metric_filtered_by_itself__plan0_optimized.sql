@@ -25,7 +25,7 @@ WITH fct_bookings_rows AS (
 SELECT
   COUNT(DISTINCT fct_bookings_rows.__bookers) AS bookers
 FROM fct_bookings_rows
-LEFT OUTER JOIN
+INNER JOIN
   bookers_by_listing
 ON
   fct_bookings_rows.listing = bookers_by_listing.listing

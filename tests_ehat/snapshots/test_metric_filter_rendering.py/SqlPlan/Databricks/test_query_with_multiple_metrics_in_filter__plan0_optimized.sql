@@ -44,11 +44,11 @@ WITH fct_bookings_rows AS (
 SELECT
   SUM(dim_listings_latest_rows.__listings) AS listings
 FROM dim_listings_latest_rows
-LEFT OUTER JOIN
+INNER JOIN
   bookings_by_listing
 ON
   dim_listings_latest_rows.listing = bookings_by_listing.listing
-LEFT OUTER JOIN
+INNER JOIN
   bookers_by_listing
 ON
   dim_listings_latest_rows.listing = bookers_by_listing.listing
