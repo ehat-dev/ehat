@@ -11,6 +11,7 @@ from ehat_semantics.sql.sql_exprs import (
     SqlComparisonExpression,
     SqlExpressionNode,
     SqlFunction,
+    SqlGenerateUuidExpression,
     SqlStringExpression,
 )
 from ehat_semantics.sql.sql_join_type import SqlJoinType
@@ -70,7 +71,46 @@ def test_table_name_that_is_also_a_column(sql_client: SqlClient, orders_table: S
         from_source=orders_table,
         from_source_alias="orders_src_1",
     )
-    _check_rows(sql_client, node, allow_cte=True, expected=[(700,), (800,)])
+    sql = _check_rows(sql_client, node, allow_cte=True, expected=[(700,), (800,)])
+    if f"{_TABLE_NAME} {_TABLE_NAME}_table" not in sql:
+        pytest.fail(f"Expected an alias that says it's a table in:\n{sql}")
+
+
+def test_random_values_stay_in_a_subquery(sql_client: SqlClient, orders_table: SqlTableNode) -> None:
+    """A subquery with random values isn't moved to a CTE, as PostgreSQL would store all of its rows."""
+    customer = SqlSelectColumn(_column("s", "customer"), column_alias="customer")
+    random_id = SqlSelectColumn(SqlGenerateUuidExpression.create(), column_alias="random_id")
+    with_random_id, without_random_id = (
+        SqlSelectStatementNode.create(
+            description="", select_columns=columns, from_source=orders_table, from_source_alias="s"
+        )
+        for columns in ((customer, random_id), (customer,))
+    )
+    node = SqlSelectStatementNode.create(
+        description="",
+        select_columns=(
+            SqlSelectColumn(
+                SqlAggregateFunctionExpression.create(SqlFunction.COUNT_DISTINCT, (_column("a", "random_id"),)),
+                column_alias="ids",
+            ),
+        ),
+        from_source=with_random_id,
+        from_source_alias="a",
+        join_descs=(
+            SqlJoinDescription(
+                right_source=without_random_id,
+                right_source_alias="b",
+                join_type=SqlJoinType.INNER,
+                on_condition=SqlComparisonExpression.create(
+                    _column("a", "customer"), SqlComparison.EQUALS, _column("b", "customer")
+                ),
+            ),
+        ),
+    )
+    sql = _check_rows(sql_client, node, allow_cte=True, expected=[(2,)])
+    steps, _, final_select = sql.partition("\n)\n")
+    if "WITH" not in steps or "UUID()" in steps or "UUID()" not in final_select:
+        pytest.fail(f"Expected a CTE only for the subquery without random values:\n{sql}")
 
 
 @pytest.mark.parametrize("allow_cte", [True, False])

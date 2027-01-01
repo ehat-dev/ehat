@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import dataclasses
+import itertools
 import logging
 import re
 from collections.abc import Iterable, Mapping, Sequence, Set
@@ -13,6 +14,7 @@ from ehat_semantics.sql.sql_exprs import (
     SqlColumnReplacements,
     SqlExpressionNode,
 )
+from ehat_semantics.sql.sql_join_type import SqlJoinType
 from ehat_semantics.sql.sql_table import SqlTable
 from typing_extensions import override
 
@@ -31,6 +33,7 @@ _MAX_NAME_LENGTH = 58
 
 # Leave out some of the columns or tables in a name if it would be longer than this.
 _READABLE_NAME_LENGTH = 45
+_READABLE_VALUES_LENGTH = 30
 
 # Matches each name in raw SQL, e.g. `trips.fare > 10` -> `trips`, `fare`. Also matches keywords and words in string
 # literals, which only means that a few more names are avoided.
@@ -67,6 +70,10 @@ class _SourceContents:
     value_columns: Set[str] = frozenset()
     # Whether there's a row for each row in the table, as opposed to a row for each group.
     has_table_rows: bool = True
+    # What to call values that are aggregated from this, if there's something better than the name of the column.
+    value_names: tuple[str, ...] = ()
+    # Names to use instead of a number if the name is taken.
+    other_names: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -124,7 +131,7 @@ def _short_name(column_name: str) -> str:
     return column_name.strip("_").split("__")[-1]
 
 
-def _join_names(prefix: str, names: Iterable[str]) -> str:
+def _join_names(prefix: str, names: Iterable[str], max_length: int = _READABLE_NAME_LENGTH) -> str:
     """List names after the prefix, e.g. `trips_by_day_station_and_city`, or `trips_by_day_and_more` if it's long."""
     unique_names = tuple(dict.fromkeys(names))
     for shown_count in range(len(unique_names), 0, -1):
@@ -132,7 +139,7 @@ def _join_names(prefix: str, names: Iterable[str]) -> str:
         if shown_count < len(unique_names):
             shown += ("more",)
         joined = prefix + "_and_".join(x for x in ("_".join(shown[:-1]), shown[-1]) if x)
-        if len(joined) <= _READABLE_NAME_LENGTH or shown_count == 1:
+        if len(joined) <= max_length or shown_count == 1:
             return joined
     return prefix
 
@@ -168,29 +175,54 @@ def _describe_select(node: SqlSelectStatementNode, sources: Mapping[str, _Source
 
     # Columns to group by come before the columns to aggregate, so the last column is from the table that's measured.
     main_alias = (node.from_source_alias, *main_aliases)[-1]
+    if sources[main_alias].has_table_rows and all(
+        join.join_type in (SqlJoinType.LEFT_OUTER, SqlJoinType.SEMI) for join in node.join_descs
+    ):
+        # These joins only add columns to the rows on the left.
+        main_alias = node.from_source_alias
     main = sources[main_alias]
     others = tuple(x.table_name if x.has_table_rows else x.name for a, x in sources.items() if a != main_alias)
     has_table_rows = (
         main.has_table_rows and not node.group_bys and not (node.distinct and not others) and not has_aggregates
     )
     table_name = main.table_name
+    value_names: tuple[str, ...] = ()
+    other_names = []
     if has_table_rows:
         if others:
             name = _join_names(f"{table_name}_with_", others)
+            # Pairs of rows that were matched, e.g. `trips_with_signups`, are what's counted after this.
+            value_names = (name,) if node.distinct else ()
         else:
             name = f"filtered_{table_name}" if node.where else f"{table_name}_rows"
     else:
         keys = tuple(_short_name(x.column_alias) for x in node.select_columns if x.column_alias not in value_columns)
         if not value_columns:
             name = _join_names("distinct_", keys)
-        elif len(value_columns) > 1 and len(set(value_aliases)) > 1:
-            name = "combined"
         else:
-            table_name = sources[(*value_aliases, main_alias)[0]].table_name
-            values = _short_name(value_columns[0]) if len(value_columns) == 1 else table_name
+            value_sources = tuple(sources[alias] for alias in dict.fromkeys(value_aliases)) or (main,)
+            table_name = value_sources[0].table_name
+            if len(value_columns) > 1 and len(value_sources) > 1:
+                value_names = tuple(dict.fromkeys(x for source in value_sources for x in source.value_names))
+            elif len(value_columns) > 1:
+                value_names = (table_name,)
+            else:
+                value_names = (main.value_names if main.has_table_rows else ()) or (_short_name(value_columns[0]),)
+            values = _join_names("", value_names, max_length=_READABLE_VALUES_LENGTH)
             name = _join_names(f"{values}_by_", keys) if keys else f"overall_{values}"
+            if len(value_sources) > 1:
+                other_names.append(f"combined_{name}")
+            elif not has_aggregates and (node.group_bys or node.distinct):
+                other_names.append(f"distinct_{name}")
+    if node.where and not name.startswith("filtered_"):
+        other_names.append(f"filtered_{name}")
     return _SourceContents(
-        name=name, table_name=table_name, value_columns=frozenset(value_columns), has_table_rows=has_table_rows
+        name=name,
+        table_name=table_name,
+        value_columns=frozenset(value_columns),
+        has_table_rows=has_table_rows,
+        value_names=value_names,
+        other_names=tuple(other_names),
     )
 
 
@@ -212,20 +244,18 @@ class _ReadableNameVisitor(SqlPlanNodeVisitor[_NamedNode]):
         self._is_in_outermost_select = True
 
     @staticmethod
-    def _find_unused_name(name: str, unavailable_names: Set[str]) -> str:
-        """Return the name, or the name with a number if it's not available in any case, e.g. `trips_by_day_2`."""
-        name = re.sub(r"\W+", "_", name, flags=re.ASCII).strip("_")[:_MAX_NAME_LENGTH].strip("_")
-        if not name or name[0].isdigit():
-            name = f"t_{name}"
-        candidate, number = name, 1
-        while candidate.lower() in unavailable_names:
-            number += 1
-            candidate = f"{name}_{number}"
-        return candidate
+    def _find_unused_name(names: Sequence[str], unavailable_names: Set[str]) -> str:
+        """Return the first name that's available in any case, or the first one with a number, e.g. `trips_by_day_2`."""
+        candidates = []
+        for name in names:
+            name = re.sub(r"\W+", "_", name, flags=re.ASCII).strip("_")[:_MAX_NAME_LENGTH].strip("_")
+            candidates.append(f"t_{name}" if not name or name[0].isdigit() else name)
+        numbered_names = (f"{candidates[0]}_{number}" for number in itertools.count(2))
+        return next(x for x in itertools.chain(candidates, numbered_names) if x.lower() not in unavailable_names)
 
     def _name_step(self, contents: _SourceContents) -> _SourceContents:
         """Return the contents with a name that's unique in the query."""
-        name = self._find_unused_name(contents.name, self._unavailable_names)
+        name = self._find_unused_name((contents.name, *contents.other_names), self._unavailable_names)
         self._unavailable_names.add(name.lower())
         return dataclasses.replace(contents, name=name)
 
@@ -283,13 +313,21 @@ class _ReadableNameVisitor(SqlPlanNodeVisitor[_NamedNode]):
             new_source_node = source.node
             if source_node.as_sql_table_node is None:
                 contents = self._name_step(source.contents)
-                if self._move_subqueries_to_ctes:
+                select_node = source_node.as_select_node
+                select_columns = select_node.select_columns if select_node else ()
+                # PostgreSQL stores a CTE with random values instead of merging it with the query, which is slower.
+                is_deterministic = all(column.expr.is_deterministic for column in select_columns)
+                if self._move_subqueries_to_ctes and is_deterministic:
                     self._ctes.append(SqlCteNode.create(source.node, cte_alias=contents.name))
                     new_source_node = SqlTableNode.create(SqlTable(schema_name=None, table_name=contents.name))
             else:
                 # Aliases for a table only need to be unique in this SELECT, so that each query can call it `trips`.
                 unavailable = unavailable_aliases | {other.name.lower() for other in sources.values()}
-                alias_name = self._find_unused_name(source.contents.name, unavailable | RESERVED_WORDS_AND_USER)
+                names = [source.contents.name]
+                # A second read of the same source is easier to recognize with a number.
+                if source.contents.name not in {other.name for other in sources.values()}:
+                    names.append(f"{source.contents.table_name}_table")
+                alias_name = self._find_unused_name(names, unavailable | RESERVED_WORDS_AND_USER)
                 contents = dataclasses.replace(source.contents, name=alias_name)
             sources[alias] = contents
             new_source_nodes.append(new_source_node)
