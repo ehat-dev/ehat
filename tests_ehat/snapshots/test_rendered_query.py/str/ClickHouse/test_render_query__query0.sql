@@ -3,9 +3,14 @@ test_filename: test_rendered_query.py
 sql_engine: ClickHouse
 ---
 SELECT
-  toStartOfDay(ds) AS metric_time__day
-  , SUM(1) AS bookings
-FROM ***************************.fct_bookings bookings_source_src_10000
+  metric_time__day
+  , SUM(__bookings) AS bookings
+FROM (
+  SELECT
+    toStartOfDay(ds) AS metric_time__day
+    , 1 AS __bookings
+  FROM ***************************.fct_bookings
+) fct_bookings_rows
 GROUP BY
-  toStartOfDay(ds)
+  metric_time__day
 SETTINGS join_use_nulls = 1
