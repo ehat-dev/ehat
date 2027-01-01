@@ -13,7 +13,6 @@ Error #1:
 
       * Incorrect names.
       * No valid join paths exist from the measure to the group-by-item.
-        (fan-out join support is pending).
       * There are multiple matching join paths.
         (disambiguation support is pending).
 

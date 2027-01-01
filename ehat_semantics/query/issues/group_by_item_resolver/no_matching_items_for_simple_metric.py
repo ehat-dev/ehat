@@ -47,7 +47,6 @@ class NoMatchingItemsForSimpleMetric(EhatQueryResolutionIssue):
             ehat_indent(
                 "* Incorrect names.\n"
                 "* No valid join paths exist from the measure to the group-by-item.\n"
-                "  (fan-out join support is pending).\n"
                 "* There are multiple matching join paths.\n"
                 "  (disambiguation support is pending)."
             ),

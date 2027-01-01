@@ -155,4 +155,5 @@ class WhereFilterDimensionFactory(ProtocolHint[QueryInterfaceDimensionFactory]):
             element_name=structured_name.element_name,
             entity_links=tuple(EntityReference(entity_link_name.lower()) for entity_link_name in entity_path)
             + structured_name.entity_links,
+            time_granularity_name=structured_name.time_granularity_name,
         )

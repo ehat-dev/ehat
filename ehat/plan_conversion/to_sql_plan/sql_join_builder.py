@@ -135,16 +135,12 @@ class SqlPlanJoinBuilder:
         )
 
     @staticmethod
-    def make_base_output_join_description(
+    def find_equal_columns(
         left_data_set: AnnotatedSqlDataSet,
         right_data_set: AnnotatedSqlDataSet,
         join_description: JoinDescription,
-    ) -> SqlJoinDescription:
-        """Make a join description to link two base output DataSets by matching entities.
-
-        In addition to the entity equality condition, this will ensure datasets are joined on all partition
-        columns and account for validity windows, if those are defined in one of the datasets.
-        """
+    ) -> Sequence[ColumnEqualityDescription]:
+        """Return the columns of the entity and the partitions that two base output DataSets are joined on."""
         join_on_entity = join_description.join_on_entity
 
         column_equality_descriptions = []
@@ -202,6 +198,19 @@ class SqlPlanJoinBuilder:
                 )
             )
 
+        return column_equality_descriptions
+
+    @staticmethod
+    def make_base_output_join_description(
+        left_data_set: AnnotatedSqlDataSet,
+        right_data_set: AnnotatedSqlDataSet,
+        join_description: JoinDescription,
+    ) -> SqlJoinDescription:
+        """Make a join description to link two base output DataSets by matching entities.
+
+        In addition to the entity equality condition, this will ensure datasets are joined on all partition
+        columns and account for validity windows, if those are defined in one of the datasets.
+        """
         validity_conditions = SqlPlanJoinBuilder._make_validity_window_on_conditions(
             left_data_set=left_data_set, right_data_set=right_data_set, join_description=join_description
         )
@@ -210,7 +219,9 @@ class SqlPlanJoinBuilder:
             right_source_node=right_data_set.data_set.checked_sql_select_node,
             left_source_alias=left_data_set.alias,
             right_source_alias=right_data_set.alias,
-            column_equality_descriptions=column_equality_descriptions,
+            column_equality_descriptions=SqlPlanJoinBuilder.find_equal_columns(
+                left_data_set=left_data_set, right_data_set=right_data_set, join_description=join_description
+            ),
             join_type=join_description.join_type,
             additional_on_conditions=validity_conditions,
         )

@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import copy
+from typing import Optional
+
+import pytest
 
 from ehat_semantic_interfaces.implementations.saved_query import (
     PydanticSavedQuery,
@@ -102,3 +105,57 @@ def test_invalid_order_by_due_to_bare_metric(  # noqa: D103
         manifest_validator.validate_semantic_manifest(manifest),
         "An error occurred while parsing a field",
     )
+
+
+_TWO_CONDITIONS = "EACH(listing__views.source WHERE a = 1); EACH(listing__views.source WHERE a = 2)"
+
+
+@pytest.mark.parametrize(
+    "group_by_items, order_by_item, expected_message",
+    (
+        ("EACH(listing__views.source)", "EACH(listing__views.source)", None),
+        ("EACH(listing__views.source WHERE a = 1)", "-EACH(listing__views.source WHERE a = 1)", None),
+        ("EACH(listing__views.source WHERE a = 1)", "-EACH(listing__views.source)", None),
+        ("EACH(listing__views.source)", "EACH(listing__views.source WHERE a = 1)", "An error occurred while parsing"),
+        ("EACH(listing__views.source)", "EACH(listing__views.country)", "An error occurred while parsing"),
+        ("EACH(listing__views.source)", "EACH(listing__bookings.source)", "An error occurred while parsing"),
+        ("EACH(listing__views)", None, "Can't read EACH(listing__views)"),
+        ("EXISTS(listing__views)", None, "In a group-by, write EACH(listing__views"),
+        ("EACH(listing__views.source)", "EACH(listing__views)", "Can't read EACH(listing__views)"),
+        ("EACH(listing__views.source); EACH(listing__views.country)", "EACH(listing__views.country)", None),
+        (_TWO_CONDITIONS, "EACH(listing__views.source WHERE a = 2)", None),
+        (
+            _TWO_CONDITIONS,
+            "EACH(listing__views.source WHERE a=2)",
+            "isn't clear. Write it as in the group-by: EACH(listing",
+        ),
+        (_TWO_CONDITIONS, "EACH(listing__views.source)", "isn't clear. Write it as in the group-by: EACH(listing"),
+    ),
+)
+def test_each(
+    simple_semantic_manifest__with_primary_transforms: PydanticSemanticManifest,
+    group_by_items: str,
+    order_by_item: Optional[str],
+    expected_message: Optional[str],
+) -> None:
+    """The names in `EACH` are checked when the saved query is used, so they can be anything here."""
+    manifest = copy.deepcopy(simple_semantic_manifest__with_primary_transforms)
+    manifest.saved_queries = [
+        PydanticSavedQuery(
+            name="Example Saved Query",
+            description="Example description.",
+            query_params=PydanticSavedQueryQueryParams(
+                metrics=["listings"],
+                group_by=group_by_items.split("; "),
+                order_by=[order_by_item] if order_by_item is not None else [],
+            ),
+        ),
+    ]
+
+    results = SemanticManifestValidator[PydanticSemanticManifest]([SavedQueryRule()]).validate_semantic_manifest(
+        manifest
+    )
+    if expected_message is None:
+        assert results.all_issues == ()
+    else:
+        check_only_one_error_with_message(results, expected_message)
