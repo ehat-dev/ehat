@@ -30,7 +30,7 @@ WITH revenue_by_day_and_month AS (
     (
       revenue_by_day_and_month.metric_time__day <= mf_time_spine.ds
     ) AND (
-      revenue_by_day_and_month.metric_time__day >= TIMESTAMP_TRUNC(mf_time_spine.ds, month)
+      TIMESTAMP_TRUNC(revenue_by_day_and_month.metric_time__day, month) = TIMESTAMP_TRUNC(mf_time_spine.ds, month)
     )
   GROUP BY
     metric_time__day

@@ -27,7 +27,7 @@ WITH revenue_by_day_and_month AS (
     (
       revenue_by_day_and_month.metric_time__day <= mf_time_spine.ds
     ) AND (
-      revenue_by_day_and_month.metric_time__day >= toStartOfMonth(mf_time_spine.ds)
+      toStartOfMonth(revenue_by_day_and_month.metric_time__day) = toStartOfMonth(mf_time_spine.ds)
     )
   GROUP BY
     mf_time_spine.ds

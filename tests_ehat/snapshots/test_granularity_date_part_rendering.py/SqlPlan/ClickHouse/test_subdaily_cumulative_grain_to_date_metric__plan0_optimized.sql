@@ -18,7 +18,7 @@ ON
   (
     simple_subdaily_metric_default_day_by_hour.metric_time__hour <= mf_time_spine_hour.ts
   ) AND (
-    simple_subdaily_metric_default_day_by_hour.metric_time__hour >= toStartOfHour(mf_time_spine_hour.ts)
+    toStartOfHour(simple_subdaily_metric_default_day_by_hour.metric_time__hour) = toStartOfHour(mf_time_spine_hour.ts)
   )
 GROUP BY
   mf_time_spine_hour.ts

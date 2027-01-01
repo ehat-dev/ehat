@@ -172,7 +172,7 @@ FROM (
                   (
                     subq_1.metric_time__day <= subq_2.metric_time__day
                   ) AND (
-                    subq_1.metric_time__day >= TIMESTAMP_TRUNC(subq_2.metric_time__day, month)
+                    TIMESTAMP_TRUNC(subq_1.metric_time__day, month) = TIMESTAMP_TRUNC(subq_2.metric_time__day, month)
                   )
               ) subq_4
             ) subq_5

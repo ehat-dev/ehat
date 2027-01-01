@@ -35,7 +35,7 @@ WITH revenue_by_quarter_year_and_day AS (
     (
       revenue_by_quarter_year_and_day.metric_time__day <= mf_time_spine.ds
     ) AND (
-      revenue_by_quarter_year_and_day.metric_time__day >= DATE_TRUNC('month', mf_time_spine.ds)
+      DATE_TRUNC('month', revenue_by_quarter_year_and_day.metric_time__day) = DATE_TRUNC('month', mf_time_spine.ds)
     )
   GROUP BY
     DATE_TRUNC('quarter', mf_time_spine.ds)

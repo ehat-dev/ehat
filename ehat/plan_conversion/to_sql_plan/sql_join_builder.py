@@ -433,6 +433,7 @@ class SqlPlanJoinBuilder:
         The output will render the following expression:
 
             a.ds <= b.ds AND a.ds > b.ds - <window>
+            With a grain to date -> "a.ds <= b.ds AND DATE_TRUNC('month', a.ds) = DATE_TRUNC('month', b.ds)"
             If no window is present we join across all time -> "a.ds <= b.ds"
         """
         if window or grain_to_date:
@@ -473,14 +474,16 @@ class SqlPlanJoinBuilder:
             )
             comparison_expressions.append(start_of_range_comparison_expr)
         elif grain_to_date:
-            start_of_range_comparison_expr = SqlComparisonExpression.create(
-                left_expr=base_column_expr,
-                comparison=SqlComparison.GREATER_THAN_OR_EQUALS,
+            # Databases can use a hash join for an equality, but have to compare all pairs of rows for
+            # `a.ds >= DATE_TRUNC('month', b.ds)`.
+            same_period_expr = SqlComparisonExpression.create(
+                left_expr=SqlDateTruncExpression.create(arg=base_column_expr, time_granularity=grain_to_date),
+                comparison=SqlComparison.EQUALS,
                 right_expr=SqlDateTruncExpression.create(
                     arg=time_comparison_column_expr, time_granularity=grain_to_date
                 ),
             )
-            comparison_expressions.append(start_of_range_comparison_expr)
+            comparison_expressions.append(same_period_expr)
 
         return SqlLogicalExpression.create(
             operator=SqlLogicalOperator.AND,

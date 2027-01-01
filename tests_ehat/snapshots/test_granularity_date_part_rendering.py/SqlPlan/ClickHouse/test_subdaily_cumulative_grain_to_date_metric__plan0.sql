@@ -614,7 +614,7 @@ FROM (
               (
                 subq_1.metric_time__hour <= subq_2.metric_time__hour
               ) AND (
-                subq_1.metric_time__hour >= toStartOfHour(subq_2.metric_time__hour)
+                toStartOfHour(subq_1.metric_time__hour) = toStartOfHour(subq_2.metric_time__hour)
               )
           ) subq_4
         ) subq_5

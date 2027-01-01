@@ -624,7 +624,7 @@ FROM (
               (
                 subq_1.metric_time__hour <= subq_2.metric_time__hour
               ) AND (
-                subq_1.metric_time__hour >= DATE_TRUNC('hour', subq_2.metric_time__hour)
+                DATE_TRUNC('hour', subq_1.metric_time__hour) = DATE_TRUNC('hour', subq_2.metric_time__hour)
               )
           ) subq_4
         ) subq_5

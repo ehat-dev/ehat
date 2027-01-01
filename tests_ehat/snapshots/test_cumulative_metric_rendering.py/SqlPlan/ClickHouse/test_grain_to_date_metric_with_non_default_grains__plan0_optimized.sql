@@ -32,7 +32,7 @@ WITH revenue_by_quarter_year_and_day AS (
     (
       revenue_by_quarter_year_and_day.metric_time__day <= mf_time_spine.ds
     ) AND (
-      revenue_by_quarter_year_and_day.metric_time__day >= toStartOfMonth(mf_time_spine.ds)
+      toStartOfMonth(revenue_by_quarter_year_and_day.metric_time__day) = toStartOfMonth(mf_time_spine.ds)
     )
   GROUP BY
     toStartOfQuarter(mf_time_spine.ds)

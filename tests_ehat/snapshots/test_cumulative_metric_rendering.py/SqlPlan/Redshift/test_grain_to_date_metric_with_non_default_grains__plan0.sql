@@ -185,7 +185,7 @@ FROM (
                   (
                     subq_1.metric_time__day <= subq_2.metric_time__day
                   ) AND (
-                    subq_1.metric_time__day >= DATE_TRUNC('month', subq_2.metric_time__day)
+                    DATE_TRUNC('month', subq_1.metric_time__day) = DATE_TRUNC('month', subq_2.metric_time__day)
                   )
               ) subq_4
             ) subq_5
