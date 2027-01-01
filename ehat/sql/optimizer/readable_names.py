@@ -191,8 +191,6 @@ def _describe_select(node: SqlSelectStatementNode, sources: Mapping[str, _Source
     if has_table_rows:
         if others:
             name = _join_names(f"{table_name}_with_", others)
-            # Pairs of rows that were matched, e.g. `trips_with_signups`, are what's counted after this.
-            value_names = (name,) if node.distinct else ()
         else:
             name = f"filtered_{table_name}" if node.where else f"{table_name}_rows"
     else:
