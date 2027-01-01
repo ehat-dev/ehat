@@ -5,6 +5,7 @@ import concurrent.futures
 import logging
 import time
 
+import pytest
 from ehat_semantics.dag.id_prefix import DynamicIdPrefix
 from ehat_semantics.dag.sequential_id import SequentialIdGenerator
 from ehat_semantics.toolkit.ehat_logging.lazy_formattable import LazyFormat
@@ -55,3 +56,15 @@ def test_sequential_id_generator_in_async_tasks() -> None:
             )
 
         asyncio.run(main())
+
+
+def test_numbering_resumes_after_an_exception() -> None:
+    """An error in a number space, such as for an invalid query, doesn't change the IDs after it."""
+    prefix = DynamicIdPrefix(_ID_PREFIX)
+    with SequentialIdGenerator.id_number_space(100):
+        assert SequentialIdGenerator.create_next_id(prefix).index == 100
+        with pytest.raises(ValueError):
+            with SequentialIdGenerator.id_number_space(0):
+                assert SequentialIdGenerator.create_next_id(prefix).index == 0
+                raise ValueError
+        assert SequentialIdGenerator.create_next_id(prefix).index == 101

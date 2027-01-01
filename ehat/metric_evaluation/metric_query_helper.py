@@ -112,9 +112,25 @@ class MetricQueryHelper:
             }
             required_specs = tuple(spec for spec in required_specs if spec in output_dates)
         hidden = tuple(spec for spec in required_specs if spec not in queried_specs and not spec.has_custom_grain)
+        # Months have unequal lengths. In a total for a week or longer, shift each fact forward once. Looking
+        # back from March 28-31 would count February 28 four times. Daily output still shows one lookup per day.
+        shift_fact_date = any(grain > TimeGranularity.WEEK for grain in grains) and all(
+            TimeGranularity.MONTH in spec.date_part.compatible_granularities
+            if spec.date_part
+            else spec.has_custom_grain
+            or (spec.base_granularity is not None and spec.base_granularity > TimeGranularity.DAY)
+            for spec in queried_specs
+        )
         if any(spec.has_custom_grain for spec in queried_specs):
             # Use the physical anchor, but still replace hidden months and years with output dates.
-            return OffsetInputAlignment(filter_time_specs=hidden)
+            if not all(shift.standard_offset_window for shift in shifts):
+                return OffsetInputAlignment(filter_time_specs=hidden)
+            return OffsetInputAlignment(
+                # The day is enough to find the custom period of an hourly fact.
+                join_grain=cls.offset_join_grain((*queried_specs, *hidden), grains),
+                filter_time_specs=hidden,
+                shift_fact_date=shift_fact_date,
+            )
         # Hidden dates can narrow a compatible period, but cannot make a
         # month shift line up with a visible week or year.
         join_grain = cls.offset_join_grain(queried_specs, grains)
@@ -122,14 +138,6 @@ class MetricQueryHelper:
             # The start of a week is one day. Whole weeks of facts would count the other six days too.
             join_grain = None
         period_start = None
-        # Months have unequal lengths. In a total for a week or longer, shift each fact forward once. Looking
-        # back from March 28-31 would count February 28 four times. Daily output still shows one lookup per day.
-        shift_fact_date = any(grain > TimeGranularity.WEEK for grain in grains) and all(
-            TimeGranularity.MONTH in spec.date_part.compatible_granularities
-            if spec.date_part
-            else spec.base_granularity is not None and spec.base_granularity > TimeGranularity.DAY
-            for spec in queried_specs
-        )
         if any(shift.offset_to_grain for shift in shifts):
             if hidden or input_offsets:
                 # Period predicates reference the custom key itself, not its implicit base day.
