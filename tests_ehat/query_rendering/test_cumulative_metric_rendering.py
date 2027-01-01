@@ -646,3 +646,51 @@ def test_cumulative_metric_with_metric_definition_filter(
 # - Query 2 metrics with different default_grains using metric_time (no grain specified)
 # - If default grain is WEEK, query with a higher grain (check that we still get correct values)
 # - Query cumulative metric with sub-daily grain
+
+
+@pytest.mark.sql_engine_snapshot
+def test_all_time_metric_by_entity(
+    request: FixtureRequest,
+    ehat_test_configuration: EhatTestConfiguration,
+    dataflow_plan_builder: DataflowPlanBuilder,
+    dataflow_to_sql_converter: DataflowToSqlPlanConverter,
+    sql_client: SqlClient,
+    query_parser: EhatQueryParser,
+) -> None:
+    """Tests that each day is joined to the running total of each user, instead of to all earlier days."""
+    parsed_query = query_parser.parse_and_validate_query(
+        metric_names=("revenue_all_time",), group_by_names=("metric_time__day", "user")
+    )
+
+    render_and_check(
+        request=request,
+        ehat_test_configuration=ehat_test_configuration,
+        dataflow_to_sql_converter=dataflow_to_sql_converter,
+        sql_client=sql_client,
+        dataflow_plan_builder=dataflow_plan_builder,
+        query_spec=parsed_query.query_spec,
+    )
+
+
+@pytest.mark.sql_engine_snapshot
+def test_all_time_metric_by_dimension(
+    request: FixtureRequest,
+    ehat_test_configuration: EhatTestConfiguration,
+    dataflow_plan_builder: DataflowPlanBuilder,
+    dataflow_to_sql_converter: DataflowToSqlPlanConverter,
+    sql_client: SqlClient,
+    query_parser: EhatQueryParser,
+) -> None:
+    """Tests the same for a dimension. BigQuery can't partition by a FLOAT64, so it still joins all earlier days."""
+    parsed_query = query_parser.parse_and_validate_query(
+        metric_names=("revenue_all_time",), group_by_names=("metric_time__day", "user__home_state_latest")
+    )
+
+    render_and_check(
+        request=request,
+        ehat_test_configuration=ehat_test_configuration,
+        dataflow_to_sql_converter=dataflow_to_sql_converter,
+        sql_client=sql_client,
+        dataflow_plan_builder=dataflow_plan_builder,
+        query_spec=parsed_query.query_spec,
+    )

@@ -37,22 +37,11 @@ WITH revenue_by_day_and_month AS (
     , metric_time__month
 )
 
-, revenue_mtd_by_month AS (
-  -- Window Function for Metric Re-aggregation
-  SELECT
-    metric_time__month
-    , FIRST_VALUE(revenue_mtd) OVER (
-      PARTITION BY metric_time__month
-      ORDER BY metric_time__day
-      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-    ) AS revenue_mtd
-  FROM revenue_mtd_by_day_and_month
-)
-
-SELECT
+SELECT DISTINCT
   metric_time__month
-  , revenue_mtd
-FROM revenue_mtd_by_month
-GROUP BY
-  metric_time__month
-  , revenue_mtd
+  , FIRST_VALUE(revenue_mtd) OVER (
+    PARTITION BY metric_time__month
+    ORDER BY metric_time__day
+    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+  ) AS revenue_mtd
+FROM revenue_mtd_by_day_and_month

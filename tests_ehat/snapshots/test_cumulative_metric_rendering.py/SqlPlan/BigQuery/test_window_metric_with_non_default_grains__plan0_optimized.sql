@@ -49,38 +49,24 @@ WITH fct_bookings_rows AS (
     , metric_time__week
 )
 
-, every_two_days_bookers_fill_nulls_with_0_by_week_and_more AS (
-  -- Join to Time Spine Dataset
-  -- Window Function for Metric Re-aggregation
-  SELECT
-    TIMESTAMP_TRUNC(mf_time_spine.ds, isoweek) AS metric_time__week
-    , TIMESTAMP_TRUNC(mf_time_spine.ds, month) AS booking__ds__month
-    , FIRST_VALUE(COALESCE(bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m.__bookers_fill_nulls_with_0_join_to_timespine, 0)) OVER (
-      PARTITION BY
-        TIMESTAMP_TRUNC(mf_time_spine.ds, isoweek)
-        , TIMESTAMP_TRUNC(mf_time_spine.ds, month)
-      ORDER BY mf_time_spine.ds
-      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-    ) AS every_two_days_bookers_fill_nulls_with_0
-  FROM ***************************.mf_time_spine
-  LEFT OUTER JOIN
-    bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m
-  ON
-    (
-      TIMESTAMP_TRUNC(mf_time_spine.ds, isoweek) = bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m.metric_time__week
-    ) AND (
-      TIMESTAMP_TRUNC(mf_time_spine.ds, month) = bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m.booking__ds__month
-    ) AND (
-      mf_time_spine.ds = bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m.metric_time__day
-    )
-)
-
-SELECT
-  metric_time__week
-  , booking__ds__month
-  , every_two_days_bookers_fill_nulls_with_0
-FROM every_two_days_bookers_fill_nulls_with_0_by_week_and_more
-GROUP BY
-  metric_time__week
-  , booking__ds__month
-  , every_two_days_bookers_fill_nulls_with_0
+SELECT DISTINCT
+  TIMESTAMP_TRUNC(mf_time_spine.ds, isoweek) AS metric_time__week
+  , TIMESTAMP_TRUNC(mf_time_spine.ds, month) AS booking__ds__month
+  , FIRST_VALUE(COALESCE(bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m.__bookers_fill_nulls_with_0_join_to_timespine, 0)) OVER (
+    PARTITION BY
+      TIMESTAMP_TRUNC(mf_time_spine.ds, isoweek)
+      , TIMESTAMP_TRUNC(mf_time_spine.ds, month)
+    ORDER BY mf_time_spine.ds
+    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+  ) AS every_two_days_bookers_fill_nulls_with_0
+FROM ***************************.mf_time_spine
+LEFT OUTER JOIN
+  bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m
+ON
+  (
+    TIMESTAMP_TRUNC(mf_time_spine.ds, isoweek) = bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m.metric_time__week
+  ) AND (
+    TIMESTAMP_TRUNC(mf_time_spine.ds, month) = bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m.booking__ds__month
+  ) AND (
+    mf_time_spine.ds = bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m.metric_time__day
+  )
