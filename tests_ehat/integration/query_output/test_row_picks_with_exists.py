@@ -18,6 +18,7 @@ from collections.abc import Mapping, Sequence
 import pytest
 from ehat_semantics.errors.error_classes import (
     InvalidQueryException,
+    InvalidSemanticModelError,
     SemanticManifestConfigurationError,
     UnableToSatisfyQueryError,
 )
@@ -375,3 +376,13 @@ def test_picked_row_in_a_definition(sql_client: SqlClient, schema: str) -> None:
     yaml = _create_yaml().replace("EXISTS(order__order_tags WHERE tag_name = 'gift')", "EXISTS(order__latest_shipment)")
     with pytest.raises(SemanticManifestConfigurationError, match="`is_gift`(.|\n)*`order__latest_shipment` is one row"):
         _create_engine(yaml, sql_client, schema)
+
+
+def test_exists_in_condition(sql_client: SqlClient, schema: str) -> None:
+    """The `where` of `pick_one` can only have an `EXISTS` through a dimension."""
+    for condition in ("EXISTS(shipment__damages)", "is_heavy AND NOT exists (shipment__damages WHERE kind = 'dent')"):
+        yaml = _create_yaml().replace("where: is_damaged}", f'where: "{condition}"}}')
+        with pytest.raises(
+            InvalidSemanticModelError, match="To use an EXISTS, define a categorical dimension with it in `shipments`"
+        ):
+            _create_engine(yaml, sql_client, schema)

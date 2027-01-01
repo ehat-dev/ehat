@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Optional, Tuple
@@ -17,6 +18,9 @@ from ehat_semantic_interfaces.references import EntityReference, SemanticModelRe
 from ehat_semantic_interfaces.type_enums import DimensionType, EntityType
 
 logger = logging.getLogger(__name__)
+
+# e.g. `NOT EXISTS(shipment__damages)`
+_EXISTS = re.compile(r"\bEXISTS\s*\(", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -96,6 +100,12 @@ class PickedModel:
                 raise InvalidSemanticModelError(
                     f"In `where: {row_pick.where}` of `{row_pick.name}` in semantic model `{source_model.name}`: {e}\n"
                     f"The fields are: {', '.join(field_names)}."
+                    + (
+                        f"\nTo use an EXISTS, define a categorical dimension with it in `{source_model.name}`, and use the "
+                        f"dimension in `where`."
+                        if _EXISTS.search(row_pick.where) is not None
+                        else ""
+                    )
                 ) from e
 
         order_field_name = row_pick.max_by or row_pick.min_by
