@@ -37,6 +37,7 @@ from ehat_semantics.time.granularity import ExpandedTimeGranularity
 from ehat_semantics.time.time_spine_source import TimeSpineSource
 from ehat_semantics.toolkit.ehat_logging.lazy_formattable import LazyFormat
 
+from ehat.dataset.picked_row_sql import create_picked_row_node
 from ehat.dataset.semantic_model_adapter import SemanticModelDataSet
 from ehat.dataset.sql_dataset import SqlDataSet
 from ehat.sql.sql_plan import (
@@ -465,6 +466,18 @@ class SemanticModelToDataSetConverter:
         for entity_link in SemanticModelHelper.entity_links_for_local_elements(semantic_model):
             possible_entity_links.append((entity_link,))
 
+        dimension_entity_links = possible_entity_links
+        entity_entity_links = possible_entity_links
+        picked_model = self._manifest_lookup.semantic_model_lookup.get_picked_model(model_reference)
+        if picked_model is not None:
+            # The fields always have the name of the picked row before them, as `status` is for all rows. The entity is only
+            # there for joining.
+            dimension_entity_links = [
+                (picked_model.pick_reference,),
+                (picked_model.joined_entity, picked_model.pick_reference),
+            ]
+            entity_entity_links = [()]
+
         # Handle dimensions
         conversion_results = [
             self._convert_dimensions(
@@ -473,7 +486,7 @@ class SemanticModelToDataSetConverter:
                 entity_links=entity_links,
                 table_alias=from_source_alias,
             )
-            for entity_links in possible_entity_links
+            for entity_links in dimension_entity_links
         ]
 
         all_dimension_instances.extend(
@@ -501,7 +514,7 @@ class SemanticModelToDataSetConverter:
         )
 
         # Handle entities
-        for entity_links in possible_entity_links:
+        for entity_links in entity_entity_links:
             entity_instances, select_columns = self._create_entity_instances(
                 semantic_model_name=semantic_model.name,
                 entities=semantic_model.entities,
@@ -520,8 +533,7 @@ class SemanticModelToDataSetConverter:
             from_source=from_source,
             from_source_alias=from_source_alias,
         )
-
-        return SemanticModelDataSet(
+        data_set = SemanticModelDataSet(
             semantic_model_reference=SemanticModelReference(semantic_model_name=semantic_model.name),
             instance_set=InstanceSet(
                 simple_metric_input_instances=tuple(all_simple_metric_input_instances),
@@ -531,6 +543,20 @@ class SemanticModelToDataSetConverter:
                 metric_instances=(),
             ),
             sql_select_node=select_statement_node,
+        )
+        if picked_model is None:
+            return data_set
+        return SemanticModelDataSet(
+            semantic_model_reference=data_set.semantic_model_reference,
+            instance_set=data_set.instance_set,
+            sql_select_node=create_picked_row_node(
+                picked_model=picked_model,
+                rows_data_set=data_set,
+                order_by_exprs=tuple(
+                    self._make_element_sql_expr(table_alias=from_source_alias, element_name=expr, element_expr=expr)
+                    for expr in picked_model.order_by_exprs
+                ),
+            ),
         )
 
     def build_time_spine_source_data_set(self, time_spine_source: TimeSpineSource) -> SqlDataSet:

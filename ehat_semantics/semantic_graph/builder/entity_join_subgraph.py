@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 
+from ehat_semantics.semantic_graph.attribute_resolution.attribute_recipe_step import AttributeRecipeStep
 from ehat_semantics.semantic_graph.builder.subgraph_generator import (
     SemanticSubgraphGenerator,
 )
@@ -47,7 +48,9 @@ class EntityJoinSubgraphGenerator(SemanticSubgraphGenerator):
     @override
     def add_edges_for_manifest(self, edge_list: list[SemanticGraphEdge]) -> None:
         for lookup in self._manifest_object_lookup.model_object_lookups:
-            self._add_edges_for_model(lookup, edge_list)
+            # Nothing is joined through a picked row, so it only has the edges from the models that it's joined to.
+            if lookup.model_id not in self._manifest_object_lookup.model_id_to_picked_model:
+                self._add_edges_for_model(lookup, edge_list)
 
     def _add_edges_for_model(self, lookup: ModelObjectLookup, edge_list: list[SemanticGraphEdge]) -> None:
         left_model_id = SemanticModelId.get_instance(lookup.semantic_model.name)
@@ -100,7 +103,35 @@ class EntityJoinSubgraphGenerator(SemanticSubgraphGenerator):
                 #
                 #   JoinedModel(orders) -> ConfiguredEntity(users.buyer) -> JoinedModel(users)
                 #
-                if joined_by_role:
+                picked_model = self._manifest_object_lookup.model_id_to_picked_model.get(right_model_id)
+                if picked_model is not None:
+                    # The name of the picked row comes before the fields. e.g.
+                    #
+                    #   ConfiguredEntity(P.order) -> ConfiguredEntity(P.latest_shipment) -> JoinedModel(P)
+                    #
+                    pick_node = ConfiguredEntityNode.get_instance(
+                        entity_name=picked_model.pick_reference.element_name, model_id=right_model_id
+                    )
+                    edge_list.extend(
+                        (
+                            EntityRelationshipEdge.create(
+                                tail_node=right_entity_node,
+                                head_node=pick_node,
+                                recipe_update=AttributeRecipeStep(set_picks_row=True),
+                            ),
+                            EntityRelationshipEdge.create(
+                                tail_node=pick_node, head_node=JoinedModelNode.get_instance(right_model_id)
+                            ),
+                        )
+                    )
+                    if not joined_by_role:
+                        # For queries without metrics, which can't join to get to the picked row.
+                        edge_list.append(
+                            EntityRelationshipEdge.create(
+                                tail_node=LocalModelNode.get_instance(right_model_id), head_node=right_entity_node
+                            )
+                        )
+                elif joined_by_role:
                     edge_list.append(
                         EntityRelationshipEdge.create(
                             tail_node=right_entity_node,

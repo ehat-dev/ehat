@@ -7,6 +7,7 @@ from functools import cached_property
 from typing import Iterable, Mapping, Optional, Sequence
 
 from ehat_semantics.errors.error_classes import EhatInternalError
+from ehat_semantics.model.semantics.picked_model import PickedModel
 from ehat_semantics.model.semantics.simple_metric_input import SimpleMetricInput
 from ehat_semantics.semantic_graph.lookups.model_object_lookup import (
     ModelObjectLookup,
@@ -45,8 +46,11 @@ class ManifestObjectLookup(AttributePrettyFormattable):
     this module / other implementations.
     """
 
-    def __init__(self, semantic_manifest: SemanticManifest) -> None:  # noqa: D107
+    def __init__(  # noqa: D107
+        self, semantic_manifest: SemanticManifest, picked_models: Sequence[PickedModel] = ()
+    ) -> None:
         self._semantic_manifest = semantic_manifest
+        self._picked_models = picked_models
         self._time_spine_sources = TimeSpineSource.build_standard_time_spine_sources(semantic_manifest)
         self._custom_grains = TimeSpineSource.build_custom_granularities(self._time_spine_sources.values())
 
@@ -56,7 +60,18 @@ class ManifestObjectLookup(AttributePrettyFormattable):
 
     @cached_property
     def semantic_models(self) -> Sequence[SemanticModel]:  # noqa: D102
-        return self._semantic_manifest.semantic_models
+        return (
+            *self._semantic_manifest.semantic_models,
+            *(picked_model.semantic_model for picked_model in self._picked_models),
+        )
+
+    @cached_property
+    def model_id_to_picked_model(self) -> Mapping[SemanticModelId, PickedModel]:
+        """The semantic models that aren't in the manifest. See `PickedModel`."""
+        return {
+            SemanticModelId.get_instance(picked_model.semantic_model.name): picked_model
+            for picked_model in self._picked_models
+        }
 
     @cached_property
     def _semantic_model_and_simple_metrics_pairs(self) -> Sequence[Pair[SemanticModel, Sequence[Metric]]]:
@@ -73,7 +88,7 @@ class ManifestObjectLookup(AttributePrettyFormattable):
                 model_name_to_simple_metrics[metric_aggregation_params.semantic_model].append(metric)
 
         semantic_model_and_simple_metrics_pairs: list[Pair[SemanticModel, Sequence[Metric]]] = []
-        for semantic_model in self._semantic_manifest.semantic_models:
+        for semantic_model in self.semantic_models:
             semantic_model_and_simple_metrics_pairs.append(
                 (semantic_model, model_name_to_simple_metrics.get(semantic_model.name) or ())
             )

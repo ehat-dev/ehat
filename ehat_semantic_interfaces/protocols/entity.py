@@ -1,11 +1,42 @@
 from __future__ import annotations
 
 from abc import abstractmethod
-from typing import Optional, Protocol
+from typing import Optional, Protocol, Sequence
 
 from ehat_semantic_interfaces.protocols.meta import SemanticLayerElementConfig
 from ehat_semantic_interfaces.references import EntityReference
 from ehat_semantic_interfaces.type_enums import EntityType
+
+
+class RowPick(Protocol):
+    """Describes how to pick one of the rows that have the same value of a foreign entity.
+
+    e.g. with `{name: latest_shipment, max_by: shipped_at}` for the entity `order` in `shipments`, a query can use
+    `order__latest_shipment__status`.
+    """
+
+    @property
+    @abstractmethod
+    def name(self) -> str:  # noqa: D102
+        pass
+
+    @property
+    @abstractmethod
+    def max_by(self) -> Optional[str]:
+        """Pick the row with the highest value of this field. Either this or `min_by` is set."""
+        pass
+
+    @property
+    @abstractmethod
+    def min_by(self) -> Optional[str]:
+        """Pick the row with the lowest value of this field."""
+        pass
+
+    @property
+    @abstractmethod
+    def where(self) -> Optional[str]:
+        """A SQL condition with fields of the semantic model. Only rows that meet it can be picked."""
+        pass
 
 
 class Entity(Protocol):
@@ -43,6 +74,12 @@ class Entity(Protocol):
 
         e.g. with `tags` for the entity `order` in `order_tags`, a filter can use `EXISTS(order__tags)`.
         """
+        pass
+
+    @property
+    @abstractmethod
+    def pick_one(self) -> Sequence[RowPick]:
+        """The rows that can be used like a row of a joined semantic model, as there is one for each entity."""
         pass
 
     @property

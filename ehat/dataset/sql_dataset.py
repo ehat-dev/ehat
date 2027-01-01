@@ -162,6 +162,30 @@ class SqlDataSet(DataSet):
             )
         return instances[0]
 
+    def find_element_column_name(self, element_name: str, entity_links: Tuple[EntityReference, ...] = ()) -> str:
+        """Return the column of an element in the source of its model.
+
+        For a time dimension, that's the one with the time granularity in the definition, which is the smallest one.
+        """
+        instance_set = self.instance_set
+        time_dimension_columns = [
+            (instance.spec.time_granularity.base_granularity.to_int(), instance.associated_column.column_name)
+            for instance in instance_set.time_dimension_instances
+            if instance.spec.element_name == element_name
+            and instance.spec.entity_links == entity_links
+            and instance.spec.time_granularity is not None
+        ]
+        if len(time_dimension_columns) > 0:
+            return min(time_dimension_columns)[1]
+        element_columns = (
+            *((instance.spec, instance.associated_column) for instance in instance_set.dimension_instances),
+            *((instance.spec, instance.associated_column) for instance in instance_set.entity_instances),
+        )
+        for spec, column in element_columns:
+            if spec.element_name == element_name and spec.entity_links == entity_links:
+                return column.column_name
+        raise RuntimeError(f"There is no column for {repr(element_name)} in {self}")
+
     def instance_for_spec(self, spec: InstanceSpec) -> MdoInstance:
         """Given a spec, return the instance associated with it in the data set."""
         instances = self.instance_set.as_tuple

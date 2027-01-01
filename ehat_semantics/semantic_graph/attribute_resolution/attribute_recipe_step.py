@@ -47,6 +47,9 @@ class AttributeRecipeStep(HasDisplayedProperty, Comparable):
     # the model can already be in the path.
     set_joined_by_role: Optional[bool] = None
     add_entity_link: Optional[str] = None
+    # Set if the step leads from an entity to the name of a picked row. e.g. from `order` to `latest_shipment`. See
+    # `PickedModel`.
+    set_picks_row: Optional[bool] = None
 
     # Set the element type. For example. visiting a time-dimension entity node would set this to `TIME_DIMENSION`.
     set_element_type: Optional[LinkableElementType] = None
@@ -74,6 +77,7 @@ class AttributeRecipeStep(HasDisplayedProperty, Comparable):
             self.set_time_grain_access,
             self.set_date_part_access.to_int() if self.set_date_part_access is not None else None,
             self.set_deny_date_part,
+            self.set_picks_row,
         )
 
     @override
@@ -103,6 +107,8 @@ class AttributeRecipeStep(HasDisplayedProperty, Comparable):
             properties.append(DisplayedProperty("set_date_part", self.set_date_part_access.name))
         if self.set_deny_date_part is not None:
             properties.append(DisplayedProperty("set_deny_date_part", self.set_deny_date_part))
+        if self.set_picks_row is not None:
+            properties.append(DisplayedProperty("set_picks_row", self.set_picks_row))
         return tuple(properties)
 
 

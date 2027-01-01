@@ -149,7 +149,7 @@ class ExistsMatchSqlBuilder:
         """
         row_data_set: SqlDataSet = self._data_set_converter.create_sql_source_data_set(exists_match.model_reference)
         row_alias = self._next_table_alias()
-        entity_column_name = self._find_column_name(row_data_set, exists_match.entity_reference.element_name)
+        entity_column_name = row_data_set.find_element_column_name(exists_match.entity_reference.element_name)
         select_columns = [self._create_column(row_alias, entity_column_name, entity_column_name)]
         join_descs: list[SqlJoinDescription] = []
         link_to_data_set: dict[Tuple[EntityReference, SemanticModelReference], Tuple[SqlDataSet, str]] = {}
@@ -168,14 +168,14 @@ class ExistsMatchSqlBuilder:
                 join_descs.append(
                     self._create_join(
                         left_alias=row_alias,
-                        left_column_name=self._find_column_name(row_data_set, field.link.element_name),
+                        left_column_name=row_data_set.find_element_column_name(field.link.element_name),
                         right_source=data_set.checked_sql_select_node,
                         right_alias=alias,
-                        right_column_name=self._find_column_name(data_set, linked_entity.element_name),
+                        right_column_name=data_set.find_element_column_name(linked_entity.element_name),
                     )
                 )
             select_columns.append(
-                self._create_column(alias, self._find_column_name(data_set, field.element_name), field.name)
+                self._create_column(alias, data_set.find_element_column_name(field.element_name), field.name)
             )
         return SqlSelectStatementNode.create(
             description=f"Select Fields of '{exists_match.model_reference.semantic_model_name}'",
@@ -214,28 +214,3 @@ class ExistsMatchSqlBuilder:
                 ),
             ),
         )
-
-    @staticmethod
-    def _find_column_name(data_set: SqlDataSet, element_name: str) -> str:
-        """Return the column of an element in the source of its model.
-
-        For a time dimension, that's the one with the time granularity in the definition, which is the smallest one.
-        """
-        instance_set = data_set.instance_set
-        time_dimension_columns = [
-            (instance.spec.time_granularity.base_granularity.to_int(), instance.associated_column.column_name)
-            for instance in instance_set.time_dimension_instances
-            if instance.spec.element_name == element_name
-            and instance.spec.entity_links == ()
-            and instance.spec.time_granularity is not None
-        ]
-        if len(time_dimension_columns) > 0:
-            return min(time_dimension_columns)[1]
-        element_columns = (
-            *((instance.spec, instance.associated_column) for instance in instance_set.dimension_instances),
-            *((instance.spec, instance.associated_column) for instance in instance_set.entity_instances),
-        )
-        for spec, column in element_columns:
-            if spec.element_name == element_name and spec.entity_links == ():
-                return column.column_name
-        raise RuntimeError(f"There is no column for {repr(element_name)} in {data_set}")

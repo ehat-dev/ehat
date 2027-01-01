@@ -322,6 +322,9 @@ class AttributeRecipeWriterWeightFunction(
             max_entity_link_length = 1
         else:
             max_entity_link_length = join_count
+        # The name of the picked row is an additional link, without a join. e.g. `order__latest_shipment__status`.
+        if next_recipe.picks_row:
+            max_entity_link_length += 1
 
         if next_recipe_element_type is LinkableElementType.ENTITY:
             min_entity_link_length = 0

@@ -40,6 +40,10 @@ Names in the generated SQL are the same as in MetricFlow, including `mf_internal
 - Filters with `EXISTS(order__tags WHERE tag_name = 'gift')`, for models that have many rows for each row of the metric's
   model. Each order still counts once. `EhatEngine.list_collections()` lists what can be used, and `related_name` of a
   foreign entity sets the name. See the README
+- Use the fields of one row of another model, such as `order__latest_shipment__status`. In the manifest, `pick_one` of a
+  foreign entity says which row, with `max_by` or `min_by`, and optionally `where`. See the README
+- `Dimension('order__latest_shipment__status')` in a filter can have more than one entity in the name. Previously, all but
+  the last one had to be in `entity_path`
 
 ### Changed
 

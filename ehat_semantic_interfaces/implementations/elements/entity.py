@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from typing import Optional
+from typing import Optional, Sequence
 
+from ehat_pydantic_shim import Field
 from ehat_semantic_interfaces.implementations.base import (
     HashableBaseModel,
     ModelWithMetadataParsing,
@@ -14,6 +15,17 @@ from ehat_semantic_interfaces.references import EntityReference
 from ehat_semantic_interfaces.type_enums import EntityType
 
 
+class PydanticRowPick(HashableBaseModel):
+    """Describes how to pick one of the rows that have the same value of a foreign entity."""
+
+    name: str
+    # The field with the highest or the lowest value in the picked row. There is exactly one of them.
+    max_by: Optional[str] = None
+    min_by: Optional[str] = None
+    # Only rows that meet this condition can be picked.
+    where: Optional[str] = None
+
+
 class PydanticEntity(HashableBaseModel, ModelWithMetadataParsing):
     """Describes a entity."""
 
@@ -24,6 +36,8 @@ class PydanticEntity(HashableBaseModel, ModelWithMetadataParsing):
     role: Optional[str]
     # What the other model calls the rows of this one. e.g. `tags` for the rows of `order_tags` that belong to an order.
     related_name: Optional[str] = None
+    # Each of them gives the other model the fields of one row. e.g. the latest shipment of an order.
+    pick_one: Sequence[PydanticRowPick] = Field(default_factory=list)
     expr: Optional[str] = None
     metadata: Optional[PydanticMetadata] = None
     label: Optional[str] = None

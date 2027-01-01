@@ -218,6 +218,22 @@ entity_config_schema = {
     "additionalProperties": False,
 }
 
+row_pick_schema = {
+    "$id": "row_pick_schema",
+    "type": "object",
+    "properties": {
+        "name": {
+            "type": "string",
+            "pattern": TRANSFORM_OBJECT_NAME_PATTERN,
+        },
+        "max_by": {"type": "string"},
+        "min_by": {"type": "string"},
+        "where": {"type": "string"},
+    },
+    "additionalProperties": False,
+    "required": ["name"],
+}
+
 entity_schema = {
     "$id": "entity_schema",
     "type": "object",
@@ -232,6 +248,7 @@ entity_schema = {
             "type": "string",
             "pattern": TRANSFORM_OBJECT_NAME_PATTERN,
         },
+        "pick_one": {"type": "array", "items": {"$ref": "row_pick_schema"}},
         "expr": {"type": ["string", "boolean"]},
         "entity": {"type": "string"},
         "label": {"type": "string"},
@@ -605,6 +622,7 @@ schema_store = {
     metric_aggregation_params_schema["$id"]: metric_aggregation_params_schema,
     constant_property_input_schema["$id"]: constant_property_input_schema,
     entity_schema["$id"]: entity_schema,
+    row_pick_schema["$id"]: row_pick_schema,
     measure_schema["$id"]: measure_schema,
     dimension_schema["$id"]: dimension_schema,
     validity_params_schema["$id"]: validity_params_schema,

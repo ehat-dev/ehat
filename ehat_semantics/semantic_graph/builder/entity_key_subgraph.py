@@ -35,6 +35,9 @@ class EntityKeySubgraphGenerator(SemanticSubgraphGenerator):
     @override
     def add_edges_for_manifest(self, edge_list: list[SemanticGraphEdge]) -> None:
         for lookup in self._manifest_object_lookup.model_object_lookups:
+            # The entity of a picked model is only for the join, as it's the one that was joined on.
+            if lookup.model_id in self._manifest_object_lookup.model_id_to_picked_model:
+                continue
             self._add_edges_for_model(lookup, edge_list)
 
     def _add_edges_for_model(self, lookup: ModelObjectLookup, edge_list: list[SemanticGraphEdge]) -> None:

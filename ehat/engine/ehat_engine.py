@@ -727,7 +727,11 @@ class EhatEngine(AbstractEhatEngine):
                         dimension_reference=DimensionReference(annotated_spec.element_name),
                     ),
                     entity_links=annotated_spec.spec.entity_links,
-                    semantic_model_reference=origin_semantic_model_reference,
+                    semantic_model_reference=(
+                        self._semantic_manifest_lookup.semantic_model_lookup.get_manifest_model_reference(
+                            origin_semantic_model_reference
+                        )
+                    ),
                 )
             )
         return dimensions
@@ -749,8 +753,10 @@ class EhatEngine(AbstractEhatEngine):
                         pydantic_dimension=SemanticModelHelper.get_dimension_from_semantic_model(
                             semantic_model=semantic_model, dimension_reference=dimension_reference
                         ),
-                        entity_links=(SemanticModelHelper.resolved_primary_entity(semantic_model),),
-                        semantic_model_reference=semantic_model.reference,
+                        entity_links=semantic_model_lookup.dimension_lookup.get_entity_links(semantic_model),
+                        semantic_model_reference=semantic_model_lookup.get_manifest_model_reference(
+                            semantic_model.reference
+                        ),
                     )
                     dimensions.append(dimension)
 
@@ -967,15 +973,17 @@ class EhatEngine(AbstractEhatEngine):
             or EntityReference(structured_name.element_name) in semantic_model_lookup.entity_index
         ):
             return True
-        if len(structured_name.entity_link_names) != 1:
+        if len(structured_name.entity_link_names) == 0:
             return False
 
         # The dimensions have the name of the entity in their own semantic model. With a role, that's another name. e.g. if a
         # `buyer` is a `user`, `buyer__country` is the dimension `user__country`.
-        entity_reference = EntityReference(structured_name.entity_link_names[0])
+        first_link_name, *other_link_names = structured_name.entity_link_names
+        entity_reference = EntityReference(first_link_name)
         return any(
             StructuredLinkableSpecName(
-                entity_link_names=(possible_entity_reference.element_name,), element_name=structured_name.element_name
+                entity_link_names=(possible_entity_reference.element_name, *other_link_names),
+                element_name=structured_name.element_name,
             ).dunder_name
             in semantic_model_lookup.dimension_lookup.dimensions_by_dunder_name
             for possible_entity_reference in (

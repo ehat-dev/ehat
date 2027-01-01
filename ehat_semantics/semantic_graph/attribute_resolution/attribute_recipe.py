@@ -43,6 +43,8 @@ class AttributeRecipe:
     # Maps to the attribute's time grain or date part.
     recipe_time_grain: Optional[ExpandedTimeGranularity] = None
     recipe_date_part: Optional[DatePart] = None
+    # Set if the attribute is from a picked row. e.g. `order__latest_shipment__status`. See `PickedModel`.
+    picks_row: Optional[bool] = None
 
     @cached_property
     def dunder_name_elements_set(self) -> Set[str]:
@@ -79,6 +81,7 @@ class AttributeRecipe:
             source_time_grain=initial_step.set_source_time_grain,
             recipe_time_grain=initial_step.set_time_grain_access,
             recipe_date_part=initial_step.set_date_part_access,
+            picks_row=initial_step.set_picks_row,
         )
 
     @cached_property
@@ -121,6 +124,7 @@ class AttributeRecipe:
             source_time_grain=recipe_step.set_source_time_grain or self.source_time_grain,
             recipe_time_grain=recipe_step.set_time_grain_access or self.recipe_time_grain,
             recipe_date_part=recipe_step.set_date_part_access or self.recipe_date_part,
+            picks_row=recipe_step.set_picks_row or self.picks_row,
         )
 
     def push_step(self, recipe_step: AttributeRecipeStep) -> AttributeRecipe:
@@ -151,6 +155,7 @@ class AttributeRecipe:
             source_time_grain=self.source_time_grain or recipe_step.set_source_time_grain,
             recipe_time_grain=self.recipe_time_grain or recipe_step.set_time_grain_access,
             recipe_date_part=self.recipe_date_part or recipe_step.set_date_part_access,
+            picks_row=self.picks_row or recipe_step.set_picks_row,
         )
 
     def push_steps(self, *updates: AttributeRecipeStep) -> AttributeRecipe:

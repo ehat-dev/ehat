@@ -9,9 +9,11 @@ from functools import cached_property
 from typing import Optional, Tuple
 
 from ehat_semantics.model.semantics.linkable_element_set_base import AnnotatedSpec
+from ehat_semantics.model.semantics.picked_model import PickedModel
 from ehat_semantics.model.semantics.semantic_model_join_evaluator import SemanticModelJoinEvaluator
 from ehat_semantics.model.semantics.semantic_model_lookup import SemanticModelLookup
 from ehat_semantics.specs.dimension_spec import DimensionSpec
+from ehat_semantics.specs.entity_spec import EntitySpec
 from ehat_semantics.specs.instance_spec import InstanceSpec
 from ehat_semantics.specs.patterns.spec_pattern import SpecPattern
 from ehat_semantics.specs.time_dimension_spec import TimeDimensionSpec
@@ -74,9 +76,21 @@ class Collection:
 class CollectionLookup:
     """Finds the collections of an entity."""
 
-    def __init__(self, semantic_models: Sequence[SemanticModel], semantic_model_lookup: SemanticModelLookup) -> None:
-        """Initializer."""
+    def __init__(
+        self,
+        semantic_models: Sequence[SemanticModel],
+        semantic_model_lookup: SemanticModelLookup,
+        picked_models: Sequence[PickedModel],
+    ) -> None:
+        """Initializer.
+
+        Args:
+            semantic_models: The semantic models in the manifest, so without the ones in `picked_models`.
+            semantic_model_lookup: Used to check which semantic models can be joined.
+            picked_models: Used to find names that are for one row instead of a collection.
+        """
         self._semantic_models = semantic_models
+        self._picked_models = picked_models
         self._semantic_model_lookup = semantic_model_lookup
         self._join_evaluator = SemanticModelJoinEvaluator(semantic_model_lookup)
 
@@ -158,18 +172,55 @@ class CollectionLookup:
         )
 
     @cached_property
-    def _path_to_collections(self) -> Mapping[str, Sequence[Collection]]:
-        """The collections by the name in a query, without the entities before the last one. e.g. `order__tags`."""
-        entity_names = {
+    def _entity_name_to_joined_entity(self) -> Mapping[str, EntityReference]:
+        """The entities by the name in a query. e.g. `user` for `buyer`."""
+        return {
             entity.reference.element_name: EntityReference(entity.name)
             for model in self._semantic_models
             for entity in model.entities
         }
+
+    @cached_property
+    def _path_to_collections(self) -> Mapping[str, Sequence[Collection]]:
+        """The collections by the name in a query, without the entities before the last one. e.g. `order__tags`."""
         path_to_collections: dict[str, list[Collection]] = defaultdict(list)
-        for entity_name, joined_entity in entity_names.items():
+        for entity_name, joined_entity in self._entity_name_to_joined_entity.items():
             for collection in self._joined_entity_to_collections.get(joined_entity, ()):
                 path_to_collections[DUNDER.join((entity_name, collection.name))].append(collection)
         return path_to_collections
+
+    def get_picked_models(self, entity_name: str) -> Sequence[PickedModel]:
+        """Return the picked rows that an entity has by its name in a query. e.g. for `buyer`, those of `user`."""
+        joined_entity = self._entity_name_to_joined_entity.get(entity_name)
+        return tuple(
+            picked_model for picked_model in self._picked_models if picked_model.joined_entity == joined_entity
+        )
+
+    def get_picked_models_for_field(self, path: str, field_name: str) -> Sequence[PickedModel]:
+        """Return the picked rows that are from the collection, e.g. `order__shipments`, and have the field."""
+        return tuple(
+            picked_model
+            for collection in self._path_to_collections[path]
+            for picked_model in self._picked_models
+            if picked_model.source_model_reference == collection.model_reference
+            and picked_model.source_entity_reference == collection.entity_reference
+            and field_name in {dimension.name for dimension in picked_model.semantic_model.dimensions}
+        )
+
+    def find_picked_row(self, spec_pattern: SpecPattern) -> Optional[Tuple[str, PickedModel]]:
+        """Find the name of a picked row that was used like a field, e.g. `order__latest_shipment`.
+
+        Returns the name and the semantic model with its fields.
+        """
+        for entity_name in self._entity_name_to_joined_entity:
+            for picked_model in self.get_picked_models(entity_name):
+                element_name = picked_model.pick_reference.element_name
+                entity_links = (EntityReference(entity_name),)
+                if spec_pattern.match(
+                    (DimensionSpec(element_name, entity_links), EntitySpec(element_name, entity_links))
+                ):
+                    return DUNDER.join((entity_name, element_name)), picked_model
+        return None
 
     def has_path(self, path: str) -> bool:
         """Whether this is the name of a collection in a query, e.g. `order__tags`."""

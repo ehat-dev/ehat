@@ -87,6 +87,48 @@ validity windows or partitions, and an `EXISTS` in another one. `EXISTS (SELECT 
 
 To filter by a number of rows, use a metric: `{{ Metric('tag_count', ['order']) }} >= 3`.
 
+## Use one row of another table
+
+An order can have many shipments, but only one latest shipment. With `pick_one`, its fields work like the ones of the
+order, for grouping and in filters:
+
+```yaml
+semantic_model:
+  name: shipments
+  entities:
+    - {name: shipment, type: primary, expr: shipment_id}
+    - name: order
+      type: foreign
+      expr: order_id
+      pick_one:
+        - {name: latest_shipment, max_by: shipped_at}
+        - {name: first_heavy_shipment, min_by: shipped_at, where: weight_class = 'heavy'}
+```
+
+| To get | Use |
+| --- | --- |
+| revenue by the status of the latest shipment | `order__latest_shipment__status` as a group-by |
+| orders where the latest shipment got lost | `{{ Dimension('order__latest_shipment__status') }} = 'lost'` |
+| orders where any shipment got lost | `EXISTS(order__shipments WHERE status = 'lost')` |
+| orders without a shipment | `NOT EXISTS(order__shipments)` |
+
+The row with the highest `max_by` or the lowest `min_by` is picked, out of those that meet `where`. In `where`, a time
+field has its granularity from the model, as in `EXISTS`, while `max_by` and `min_by` use the full time. A row without a
+value is only picked if there is no other one. If two rows have the same value, the one with the higher key is picked for
+`max_by`, and the one with the lower key for `min_by`. An order without such a row has NULL in all fields, so
+`<> 'lost'` leaves it out.
+
+**The pick is always from the whole table.** In a report for January, an order that was returned in February has the status
+`returned`. The dates and filters of a query don't change which row is picked.
+
+Fields are the dimensions and entities of the model. Use an entity like a dimension, such as
+`{{ Dimension('order__latest_shipment__carrier') }}`. If it's for an entity with a role, such as a `buyer` that is a
+`user`, the pick works for each entity that joins to `user`.
+
+Not available: fields of a model that the picked row links to, picks that need two joins such as
+`item__order__latest_shipment__status`, the latest row as of the date of the metric, and models with validity windows or
+partitions.
+
 ## Work on it
 
 [ARCHITECTURE.md](ARCHITECTURE.md) shows where a change belongs. [CONTRIBUTING.md](CONTRIBUTING.md) covers setup and

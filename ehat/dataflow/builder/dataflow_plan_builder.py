@@ -144,8 +144,9 @@ from ehat_semantic_interfaces.protocols.metric import (
     ConversionTypeParams,
     MetricType,
 )
-from ehat_semantic_interfaces.references import MetricReference
+from ehat_semantic_interfaces.references import EntityReference, MetricReference
 from ehat_semantic_interfaces.type_enums.aggregation_type import AggregationType
+from ehat_semantic_interfaces.type_enums.entity_type import EntityType
 from ehat_semantic_interfaces.type_enums.time_granularity import TimeGranularity
 from ehat_semantic_interfaces.validations.unique_valid_name import EhatReservedKeywords
 
@@ -1219,6 +1220,18 @@ class DataflowPlanBuilder:
 
         return tuple(selected_nodes.keys())
 
+    def _has_unique_entity(self, node: DataflowPlanNode, entity_reference: Optional[EntityReference]) -> bool:
+        """Whether the node has one row for each entity. e.g. `orders` for `order`."""
+        for instance in self._node_data_set_resolver.get_output_data_set(node).instance_set.entity_instances:
+            entity = self._semantic_model_lookup.get_entity_in_semantic_model(instance.origin_semantic_model_reference)
+            if (
+                instance.spec.reference == entity_reference
+                and entity is not None
+                and entity.type in (EntityType.PRIMARY, EntityType.UNIQUE)
+            ):
+                return True
+        return False
+
     def _find_source_node_recipe(
         self, find_source_node_recipe_input: FindSourceNodeRecipeInput
     ) -> Optional[SourceNodeRecipe]:
@@ -1260,6 +1273,10 @@ class DataflowPlanBuilder:
                 self._select_source_nodes_with_linkable_specs(
                     linkable_specs=linkable_specs_to_satisfy,
                     source_nodes=self._source_node_set.source_nodes_for_group_by_item_queries,
+                )
+                # Picked rows don't have all values of the entity, so they are only the source if there is no other one.
+                or self._select_source_nodes_with_linkable_specs(
+                    linkable_specs=linkable_specs_to_satisfy, source_nodes=self._source_node_set.picked_row_nodes
                 )
             )
             # If metric_time is requested without metrics, choose appropriate time spine node to select those values from.
@@ -1329,6 +1346,13 @@ class DataflowPlanBuilder:
                     f"{ehat_pformat(candidate_nodes_for_right_side_of_join)}"
                 )
             )
+
+        candidate_nodes_for_right_side_of_join += node_processor.remove_unnecessary_nodes(
+            desired_linkable_specs=linkable_specs_to_satisfy_tuple,
+            nodes=self._source_node_set.picked_row_nodes,
+            metric_time_dimension_reference=self._metric_time_dimension_reference,
+            time_spine_metric_time_nodes=(),
+        )
 
         # If there are MetricGroupBys in the requested linkable specs, build source nodes to satisfy them.
         # We do this at query time instead of during usual source node generation because the number of potential
@@ -1438,9 +1462,18 @@ class DataflowPlanBuilder:
         logger.debug(LazyFormat(lambda: f"Found {len(node_to_evaluation)} candidate source nodes."))
 
         if len(node_to_evaluation) > 0:
-            # Find evaluation with lowest number of joins.
+            # Find evaluation with lowest number of joins. To join picked rows, prefer the table that has all values of the
+            # entity. e.g. get `order` and `order__latest_shipment__status` from `orders`, and not from `items`.
             node_with_lowest_cost_plan = min(
-                node_to_evaluation, key=lambda node: len(node_to_evaluation[node].join_recipes)
+                node_to_evaluation,
+                key=lambda node: (
+                    len(node_to_evaluation[node].join_recipes),
+                    sum(
+                        recipe.node_to_join in self._source_node_set.picked_row_nodes
+                        and not self._has_unique_entity(node, recipe.join_on_entity)
+                        for recipe in node_to_evaluation[node].join_recipes
+                    ),
+                ),
             )
             evaluation = node_to_evaluation[node_with_lowest_cost_plan]
 

@@ -5,6 +5,7 @@ from functools import cached_property
 
 from ehat_semantics.model.semantics.collection_lookup import CollectionLookup
 from ehat_semantics.model.semantics.metric_lookup import MetricLookup
+from ehat_semantics.model.semantics.picked_model import PickedModel
 from ehat_semantics.model.semantics.semantic_model_lookup import SemanticModelLookup
 from ehat_semantics.semantic_graph.attribute_resolution.recipe_writer_path import (
     AttributeRecipeWriterPath,
@@ -35,14 +36,19 @@ class SemanticManifestLookup:
         self._semantic_manifest = semantic_manifest
         self._time_spine_sources = TimeSpineSource.build_standard_time_spine_sources(semantic_manifest)
         self.custom_granularities = TimeSpineSource.build_custom_granularities(list(self._time_spine_sources.values()))
+        picked_models = PickedModel.create_for_models(semantic_manifest.semantic_models)
         self._semantic_model_lookup = SemanticModelLookup(
-            semantic_manifest=semantic_manifest, custom_granularities=self.custom_granularities
+            semantic_manifest=semantic_manifest,
+            custom_granularities=self.custom_granularities,
+            picked_models=picked_models,
         )
 
-        self._collection_lookup = CollectionLookup(semantic_manifest.semantic_models, self._semantic_model_lookup)
+        self._collection_lookup = CollectionLookup(
+            semantic_manifest.semantic_models, self._semantic_model_lookup, picked_models
+        )
 
         pathfinder = EhatPathfinder[SemanticGraphNode, SemanticGraphEdge, AttributeRecipeWriterPath]()
-        self._manifest_object_lookup = ManifestObjectLookup(semantic_manifest)
+        self._manifest_object_lookup = ManifestObjectLookup(semantic_manifest, picked_models)
         graph_builder = SemanticGraphBuilder(manifest_object_lookup=self._manifest_object_lookup)
         semantic_graph = graph_builder.build()
 

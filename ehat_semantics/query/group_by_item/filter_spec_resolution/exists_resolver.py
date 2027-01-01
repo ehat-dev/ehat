@@ -10,6 +10,7 @@ from ehat_semantics.specs.where_filter.exists_match import ExistsMatch
 from ehat_semantics.sql.field_condition import FieldConditionError, parse_field_condition
 
 from ehat_semantic_interfaces.call_parameter_sets import ExistsCallParameterSet, InvalidExistsException
+from ehat_semantic_interfaces.naming.keywords import DUNDER
 from ehat_semantic_interfaces.references import EntityReference
 
 logger = logging.getLogger(__name__)
@@ -34,6 +35,13 @@ class ExistsResolver:
     def resolve(self, call: ExistsCallParameterSet, entity: AnnotatedSpec) -> ExistsMatch:
         """Resolve the call, given the group-by item of the entity that it starts with."""
         path = call.path
+        for picked_model in self._collection_lookup.get_picked_models(entity.element_name):
+            if picked_model.pick_reference.element_name == call.collection_name:
+                field_name = picked_model.semantic_model.dimensions[0].name
+                raise InvalidExistsException(
+                    f"`{path}` is one row, so its fields can be used without EXISTS, such as "
+                    f"{{{{ Dimension('{path}{DUNDER}{field_name}') }}}}."
+                )
         collections = self._collection_lookup.get_collections(entity)
         matching_collections = tuple(
             collection for collection in collections if collection.name == call.collection_name

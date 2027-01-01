@@ -663,6 +663,10 @@ class EhatQueryResolver:
             semantic_models_in_group_by_items, semantic_models_in_filters, simple_metric_semantic_models
         )
         queried_semantic_models -= {SemanticModelDerivation.VIRTUAL_SEMANTIC_MODEL_REFERENCE}
+        queried_semantic_models = {
+            self._manifest_lookup.semantic_model_lookup.get_manifest_model_reference(model_reference)
+            for model_reference in queried_semantic_models
+        }
 
         # Sanity check to make sure that all queried semantic models are in the model.
         models_not_in_manifest = queried_semantic_models - {

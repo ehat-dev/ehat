@@ -6,6 +6,7 @@ from typing import Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
 from ehat_semantics.errors.error_classes import InvalidSemanticModelError
 from ehat_semantics.model.semantics.dimension_lookup import DimensionLookup
+from ehat_semantics.model.semantics.picked_model import PickedModel
 from ehat_semantics.naming.linkable_spec_name import StructuredLinkableSpecName
 from ehat_semantics.specs.dimension_spec import DimensionSpec
 from ehat_semantics.specs.entity_spec import EntitySpec
@@ -33,13 +34,20 @@ class SemanticModelLookup:
     """Tracks semantic information for semantic models held in a set of SemanticModelContainers."""
 
     def __init__(
-        self, semantic_manifest: SemanticManifest, custom_granularities: Dict[str, ExpandedTimeGranularity]
+        self,
+        semantic_manifest: SemanticManifest,
+        custom_granularities: Dict[str, ExpandedTimeGranularity],
+        picked_models: Sequence[PickedModel] = (),
     ) -> None:
         """Initializer.
 
         Args:
             semantic_manifest: the semantic manifest used for loading semantic model definitions
+            picked_models: semantic models to add to the ones in the manifest
         """
+        self._reference_to_picked_model = {
+            picked_model.semantic_model.reference: picked_model for picked_model in picked_models
+        }
         self.custom_granularities = custom_granularities
         self._dimension_index: Dict[DimensionReference, List[SemanticModel]] = {}
         self.entity_index: Dict[EntityReference, List[SemanticModel]] = {}
@@ -49,12 +57,13 @@ class SemanticModelLookup:
 
         self._semantic_model_reference_to_semantic_model: Dict[SemanticModelReference, SemanticModel] = {}
         sorted_semantic_models = sorted(
-            semantic_manifest.semantic_models, key=lambda semantic_model: semantic_model.name
+            (*semantic_manifest.semantic_models, *(picked_model.semantic_model for picked_model in picked_models)),
+            key=lambda semantic_model: semantic_model.name,
         )
         for semantic_model in sorted_semantic_models:
             self._add_semantic_model(semantic_model)
 
-        self._dimension_lookup = DimensionLookup(sorted_semantic_models)
+        self._dimension_lookup = DimensionLookup(sorted_semantic_models, picked_models)
 
     @cached_property
     def custom_granularity_names(self) -> Tuple[str, ...]:
@@ -92,6 +101,15 @@ class SemanticModelLookup:
         """Retrieve the semantic model object matching the input semantic model reference, if any."""
         return self._semantic_model_reference_to_semantic_model.get(semantic_model_reference)
 
+    def get_picked_model(self, semantic_model_reference: SemanticModelReference) -> Optional[PickedModel]:
+        """Return how the rows are picked if the semantic model is for an item in `pick_one`."""
+        return self._reference_to_picked_model.get(semantic_model_reference)
+
+    def get_manifest_model_reference(self, semantic_model_reference: SemanticModelReference) -> SemanticModelReference:
+        """Return the semantic model in the manifest that has the rows. e.g. `shipments` for the latest shipments."""
+        picked_model = self.get_picked_model(semantic_model_reference)
+        return semantic_model_reference if picked_model is None else picked_model.source_model_reference
+
     def _add_semantic_model(self, semantic_model: SemanticModel) -> None:
         """Add semantic model semantic information, validating consistency with existing semantic models."""
         errors = []
@@ -109,6 +127,9 @@ class SemanticModelLookup:
         for dim in semantic_model.dimensions:
             semantic_models_for_dimension = self._dimension_index.get(dim.reference, []) + [semantic_model]
             self._dimension_index[dim.reference] = semantic_models_for_dimension
+            # Its dimensions are also in another semantic model, where some of them are entities.
+            if semantic_model.reference in self._reference_to_picked_model:
+                continue
 
             if not StructuredLinkableSpecName.from_name(
                 qualified_name=dim.name, custom_granularity_names=self.custom_granularity_names

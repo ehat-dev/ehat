@@ -3,6 +3,7 @@ from __future__ import annotations
 import datetime as dt
 import logging
 from collections import OrderedDict, defaultdict
+from dataclasses import replace
 from typing import Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
 from ehat_semantics.aggregation_properties import AggregationState
@@ -545,6 +546,18 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 # entity link when we add it in the next step.
                 right_instance_set_filtered = FilterLinkableInstancesWithLeadingLink(join_on_entity).transform(
                     right_data_set.instance_set
+                )
+                # Not every entity has a picked row, so names like `buyer__user` have to come from another joined table.
+                right_instance_set_filtered = replace(
+                    right_instance_set_filtered,
+                    entity_instances=tuple(
+                        instance
+                        for instance in right_instance_set_filtered.entity_instances
+                        if self._semantic_model_lookup.get_picked_model(
+                            instance.origin_semantic_model_reference.semantic_model_reference
+                        )
+                        is None
+                    ),
                 )
 
                 # After the right data set is joined, update the entity links to indicate that joining on the entity was

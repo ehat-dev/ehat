@@ -36,6 +36,10 @@ class SourceNodeSet:
     # Semantic models are 1:1 mapped to a ReadSqlSourceNode.
     source_nodes_for_group_by_item_queries: Tuple[DataflowPlanNode, ...]
 
+    # Provide the rows for `pick_one`. They are separate as they don't have all values of the entity. e.g. an order without
+    # shipments has no latest shipment, so `order` has to come from another node.
+    picked_row_nodes: Tuple[DataflowPlanNode, ...]
+
     # Provides time spines that can be used to satisfy time spine joins.
     time_spine_read_nodes: Mapping[TimeGranularity, ReadSqlSourceNode]
 
@@ -47,6 +51,7 @@ class SourceNodeSet:
         return (
             self.source_nodes_for_metric_queries
             + self.source_nodes_for_group_by_item_queries
+            + self.picked_row_nodes
             + self.time_spine_metric_time_nodes_tuple
         )
 
@@ -86,6 +91,7 @@ class SourceNodeBuilder:
         """Creates a `SourceNodeSet` from SemanticModelDataSets."""
         group_by_item_source_nodes: List[DataflowPlanNode] = []
         source_nodes_for_metric_queries: List[DataflowPlanNode] = []
+        picked_row_nodes: List[DataflowPlanNode] = []
 
         lookup = self._semantic_manifest_lookup.manifest_object_lookup
         model_reference_to_simple_metric_model_lookup = {
@@ -93,9 +99,12 @@ class SourceNodeBuilder:
         }
         for data_set in data_sets:
             read_node = ReadSqlSourceNode.create(data_set)
+            model_reference = data_set.semantic_model_reference
+            if self._semantic_manifest_lookup.semantic_model_lookup.get_picked_model(model_reference) is not None:
+                picked_row_nodes.append(read_node)
+                continue
             group_by_item_source_nodes.append(read_node)
 
-            model_reference = data_set.semantic_model_reference
             simple_metric_model_lookup = model_reference_to_simple_metric_model_lookup.get(model_reference)
 
             if simple_metric_model_lookup is None:
@@ -117,6 +126,7 @@ class SourceNodeBuilder:
             time_spine_read_nodes=self._time_spine_read_nodes,
             source_nodes_for_group_by_item_queries=tuple(group_by_item_source_nodes),
             source_nodes_for_metric_queries=tuple(source_nodes_for_metric_queries),
+            picked_row_nodes=tuple(picked_row_nodes),
         )
 
     def build_source_node_inputs_for_group_by_metric(self, group_by_metric_spec: GroupByMetricSpec) -> EhatQuerySpec:

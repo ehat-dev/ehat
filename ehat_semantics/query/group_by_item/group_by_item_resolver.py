@@ -224,8 +224,19 @@ class GroupByItemResolver:
         )
 
     def _explain_collection_field(self, spec_pattern: SpecPattern) -> EhatQueryResolutionIssueSet:
-        """If the pattern describes a field of a collection, return an issue that says how to use it."""
-        path_and_field = self._manifest_lookup.collection_lookup.find_field(spec_pattern)
+        """If the pattern describes a picked row or a field of a collection, return an issue that says how to use it."""
+        collection_lookup = self._manifest_lookup.collection_lookup
+        path_and_picked_model = collection_lookup.find_picked_row(spec_pattern)
+        if path_and_picked_model is not None:
+            path, picked_model = path_and_picked_model
+            return EhatQueryResolutionIssueSet.from_issue(
+                CollectionIssue.for_picked_row(
+                    path=path,
+                    field_names=tuple(dimension.name for dimension in picked_model.semantic_model.dimensions),
+                    query_resolution_path=EhatQueryResolutionPath.from_path_item(self._resolution_dag.sink_node),
+                )
+            )
+        path_and_field = collection_lookup.find_field(spec_pattern)
         if path_and_field is None:
             return EhatQueryResolutionIssueSet()
         path, field = path_and_field
@@ -233,6 +244,10 @@ class GroupByItemResolver:
             CollectionIssue.for_field(
                 path=path,
                 field_name=field.name,
+                picked_row_names=tuple(
+                    picked_model.pick_reference.element_name
+                    for picked_model in collection_lookup.get_picked_models_for_field(path, field.name)
+                ),
                 query_resolution_path=EhatQueryResolutionPath.from_path_item(self._resolution_dag.sink_node),
             )
         )

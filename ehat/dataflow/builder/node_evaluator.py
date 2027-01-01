@@ -346,6 +346,7 @@ class NodeEvaluatorForLinkableInstances:
                     not in (left_model_reference, right_model_reference)
                 }
 
+                has_picked_rows = self._semantic_model_lookup.get_picked_model(right_model_reference) is not None
                 satisfiable_linkable_specs = []
                 for needed_linkable_spec in needed_linkable_specs:
                     if len(needed_linkable_spec.entity_links) == 0:
@@ -362,7 +363,13 @@ class NodeEvaluatorForLinkableInstances:
                         and needed_linkable_spec.without_first_entity_link not in specs_from_other_models
                         # A role is never used for elements of the same row, so it's from the joined table.
                         and not self._has_role(right_model_reference, needed_linkable_spec.entity_links[1])
+                        and not has_picked_rows
                     ):
+                        continue
+
+                    # Not every entity has a picked row, so only use the fields of it, such as
+                    # `order__latest_shipment__status`. `item__order` has to come from another table.
+                    if has_picked_rows and len(needed_linkable_spec.entity_links) == 1:
                         continue
 
                     # If the entity in the data set matches the link, then it can be used for joins. For example,

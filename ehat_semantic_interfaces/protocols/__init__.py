@@ -5,7 +5,7 @@ from ehat_semantic_interfaces.protocols.dimension import (  # noqa:F401
     DimensionTypeParams,
     DimensionValidityParams,
 )
-from ehat_semantic_interfaces.protocols.entity import Entity  # noqa:F401
+from ehat_semantic_interfaces.protocols.entity import Entity, RowPick  # noqa:F401
 from ehat_semantic_interfaces.protocols.measure import (  # noqa:F401
     Measure,
     MeasureAggregationParameters,

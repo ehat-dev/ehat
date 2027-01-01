@@ -277,6 +277,12 @@
                     "pattern": "(?!.*__).*^[a-z][a-z0-9_]*[a-z0-9]$",
                     "type": "string"
                 },
+                "pick_one": {
+                    "items": {
+                        "$ref": "#/definitions/row_pick_schema"
+                    },
+                    "type": "array"
+                },
                 "related_name": {
                     "pattern": "(?!.*__).*^[a-z][a-z0-9_]*[a-z0-9]$",
                     "type": "string"
@@ -758,6 +764,29 @@
                 }
             },
             "required": [],
+            "type": "object"
+        },
+        "row_pick_schema": {
+            "$id": "row_pick_schema",
+            "additionalProperties": false,
+            "properties": {
+                "max_by": {
+                    "type": "string"
+                },
+                "min_by": {
+                    "type": "string"
+                },
+                "name": {
+                    "pattern": "(?!.*__).*^[a-z][a-z0-9_]*[a-z0-9]$",
+                    "type": "string"
+                },
+                "where": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "name"
+            ],
             "type": "object"
         },
         "saved_query_query_params_schema": {

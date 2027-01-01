@@ -38,6 +38,7 @@ from ehat_semantic_interfaces.validations.metrics import (
 from ehat_semantic_interfaces.validations.non_empty import NonEmptyRule
 from ehat_semantic_interfaces.validations.primary_entity import PrimaryEntityRule
 from ehat_semantic_interfaces.validations.reserved_keywords import ReservedKeywordsRule
+from ehat_semantic_interfaces.validations.row_picks import RowPickRule
 from ehat_semantic_interfaces.validations.saved_query import SavedQueryRule
 from ehat_semantic_interfaces.validations.semantic_models import (
     SemanticModelDefaultsRule,
@@ -87,6 +88,7 @@ class SemanticManifestValidator(Generic[SemanticManifestT]):
         ElementConsistencyRule[SemanticManifestT](),
         NaturalEntityConfigurationRule[SemanticManifestT](),
         EntityRoleRule[SemanticManifestT](),
+        RowPickRule[SemanticManifestT](),
         MeasureConstraintAliasesRule[SemanticManifestT](),
         MetricMeasuresRule[SemanticManifestT](),
         CumulativeMetricRule[SemanticManifestT](),
