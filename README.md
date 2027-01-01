@@ -108,28 +108,21 @@ row for each tag, where an order can be in many of them.
 
 ### Compare gift orders with the rest
 
-Define a dimension in the model of the orders. `EXISTS` means the same there as in a filter:
+Define a dimension with a lookup in the model of the orders. `exists` and `where` mean the same as in a filter with `EXISTS`:
 
 ```yaml
 semantic_model:
   name: orders
   dimensions:
-    - {name: is_gift, type: categorical, expr: "EXISTS(order__tags WHERE tag_name = 'gift')"}
+    - name: is_gift
+      type: categorical
+      lookups:
+        - {name: has_gift, exists: order__tags, where: "tag_name = 'gift'"}
+      expr: has_gift
 ```
 
 `order__is_gift` is always true or false, so it works like any other field, in a group-by and in a filter, and the groups add
-up to the total. It's false for a row without an order, such as an item that was sold without one. That's the same as in a
-filter: `NOT order__is_gift` keeps that item, like `NOT EXISTS(...)`.
-
-`EXISTS` can also be a part of the `expr`, such as
-`CASE WHEN EXISTS(order__tags WHERE tag_name = 'gift') THEN 'gift' ELSE 'other' END`. Outside of the parentheses, the `expr`
-has the columns of the table, as always. If it depends on nothing but `EXISTS(...)`, it has a value without an order too,
-`other` in this case. If it uses anything else, such as `ELSE status`, it's empty without an order, like other fields of the
-order. "Nothing but `EXISTS(...)`" allows true, false, text in single quotes, numbers, minus, comparisons, `AND`, `OR`, `NOT`, and
-`CASE` with an `ELSE`. A function or a name isn't allowed.
-
-`EXISTS` has to start with an entity of the model. It can't be in the `expr` of entities, time dimensions, measures or
-metrics. For those, use the dimension in a filter. Mistakes are found when the engine is created.
+up to the total. See [the next section](#use-other-tables-in-a-dimension) for what else lookups can do.
 
 ### One row for each tag
 
@@ -226,6 +219,71 @@ semantic_model:
 ```
 
 `allocated_amount` by `deal_share__person` adds up to the total.
+
+## Use other tables in a dimension
+
+A lookup gives each order one value from its related rows. The `expr` uses it by its name, as the `expr` of a derived metric
+uses its metrics. Everything else in the `expr` is SQL with the columns of the table, and it goes to the warehouse unchanged.
+
+```yaml
+semantic_model:
+  name: orders
+  dimensions:
+    - name: is_kept_promotion
+      type: categorical
+      lookups:
+        - {name: has_promotion, exists: order__tags, where: "tag_name IN ('gift', 'sale')"}
+        - {name: has_returned, exists: order__tags, where: "tag_name = 'returned'"}
+      expr: has_promotion AND NOT has_returned
+    - name: shipping_state
+      type: categorical
+      lookups:
+        - {name: latest_status, rows: order__shipments, field: status, max_by: shipped_at}
+      expr: "COALESCE(latest_status, 'not shipped')"
+    # Without an `expr`, the lookup with the name of the dimension is the value.
+    - name: first_damaged_carrier_country
+      type: categorical
+      lookups:
+        - name: first_damaged_carrier_country
+          rows: order__shipments
+          field: carrier__country
+          min_by: shipped_at
+          where: "condition = 'damaged'"
+```
+
+There are two kinds:
+
+- `exists` is true if there's a row, and false otherwise. It's never empty.
+- `rows`, `field` and `max_by` or `min_by` pick the row with the highest or lowest value, and read the field of that row. If
+  the latest shipment has no status, the value is empty, and not the status of an older one. If two shipments have the same
+  time, the one with the higher key is picked for `max_by`, and the one with the lower key for `min_by`. A shipment without a
+  time is only picked if there's no other.
+
+`where` and the fields work as in the condition of [`EXISTS`](#filter-by-rows-in-another-table), so a field can also be from a
+model that the row links to. A lookup gives one value per row, and it's the value now, also for orders from years ago. To
+count or sum rows, use a metric. To get one result row per value, use [`EACH`](#one-row-for-each-tag).
+
+An item that was sold without an order has no lookups. If the `expr` uses only `exists` lookups and constants, all of them
+are false for that item: it isn't a gift, as with `NOT EXISTS(...)` in a filter. Constants are true, false, text in single
+quotes and numbers, also with minus, comparisons, `AND`, `OR`, `NOT` and a `CASE` with an `ELSE`. With anything else, such as
+`ELSE status` or `latest_status`, the dimension is empty for that item, like other fields of the order.
+
+Mistakes are found when the engine is created:
+
+- A name can only mean one thing in a model. No other dimension, entity, measure or metric of the model can have the name of
+  a lookup, or use it in its `expr`. Two dimensions can use the same lookup if both define it in the same way. They share the
+  join.
+- A lookup with the name of its dimension is the value of the dimension, so the `expr` has to be left out.
+- The `expr` has to use each lookup, and the lookup has to start with an entity of the model.
+- Entities, time dimensions, measures and metrics can't have lookups. Use the dimension in a filter for those.
+- Models with validity windows or partitions aren't available. For `max_by` and `min_by`, the other model needs a primary or
+  unique entity.
+
+If the table has a column with the name of a lookup, and no element of the manifest uses it, the warehouse says that the name
+is ambiguous. Give the lookup another name. In ClickHouse, a filter that combines a `max_by` or `min_by` lookup with a date
+fails for some metrics that fill missing dates, as ClickHouse doesn't support that query.
+
+The other tables are only read for queries that use the dimension.
 
 ## Work on it
 
