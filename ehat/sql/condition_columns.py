@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from typing import FrozenSet, Optional, Sequence
+from typing import FrozenSet, Optional
 
 import sqlglot
 from ehat_semantics.sql.sql_exprs import SqlColumnReference, SqlExpressionNode
@@ -82,16 +82,15 @@ def _columns_with_value(condition: exp.Expr) -> FrozenSet[SqlColumnReference]:
         return _columns_in_values(test)
     if test.key in _COMPARISON_KEYS:
         return _columns_in_values(test.this, test.expression)
-    if test.key == "in" and test.expressions:
-        return _columns_in_values(test.this, other_values=test.expressions)
-    if test.key == "between":
-        return _columns_in_values(test.this, other_values=(test.args["low"], test.args["high"]))
+    # Only the tested value counts, as e.g. `5 NOT BETWEEN 7 AND NULL` is true. An `IN` with a subquery has no expressions.
+    if test.key == "between" or (test.key == "in" and test.expressions):
+        return _columns_in_values(test.this)
     return frozenset()
 
 
-def _columns_in_values(*values: exp.Expr, other_values: Sequence[exp.Expr] = ()) -> FrozenSet[SqlColumnReference]:
-    """Return the columns in `values`, or nothing if one of all the values isn't understood."""
-    if any(node.key not in _VALUE_KEYS for value in (*values, *other_values) for node in value.walk()):
+def _columns_in_values(*values: exp.Expr) -> FrozenSet[SqlColumnReference]:
+    """Return the columns in the values, or nothing if one of the values isn't understood."""
+    if any(node.key not in _VALUE_KEYS for value in values for node in value.walk()):
         return frozenset()
     return frozenset(
         SqlColumnReference(table_alias=column.text("table"), column_name=column.text("this"))
