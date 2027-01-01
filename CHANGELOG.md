@@ -50,6 +50,7 @@ Column names in the generated SQL are the same as in MetricFlow, including `mf_i
 - Name tables and subqueries in the SQL by what they hold, e.g. `trips_by_day` instead of `subq_5`, and leave out comments
   about internal steps. The SQL for a query no longer depends on earlier queries, so warehouses can reuse its results
 - Write queries with several subqueries as a `WITH` list, with one step after the other
+- Read a table directly where its columns are needed, instead of in a separate step that several steps read
 
 ### Fixed
 

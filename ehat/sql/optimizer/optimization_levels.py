@@ -7,6 +7,7 @@ from enum import Enum
 from typing import Tuple
 
 from ehat.sql.optimizer.column_pruning.column_pruner import SqlColumnPrunerOptimizer
+from ehat.sql.optimizer.plain_cte_inliner import SqlPlainCteInliner
 from ehat.sql.optimizer.readable_names import SqlReadableNameOptimizer
 from ehat.sql.optimizer.rewriting_sub_query_reducer import SqlRewritingSubQueryReducer
 from ehat.sql.optimizer.sql_query_plan_optimizer import SqlPlanOptimizer
@@ -76,6 +77,8 @@ class SqlGenerationOptionSet:
             )
         elif level is SqlOptimizationLevel.O5:
             optimizers = (
+                SqlColumnPrunerOptimizer(),
+                SqlPlainCteInliner(),
                 SqlColumnPrunerOptimizer(),
                 SqlRewritingSubQueryReducer(
                     use_column_alias_in_group_bys=use_column_alias_in_group_by,
