@@ -60,11 +60,7 @@ WITH filtered_fct_bookings AS (
     bookers_by_day
   ON
     mf_time_spine.ds - MAKE_INTERVAL(days => 2) = bookers_by_day.metric_time__day
-  WHERE (
-    mf_time_spine.ds BETWEEN '2019-12-19' AND '2020-01-02'
-  ) AND (
-    mf_time_spine.ds BETWEEN '2019-12-19' AND '2020-01-02'
-  )
+  WHERE mf_time_spine.ds BETWEEN '2019-12-19' AND '2020-01-02'
 )
 
 SELECT

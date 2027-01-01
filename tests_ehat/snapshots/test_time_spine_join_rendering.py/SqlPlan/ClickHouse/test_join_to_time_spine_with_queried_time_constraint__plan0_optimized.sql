@@ -23,11 +23,7 @@ WITH bookings_fill_nulls_with_0_by_day AS (
     bookings_fill_nulls_with_0_by_day
   ON
     mf_time_spine.ds = bookings_fill_nulls_with_0_by_day.metric_time__day
-  WHERE (
-    mf_time_spine.ds BETWEEN '2020-01-03' AND '2020-01-05'
-  ) AND (
-    mf_time_spine.ds BETWEEN '2020-01-03' AND '2020-01-05'
-  )
+  WHERE mf_time_spine.ds BETWEEN '2020-01-03' AND '2020-01-05'
 )
 
 SELECT
