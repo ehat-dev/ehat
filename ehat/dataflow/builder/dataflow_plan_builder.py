@@ -1679,6 +1679,10 @@ class DataflowPlanBuilder:
                 # Custom offset windows have special logic handled later.
                 and not offset_grain.is_custom_granularity
                 and join_grain is not None
+                # A custom period needs the day, e.g. for two fiscal periods in the same month.
+                and (
+                    child_metric_offset_window is None or join_grain is smallest_queried_agg_time_grain.base_granularity
+                )
                 # Special case: WEEK does not roll up to the larger granularities cleanly, so we can't apply WEEK
                 # aggregation before offset_to_grain join.
                 and not (
