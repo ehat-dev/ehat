@@ -624,7 +624,7 @@ FROM (
               (
                 subq_1.metric_time__hour <= subq_2.metric_time__hour
               ) AND (
-                TIMESTAMP_TRUNC(subq_1.metric_time__hour, hour) = TIMESTAMP_TRUNC(subq_2.metric_time__hour, hour)
+                subq_1.metric_time__hour >= TIMESTAMP_TRUNC(subq_2.metric_time__hour, hour)
               )
           ) subq_4
         ) subq_5

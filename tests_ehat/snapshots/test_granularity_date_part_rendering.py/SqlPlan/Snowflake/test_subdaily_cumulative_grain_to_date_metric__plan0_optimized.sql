@@ -21,7 +21,7 @@ ON
   (
     simple_subdaily_metric_default_day_by_hour.metric_time__hour <= mf_time_spine_hour.ts
   ) AND (
-    DATE_TRUNC('hour', simple_subdaily_metric_default_day_by_hour.metric_time__hour) = DATE_TRUNC('hour', mf_time_spine_hour.ts)
+    simple_subdaily_metric_default_day_by_hour.metric_time__hour >= DATE_TRUNC('hour', mf_time_spine_hour.ts)
   )
 GROUP BY
   mf_time_spine_hour.ts
