@@ -948,15 +948,25 @@ class EhatEngine(AbstractEhatEngine):
 
     def group_by_exists(self, structured_name: StructuredLinkableSpecName) -> bool:
         """Check if a group by exists in the semantic manifest by its element name."""
-        qualified_name = structured_name.granularity_free_dunder_name
-        return (
-            qualified_name == METRIC_TIME_ELEMENT_NAME
-            or (
-                qualified_name
-                in self._semantic_manifest_lookup.semantic_model_lookup.dimension_lookup.dimensions_by_dunder_name
-            )
-            or (
-                EntityReference(structured_name.element_name)
-                in self._semantic_manifest_lookup.semantic_model_lookup.entity_index
+        semantic_model_lookup = self._semantic_manifest_lookup.semantic_model_lookup
+        if (
+            structured_name.granularity_free_dunder_name == METRIC_TIME_ELEMENT_NAME
+            or EntityReference(structured_name.element_name) in semantic_model_lookup.entity_index
+        ):
+            return True
+        if len(structured_name.entity_link_names) != 1:
+            return False
+
+        # The dimensions have the name of the entity in their own semantic model. With a role, that's another name. e.g. if a
+        # `buyer` is a `user`, `buyer__country` is the dimension `user__country`.
+        entity_reference = EntityReference(structured_name.entity_link_names[0])
+        return any(
+            StructuredLinkableSpecName(
+                entity_link_names=(possible_entity_reference.element_name,), element_name=structured_name.element_name
+            ).dunder_name
+            in semantic_model_lookup.dimension_lookup.dimensions_by_dunder_name
+            for possible_entity_reference in (
+                entity_reference,
+                *semantic_model_lookup.get_joined_entity_references(entity_reference),
             )
         )

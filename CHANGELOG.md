@@ -53,6 +53,7 @@ Names in the generated SQL are the same as in MetricFlow, including `mf_internal
 - Include the full final day in calendar ranges on subdaily data, down to the last fractional second supported by the source (with [@akuttig-block](https://github.com/akuttig-block))
 - Prevent double counting when a time spine fills missing values for overlapping time groups, such as weeks that span two months
 - Apply filters on cumulative metric inputs to transactions before calculating running totals, including filters on joined dimensions. Dimensions with a validity window still use the reported date (with [@davidcelekli](https://github.com/davidcelekli))
+- Look up dimensions with a validity window by the reported date when a running total is grouped by the name of its date, such as `order__ordered_at`, and not only by `metric_time`. Totals missed earlier transactions, and queries with an input filter failed
 - Apply filters on base and conversion inputs before matching events so conversion rates reflect only qualifying events
 - Return the running total at the end of the last selected day when an all-time cumulative metric is filtered by time without a time group, instead of adding the daily running totals together (with [@venusG](https://github.com/venusG))
 - Include earlier transactions in rolling, month-to-date and all-time totals when a date range is grouped by the metric’s named aggregation date

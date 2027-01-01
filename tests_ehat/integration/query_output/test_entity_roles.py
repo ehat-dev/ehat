@@ -7,6 +7,7 @@ from typing import Optional, Sequence, Tuple
 
 import pytest
 from ehat_semantics.errors.error_classes import InvalidQueryException
+from ehat_semantics.naming.linkable_spec_name import StructuredLinkableSpecName
 from ehat_semantics.test_helpers.config_helpers import EhatTestConfiguration
 
 from ehat.engine.ehat_engine import (
@@ -419,6 +420,24 @@ def test_list_group_bys_is_sorted_by_role(sql_client: SqlClient, source_schema_w
         ]
         if "buyer" not in names or names != sorted(names):
             pytest.fail(f"With {order_by}, got {names}")
+
+
+@pytest.mark.parametrize(
+    "name, expected_result",
+    (
+        pytest.param("buyer__country", True, id="role"),
+        pytest.param("user__country", True, id="entity"),
+        pytest.param("order__ds__month", True, id="time_dimension"),
+        pytest.param("buyer", True, id="role_itself"),
+        # The companies have that dimension, but the buyer is a user.
+        pytest.param("buyer__company_name", False, id="dimension_of_another_entity"),
+        pytest.param("guest__country", False, id="unknown_role"),
+    ),
+)
+def test_group_by_exists(entity_role_engine: EhatEngine, name: str, expected_result: bool) -> None:  # noqa: D103
+    result = entity_role_engine.group_by_exists(StructuredLinkableSpecName.from_name(name, custom_granularity_names=()))
+    if result != expected_result:
+        pytest.fail(f"Got {result} for {name}")
 
 
 def test_same_role_for_different_entities(sql_client: SqlClient, source_schema_with_tables: str) -> None:
