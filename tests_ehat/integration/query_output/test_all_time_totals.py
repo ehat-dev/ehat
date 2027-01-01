@@ -173,7 +173,8 @@ def _query(
 def test_total_by_shop(engine: EhatEngine) -> None:
     """A total stays the same on days without orders, and doesn't include the orders without a time."""
     rows, sql = _query(engine, ("revenue_so_far",), ("metric_time__day", _SHOP))
-    totals_by_day = [f"{str(day)[8:10]} {shop} {total}" for day, shop, total in rows]
+    # Some databases return 15.0 and others 15.
+    totals_by_day = [f"{str(day)[8:10]} {shop} {str(total).removesuffix('.0')}" for day, shop, total in rows]
     expected = [
         "02 north 15",
         *("03 None 3", "03 north 15", "03 south None"),
