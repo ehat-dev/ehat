@@ -41,7 +41,9 @@ from ehat.sql.render.snowflake import SnowflakeSqlPlanRenderer
 from ehat.sql.render.sql_plan_renderer import DefaultSqlPlanRenderer
 from tests_ehat.integration.query_output.test_exists_dimensions import fail_if_an_optimizer_fails  # noqa: F401
 from tests_ehat.integration.query_output.test_exists_filters import _check_rows, _Row
+from tests_ehat.integration.query_output.test_exists_filters_with_roles import _YAML as ROLES_YAML
 from tests_ehat.integration.query_output.test_exists_filters_with_roles import _create_engine
+from tests_ehat.integration.query_output.test_exists_filters_with_roles import engine as engine_with_roles  # noqa: F401
 
 logger = logging.getLogger(__name__)
 
@@ -592,6 +594,24 @@ def test_invalid_definitions(sql_client: SqlClient, schema: str, old: str, new: 
     parts = message.split(" ... ")
     if any(part not in str(exception_info.value) for part in parts):
         pytest.fail(f"Expected {parts} in {exception_info.value}")
+
+
+def test_models_with_roles(engine_with_roles: EhatEngine, sql_client: SqlClient, schema: str) -> None:  # noqa: F811
+    """User 1 invited users 2 and 3, and has two notes. User 2 bought from user 1, and user 3 from user 2."""
+    first_dimension = "    - {name: balance_group,"
+    for expr, expected_values in (
+        ("MAX_BY(user__invited_users.user, user)", (3, None, None)),
+        ("MIN_BY(user__invited_users.user, user)", (2, None, None)),
+        ("MAX_BY(inviter__notes.note, note)", (None, 2, 2)),
+        ("MAX_BY(user__purchases.item, sale)", (None, "book", "lamp")),
+        ("MAX_BY(user__purchases.seller__balance_group, sale)", (None, "low", "low")),
+    ):
+        yaml = ROLES_YAML.replace(
+            first_dimension, f'    - {{name: picked, type: categorical, expr: "{expr}"}}\n{first_dimension}'
+        )
+        expected_rows = tuple(zip((1, 2, 3), expected_values, (10, 20, 40), strict=True))
+        engine = _create_engine(yaml, sql_client, schema)
+        _check_rows(engine, sql_client, ("balance",), (), expected_rows, ("user", "user__picked"))
 
 
 def test_use_in_filter(engine: EhatEngine) -> None:
