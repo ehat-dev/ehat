@@ -5,7 +5,11 @@ import re
 from dataclasses import dataclass
 from typing import List, Optional, Sequence, Tuple
 
-from ehat_semantic_interfaces.call_parameter_sets import ExistsCallParameterSet, InvalidExistsException
+from ehat_semantic_interfaces.call_parameter_sets import (
+    EachCallParameterSet,
+    ExistsCallParameterSet,
+    InvalidExistsException,
+)
 from ehat_semantic_interfaces.naming.keywords import DUNDER
 from ehat_semantic_interfaces.parsing.where_filter.parameter_set_factory import ParameterSetFactory
 
@@ -38,6 +42,11 @@ _TOKEN = re.compile(
 
 # The text between the parentheses, e.g. `order__tags WHERE tag_name = 'gift'` -> `order__tags`, ` tag_name = 'gift'`.
 _EXISTS_BODY = re.compile(r"\s*([A-Za-z_]\w*)\s*(?:\bWHERE\b(.*))?", re.IGNORECASE | re.DOTALL)
+
+# The same for a group-by, e.g. `EACH(` and `order__tags.tag_name WHERE weight > 2` -> `order__tags`, `tag_name`,
+# ` weight > 2`.
+_EACH_START = re.compile(r"\s*EACH\s*\(", re.IGNORECASE)
+_EACH_BODY = re.compile(r"\s*([A-Za-z_]\w*)\s*\.\s*([A-Za-z_]\w*)\s*(?:\bWHERE\b(.*))?", re.IGNORECASE | re.DOTALL)
 
 
 @dataclass(frozen=True)
@@ -103,8 +112,8 @@ def _check_quotes(token: re.Match[str]) -> None:
         token.lastgroup == "text" and re.search(r"(?<!\\)(?:\\\\)*\\'$", token[0]) is not None
     ):
         raise InvalidExistsException(
-            "Can't find the end of a text in a filter with EXISTS. Write a quote in a text as two quotes: 'it''s'. A text "
-            "can't end with a single backslash."
+            "Can't find the end of a text in EXISTS or EACH. Write a quote in a text as two quotes: 'it''s'. A text can't "
+            "end with a single backslash."
         )
 
 
@@ -118,7 +127,7 @@ def _find_closing_parenthesis(where_sql_template: str, position: int) -> int:
             open_count -= 1
             if open_count == 0:
                 return token.start()
-    raise InvalidExistsException("An EXISTS( in the filter has no closing parenthesis.")
+    raise InvalidExistsException("An EXISTS( or EACH( has no closing parenthesis.")
 
 
 def _parse_body(body: str) -> Optional[ExistsCallParameterSet]:
@@ -132,24 +141,52 @@ def _parse_body(body: str) -> Optional[ExistsCallParameterSet]:
         )
 
     path, condition = match[1].lower(), match[2]
+    return _create_call("EXISTS", f"EXISTS({path}", path, condition)
+
+
+def parse_each(group_by_item: str) -> Optional[EachCallParameterSet]:
+    """Parse e.g. `EACH(order__tags.tag_name WHERE weight > 2)`. Returns `None` if the item is something else."""
+    start = _EACH_START.match(group_by_item)
+    if start is None:
+        for exists_call in ExistsTemplate.parse(group_by_item).calls:
+            raise InvalidExistsException(
+                f"EXISTS is for a filter. In a group-by, write EACH({exists_call.path}. ...) with a field of "
+                f"`{exists_call.path}`."
+            )
+        return None
+    body_end = _find_closing_parenthesis(group_by_item, start.end())
+    match = _EACH_BODY.fullmatch(group_by_item[start.end() : body_end])
+    if match is None or group_by_item[body_end + 1 :].strip():
+        raise InvalidExistsException(
+            f"Can't read {group_by_item.strip()}. Write EACH(order__tags.tag_name), or "
+            f"EACH(order__tags.tag_name WHERE weight > 2)."
+        )
+    path, field_name, condition = match[1].lower(), match[2].lower(), match[3]
+    return EachCallParameterSet(
+        rows=_create_call("EACH", f"EACH({path}.{field_name}", path, condition), field_name=field_name
+    )
+
+
+def _create_call(keyword: str, start: str, path: str, condition: Optional[str]) -> ExistsCallParameterSet:
+    """Check the parts of a call. `start` is what was written before the condition, for the messages."""
     entity_name, separator, collection_name = path.rpartition(DUNDER)
     if not (entity_name and separator and collection_name):
         raise InvalidExistsException(
-            f"EXISTS({path}) needs the entity that has the rows, such as `order__tags` for the tags of an order."
+            f"{start}) needs the entity that has the rows, such as `order__tags` for the tags of an order."
         )
     if condition is not None:
         if not condition.strip():
-            raise InvalidExistsException(f"EXISTS({path} WHERE) needs a condition after WHERE.")
+            raise InvalidExistsException(f"{start} WHERE) needs a condition after WHERE.")
         for token in _TOKEN.finditer(condition):
             if token.lastgroup == "braces_open":
                 raise InvalidExistsException(
-                    f"Write the fields of `{path}` in EXISTS by their name, without braces: "
-                    f"EXISTS({path} WHERE tag_name = 'gift'). Conditions on anything else go outside of EXISTS."
+                    f"Write the fields of `{path}` in {keyword} by their name, without braces: "
+                    f"{start} WHERE tag_name = 'gift'). Conditions on anything else go outside of {keyword}."
                 )
             if token.lastgroup == "exists":
-                raise InvalidExistsException(f"EXISTS({path} WHERE ...) can't have another EXISTS in the condition.")
+                raise InvalidExistsException(f"{start} WHERE ...) can't have another EXISTS in the condition.")
             if token.lastgroup == "comment":
-                raise InvalidExistsException(f"EXISTS({path} WHERE ...) can't have a comment in the condition.")
+                raise InvalidExistsException(f"{start} WHERE ...) can't have a comment in the condition.")
 
     return ExistsCallParameterSet(
         entity=ParameterSetFactory.create_entity(entity_name),

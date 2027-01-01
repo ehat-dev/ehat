@@ -26,6 +26,7 @@ from ehat.dataflow.nodes.join_conversion_events import JoinConversionEventsNode
 from ehat.dataflow.nodes.join_over_time import JoinOverTimeRangeNode
 from ehat.dataflow.nodes.join_to_base import JoinOnEntitiesNode
 from ehat.dataflow.nodes.join_to_custom_granularity import JoinToCustomGranularityNode
+from ehat.dataflow.nodes.join_to_each import JoinToEachNode
 from ehat.dataflow.nodes.join_to_time_spine import JoinToTimeSpineNode
 from ehat.dataflow.nodes.metric_time_transform import MetricTimeDimensionTransformNode
 from ehat.dataflow.nodes.min_max import MinMaxNode
@@ -142,11 +143,10 @@ class DataflowNodeToSqlCteVisitor(DataflowNodeToSqlSubqueryVisitor):
 
         cte_alias = f"{node.node_id.id_str}_{StaticIdPrefix.CTE.value}"
 
-        if cte_alias in set(node.cte_alias for node in self.generated_cte_nodes()):
-            raise ValueError(
-                f"{cte_alias=} is a duplicate of one that already exists. "
-                f"This implies a bug that is generating a CTE for the same dataflow plan node multiple times."
-            )
+        # The IDs start again for each query, so a node that was cached in an earlier query can have the ID of a new node.
+        previous_cte_aliases = {cte_node.cte_alias for cte_node in self.generated_cte_nodes()}
+        if cte_alias in previous_cte_aliases:
+            cte_alias = f"{cte_alias}_{len(previous_cte_aliases)}"
 
         cte_source = SqlCteNode.create(
             select_statement=select_from_subquery_dataset.sql_node,
@@ -311,6 +311,12 @@ class DataflowNodeToSqlCteVisitor(DataflowNodeToSqlSubqueryVisitor):
             node=node,
             node_to_select_subquery_function=super().visit_join_to_custom_granularity_node,
             use_column_orderer=False,
+        )
+
+    @override
+    def visit_join_to_each_node(self, node: JoinToEachNode) -> SqlDataSet:
+        return self._default_handler(
+            node=node, node_to_select_subquery_function=super().visit_join_to_each_node, use_column_orderer=False
         )
 
     @override

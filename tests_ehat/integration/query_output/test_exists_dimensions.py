@@ -149,6 +149,7 @@ metric:
 )
 
 _IS_GIFT = "{{ Dimension('order__is_gift') }}"
+_TAG = "EACH(order__tags.tag_name)"
 _DAYS_1_AND_2 = "{{ TimeDimension('metric_time', 'day') }} BETWEEN '2020-01-01' AND '2020-01-02'"
 _IS_ORDER_1_OR_2 = "{{ Dimension('order__is_order_1_or_2') }}"
 
@@ -157,7 +158,7 @@ _IS_ORDER_1_OR_2 = "{{ Dimension('order__is_order_1_or_2') }}"
 def fail_if_an_optimizer_fails(caplog: pytest.LogCaptureFixture) -> Iterator[None]:
     """If an optimizer raises an exception, the engine logs it and uses SQL with fewer optimizations instead."""
     yield
-    if any("Got an exception while generating the SQL plan" in x.getMessage() for x in caplog.get_records("call")):
+    if any("Got an exception" in x.getMessage() for x in caplog.get_records("call")):
         pytest.fail("An optimizer failed")
 
 
@@ -277,6 +278,73 @@ def engine_with_missing_rows(engine: EhatEngine, it_helpers: IntegrationTestHelp
             ("order__status", "order__is_gift"),
             (),
             (("open", True, 12, 30), ("open", False, 11, 80), ("closed", False, None, 200), (None, False, 13, None)),
+        ),
+        # `EACH` with a field that is defined with an `EXISTS`. The review of c2 is for both of its orders.
+        (("reviews",), ("EACH(customer__orders.is_gift)",), (), ((True, 1), (False, 1))),
+        (
+            ("reviews",),
+            ("EACH(customer__orders.kind)",),
+            (),
+            (("large gift", 1), ("closed", 1), ("no tags (EXISTS(order__tags))", 1)),
+        ),
+        # Order 5 has a tag without a label, which isn't popular. Order 4 has no tags.
+        (("revenue",), ("EACH(order__tags.label__is_popular)",), (), ((False, 190), (True, 60), (None, 80))),
+        # The same in the condition. c1 only has gift orders, and c2 has none.
+        (("reviews",), ("EACH(customer__orders.status WHERE is_gift)",), (), (("open", 1), (None, 1))),
+        (
+            ("reviews",),
+            ("EACH(customer__orders.status WHERE NOT is_gift)",),
+            (),
+            (("closed", 1), ("open", 1), (None, 1)),
+        ),
+        # Both ways to group by tags. Only the groups of `EACH` overlap.
+        (
+            ("gift_dimension_revenue", "revenue", "orders"),
+            ("order__is_gift", _TAG),
+            (),
+            (
+                *((True, "gift", 30, 30, 2), (True, "sale", 20, 20, 1)),
+                *((False, "sale", None, 40, 1), (False, None, None, 240, 2)),
+            ),
+        ),
+        (("revenue",), (_TAG,), (_IS_GIFT,), (("gift", 30), ("sale", 20))),
+        (
+            ("review_rate",),
+            ("order__is_gift", _TAG),
+            (),
+            ((True, "gift", 1 / 2), (True, "sale", 1), (False, "sale", None), (False, None, 1 / 2)),
+        ),
+        (
+            ("item_amount",),
+            ("order__is_gift", _TAG),
+            (),
+            ((True, "gift", 12), (False, None, 24)),
+        ),
+        # The item without an order isn't a gift and has no tags. Its amount is next to the revenue of orders 4 and 5.
+        (
+            ("item_amount", "revenue"),
+            ("order__is_gift", _TAG),
+            (),
+            ((True, "gift", 12, 30), (True, "sale", None, 20), (False, "sale", None, 40), (False, None, 24, 240)),
+        ),
+        (("item_amount",), (_TAG,), (f"NOT {_IS_GIFT}",), ((None, 24),)),
+        # A filled date has no value for both.
+        (
+            ("daily_item_amount",),
+            ("metric_time__day", "order__is_gift", _TAG),
+            (_DAYS_1_AND_2,),
+            ((_DAY_1, True, "gift", 12), (_DAY_1, False, None, 24), (_DAY_2, None, None, 0)),
+        ),
+        # Two `EACH`. The dimension that also uses the status is empty without an order.
+        (
+            ("item_amount",),
+            ("order__is_gift", _TAG, "EACH(order__tags.weight)", "EACH(order__customer__reviews.review)"),
+            (),
+            (
+                *((True, "gift", weight, 1, 12) for weight in (1, 3, 5)),
+                (False, None, None, 2, 11),
+                (False, None, None, None, 13),
+            ),
         ),
         # Without metrics.
         ((), ("order__is_gift", "order__status"), (), ((True, "open"), (False, "open"), (False, "closed"))),
@@ -575,6 +643,9 @@ def test_invalid_definitions(it_helpers: IntegrationTestHelpers, old: str, new: 
         (("revenue",), ("customer__has_gift",), (), {"orders", "order_tags", "customers"}),
         (("revenue",), (), ("EXISTS(customer__orders WHERE is_gift)",), {"orders", "order_tags"}),
         (("gift_dimension_revenue",), (), (), {"orders", "order_tags"}),
+        (("reviews",), ("EACH(customer__orders.is_gift)",), (), {"reviews", "orders", "order_tags"}),
+        (("reviews",), ("EACH(customer__orders.status WHERE is_gift)",), (), {"reviews", "orders", "order_tags"}),
+        (("reviews",), ("EACH(customer__orders.status)",), (), {"reviews", "orders"}),
         (("revenue",), ("order__status",), (), {"orders"}),
     ),
 )
@@ -585,12 +656,17 @@ def test_queried_models(
     where: Sequence[str],
     expected_models: set[str],
 ) -> None:
-    """The models that are read for the definition are included."""
-    models = engine._query_parser.parse_and_validate_query(
+    """The models that are read for the definition are included. The plan only has them for `EACH`."""
+    query_models = engine._query_parser.parse_and_validate_query(
         metric_names=metric_names, group_by_names=group_by_names, where_constraint_strs=where
     ).queried_semantic_models
-    if {model.semantic_model_name for model in models} != expected_models:
-        pytest.fail(f"Expected {expected_models}, got {models}")
+    plan_models = engine.explain(
+        EhatQueryRequest.create(metric_names=metric_names, group_by_names=group_by_names, where_constraints=where)
+    ).dataflow_plan.source_semantic_models
+    has_each = any(name.startswith("EACH(") for name in group_by_names)
+    for models in (query_models, plan_models) if has_each else (query_models,):
+        if {model.semantic_model_name for model in models} != expected_models:
+            pytest.fail(f"Expected {expected_models}, got {models}")
 
 
 def test_listed_dimension(engine: EhatEngine) -> None:

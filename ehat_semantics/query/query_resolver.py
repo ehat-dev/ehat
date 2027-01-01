@@ -6,13 +6,14 @@ import time
 from collections import defaultdict
 from collections.abc import Set
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, Hashable, List, Optional, Sequence, Tuple
 
 from ehat_semantics.errors.error_classes import InvalidManifestException
 from ehat_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 from ehat_semantics.model.semantic_model_derivation import SemanticModelDerivation
 from ehat_semantics.model.semantics.linkable_element_set_base import BaseGroupByItemSet
 from ehat_semantics.naming.metric_scheme import MetricNamingScheme
+from ehat_semantics.query.group_by_item.each_resolver import EachResolver
 from ehat_semantics.query.group_by_item.filter_spec_resolution.filter_pattern_factory import (
     WhereFilterPatternFactory,
 )
@@ -29,6 +30,7 @@ from ehat_semantics.query.group_by_item.resolution_dag.resolution_nodes.query_re
     QueryGroupByItemResolutionNode,
 )
 from ehat_semantics.query.group_by_item.resolution_path import EhatQueryResolutionPath
+from ehat_semantics.query.issues.group_by_item_resolver.collection_issue import CollectionIssue
 from ehat_semantics.query.issues.issues_base import (
     EhatQueryResolutionIssueSet,
 )
@@ -63,6 +65,7 @@ from ehat_semantics.query.validation_rules.unique_column_names import UniqueOutp
 from ehat_semantics.semantic_graph.attribute_resolution.group_by_item_set import (
     GroupByItemSet,
 )
+from ehat_semantics.specs.each_group_by import EachGroupBy
 from ehat_semantics.specs.instance_spec import InstanceSpec, LinkableInstanceSpec
 from ehat_semantics.specs.metric_spec import MetricSpec
 from ehat_semantics.specs.order_by_spec import OrderBySpec
@@ -75,6 +78,7 @@ from ehat_semantics.toolkit.ehat_logging.pretty_print import ehat_pformat
 from ehat_semantics.toolkit.performance_helpers import ehat_log_duration
 from ehat_semantics.toolkit.syntactic_sugar import ehat_first_item
 
+from ehat_semantic_interfaces.call_parameter_sets import EachCallParameterSet
 from ehat_semantic_interfaces.references import MetricReference, SemanticModelReference
 
 logger = logging.getLogger(__name__)
@@ -128,6 +132,8 @@ class ResolveGroupByItemsResult:
     group_by_item_specs: Tuple[LinkableInstanceSpec, ...]
     input_to_issue_set_mapping: InputToIssueSetMapping
     linkable_element_set: BaseGroupByItemSet
+    # Describes the items in the specs that are from an `EACH(...)`.
+    each_group_bys: Tuple[EachGroupBy, ...]
 
 
 @dataclass(frozen=True)
@@ -281,8 +287,60 @@ class EhatQueryResolver:
         input_to_issue_set_mapping_items: List[InputToIssueSetMappingItem] = []
         group_by_item_specs: List[LinkableInstanceSpec] = []
         linkable_element_sets: List[BaseGroupByItemSet] = []
+        each_column_names = EachCallParameterSet.get_column_names(
+            tuple(
+                group_by_item_input.each_call
+                for group_by_item_input in group_by_item_inputs
+                if group_by_item_input.each_call is not None
+            )
+        )
+        # By what's the same for fields of the same rows, e.g. `EACH(order__tags.tag_name)` and `EACH(order__tags.color)`.
+        rows_key_to_each: Dict[Hashable, Tuple[EachCallParameterSet, EachGroupBy]] = {}
 
         for group_by_item_input in group_by_item_inputs:
+            each_call = group_by_item_input.each_call
+            if each_call is not None:
+                each_resolution = EachResolver(self._manifest_lookup, resolution_dag).resolve(
+                    call=each_call,
+                    column_name=each_column_names[each_call],
+                    entity_pattern=group_by_item_input.spec_pattern,
+                )
+                if each_resolution.issue_set.has_issues:
+                    input_to_issue_set_mapping_items.append(
+                        InputToIssueSetMappingItem(
+                            resolver_input=group_by_item_input, issue_set=each_resolution.issue_set
+                        )
+                    )
+                elif each_resolution.each is not None:
+                    each = each_resolution.each
+                    rows = each.rows
+                    rows_key = (
+                        rows.row_entity,
+                        rows.model_reference,
+                        rows.entity_reference,
+                        each_call.rows.simplified_condition,
+                    )
+                    other_call, each_with_same_rows = rows_key_to_each.get(rows_key, (each_call, None))
+                    if other_call.rows.condition != each_call.rows.condition:
+                        issue = CollectionIssue.create(
+                            description=f"The conditions in {other_call.text} and {each_call.text} only differ in spaces, or "
+                            f"in upper and lower case. Write them the same way.",
+                            query_resolution_path=EhatQueryResolutionPath.from_path_item(resolution_dag.sink_node),
+                        )
+                        input_to_issue_set_mapping_items.append(
+                            InputToIssueSetMappingItem(
+                                resolver_input=group_by_item_input,
+                                issue_set=EhatQueryResolutionIssueSet.from_issue(issue),
+                            )
+                        )
+                    rows_key_to_each[rows_key] = (
+                        each_call,
+                        each if each_with_same_rows is None else each_with_same_rows.with_fields_of(each),
+                    )
+                    group_by_item_specs.extend(each.specs)
+                    linkable_element_sets.append(each_resolution.entity_resolution.linkable_element_set)
+                continue
+
             resolution = EhatQueryResolver._resolve_group_by_item_input(
                 group_by_item_resolver=group_by_item_resolver,
                 group_by_item_input=group_by_item_input,
@@ -306,6 +364,7 @@ class EhatQueryResolver:
             group_by_item_specs=tuple(group_by_item_specs),
             input_to_issue_set_mapping=InputToIssueSetMapping(tuple(input_to_issue_set_mapping_items)),
             linkable_element_set=linkable_element_set,
+            each_group_bys=tuple(each for _, each in rows_key_to_each.values()),
         )
 
     @staticmethod
@@ -646,6 +705,9 @@ class EhatQueryResolver:
         semantic_models_in_group_by_items = set(
             resolve_group_by_item_result.linkable_element_set.derived_from_semantic_models
         )
+        each_group_bys = resolve_group_by_item_result.each_group_bys
+        for each in each_group_bys:
+            semantic_models_in_group_by_items.update(each.rows.model_references)
         semantic_models_in_filters = set(
             itertools.chain.from_iterable(
                 filter_spec_resolution.resolved_group_by_item_set.derived_from_semantic_models
@@ -659,7 +721,7 @@ class EhatQueryResolver:
         )
         simple_metric_semantic_models = self._get_models_for_simple_metrics(resolution_dag)
         semantic_models_in_exists_dimensions = self._get_models_for_exists_dimensions(
-            resolve_group_by_item_result.linkable_element_set, filter_spec_lookup
+            resolve_group_by_item_result.linkable_element_set, each_group_bys, filter_spec_lookup
         )
 
         queried_semantic_models = set.union(
@@ -693,6 +755,7 @@ class EhatQueryResolver:
                 dimension_specs=linkable_spec_set.dimension_specs,
                 entity_specs=linkable_spec_set.entity_specs,
                 time_dimension_specs=linkable_spec_set.time_dimension_specs,
+                each_group_bys=each_group_bys,
                 order_by_specs=tuple(order_by_specs),
                 limit=limit_input.limit,
                 filter_intersection=query_level_filter_input.where_filter_intersection,
@@ -711,7 +774,10 @@ class EhatQueryResolver:
         )
 
     def _get_models_for_exists_dimensions(
-        self, group_by_item_set: BaseGroupByItemSet, filter_spec_lookup: FilterSpecResolutionLookUp
+        self,
+        group_by_item_set: BaseGroupByItemSet,
+        each_group_bys: Sequence[EachGroupBy],
+        filter_spec_lookup: FilterSpecResolutionLookUp,
     ) -> Set[SemanticModelReference]:
         """Return the models that are read for the dimensions in the query that are defined with an `EXISTS`."""
         elements = {
@@ -725,8 +791,11 @@ class EhatQueryResolver:
         }
         elements.update(
             (field.model_reference, field.element_name)
-            for resolution in filter_spec_lookup.exists_resolutions
-            for field in resolution.match.fields
+            for exists_match in (
+                *(resolution.match for resolution in filter_spec_lookup.exists_resolutions),
+                *(each.rows for each in each_group_bys),
+            )
+            for field in exists_match.fields
         )
         return set(
             itertools.chain.from_iterable(

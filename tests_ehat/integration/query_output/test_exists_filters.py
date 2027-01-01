@@ -736,6 +736,33 @@ def test_rendered_match(engine: EhatEngine, renderer: DefaultSqlPlanRenderer, le
         pytest.fail(f"Expected a quoted name in the condition in\n{sql}")
 
 
+def test_nodes_from_an_earlier_query(
+    engine: EhatEngine, it_helpers: IntegrationTestHelpers, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The plan of the second query has a node of the first one, with the same ID as a new node. Each needs its own CTE.
+
+    Here, one has the orders of the first day and the other one also has later orders.
+    """
+    for metric_names in (("gift_share", "revenue_last_2_days"), ("review_rate", "sale_review_rate")):
+        result = engine.explain(
+            EhatQueryRequest.create(
+                metric_names=metric_names,
+                group_by_names=("metric_time__day",),
+                where_constraints=(_IS_GIFT,),
+                time_constraint_start=_DAY_1,
+                time_constraint_end=_DAY_1,
+                sql_optimization_level=SqlOptimizationLevel.O5,
+                dataflow_plan_optimizations=frozenset(),
+            )
+        )
+    # The engine would log the exception and use SQL with fewer optimizations instead.
+    if any("Got an exception" in record.getMessage() for record in caplog.records):
+        pytest.fail("An optimizer failed")
+    rows = it_helpers.sql_client.query(result.sql_statement.sql).rows
+    if _sorted_rows(rows) != [(_DAY_1, None, None)]:
+        pytest.fail(f"Unexpected {rows} from\n{result.sql_statement.sql}")
+
+
 def test_queried_models(engine: EhatEngine) -> None:
     """The query and its dataflow plan include the models that are only read for the filter."""
     where = "EXISTS(order__tags WHERE label__label_group = 'promo')"
@@ -781,12 +808,18 @@ def test_listed_collections(engine: EhatEngine) -> None:
         "customer__reviews": {"reviewed_at", "review"},
     }:
         pytest.fail(f"Unexpected collections: {path_to_fields}")
-    if any("tag" in str(item) for item in engine.list_group_bys(metric_names=["orders"])):
-        pytest.fail("Collections must not be listed as a group-by")
+    group_bys = engine.list_group_bys(metric_names=["orders"])
+    if any("tag" in str(group_by) and not group_by.groups_can_overlap for group_by in group_bys):
+        pytest.fail("Collections must not be listed as a normal group-by")
 
     # Reviews don't have an order.
     common_paths = {collection.dunder_name for collection in engine.list_collections(["orders", "reviews"])}
     if common_paths != {"customer__orders", "customer__reviews"}:
+        pytest.fail(f"Unexpected collections: {common_paths}")
+
+    # Only some of the metrics have `customer`. All of them have `order__customer`.
+    common_paths = {collection.dunder_name for collection in engine.list_collections(["orders", "tag_count"])}
+    if common_paths != {"order__tags", "order__order_notes", "order__customer__orders", "order__customer__reviews"}:
         pytest.fail(f"Unexpected collections: {common_paths}")
 
     for collection in engine.list_collections(["orders"]):
