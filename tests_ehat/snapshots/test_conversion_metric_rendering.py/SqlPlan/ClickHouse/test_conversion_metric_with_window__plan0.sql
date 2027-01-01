@@ -14,8 +14,8 @@ FROM (
   FROM (
     SELECT
       COALESCE(subq_5.metric_time__day, subq_17.metric_time__day) AS metric_time__day
-      , MAX(subq_5.__visits) AS __visits
-      , MAX(subq_17.__buys) AS __buys
+      , subq_5.__visits AS __visits
+      , subq_17.__buys AS __buys
     FROM (
       SELECT
         subq_4.metric_time__day
@@ -437,8 +437,6 @@ FROM (
     ) subq_17
     ON
       subq_5.metric_time__day = subq_17.metric_time__day
-    GROUP BY
-      COALESCE(subq_5.metric_time__day, subq_17.metric_time__day)
   ) subq_18
 ) subq_19
 SETTINGS join_use_nulls = 1

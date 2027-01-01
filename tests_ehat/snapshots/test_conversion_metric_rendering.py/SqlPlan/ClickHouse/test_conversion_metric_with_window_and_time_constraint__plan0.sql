@@ -17,8 +17,8 @@ FROM (
     SELECT
       COALESCE(subq_8.metric_time__day, subq_22.metric_time__day) AS metric_time__day
       , COALESCE(subq_8.visit__referrer_id, subq_22.visit__referrer_id) AS visit__referrer_id
-      , MAX(subq_8.__visits) AS __visits
-      , MAX(subq_22.__buys) AS __buys
+      , subq_8.__visits AS __visits
+      , subq_22.__buys AS __buys
     FROM (
       SELECT
         subq_7.metric_time__day
@@ -572,9 +572,6 @@ FROM (
       ) AND (
         subq_8.metric_time__day = subq_22.metric_time__day
       )
-    GROUP BY
-      COALESCE(subq_8.metric_time__day, subq_22.metric_time__day)
-      , COALESCE(subq_8.visit__referrer_id, subq_22.visit__referrer_id)
   ) subq_23
 ) subq_24
 SETTINGS join_use_nulls = 1

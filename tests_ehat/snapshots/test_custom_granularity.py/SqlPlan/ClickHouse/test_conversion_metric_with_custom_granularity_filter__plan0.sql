@@ -12,8 +12,8 @@ FROM (
   FROM (
     SELECT
       COALESCE(subq_6.metric_time__alien_day, subq_19.metric_time__alien_day) AS metric_time__alien_day
-      , MAX(subq_6.__visits) AS __visits
-      , MAX(subq_19.__buys) AS __buys
+      , subq_6.__visits AS __visits
+      , subq_19.__buys AS __buys
     FROM (
       SELECT
         subq_5.metric_time__alien_day
@@ -457,8 +457,6 @@ FROM (
     ) subq_19
     ON
       subq_6.metric_time__alien_day = subq_19.metric_time__alien_day
-    GROUP BY
-      COALESCE(subq_6.metric_time__alien_day, subq_19.metric_time__alien_day)
   ) subq_20
 ) subq_21
 SETTINGS join_use_nulls = 1

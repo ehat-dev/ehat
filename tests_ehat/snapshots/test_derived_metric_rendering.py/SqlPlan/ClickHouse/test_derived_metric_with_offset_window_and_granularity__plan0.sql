@@ -12,8 +12,8 @@ FROM (
   FROM (
     SELECT
       COALESCE(subq_5.metric_time__quarter, subq_15.metric_time__quarter) AS metric_time__quarter
-      , MAX(subq_5.bookings) AS bookings
-      , MAX(subq_15.bookings_2_weeks_ago) AS bookings_2_weeks_ago
+      , subq_5.bookings AS bookings
+      , subq_15.bookings_2_weeks_ago AS bookings_2_weeks_ago
     FROM (
       SELECT
         subq_4.metric_time__quarter
@@ -635,8 +635,6 @@ FROM (
     ) subq_15
     ON
       subq_5.metric_time__quarter = subq_15.metric_time__quarter
-    GROUP BY
-      COALESCE(subq_5.metric_time__quarter, subq_15.metric_time__quarter)
   ) subq_16
 ) subq_17
 SETTINGS join_use_nulls = 1

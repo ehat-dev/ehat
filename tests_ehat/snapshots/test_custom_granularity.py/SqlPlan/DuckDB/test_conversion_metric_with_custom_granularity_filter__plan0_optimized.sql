@@ -108,22 +108,11 @@ WITH fct_visits_rows AS (
     metric_time__alien_day
 )
 
-, visits_and_more_by_alien_day AS (
-  -- Combine Aggregated Outputs
-  SELECT
-    COALESCE(visits_by_alien_day.metric_time__alien_day, fct_buys_with_fct_visits_by_alien_day.metric_time__alien_day) AS metric_time__alien_day
-    , MAX(visits_by_alien_day.__visits) AS __visits
-    , MAX(fct_buys_with_fct_visits_by_alien_day.__buys) AS __buys
-  FROM visits_by_alien_day
-  FULL OUTER JOIN
-    fct_buys_with_fct_visits_by_alien_day
-  ON
-    visits_by_alien_day.metric_time__alien_day = fct_buys_with_fct_visits_by_alien_day.metric_time__alien_day
-  GROUP BY
-    COALESCE(visits_by_alien_day.metric_time__alien_day, fct_buys_with_fct_visits_by_alien_day.metric_time__alien_day)
-)
-
 SELECT
-  metric_time__alien_day
-  , CAST(__buys AS DOUBLE) / CAST(NULLIF(__visits, 0) AS DOUBLE) AS visit_buy_conversion_rate_7days
-FROM visits_and_more_by_alien_day
+  COALESCE(visits_by_alien_day.metric_time__alien_day, fct_buys_with_fct_visits_by_alien_day.metric_time__alien_day) AS metric_time__alien_day
+  , CAST(fct_buys_with_fct_visits_by_alien_day.__buys AS DOUBLE) / CAST(NULLIF(visits_by_alien_day.__visits, 0) AS DOUBLE) AS visit_buy_conversion_rate_7days
+FROM visits_by_alien_day
+FULL OUTER JOIN
+  fct_buys_with_fct_visits_by_alien_day
+ON
+  visits_by_alien_day.metric_time__alien_day = fct_buys_with_fct_visits_by_alien_day.metric_time__alien_day

@@ -15,8 +15,8 @@ FROM (
     -- Combine Aggregated Outputs
     SELECT
       COALESCE(subq_10.booking__ds__day, subq_15.booking__ds__day) AS booking__ds__day
-      , MAX(subq_10.booking_value) AS booking_value
-      , MAX(subq_15.bookers) AS bookers
+      , subq_10.booking_value AS booking_value
+      , subq_15.bookers AS bookers
     FROM (
       -- Compute Metrics via Expressions
       SELECT
@@ -548,7 +548,5 @@ FROM (
     ) subq_15
     ON
       subq_10.booking__ds__day = subq_15.booking__ds__day
-    GROUP BY
-      booking__ds__day
   ) subq_16
 ) subq_17

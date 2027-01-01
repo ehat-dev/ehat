@@ -42,15 +42,13 @@ WITH bookings_by_day AS (
 , month_start_bookings_and_more_by_day AS (
   SELECT
     COALESCE(month_start_bookings_by_day.metric_time__day, bookings_1_month_ago_by_day.metric_time__day) AS metric_time__day
-    , MAX(month_start_bookings_by_day.month_start_bookings) AS month_start_bookings
-    , MAX(bookings_1_month_ago_by_day.bookings_1_month_ago) AS bookings_1_month_ago
+    , month_start_bookings_by_day.month_start_bookings AS month_start_bookings
+    , bookings_1_month_ago_by_day.bookings_1_month_ago AS bookings_1_month_ago
   FROM month_start_bookings_by_day
   FULL OUTER JOIN
     bookings_1_month_ago_by_day
   ON
     month_start_bookings_by_day.metric_time__day = bookings_1_month_ago_by_day.metric_time__day
-  GROUP BY
-    COALESCE(month_start_bookings_by_day.metric_time__day, bookings_1_month_ago_by_day.metric_time__day)
 )
 
 SELECT

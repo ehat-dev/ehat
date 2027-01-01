@@ -23,8 +23,8 @@ FROM (
       COALESCE(subq_10.metric_time__day, subq_15.metric_time__day) AS metric_time__day
       , COALESCE(subq_10.metric_time__month, subq_15.metric_time__month) AS metric_time__month
       , COALESCE(subq_10.metric_time__year, subq_15.metric_time__year) AS metric_time__year
-      , MAX(subq_10.booking_value) AS booking_value
-      , MAX(subq_15.bookers) AS bookers
+      , subq_10.booking_value AS booking_value
+      , subq_15.bookers AS bookers
     FROM (
       -- Compute Metrics via Expressions
       SELECT
@@ -588,9 +588,5 @@ FROM (
       ) AND (
         subq_10.metric_time__year = subq_15.metric_time__year
       )
-    GROUP BY
-      COALESCE(subq_10.metric_time__day, subq_15.metric_time__day)
-      , COALESCE(subq_10.metric_time__month, subq_15.metric_time__month)
-      , COALESCE(subq_10.metric_time__year, subq_15.metric_time__year)
   ) subq_16
 ) subq_17

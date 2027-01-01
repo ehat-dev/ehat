@@ -40,15 +40,13 @@ WITH fct_bookings_rows AS (
   -- Combine Aggregated Outputs
   SELECT
     COALESCE(bookings_by_week.metric_time__week, bookings_at_start_of_month_by_week.metric_time__week) AS metric_time__week
-    , MAX(bookings_by_week.bookings) AS bookings
-    , MAX(bookings_at_start_of_month_by_week.bookings_at_start_of_month) AS bookings_at_start_of_month
+    , bookings_by_week.bookings AS bookings
+    , bookings_at_start_of_month_by_week.bookings_at_start_of_month AS bookings_at_start_of_month
   FROM bookings_by_week
   FULL OUTER JOIN
     bookings_at_start_of_month_by_week
   ON
     bookings_by_week.metric_time__week = bookings_at_start_of_month_by_week.metric_time__week
-  GROUP BY
-    metric_time__week
 )
 
 SELECT

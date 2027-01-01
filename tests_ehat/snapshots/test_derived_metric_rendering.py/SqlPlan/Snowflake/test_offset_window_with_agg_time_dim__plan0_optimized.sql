@@ -29,15 +29,13 @@ WITH bookings_by_day AS (
   -- Combine Aggregated Outputs
   SELECT
     COALESCE(bookings_by_day.booking__ds__day, bookings_2_weeks_ago_by_day.booking__ds__day) AS booking__ds__day
-    , MAX(bookings_by_day.__bookings) AS bookings
-    , MAX(bookings_2_weeks_ago_by_day.bookings_2_weeks_ago) AS bookings_2_weeks_ago
+    , bookings_by_day.__bookings AS bookings
+    , bookings_2_weeks_ago_by_day.bookings_2_weeks_ago AS bookings_2_weeks_ago
   FROM bookings_by_day
   FULL OUTER JOIN
     bookings_2_weeks_ago_by_day
   ON
     bookings_by_day.booking__ds__day = bookings_2_weeks_ago_by_day.booking__ds__day
-  GROUP BY
-    COALESCE(bookings_by_day.booking__ds__day, bookings_2_weeks_ago_by_day.booking__ds__day)
 )
 
 SELECT

@@ -641,8 +641,8 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
             all_source_aliases.append(join_desc.right_source_alias)
             source_alias_set.add(join_desc.right_source_alias)
             joined_node_select = join_desc.right_source.as_select_node
-            # A source with a GROUP BY stays in its subquery, so the alias inside it can't collide.
-            if joined_node_select and not joined_node_select.group_bys:
+            # A source with a GROUP BY or a join stays in its subquery, so the alias inside it can't collide.
+            if joined_node_select and not (joined_node_select.group_bys or joined_node_select.join_descs):
                 all_source_aliases.append(joined_node_select.from_source_alias)
                 source_alias_set.add(joined_node_select.from_source_alias)
 

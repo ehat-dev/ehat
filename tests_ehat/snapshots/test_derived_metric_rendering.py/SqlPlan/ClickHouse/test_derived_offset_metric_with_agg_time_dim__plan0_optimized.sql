@@ -42,15 +42,13 @@ WITH fct_bookings_rows AS (
 , booking_value_and_bookers_by_day AS (
   SELECT
     COALESCE(booking_value_by_day_2.booking__ds__day, bookers_by_day.booking__ds__day) AS booking__ds__day
-    , MAX(booking_value_by_day_2.booking_value) AS booking_value
-    , MAX(bookers_by_day.bookers) AS bookers
+    , booking_value_by_day_2.booking_value AS booking_value
+    , bookers_by_day.bookers AS bookers
   FROM booking_value_by_day_2
   FULL OUTER JOIN
     bookers_by_day
   ON
     booking_value_by_day_2.booking__ds__day = bookers_by_day.booking__ds__day
-  GROUP BY
-    COALESCE(booking_value_by_day_2.booking__ds__day, bookers_by_day.booking__ds__day)
 )
 
 SELECT

@@ -136,6 +136,7 @@ from ehat.plan_conversion.to_sql_plan.intermediate_metric_column_resolver import
 from ehat.plan_conversion.to_sql_plan.output_column_orderer import OutputColumnOrderer
 from ehat.plan_conversion.to_sql_plan.sql_join_builder import ColumnEqualityDescription, SqlPlanJoinBuilder
 from ehat.sql.column_alias_renamer import ColumnAliasRenamer
+from ehat.sql.never_null_columns import NeverNullColumnFinder
 from ehat.sql.sql_ctas_node import SqlCreateTableAsNode
 from ehat.sql.sql_cte_node import SqlCteNode
 from ehat.sql.sql_plan import (
@@ -211,6 +212,8 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         self._lru_output_data_set_cache = LruCache[DataflowPlanNode, SqlDataSet](max_cached_output_data_sets)
         self._output_column_orderer = output_column_orderer
         self._avoid_nullable_scalar_case_aggregation = avoid_nullable_scalar_case_aggregation
+        # Nodes that leave out a group-by item of metrics, so that several rows can have the same key.
+        self._nodes_with_repeated_keys: Set[DataflowPlanNode] = set()
 
     @property
     def column_association_resolver(self) -> ColumnAssociationResolver:  # noqa: D102
@@ -222,6 +225,10 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
 
     def _intermediate_column_resolver(self, instance_set: InstanceSet) -> IntermediateMetricColumnResolver:
         return IntermediateMetricColumnResolver(self._column_association_resolver, instance_set)
+
+    def generated_cte_nodes(self) -> Sequence[SqlCteNode]:
+        """Return the CTE nodes that the SQL of the converted nodes reads from."""
+        return ()
 
     def _next_unique_table_alias(self) -> str:
         """Return the next unique table alias to use in generating queries."""
@@ -1396,6 +1403,10 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         from_data_set: SqlDataSet = self.get_output_data_set(node.parent_node)
         output_instance_set = from_data_set.instance_set.transform(SelectElementsTransform(node.include_specs))
         from_data_set_alias = self._next_unique_table_alias()
+        if from_data_set.instance_set.metric_instances and not set(
+            from_data_set.instance_set.spec_set.linkable_specs
+        ).issubset(output_instance_set.spec_set.linkable_specs):
+            self._nodes_with_repeated_keys.add(node)
 
         resolver = self._intermediate_column_resolver(output_instance_set)
         output_instance_set = output_instance_set.transform(ChangeAssociatedColumns(resolver))
@@ -1563,6 +1574,11 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         else:
             return SqlLogicalExpression.create(operator=SqlLogicalOperator.AND, args=string_expressions)
 
+    def _can_repeat_keys(self, node: DataflowPlanNode) -> bool:
+        return node in self._nodes_with_repeated_keys or any(
+            self._can_repeat_keys(parent_node) for parent_node in node.parent_nodes
+        )
+
     def visit_combine_aggregated_outputs_node(self, node: CombineAggregatedOutputsNode) -> SqlDataSet:
         """Join aggregated output datasets together to return a single dataset containing all metrics/simple-metric inputs.
 
@@ -1593,6 +1609,9 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         returns NULL. Unfortunately, there's no way to do a robust NULL-safe comparison across engines in a FULL
         OUTER JOIN context, because many engines do not support complex ON conditions or other techniques we might
         use to apply a sentinel value for NULL to NULL comparisons.
+
+        The re-aggregation isn't needed if each dataset has one row per key and only one of the datasets can have NULLs in
+        the keys, e.g. because the query has a date range.
         """
         assert (
             len(node.parent_nodes) > 1
@@ -1656,6 +1675,18 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         resolver = self._intermediate_column_resolver(output_instance_set)
         output_instance_set = output_instance_set.transform(ChangeAssociatedColumns(resolver))
 
+        never_null_column_finder = NeverNullColumnFinder(self.generated_cte_nodes())
+        data_sets_with_null_keys = [
+            data_set
+            for data_set in parent_data_sets
+            if not never_null_column_finder.are_never_null(data_set.data_set.checked_sql_select_node, column_names)
+        ]
+        aggregate = (
+            join_type is SqlJoinType.CROSS_JOIN
+            or len(data_sets_with_null_keys) > 1
+            or any(self._can_repeat_keys(parent_node) for parent_node in node.parent_nodes)
+        )
+
         aggregated_select_columns = SelectColumnSet.create()
         for table_alias, instance_set in table_alias_to_instance_set.items():
             aggregated_select_columns = aggregated_select_columns.merge(
@@ -1664,6 +1695,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                         table_alias=table_alias,
                         column_resolver=resolver,
                         metric_lookup=self._metric_lookup,
+                        aggregate=aggregate,
                     )
                 )
             )
@@ -1683,7 +1715,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 from_source=from_data_set.data_set.checked_sql_select_node,
                 from_source_alias=from_data_set.alias,
                 join_descs=tuple(joins_descriptions),
-                group_bys=linkable_select_column_set.columns_in_default_order,
+                group_bys=linkable_select_column_set.columns_in_default_order if aggregate else (),
             ),
         )
 

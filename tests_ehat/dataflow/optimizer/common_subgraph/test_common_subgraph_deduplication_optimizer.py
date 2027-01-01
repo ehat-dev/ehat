@@ -129,7 +129,7 @@ def _collect(node: DataflowPlanNode) -> _UniqueNodeCollector:
 def test_unconstrained_pop_deduplicates_aggregation_into_single_shared_cte(
     ehat_engine_test_fixture_mapping: Mapping[SemanticManifestSetup, EhatEngineTestFixture],
 ) -> None:
-    """Unconstrained PoP (`bookings_growth_2_weeks`) shares one `AggregateSimpleMetricInputsNode` (3 -> 2 GROUP BYs)."""
+    """Unconstrained PoP (`bookings_growth_2_weeks`) shares one `AggregateSimpleMetricInputsNode` (2 -> 1 GROUP BYs)."""
     fixture = ehat_engine_test_fixture_mapping[SemanticManifestSetup.SIMPLE_MANIFEST]
     query_spec = fixture.query_parser.parse_and_validate_query(
         metric_names=("bookings_growth_2_weeks",),
@@ -149,7 +149,8 @@ def test_unconstrained_pop_deduplicates_aggregation_into_single_shared_cte(
     shared_agg = _collect(opt_plan.sink_node).aggregate_nodes[0]
     assert shared_agg in common_branches
 
-    # Render both at O5 and verify SQL drops from 3 GROUP BYs to 2 (1 shared CTE with a GROUP BY + 1 outer combine).
+    # Render both at O5 and verify SQL drops from 2 GROUP BYs to 1, in the shared CTE. Shifted days can't be NULL, so the
+    # outer combine has none.
     renderer = DuckDbSqlPlanRenderer()
     sql_before = renderer.render_sql_plan(
         fixture.dataflow_to_sql_converter.convert_to_sql_plan(
@@ -166,8 +167,8 @@ def test_unconstrained_pop_deduplicates_aggregation_into_single_shared_cte(
         ).sql_plan
     ).sql
 
-    assert sql_before.upper().count("GROUP BY") == 3
-    assert sql_after.upper().count("GROUP BY") == 2
+    assert sql_before.upper().count("GROUP BY") == 2
+    assert sql_after.upper().count("GROUP BY") == 1
     # Both sides of the combine read the shared CTE.
     assert sql_after.count(" bookings_by_day\n") == 2
 

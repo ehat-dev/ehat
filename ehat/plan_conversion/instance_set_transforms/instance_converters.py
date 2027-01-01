@@ -534,7 +534,7 @@ class CreateSelectColumnForCombineOutputNode(InstanceSetTransform[SelectColumnSe
     """Create select column expressions for the instance for joining outputs.
 
     It assumes that the column names of the instances are represented by the supplied column association resolver and
-    come from the given table alias.
+    come from the given table alias. `aggregate` is for queries with a GROUP BY.
     """
 
     def __init__(  # noqa: D107
@@ -542,10 +542,12 @@ class CreateSelectColumnForCombineOutputNode(InstanceSetTransform[SelectColumnSe
         table_alias: str,
         column_resolver: ColumnAssociationResolver,
         metric_lookup: MetricLookup,
+        aggregate: bool,
     ) -> None:
         self._table_alias = table_alias
         self._column_resolver = column_resolver
         self._metric_lookup = metric_lookup
+        self._aggregate = aggregate
 
     def _create_select_column(self, spec: InstanceSpec, fill_nulls_with: Optional[int] = None) -> SqlSelectColumn:
         """Creates the select column for the given spec and the fill value."""
@@ -556,9 +558,11 @@ class CreateSelectColumnForCombineOutputNode(InstanceSetTransform[SelectColumnSe
                 column_name=column_name,
             )
         )
-        select_expression: SqlExpressionNode = SqlFunctionExpression.build_expression_for_non_percentile_aggregation(
-            aggregation_type=AggregationType.MAX, sql_column_expression=column_reference_expression
-        )
+        select_expression: SqlExpressionNode = column_reference_expression
+        if self._aggregate:
+            select_expression = SqlFunctionExpression.build_expression_for_non_percentile_aggregation(
+                aggregation_type=AggregationType.MAX, sql_column_expression=column_reference_expression
+            )
         if fill_nulls_with is not None:
             select_expression = SqlAggregateFunctionExpression.create(
                 sql_function=SqlFunction.COALESCE,

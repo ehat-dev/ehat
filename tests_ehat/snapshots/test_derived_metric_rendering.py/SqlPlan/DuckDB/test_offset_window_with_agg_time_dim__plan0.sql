@@ -15,8 +15,8 @@ FROM (
     -- Combine Aggregated Outputs
     SELECT
       COALESCE(subq_5.booking__ds__day, subq_15.booking__ds__day) AS booking__ds__day
-      , MAX(subq_5.bookings) AS bookings
-      , MAX(subq_15.bookings_2_weeks_ago) AS bookings_2_weeks_ago
+      , subq_5.bookings AS bookings
+      , subq_15.bookings_2_weeks_ago AS bookings_2_weeks_ago
     FROM (
       -- Compute Metrics via Expressions
       SELECT
@@ -548,7 +548,5 @@ FROM (
     ) subq_15
     ON
       subq_5.booking__ds__day = subq_15.booking__ds__day
-    GROUP BY
-      COALESCE(subq_5.booking__ds__day, subq_15.booking__ds__day)
   ) subq_16
 ) subq_17

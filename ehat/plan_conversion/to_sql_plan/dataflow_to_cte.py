@@ -107,6 +107,7 @@ class DataflowNodeToSqlCteVisitor(DataflowNodeToSqlSubqueryVisitor):
         # If a given node is supposed to use a CTE, map the node to the result.
         self._node_to_cte_generation_result: Dict[DataflowPlanNode, CteGenerationResult] = {}
 
+    @override
     def generated_cte_nodes(self) -> Sequence[SqlCteNode]:
         """Returns the CTE nodes that have been generated while traversing the dataflow plan."""
         return tuple(result.cte_node for result in self._node_to_cte_generation_result.values())

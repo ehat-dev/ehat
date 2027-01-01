@@ -15,8 +15,8 @@ FROM (
     -- Combine Aggregated Outputs
     SELECT
       COALESCE(subq_10.metric_time__day, subq_20.metric_time__day) AS metric_time__day
-      , MAX(subq_10.month_start_bookings) AS month_start_bookings
-      , MAX(subq_20.bookings_1_month_ago) AS bookings_1_month_ago
+      , subq_10.month_start_bookings AS month_start_bookings
+      , subq_20.bookings_1_month_ago AS bookings_1_month_ago
     FROM (
       -- Compute Metrics via Expressions
       SELECT
@@ -599,7 +599,5 @@ FROM (
     ) subq_20
     ON
       subq_10.metric_time__day = subq_20.metric_time__day
-    GROUP BY
-      COALESCE(subq_10.metric_time__day, subq_20.metric_time__day)
   ) subq_21
 ) subq_22

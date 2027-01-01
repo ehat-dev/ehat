@@ -15,8 +15,8 @@ FROM (
     -- Combine Aggregated Outputs
     SELECT
       COALESCE(subq_6.metric_time__alien_day, subq_19.metric_time__alien_day) AS metric_time__alien_day
-      , MAX(subq_6.__visits) AS __visits
-      , MAX(subq_19.__buys) AS __buys
+      , subq_6.__visits AS __visits
+      , subq_19.__buys AS __buys
     FROM (
       -- Aggregate Inputs for Simple Metrics
       SELECT
@@ -481,7 +481,5 @@ FROM (
     ) subq_19
     ON
       subq_6.metric_time__alien_day = subq_19.metric_time__alien_day
-    GROUP BY
-      COALESCE(subq_6.metric_time__alien_day, subq_19.metric_time__alien_day)
   ) subq_20
 ) subq_21

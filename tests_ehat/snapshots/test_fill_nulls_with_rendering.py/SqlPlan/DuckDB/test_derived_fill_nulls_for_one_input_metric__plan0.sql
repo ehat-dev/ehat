@@ -15,8 +15,8 @@ FROM (
     -- Combine Aggregated Outputs
     SELECT
       COALESCE(subq_10.metric_time__day, subq_20.metric_time__day) AS metric_time__day
-      , COALESCE(MAX(subq_10.bookings_fill_nulls_with_0), 0) AS bookings_fill_nulls_with_0
-      , MAX(subq_20.bookings_2_weeks_ago) AS bookings_2_weeks_ago
+      , COALESCE(subq_10.bookings_fill_nulls_with_0, 0) AS bookings_fill_nulls_with_0
+      , subq_20.bookings_2_weeks_ago AS bookings_2_weeks_ago
     FROM (
       -- Compute Metrics via Expressions
       SELECT
@@ -599,7 +599,5 @@ FROM (
     ) subq_20
     ON
       subq_10.metric_time__day = subq_20.metric_time__day
-    GROUP BY
-      COALESCE(subq_10.metric_time__day, subq_20.metric_time__day)
   ) subq_21
 ) subq_22

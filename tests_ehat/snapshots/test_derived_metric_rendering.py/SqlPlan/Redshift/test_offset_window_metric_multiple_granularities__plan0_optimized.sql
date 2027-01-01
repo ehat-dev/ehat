@@ -62,8 +62,8 @@ WITH fct_bookings_rows AS (
     COALESCE(booking_value_by_day_month_and_year_2.metric_time__day, bookers_by_day_month_and_year.metric_time__day) AS metric_time__day
     , COALESCE(booking_value_by_day_month_and_year_2.metric_time__month, bookers_by_day_month_and_year.metric_time__month) AS metric_time__month
     , COALESCE(booking_value_by_day_month_and_year_2.metric_time__year, bookers_by_day_month_and_year.metric_time__year) AS metric_time__year
-    , MAX(booking_value_by_day_month_and_year_2.booking_value) AS booking_value
-    , MAX(bookers_by_day_month_and_year.bookers) AS bookers
+    , booking_value_by_day_month_and_year_2.booking_value AS booking_value
+    , bookers_by_day_month_and_year.bookers AS bookers
   FROM booking_value_by_day_month_and_year_2
   FULL OUTER JOIN
     bookers_by_day_month_and_year
@@ -75,10 +75,6 @@ WITH fct_bookings_rows AS (
     ) AND (
       booking_value_by_day_month_and_year_2.metric_time__year = bookers_by_day_month_and_year.metric_time__year
     )
-  GROUP BY
-    COALESCE(booking_value_by_day_month_and_year_2.metric_time__day, bookers_by_day_month_and_year.metric_time__day)
-    , COALESCE(booking_value_by_day_month_and_year_2.metric_time__month, bookers_by_day_month_and_year.metric_time__month)
-    , COALESCE(booking_value_by_day_month_and_year_2.metric_time__year, bookers_by_day_month_and_year.metric_time__year)
 )
 
 SELECT

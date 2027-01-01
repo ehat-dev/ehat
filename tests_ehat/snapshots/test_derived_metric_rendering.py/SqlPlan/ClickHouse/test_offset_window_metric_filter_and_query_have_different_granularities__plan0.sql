@@ -14,8 +14,8 @@ FROM (
   FROM (
     SELECT
       COALESCE(subq_11.metric_time__month, subq_17.metric_time__month) AS metric_time__month
-      , MAX(subq_11.booking_value) AS booking_value
-      , MAX(subq_17.bookers) AS bookers
+      , subq_11.booking_value AS booking_value
+      , subq_17.bookers AS bookers
     FROM (
       SELECT
         subq_10.metric_time__month
@@ -651,8 +651,6 @@ FROM (
     ) subq_17
     ON
       subq_11.metric_time__month = subq_17.metric_time__month
-    GROUP BY
-      COALESCE(subq_11.metric_time__month, subq_17.metric_time__month)
   ) subq_18
 ) subq_19
 SETTINGS join_use_nulls = 1
