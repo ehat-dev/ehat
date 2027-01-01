@@ -122,7 +122,7 @@ def test_filter_finer_than_custom_offset(hourly_custom_offset_engine: EhatEngine
 
 both_planners = pytest.mark.parametrize(
     "optimizations",
-    [DataflowPlanOptimization.enabled_optimizations(), DataflowPlanOptimization.all_optimizations()],
+    [frozenset((DataflowPlanOptimization.SOURCE_SCAN,)), DataflowPlanOptimization.all_optimizations()],
     ids=["dfs", "passthrough"],
 )
 

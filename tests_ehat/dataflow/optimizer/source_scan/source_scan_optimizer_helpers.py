@@ -51,7 +51,7 @@ def check_source_scan_optimization(  # noqa: D103
     expected_num_sources_in_unoptimized: int,
     expected_num_sources_in_optimized: int,
 ) -> None:
-    dataflow_plan = dataflow_plan_builder.build_plan(query_spec)
+    dataflow_plan = dataflow_plan_builder.build_plan(query_spec, optimizations=frozenset())
 
     assert_plan_snapshot_text_equal(
         request=request,

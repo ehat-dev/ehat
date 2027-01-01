@@ -6,24 +6,35 @@ sql_engine: Snowflake
 ---
 -- Join Self Over Time Range
 -- Select: ['__revenue', 'metric_time__day', 'metric_time__month']
--- Select: ['__revenue', 'metric_time__day', 'metric_time__month']
 -- Aggregate Inputs for Simple Metrics
 -- Compute Metrics via Expressions
 -- Compute Metrics via Expressions
 -- Write to DataTable
 SELECT
-  subq_13.ds AS metric_time__day
-  , DATE_TRUNC('month', subq_13.ds) AS metric_time__month
-  , SUM(revenue_src_28000.revenue) AS trailing_2_months_revenue
-FROM ***************************.mf_time_spine subq_13
-INNER JOIN
-  ***************************.fct_revenue revenue_src_28000
+  subq_15.ds AS metric_time__day
+  , DATE_TRUNC('month', subq_15.ds) AS metric_time__month
+  , SUM(subq_13.__revenue) AS trailing_2_months_revenue
+FROM ***************************.mf_time_spine subq_15
+INNER JOIN (
+  -- Read Elements From Semantic Model 'revenue'
+  -- Metric Time Dimension 'ds'
+  -- Select: ['__revenue', 'metric_time__day', 'metric_time__month']
+  -- Aggregate Inputs for Simple Metrics
+  SELECT
+    DATE_TRUNC('day', created_at) AS metric_time__day
+    , DATE_TRUNC('month', created_at) AS metric_time__month
+    , SUM(revenue) AS __revenue
+  FROM ***************************.fct_revenue revenue_src_28000
+  GROUP BY
+    DATE_TRUNC('day', created_at)
+    , DATE_TRUNC('month', created_at)
+) subq_13
 ON
   (
-    DATE_TRUNC('day', revenue_src_28000.created_at) <= subq_13.ds
+    subq_13.metric_time__day <= subq_15.ds
   ) AND (
-    DATE_TRUNC('day', revenue_src_28000.created_at) > DATEADD(month, -2, subq_13.ds)
+    subq_13.metric_time__day > DATEADD(month, -2, subq_15.ds)
   )
 GROUP BY
-  subq_13.ds
-  , DATE_TRUNC('month', subq_13.ds)
+  subq_15.ds
+  , DATE_TRUNC('month', subq_15.ds)

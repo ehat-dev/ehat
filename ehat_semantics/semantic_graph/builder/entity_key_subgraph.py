@@ -42,7 +42,9 @@ class EntityKeySubgraphGenerator(SemanticSubgraphGenerator):
         semantic_model_node = JoinedModelNode.get_instance(model_id)
         local_semantic_model_node = LocalModelNode.get_instance(model_id)
 
-        key_attribute_nodes = [KeyAttributeNode.get_instance(entity.name) for entity in lookup.semantic_model.entities]
+        key_attribute_nodes = [
+            KeyAttributeNode.get_instance(entity.reference.element_name) for entity in lookup.semantic_model.entities
+        ]
         edge_list.extend(
             [
                 EntityAttributeEdge.create(

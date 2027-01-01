@@ -27,10 +27,12 @@ class CommonEntitysRule(SemanticManifestValidationRule[SemanticManifestT], Gener
         entities_to_semantic_models: Dict[EntityReference, Set[str]] = {}
         for semantic_model in semantic_models or []:
             for entity in semantic_model.entities or []:
-                if entity.reference in entities_to_semantic_models:
-                    entities_to_semantic_models[entity.reference].add(semantic_model.name)
+                # With a role, the entity is joined by its name.
+                joined_entity = EntityReference(element_name=entity.name)
+                if joined_entity in entities_to_semantic_models:
+                    entities_to_semantic_models[joined_entity].add(semantic_model.name)
                 else:
-                    entities_to_semantic_models[entity.reference] = {semantic_model.name}
+                    entities_to_semantic_models[joined_entity] = {semantic_model.name}
         return entities_to_semantic_models
 
     @staticmethod
@@ -43,16 +45,17 @@ class CommonEntitysRule(SemanticManifestValidationRule[SemanticManifestT], Gener
         issues: List[ValidationIssue] = []
         # If the entity is the dict and if the set of semantic models minus this semantic model is empty,
         # then we warn the user that their entity will be unused in joins
+        joined_entity = EntityReference(element_name=entity.name)
         if (
-            entity.reference in entities_to_semantic_models
-            and len(entities_to_semantic_models[entity.reference].difference({semantic_model.name})) == 0
+            joined_entity in entities_to_semantic_models
+            and len(entities_to_semantic_models[joined_entity].difference({semantic_model.name})) == 0
         ):
             issues.append(
                 ValidationWarning(
                     context=SemanticModelElementContext(
                         file_context=FileContext.from_metadata(metadata=semantic_model.metadata),
                         semantic_model_element=SemanticModelElementReference(
-                            semantic_model_name=semantic_model.name, element_name=entity.name
+                            semantic_model_name=semantic_model.name, element_name=entity.reference.element_name
                         ),
                         element_type=SemanticModelElementType.ENTITY,
                     ),

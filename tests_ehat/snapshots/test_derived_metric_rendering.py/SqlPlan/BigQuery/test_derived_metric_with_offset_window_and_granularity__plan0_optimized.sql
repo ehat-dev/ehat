@@ -20,9 +20,9 @@ SELECT
 FROM (
   -- Combine Aggregated Outputs
   SELECT
-    COALESCE(subq_23.metric_time__quarter, subq_33.metric_time__quarter) AS metric_time__quarter
-    , MAX(subq_23.bookings) AS bookings
-    , MAX(subq_33.bookings_2_weeks_ago) AS bookings_2_weeks_ago
+    COALESCE(subq_28.metric_time__quarter, subq_38.metric_time__quarter) AS metric_time__quarter
+    , MAX(subq_28.bookings) AS bookings
+    , MAX(subq_38.bookings_2_weeks_ago) AS bookings_2_weeks_ago
   FROM (
     -- Read From CTE For node_id=sma_28009
     -- Select: ['__bookings', 'metric_time__quarter']
@@ -35,7 +35,7 @@ FROM (
     FROM sma_28009_cte
     GROUP BY
       metric_time__quarter
-  ) subq_23
+  ) subq_28
   FULL OUTER JOIN (
     -- Join to Time Spine Dataset
     -- Select: ['__bookings', 'metric_time__quarter']
@@ -52,9 +52,9 @@ FROM (
       DATE_SUB(CAST(time_spine_src_28006.ds AS DATETIME), INTERVAL 14 day) = sma_28009_cte.metric_time__day
     GROUP BY
       metric_time__quarter
-  ) subq_33
+  ) subq_38
   ON
-    subq_23.metric_time__quarter = subq_33.metric_time__quarter
+    subq_28.metric_time__quarter = subq_38.metric_time__quarter
   GROUP BY
     metric_time__quarter
-) subq_34
+) subq_39

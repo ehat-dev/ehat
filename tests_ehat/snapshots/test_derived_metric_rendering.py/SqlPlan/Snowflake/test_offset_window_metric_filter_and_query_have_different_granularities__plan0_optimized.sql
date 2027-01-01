@@ -23,9 +23,9 @@ SELECT
 FROM (
   -- Combine Aggregated Outputs
   SELECT
-    COALESCE(subq_31.metric_time__month, subq_37.metric_time__month) AS metric_time__month
-    , MAX(subq_31.booking_value) AS booking_value
-    , MAX(subq_37.bookers) AS bookers
+    COALESCE(subq_37.metric_time__month, subq_43.metric_time__month) AS metric_time__month
+    , MAX(subq_37.booking_value) AS booking_value
+    , MAX(subq_43.bookers) AS bookers
   FROM (
     -- Join to Time Spine Dataset
     -- Select: ['__booking_value', 'metric_time__month']
@@ -33,7 +33,7 @@ FROM (
     -- Aggregate Inputs for Simple Metrics
     -- Compute Metrics via Expressions
     SELECT
-      subq_26.metric_time__month AS metric_time__month
+      subq_32.metric_time__month AS metric_time__month
       , SUM(sma_28009_cte.__booking_value) AS booking_value
     FROM (
       -- Constrain Output with WHERE
@@ -49,16 +49,16 @@ FROM (
           ds AS metric_time__day
           , DATE_TRUNC('month', ds) AS metric_time__month
         FROM ***************************.mf_time_spine time_spine_src_28006
-      ) subq_24
+      ) subq_30
       WHERE metric_time__day = '2020-01-01'
-    ) subq_26
+    ) subq_32
     INNER JOIN
       sma_28009_cte
     ON
-      DATEADD(week, -1, subq_26.metric_time__day) = sma_28009_cte.metric_time__day
+      DATEADD(week, -1, subq_32.metric_time__day) = sma_28009_cte.metric_time__day
     GROUP BY
-      subq_26.metric_time__month
-  ) subq_31
+      subq_32.metric_time__month
+  ) subq_37
   FULL OUTER JOIN (
     -- Constrain Output with WHERE
     -- Select: ['__bookers', 'metric_time__month']
@@ -75,13 +75,13 @@ FROM (
         , metric_time__month
         , __bookers AS bookers
       FROM sma_28009_cte
-    ) subq_33
+    ) subq_39
     WHERE metric_time__day = '2020-01-01'
     GROUP BY
       metric_time__month
-  ) subq_37
+  ) subq_43
   ON
-    subq_31.metric_time__month = subq_37.metric_time__month
+    subq_37.metric_time__month = subq_43.metric_time__month
   GROUP BY
-    COALESCE(subq_31.metric_time__month, subq_37.metric_time__month)
-) subq_38
+    COALESCE(subq_37.metric_time__month, subq_43.metric_time__month)
+) subq_44

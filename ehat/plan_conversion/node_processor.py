@@ -32,7 +32,12 @@ from ehat.dataflow.nodes.where_filter import WhereFilterNode
 from ehat.plan_conversion.to_sql_plan.dataflow_to_subquery import DataflowNodeToSqlSubqueryVisitor
 from ehat.validation.dataflow_join_validator import JoinDataflowOutputValidator
 from ehat_semantic_interfaces.enum_extension import assert_values_exhausted
-from ehat_semantic_interfaces.references import EntityReference, SemanticModelReference, TimeDimensionReference
+from ehat_semantic_interfaces.references import (
+    EntityReference,
+    SemanticModelElementReference,
+    SemanticModelReference,
+    TimeDimensionReference,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -454,12 +459,12 @@ class PreJoinNodeProcessor:
 
         return filtered_nodes
 
-    def _node_contains_entity(
+    def _get_entity_in_node(
         self,
         node: DataflowPlanNode,
         entity_reference: EntityReference,
-    ) -> bool:
-        """Returns true if the output of the node contains an entity of the given types."""
+    ) -> Optional[SemanticModelElementReference]:
+        """Returns where the given entity is defined if the output of the node contains it."""
         data_set = self._node_data_set_resolver.get_output_data_set(node)
 
         for entity_instance_in_first_node in data_set.instance_set.entity_instances:
@@ -480,9 +485,9 @@ class PreJoinNodeProcessor:
                     f"Invalid SemanticModelElementReference {entity_instance_in_first_node.defined_from[0]}"
                 )
 
-            return True
+            return entity_instance_in_first_node.defined_from[0]
 
-        return False
+        return None
 
     def _get_candidates_nodes_for_multi_hop(
         self, desired_linkable_spec: LinkableInstanceSpec, nodes: Sequence[DataflowPlanNode], join_type: SqlJoinType
@@ -499,30 +504,33 @@ class PreJoinNodeProcessor:
         multi_hop_join_candidates: List[MultiHopJoinCandidate] = []
         logger.debug(LazyFormat(lambda: f"Creating nodes for {desired_linkable_spec}"))
 
+        # The first node is on the right side of a join on the first entity link, so the name there can be different.
+        possible_entities_to_join_first_node = self._semantic_model_lookup.get_joined_entity_references(
+            desired_linkable_spec.entity_links[0]
+        )
+
         for first_node_that_could_be_joined in nodes:
             data_set_of_first_node_that_could_be_joined = self._node_data_set_resolver.get_output_data_set(
                 first_node_that_could_be_joined
             )
 
             # When joining on the entity, the first node needs the first and second entity links.
-            if not (
-                self._node_contains_entity(
-                    node=first_node_that_could_be_joined,
-                    entity_reference=desired_linkable_spec.entity_links[0],
-                )
-                and self._node_contains_entity(
-                    node=first_node_that_could_be_joined,
-                    entity_reference=desired_linkable_spec.entity_links[1],
-                )
+            entity_in_first_node = self._get_entity_in_node(
+                node=first_node_that_could_be_joined,
+                entity_reference=desired_linkable_spec.entity_links[1],
+            )
+            if entity_in_first_node is None or not any(
+                self._get_entity_in_node(node=first_node_that_could_be_joined, entity_reference=entity_reference)
+                for entity_reference in possible_entities_to_join_first_node
             ):
                 continue
+            entity_reference_in_second_node = self._semantic_model_lookup.get_joined_entity_reference(
+                entity_in_first_node
+            )
 
             for second_node_that_could_be_joined in nodes:
-                if not (
-                    self._node_contains_entity(
-                        node=second_node_that_could_be_joined,
-                        entity_reference=desired_linkable_spec.entity_links[1],
-                    )
+                if not self._get_entity_in_node(
+                    node=second_node_that_could_be_joined, entity_reference=entity_reference_in_second_node
                 ):
                     continue
 
@@ -587,6 +595,11 @@ class PreJoinNodeProcessor:
                                     join_on_partition_dimensions=join_on_partition_dimensions,
                                     join_on_partition_time_dimensions=join_on_partition_time_dimensions,
                                     join_type=join_type,
+                                    join_node_entity=(
+                                        entity_reference_in_second_node
+                                        if entity_reference_in_second_node != desired_linkable_spec.entity_links[1]
+                                        else None
+                                    ),
                                 )
                             ],
                         ),

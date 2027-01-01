@@ -63,7 +63,7 @@ def offset_conversion_engine(
 
 @pytest.mark.duckdb_only
 @pytest.mark.parametrize(
-    "optimizations", [DataflowPlanOptimization.enabled_optimizations(), DataflowPlanOptimization.all_optimizations()]
+    "optimizations", [frozenset((DataflowPlanOptimization.SOURCE_SCAN,)), DataflowPlanOptimization.all_optimizations()]
 )
 @pytest.mark.parametrize("level", SqlOptimizationLevel)
 @pytest.mark.parametrize("name", ["prior_day_conversion_rate", "prior_day_wrapped"])
@@ -120,7 +120,7 @@ def test_offset_conversion_named_date(offset_conversion_engine: EhatEngine) -> N
 
 @pytest.mark.duckdb_only
 @pytest.mark.parametrize(
-    "optimizations", [DataflowPlanOptimization.enabled_optimizations(), DataflowPlanOptimization.all_optimizations()]
+    "optimizations", [frozenset((DataflowPlanOptimization.SOURCE_SCAN,)), DataflowPlanOptimization.all_optimizations()]
 )
 @pytest.mark.parametrize("name", ["prior_day_conversion_rate", "prior_day_wrapped"])
 @pytest.mark.parametrize("group_by_names", [("metric_time__day",), ("metric_time__day", "visit__referrer_id")])
@@ -160,7 +160,7 @@ def test_offset_conversion_dimension_filter(
 
 @pytest.mark.duckdb_only
 @pytest.mark.parametrize(
-    "optimizations", [DataflowPlanOptimization.enabled_optimizations(), DataflowPlanOptimization.all_optimizations()]
+    "optimizations", [frozenset((DataflowPlanOptimization.SOURCE_SCAN,)), DataflowPlanOptimization.all_optimizations()]
 )
 @pytest.mark.parametrize(
     "name, groups, error",
@@ -213,7 +213,7 @@ def test_unsupported_conversion_offset(
 
 @pytest.mark.duckdb_only
 @pytest.mark.parametrize(
-    "optimizations", [DataflowPlanOptimization.enabled_optimizations(), DataflowPlanOptimization.all_optimizations()]
+    "optimizations", [frozenset((DataflowPlanOptimization.SOURCE_SCAN,)), DataflowPlanOptimization.all_optimizations()]
 )
 @pytest.mark.parametrize("name, lag", [("prior_day_wrapped", 1), ("two_days_prior", 2)])
 @pytest.mark.parametrize("month", ["2020-01-01", "2020-02-01"])
@@ -246,7 +246,7 @@ def test_nested_conversion_offset(
 
 @pytest.mark.duckdb_only
 @pytest.mark.parametrize(
-    "optimizations", [DataflowPlanOptimization.enabled_optimizations(), DataflowPlanOptimization.all_optimizations()]
+    "optimizations", [frozenset((DataflowPlanOptimization.SOURCE_SCAN,)), DataflowPlanOptimization.all_optimizations()]
 )
 @pytest.mark.parametrize(
     "name, grain, predicate",

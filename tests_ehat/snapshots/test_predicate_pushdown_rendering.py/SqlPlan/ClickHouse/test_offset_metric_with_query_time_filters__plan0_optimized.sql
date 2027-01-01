@@ -6,20 +6,40 @@ docstring:
   TODO: support metric time filters
 sql_engine: ClickHouse
 ---
-WITH sma_28009_cte AS (
+WITH am_2_cte AS (
   SELECT
-    toStartOfDay(ds) AS metric_time__day
-    , listing_id AS listing
-    , is_instant AS booking__is_instant
-    , 1 AS __bookings
-  FROM ***************************.fct_bookings bookings_source_src_28000
-)
-
-, sma_28014_cte AS (
-  SELECT
-    listing_id AS listing
-    , country AS country_latest
-  FROM ***************************.dim_listings_latest listings_latest_src_28000
+    metric_time__day
+    , listing__country_latest
+    , SUM(__bookings) AS __bookings
+  FROM (
+    SELECT
+      bookings AS __bookings
+      , listing__country_latest
+      , metric_time__day
+    FROM (
+      SELECT
+        subq_31.metric_time__day AS metric_time__day
+        , subq_31.booking__is_instant AS booking__is_instant
+        , listings_latest_src_28000.country AS listing__country_latest
+        , subq_31.__bookings AS bookings
+      FROM (
+        SELECT
+          toStartOfDay(ds) AS metric_time__day
+          , listing_id AS listing
+          , is_instant AS booking__is_instant
+          , 1 AS __bookings
+        FROM ***************************.fct_bookings bookings_source_src_28000
+      ) subq_31
+      LEFT OUTER JOIN
+        ***************************.dim_listings_latest listings_latest_src_28000
+      ON
+        subq_31.listing = listings_latest_src_28000.listing_id
+    ) subq_36
+    WHERE booking__is_instant
+  ) subq_37
+  GROUP BY
+    metric_time__day
+    , listing__country_latest
 )
 
 SELECT
@@ -28,83 +48,30 @@ SELECT
   , bookings - bookings_2_weeks_ago AS bookings_growth_2_weeks
 FROM (
   SELECT
-    COALESCE(subq_37.metric_time__day, subq_51.metric_time__day) AS metric_time__day
-    , COALESCE(subq_37.listing__country_latest, subq_51.listing__country_latest) AS listing__country_latest
-    , MAX(subq_37.bookings) AS bookings
-    , MAX(subq_51.bookings_2_weeks_ago) AS bookings_2_weeks_ago
-  FROM (
-    SELECT
-      metric_time__day
-      , listing__country_latest
-      , SUM(__bookings) AS bookings
-    FROM (
-      SELECT
-        bookings AS __bookings
-        , listing__country_latest
-        , metric_time__day
-      FROM (
-        SELECT
-          sma_28009_cte.metric_time__day AS metric_time__day
-          , sma_28009_cte.booking__is_instant AS booking__is_instant
-          , sma_28014_cte.country_latest AS listing__country_latest
-          , sma_28009_cte.__bookings AS bookings
-        FROM sma_28009_cte
-        LEFT OUTER JOIN
-          sma_28014_cte
-        ON
-          sma_28009_cte.listing = sma_28014_cte.listing
-      ) subq_33
-      WHERE booking__is_instant
-    ) subq_34
-    GROUP BY
-      metric_time__day
-      , listing__country_latest
-  ) subq_37
+    COALESCE(am_2_cte.metric_time__day, subq_47.metric_time__day) AS metric_time__day
+    , COALESCE(am_2_cte.listing__country_latest, subq_47.listing__country_latest) AS listing__country_latest
+    , MAX(am_2_cte.__bookings) AS bookings
+    , MAX(subq_47.bookings_2_weeks_ago) AS bookings_2_weeks_ago
+  FROM am_2_cte
   FULL OUTER JOIN (
     SELECT
       time_spine_src_28006.ds AS metric_time__day
-      , subq_45.listing__country_latest AS listing__country_latest
-      , subq_45.__bookings AS bookings_2_weeks_ago
+      , am_2_cte.listing__country_latest AS listing__country_latest
+      , am_2_cte.__bookings AS bookings_2_weeks_ago
     FROM ***************************.mf_time_spine time_spine_src_28006
-    INNER JOIN (
-      SELECT
-        metric_time__day
-        , listing__country_latest
-        , SUM(__bookings) AS __bookings
-      FROM (
-        SELECT
-          bookings AS __bookings
-          , listing__country_latest
-          , metric_time__day
-        FROM (
-          SELECT
-            sma_28009_cte.metric_time__day AS metric_time__day
-            , sma_28009_cte.booking__is_instant AS booking__is_instant
-            , sma_28014_cte.country_latest AS listing__country_latest
-            , sma_28009_cte.__bookings AS bookings
-          FROM sma_28009_cte
-          LEFT OUTER JOIN
-            sma_28014_cte
-          ON
-            sma_28009_cte.listing = sma_28014_cte.listing
-        ) subq_42
-        WHERE booking__is_instant
-      ) subq_43
-      GROUP BY
-        metric_time__day
-        , listing__country_latest
-    ) subq_45
+    INNER JOIN
+      am_2_cte
     ON
-      addDays(time_spine_src_28006.ds, -14) = subq_45.metric_time__day
-  ) subq_51
+      addDays(time_spine_src_28006.ds, -14) = am_2_cte.metric_time__day
+  ) subq_47
   ON
     (
-      subq_37.listing__country_latest = subq_51.listing__country_latest
+      am_2_cte.listing__country_latest = subq_47.listing__country_latest
     ) AND (
-      subq_37.metric_time__day = subq_51.metric_time__day
+      am_2_cte.metric_time__day = subq_47.metric_time__day
     )
   GROUP BY
-    COALESCE(subq_37.metric_time__day, subq_51.metric_time__day)
-    , COALESCE(subq_37.listing__country_latest, subq_51.listing__country_latest)
-) subq_52
+    COALESCE(am_2_cte.metric_time__day, subq_47.metric_time__day)
+    , COALESCE(am_2_cte.listing__country_latest, subq_47.listing__country_latest)
+) subq_48
 SETTINGS join_use_nulls = 1

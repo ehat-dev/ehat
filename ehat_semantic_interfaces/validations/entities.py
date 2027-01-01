@@ -1,15 +1,17 @@
 from __future__ import annotations
 
 import logging
-from typing import Generic, List, Sequence
+from typing import Generic, List, Optional, Sequence
 
-from ehat_semantic_interfaces.protocols import SemanticManifestT, SemanticModel
-from ehat_semantic_interfaces.references import SemanticModelReference
+from ehat_semantic_interfaces.protocols import Entity, SemanticManifestT, SemanticModel
+from ehat_semantic_interfaces.references import SemanticModelElementReference, SemanticModelReference
 from ehat_semantic_interfaces.type_enums import EntityType
 from ehat_semantic_interfaces.validations.validator_helpers import (
     FileContext,
     SemanticManifestValidationRule,
     SemanticModelContext,
+    SemanticModelElementContext,
+    SemanticModelElementType,
     ValidationError,
     ValidationIssue,
     validate_safely,
@@ -68,4 +70,68 @@ class NaturalEntityConfigurationRule(SemanticManifestValidationRule[SemanticMani
                 semantic_model=semantic_model
             )
 
+        return issues
+
+
+class EntityRoleRule(SemanticManifestValidationRule[SemanticManifestT], Generic[SemanticManifestT]):
+    """Checks the roles of entities.
+
+    `UniqueAndValidNameRule` checks that the role is a valid name, and that nothing else in the semantic model has it.
+    """
+
+    @staticmethod
+    def _find_problem(
+        entity: Entity, semantic_model: SemanticModel, semantic_models: Sequence[SemanticModel]
+    ) -> Optional[str]:
+        if entity.role is None:
+            return None
+        if entity.type is not EntityType.FOREIGN:
+            return f"has the type `{entity.type.value}`, but only a foreign entity can have a role."
+        # A `primary_entity` of a semantic model doesn't count since there is no column to join on.
+        if not any(
+            other_entity.name == entity.name and other_entity.is_linkable_entity_type
+            for other_model in semantic_models
+            if other_model.name != semantic_model.name
+            for other_entity in other_model.entities
+        ):
+            return "has a role, but no other semantic model has a primary, unique or natural entity with that name."
+
+        # Queries only use the role, so values for different things would be combined otherwise. e.g. the orders of a
+        # `buyer` that is a user, and the refunds of a `buyer` that is a company.
+        for other_model in semantic_models:
+            other_names = {
+                other_entity.name for other_entity in other_model.entities if other_entity.reference == entity.reference
+            }
+            # A `primary_entity` doesn't have a column, but it's in the names of the dimensions. e.g. `buyer__country`.
+            if other_model.primary_entity_reference == entity.reference:
+                other_names.add(entity.role)
+            for other_name in other_names - {entity.name}:
+                return (
+                    f"has the role `{entity.role}`, but in semantic model `{other_model.name}` that is the entity "
+                    f"`{other_name}`. The same name in queries has to be the same entity."
+                )
+        return None
+
+    @staticmethod
+    @validate_safely(whats_being_done="checking the roles of entities")
+    def validate_manifest(semantic_manifest: SemanticManifestT) -> Sequence[ValidationIssue]:  # noqa: D102
+        issues: List[ValidationIssue] = []
+        for semantic_model in semantic_manifest.semantic_models:
+            for entity in semantic_model.entities:
+                problem = EntityRoleRule._find_problem(
+                    entity=entity, semantic_model=semantic_model, semantic_models=semantic_manifest.semantic_models
+                )
+                if problem is not None:
+                    issues.append(
+                        ValidationError(
+                            context=SemanticModelElementContext(
+                                file_context=FileContext.from_metadata(metadata=semantic_model.metadata),
+                                semantic_model_element=SemanticModelElementReference(
+                                    semantic_model_name=semantic_model.name, element_name=entity.reference.element_name
+                                ),
+                                element_type=SemanticModelElementType.ENTITY,
+                            ),
+                            message=f"Entity `{entity.name}` in semantic model `{semantic_model.name}` {problem}",
+                        )
+                    )
         return issues

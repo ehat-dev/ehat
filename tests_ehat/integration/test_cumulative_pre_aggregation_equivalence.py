@@ -49,7 +49,7 @@ def _assert_equivalent_with_guards(
     allow_empty: bool = False,
 ) -> EhatDataTable:
     """Run query with and without `CUMULATIVE_PRE_AGGREGATION`, verifying exact output, column order, and zero errors."""
-    base_opts = DataflowPlanOptimization.enabled_optimizations()
+    base_opts = frozenset((DataflowPlanOptimization.SOURCE_SCAN,))
     opt_opts = base_opts | frozenset((DataflowPlanOptimization.CUMULATIVE_PRE_AGGREGATION,))
     where_constraints = tuple(where_filters) if where_filters else None
 

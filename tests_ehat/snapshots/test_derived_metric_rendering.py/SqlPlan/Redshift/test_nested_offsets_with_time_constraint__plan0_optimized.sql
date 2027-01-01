@@ -4,10 +4,12 @@ sql_engine: Redshift
 ---
 -- Compute Metrics via Expressions
 -- Write to DataTable
-WITH rss_28018_cte AS (
+WITH pfe_8_cte AS (
   -- Read From Time Spine 'mf_time_spine'
+  -- Change Column Aliases
+  -- Select: ['metric_time__day']
   SELECT
-    ds AS ds__day
+    ds AS metric_time__day
   FROM ***************************.mf_time_spine time_spine_src_28006
 )
 
@@ -17,19 +19,17 @@ SELECT
 FROM (
   -- Join to Time Spine Dataset
   SELECT
-    subq_37.metric_time__day AS metric_time__day
+    subq_35.metric_time__day AS metric_time__day
     , subq_32.bookings_offset_once AS bookings_offset_once
   FROM (
-    -- Read From CTE For node_id=rss_28018
-    -- Change Column Aliases
-    -- Select: ['metric_time__day']
+    -- Read From CTE For node_id=pfe_8
     -- Constrain Time Range to [2020-01-12T00:00:00, 2020-01-13T00:00:00]
     -- Select: ['metric_time__day']
     SELECT
-      ds__day AS metric_time__day
-    FROM rss_28018_cte
-    WHERE ds__day BETWEEN '2020-01-12' AND '2020-01-13'
-  ) subq_37
+      metric_time__day
+    FROM pfe_8_cte
+    WHERE metric_time__day BETWEEN '2020-01-12' AND '2020-01-13'
+  ) subq_35
   INNER JOIN (
     -- Compute Metrics via Expressions
     SELECT
@@ -39,9 +39,9 @@ FROM (
       -- Join to Time Spine Dataset
       -- Compute Metrics via Expressions
       SELECT
-        rss_28018_cte.ds__day AS metric_time__day
+        pfe_8_cte.metric_time__day AS metric_time__day
         , subq_25.__bookings AS bookings
-      FROM rss_28018_cte
+      FROM pfe_8_cte
       INNER JOIN (
         -- Aggregate Inputs for Simple Metrics
         SELECT
@@ -61,9 +61,9 @@ FROM (
           metric_time__day
       ) subq_25
       ON
-        DATEADD(day, -5, rss_28018_cte.ds__day) = subq_25.metric_time__day
+        DATEADD(day, -5, pfe_8_cte.metric_time__day) = subq_25.metric_time__day
     ) subq_31
   ) subq_32
   ON
-    DATEADD(day, -2, subq_37.metric_time__day) = subq_32.metric_time__day
-) subq_38
+    DATEADD(day, -2, subq_35.metric_time__day) = subq_32.metric_time__day
+) subq_36

@@ -165,18 +165,19 @@ class EntityLabelsRule(SemanticManifestValidationRule[SemanticManifestT], Generi
         issues: List[ValidationIssue] = []
         for entity in semantic_model.entities:
             if entity.label is not None:
-                if entity.name not in existing_labels:
-                    existing_labels[entity.name] = EntityLabelsRule.EntityInfo(
+                entity_name = entity.reference.element_name
+                if entity_name not in existing_labels:
+                    existing_labels[entity_name] = EntityLabelsRule.EntityInfo(
                         semantic_model_name=semantic_model.name, label=entity.label
                     )
-                elif existing_labels[entity.name].label != entity.label:
+                elif existing_labels[entity_name].label != entity.label:
                     issues.append(
                         ValidationError(
                             context=FileContext.from_metadata(semantic_model.metadata),
                             message="Entities with the same name must have the same label or the label must be "
-                            f"`None`. Entity `{entity.name}` on semantic model `{semantic_model.name}` has label "
+                            f"`None`. Entity `{entity_name}` on semantic model `{semantic_model.name}` has label "
                             f"`{entity.label}` but the same entity on semantic model "
-                            f"`{existing_labels[entity.name].semantic_model_name}`",
+                            f"`{existing_labels[entity_name].semantic_model_name}`",
                         )
                     )
 

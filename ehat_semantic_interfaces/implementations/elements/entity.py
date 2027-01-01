@@ -20,6 +20,7 @@ class PydanticEntity(HashableBaseModel, ModelWithMetadataParsing):
     name: str
     description: Optional[str]
     type: EntityType
+    # Another name for a foreign entity in queries. e.g. `buyer` and `seller` for two entities with the name `user`.
     role: Optional[str]
     expr: Optional[str] = None
     metadata: Optional[PydanticMetadata] = None
@@ -28,7 +29,7 @@ class PydanticEntity(HashableBaseModel, ModelWithMetadataParsing):
 
     @property
     def reference(self) -> EntityReference:  # noqa: D102
-        return EntityReference(element_name=self.name)
+        return EntityReference(element_name=self.name if self.role is None else self.role)
 
     @property
     def is_linkable_entity_type(self) -> bool:  # noqa: D102
