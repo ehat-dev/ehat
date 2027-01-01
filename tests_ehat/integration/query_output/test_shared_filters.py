@@ -96,7 +96,8 @@ def test_shared_filter_is_written_once(
             pytest.fail("No result")
         results.append(sorted(result.result_df.rows, key=str))
         sql = result.sql
-    if not results[0] or results[0] != results[1]:
+    # Databases can add up values in another order, which changes the last digits.
+    if not results[0] or results[0] != [pytest.approx(row) for row in results[1]]:
         pytest.fail(f"Expected {results[0]}, got {results[1]} from:\n{sql}")
 
     # ClickHouse has a subquery for each filter if there is no GROUP BY.
