@@ -32,7 +32,7 @@ from ehat_semantics.test_helpers.config_helpers import EhatTestConfiguration
 
 from ehat.dataflow.optimizer.dataflow_optimizer_factory import DataflowPlanOptimization
 from ehat.engine.ehat_engine import EhatEngine, EhatQueryRequest
-from ehat.protocols.sql_client import SqlClient
+from ehat.protocols.sql_client import SqlClient, SqlEngine
 from ehat.sql.optimizer.optimization_levels import SqlOptimizationLevel
 from ehat.sql.render.big_query import BigQuerySqlPlanRenderer
 from ehat.sql.render.clickhouse import ClickHouseSqlPlanRenderer
@@ -49,8 +49,6 @@ from ehat_semantic_interfaces.validations.semantic_manifest_validator import Sem
 from tests_ehat.fixtures.manifest_fixtures import EhatEngineTestFixture
 
 logger = logging.getLogger(__name__)
-
-pytestmark = pytest.mark.duckdb_only
 
 _Row = Tuple[object, ...]
 
@@ -333,7 +331,8 @@ def schema(  # noqa: D103
             f"CREATE TABLE {schema}.pick_{name} AS WITH source_rows {rows} SELECT {columns} FROM source_rows"
         )
     # Queries for PostgreSQL also run here, and this is the only function in them that DuckDB doesn't have.
-    sql_client.execute("CREATE OR REPLACE MACRO make_interval(days := 0) AS to_days(CAST(days AS INTEGER))")
+    if sql_client.sql_engine_type is SqlEngine.DUCKDB:
+        sql_client.execute("CREATE OR REPLACE MACRO make_interval(days := 0) AS to_days(CAST(days AS INTEGER))")
     return schema
 
 
