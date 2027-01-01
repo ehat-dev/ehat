@@ -4,6 +4,7 @@ import logging
 from typing import FrozenSet, Optional
 
 import sqlglot
+from ehat_semantics.errors.error_classes import UnsupportedEngineFeatureError
 from ehat_semantics.sql.sql_exprs import SqlColumnReference, SqlExpressionNode
 from sqlglot import expressions as exp
 from sqlglot.errors import SqlglotError
@@ -37,14 +38,13 @@ _COMPARISON_KEYS = frozenset(("eq", "neq", "gt", "gte", "lt", "lte", "like"))
 
 def parse_sql_expression(expression: SqlExpressionNode) -> Optional[exp.Expr]:
     """Return the parsed expression, or None if it isn't certain what it means."""
-    # SQLGlot can read how this writes a shifted date: `x - INTERVAL 7 day`.
-    sql = DuckDbSqlExpressionRenderer().render_sql_expr(expression).sql
-    # In some engines, a backslash in a string changes where the string ends.
-    if "\\" in sql:
-        return None
     try:
-        return sqlglot.parse_one(sql)
-    except (SqlglotError, RecursionError):
+        # SQLGlot can read how this writes a shifted date: `x - INTERVAL 7 day`.
+        sql = DuckDbSqlExpressionRenderer().render_sql_expr(expression).sql
+        # In some engines, a backslash in a string changes where the string ends.
+        return sqlglot.parse_one(sql) if "\\" not in sql else None
+    # DuckDB doesn't have all features of other engines, e.g. rounding to a nanosecond.
+    except (SqlglotError, RecursionError, UnsupportedEngineFeatureError):
         logger.debug("Can't read an expression", exc_info=True)
         return None
 
@@ -82,8 +82,9 @@ def _columns_with_value(condition: exp.Expr) -> FrozenSet[SqlColumnReference]:
         return _columns_in_values(test)
     if test.key in _COMPARISON_KEYS:
         return _columns_in_values(test.this, test.expression)
-    # Only the tested value counts, as e.g. `5 NOT BETWEEN 7 AND NULL` is true. An `IN` with a subquery has no expressions.
-    if test.key == "between" or (test.key == "in" and test.expressions):
+    # Only the tested value counts, as e.g. `5 NOT BETWEEN 7 AND NULL` is true. `NULL NOT IN (...)` is true if the list is
+    # empty, and ClickHouse has a setting that makes it true for any list. An `IN` with a subquery has no expressions.
+    if test.key == "between" or (condition.key == "in" and condition.expressions):
         return _columns_in_values(test.this)
     return frozenset()
 

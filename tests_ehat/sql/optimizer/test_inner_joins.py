@@ -11,6 +11,7 @@ from ehat_semantics.sql.sql_exprs import (
     SqlColumnReferenceExpression,
     SqlComparison,
     SqlComparisonExpression,
+    SqlDateTruncExpression,
     SqlStringExpression,
 )
 from ehat_semantics.sql.sql_join_type import SqlJoinType
@@ -20,6 +21,7 @@ from ehat.sql.optimizer.inner_joins import SqlInnerJoinOptimizer
 from ehat.sql.sql_plan import SqlPlan, SqlSelectColumn
 from ehat.sql.sql_select_node import SqlJoinDescription, SqlSelectStatementNode
 from ehat.sql.sql_select_text_node import SqlSelectTextNode
+from ehat_semantic_interfaces.type_enums import TimeGranularity
 
 logger = logging.getLogger(__name__)
 
@@ -88,7 +90,6 @@ def _trips_with_stations_and_cities(where: Optional[str], city_join_type: SqlJoi
         ("s.is_big = TRUE", (_INNER, _LEFT)),
         ("NOT s.is_big", (_INNER, _LEFT)),
         ("NOT (s.name = 'a')", (_INNER, _LEFT)),
-        ("s.name NOT IN ('a', 'z')", (_INNER, _LEFT)),
         ("s.id NOT BETWEEN 2 AND 3", (_INNER, _LEFT)),
         ("t.id > 0 AND (s.name = 'a' OR s.name = 'b')", (_INNER, _LEFT)),
         # A city needs a station.
@@ -108,6 +109,8 @@ def _trips_with_stations_and_cities(where: Optional[str], city_join_type: SqlJoi
         ("t.id BETWEEN 1 AND COALESCE(s.id, 5)", (_LEFT, _LEFT)),
         ("t.id NOT BETWEEN 3 AND s.id", (_LEFT, _LEFT)),
         ("s.name <> ALL (SELECT 'a' WHERE 1 = 2)", (_LEFT, _LEFT)),
+        # In ClickHouse, a setting can make this true for NULL.
+        ("s.name NOT IN ('a', 'z')", (_LEFT, _LEFT)),
         ("s.name IS DISTINCT FROM 'a'", (_LEFT, _LEFT)),
         ("t.id > 1", (_LEFT, _LEFT)),
         (None, (_LEFT, _LEFT)),
@@ -124,6 +127,21 @@ def test_long_where(sql_client: SqlClient) -> None:
     """A filter that is too long to read doesn't change the join, and doesn't raise an error."""
     where = " OR ".join(f"s.id = {i}" for i in range(1100))
     _check(sql_client, _trips_with_stations_and_cities(where, city_join_type=_LEFT), (_LEFT, _LEFT))
+
+
+def test_nanosecond_where() -> None:
+    """A filter that DuckDB doesn't support doesn't raise an error. Snowflake has nanoseconds."""
+    select_node = _trips_with_stations_and_cities(None, city_join_type=_LEFT).with_where_clause(
+        SqlComparisonExpression.create(
+            left_expr=SqlDateTruncExpression.create(
+                time_granularity=TimeGranularity.NANOSECOND, arg=_column("s", "opened")
+            ),
+            comparison=SqlComparison.GREATER_THAN,
+            right_expr=SqlStringExpression.create("'2020-01-01'"),
+        )
+    )
+    if SqlInnerJoinOptimizer().optimize(select_node).as_select_node is None:
+        pytest.fail("Expected a SELECT")
 
 
 def test_inner_join_needs_earlier_join(sql_client: SqlClient) -> None:
