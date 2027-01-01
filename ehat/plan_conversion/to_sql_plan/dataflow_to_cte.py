@@ -142,12 +142,9 @@ class DataflowNodeToSqlCteVisitor(DataflowNodeToSqlSubqueryVisitor):
         logger.debug(LazyFormat("Handling node via new CTE", node=node))
 
         cte_alias = f"{node.node_id.id_str}_{StaticIdPrefix.CTE.value}"
-
-        if cte_alias in set(node.cte_alias for node in self.generated_cte_nodes()):
-            raise ValueError(
-                f"{cte_alias=} is a duplicate of one that already exists. "
-                f"This implies a bug that is generating a CTE for the same dataflow plan node multiple times."
-            )
+        # Node IDs can repeat because each query numbers them from 0, and the plan builder keeps nodes of earlier queries.
+        if any(cte_node.cte_alias == cte_alias for cte_node in self.generated_cte_nodes()):
+            cte_alias = self._next_unique_cte_alias()
 
         cte_source = SqlCteNode.create(
             select_statement=select_from_subquery_dataset.sql_node,
