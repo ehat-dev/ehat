@@ -2,15 +2,12 @@ test_name: test_time_offset_metric_with_time_constraint
 test_filename: test_derived_metric_rendering.py
 sql_engine: Redshift
 ---
-WITH filtered_mf_time_spine AS (
-  -- Read From Time Spine 'mf_time_spine'
-  SELECT
-    ds AS metric_time__day
-  FROM ***************************.mf_time_spine
-  WHERE ds BETWEEN '2019-12-19' AND '2020-01-02'
-)
-
-, bookings_by_day AS (
+-- Join to Time Spine Dataset
+SELECT
+  mf_time_spine.ds AS metric_time__day
+  , bookings_by_day.__bookings AS bookings_5_day_lag
+FROM ***************************.mf_time_spine
+INNER JOIN (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
@@ -20,13 +17,7 @@ WITH filtered_mf_time_spine AS (
   WHERE DATE_TRUNC('day', ds) BETWEEN '2019-12-14' AND '2019-12-28'
   GROUP BY
     DATE_TRUNC('day', ds)
-)
-
-SELECT
-  filtered_mf_time_spine.metric_time__day AS metric_time__day
-  , bookings_by_day.__bookings AS bookings_5_day_lag
-FROM filtered_mf_time_spine
-INNER JOIN
-  bookings_by_day
+) bookings_by_day
 ON
-  DATEADD(day, -5, filtered_mf_time_spine.metric_time__day) = bookings_by_day.metric_time__day
+  DATEADD(day, -5, mf_time_spine.ds) = bookings_by_day.metric_time__day
+WHERE mf_time_spine.ds BETWEEN '2019-12-19' AND '2020-01-02'

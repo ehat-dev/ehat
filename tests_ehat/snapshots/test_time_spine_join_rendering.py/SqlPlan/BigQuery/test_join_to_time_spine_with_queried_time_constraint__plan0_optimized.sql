@@ -4,15 +4,12 @@ docstring:
   Test case where metric that fills nulls is queried with metric time and a time constraint. Should apply constraint twice.
 sql_engine: BigQuery
 ---
-WITH filtered_mf_time_spine AS (
-  -- Read From Time Spine 'mf_time_spine'
-  SELECT
-    ds AS metric_time__day
-  FROM ***************************.mf_time_spine
-  WHERE ds BETWEEN '2020-01-03' AND '2020-01-05'
-)
-
-, bookings_fill_nulls_with_0_by_day AS (
+-- Join to Time Spine Dataset
+SELECT
+  mf_time_spine.ds AS metric_time__day
+  , COALESCE(bookings_fill_nulls_with_0_by_day.__bookings_fill_nulls_with_0, 0) AS bookings_fill_nulls_with_0
+FROM ***************************.mf_time_spine
+LEFT OUTER JOIN (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
@@ -22,13 +19,7 @@ WITH filtered_mf_time_spine AS (
   WHERE ds >= '2020-01-03' AND ds < '2020-01-06'
   GROUP BY
     metric_time__day
-)
-
-SELECT
-  filtered_mf_time_spine.metric_time__day AS metric_time__day
-  , COALESCE(bookings_fill_nulls_with_0_by_day.__bookings_fill_nulls_with_0, 0) AS bookings_fill_nulls_with_0
-FROM filtered_mf_time_spine
-LEFT OUTER JOIN
-  bookings_fill_nulls_with_0_by_day
+) bookings_fill_nulls_with_0_by_day
 ON
-  filtered_mf_time_spine.metric_time__day = bookings_fill_nulls_with_0_by_day.metric_time__day
+  mf_time_spine.ds = bookings_fill_nulls_with_0_by_day.metric_time__day
+WHERE mf_time_spine.ds BETWEEN '2020-01-03' AND '2020-01-05'

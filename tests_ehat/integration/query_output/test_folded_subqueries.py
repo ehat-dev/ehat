@@ -11,14 +11,17 @@ from ehat_semantics.sql.reserved_words import mark_name_in_filter
 from ehat_semantics.sql.sql_bind_parameters import SqlBindParameterSet
 from ehat_semantics.sql.sql_exprs import (
     SqlAggregateFunctionExpression,
+    SqlColumnAliasReferenceExpression,
     SqlColumnReference,
     SqlColumnReferenceExpression,
     SqlComparison,
     SqlComparisonExpression,
     SqlExpressionNode,
     SqlFunction,
+    SqlGenerateUuidExpression,
     SqlIntegerExpression,
     SqlStringExpression,
+    SqlStringLiteralExpression,
 )
 from ehat_semantics.sql.sql_join_type import SqlJoinType
 from ehat_semantics.sql.sql_table import SqlTable
@@ -135,13 +138,13 @@ def _check_reduced_rows(it_helpers: IntegrationTestHelpers, node: SqlSelectState
 
 
 def _source(
-    it_helpers: IntegrationTestHelpers, table_name: str, **columns: SqlExpressionNode
+    it_helpers: IntegrationTestHelpers, table_name: str, table_alias: str = "t", **columns: SqlExpressionNode
 ) -> SqlSelectStatementNode:
     return SqlSelectStatementNode.create(
         description="Source",
         select_columns=tuple(SqlSelectColumn(expr=expr, column_alias=alias) for alias, expr in columns.items()),
         from_source=SqlTableNode.create(SqlTable(schema_name=it_helpers.source_schema, table_name=table_name)),
-        from_source_alias="t",
+        from_source_alias=table_alias,
     )
 
 
@@ -174,6 +177,189 @@ def test_count_input_of_unmatched_row_stays_null(it_helpers: IntegrationTestHelp
         ),
     )
     _check_reduced_rows(it_helpers, listings)
+
+
+@pytest.mark.parametrize(
+    "join_type, is_left_filtered, select_count",
+    (
+        (SqlJoinType.LEFT_OUTER, True, 1),
+        # A filter on the right columns would also remove the listings without a match.
+        (SqlJoinType.LEFT_OUTER, False, 2),
+        (SqlJoinType.INNER, True, 1),
+        (SqlJoinType.INNER, False, 1),
+        # A filter on either side would also remove the rows that only the other side has.
+        (SqlJoinType.FULL_OUTER, True, 2),
+        (SqlJoinType.FULL_OUTER, False, 2),
+    ),
+)
+def test_filter_of_joined_source(
+    it_helpers: IntegrationTestHelpers, join_type: SqlJoinType, is_left_filtered: bool, select_count: int
+) -> None:
+    """The filter of a source is applied after the join only if that removes the same rows."""
+    listings = _source(it_helpers, "dim_listings_latest", "a", listing=_column("a", "listing_id"))
+    views = _source(it_helpers, "fct_views", "b", listing=_column("b", "listing_id"), viewer=_column("b", "user_id"))
+    if is_left_filtered:
+        listings = listings.with_where_clause(
+            SqlComparisonExpression.create(
+                _column("a", "capacity"), SqlComparison.GREATER_THAN, SqlIntegerExpression.create(3)
+            )
+        )
+    else:
+        views = views.with_where_clause(
+            SqlComparisonExpression.create(
+                _column("b", "user_id"), SqlComparison.EQUALS, SqlStringLiteralExpression.create("u0004114")
+            )
+        )
+    node = SqlSelectStatementNode.create(
+        description="Listings and views",
+        select_columns=(
+            SqlSelectColumn(_column("listings", "listing"), "listing"),
+            SqlSelectColumn(_column("views", "listing"), "viewed_listing"),
+            SqlSelectColumn(_column("views", "viewer"), "viewer"),
+        ),
+        from_source=listings,
+        from_source_alias="listings",
+        join_descs=(
+            SqlJoinDescription(
+                right_source=views,
+                right_source_alias="views",
+                on_condition=SqlComparisonExpression.create(
+                    _column("listings", "listing"), SqlComparison.EQUALS, _column("views", "listing")
+                ),
+                join_type=join_type,
+            ),
+        ),
+    )
+    sql = _check_reduced_rows(it_helpers, node)
+    if sql.count("SELECT") != select_count:
+        pytest.fail(f"Expected {select_count} SELECTs in:\n{sql}")
+
+
+def _hosts_and_viewers(
+    it_helpers: IntegrationTestHelpers,
+    listing_filter: Optional[SqlExpressionNode] = None,
+    view_filter: Optional[SqlExpressionNode] = None,
+    join_type: SqlJoinType = SqlJoinType.INNER,
+    comparison: SqlComparison = SqlComparison.EQUALS,
+    **listing_columns: SqlExpressionNode,
+) -> SqlSelectStatementNode:
+    """Joins two tables that both have a `user_id`."""
+    listings = _source(it_helpers, "dim_listings_latest", "a", listing=_column("a", "listing_id"), **listing_columns)
+    views = _source(it_helpers, "fct_views", "b", listing=_column("b", "listing_id"), viewer=_column("b", "user_id"))
+    return SqlSelectStatementNode.create(
+        description="Listings and viewers",
+        select_columns=(
+            SqlSelectColumn(_column("listings", "listing"), "listing"),
+            SqlSelectColumn(_column("views", "viewer"), "viewer"),
+        ),
+        from_source=listings.with_where_clause(listing_filter) if listing_filter else listings,
+        from_source_alias="listings",
+        join_descs=(
+            SqlJoinDescription(
+                right_source=views.with_where_clause(view_filter) if view_filter else views,
+                right_source_alias="views",
+                on_condition=SqlComparisonExpression.create(
+                    _column("listings", "listing"), comparison, _column("views", "listing")
+                ),
+                join_type=join_type,
+            ),
+        ),
+    )
+
+
+def _is_user(user: SqlExpressionNode) -> SqlExpressionNode:
+    return SqlComparisonExpression.create(user, SqlComparison.EQUALS, SqlStringLiteralExpression.create("u0004114"))
+
+
+@pytest.mark.parametrize(
+    "join_type, comparison, is_left_filtered, select_count",
+    (
+        (SqlJoinType.LEFT_OUTER, SqlComparison.EQUALS, True, 1),
+        (SqlJoinType.INNER, SqlComparison.EQUALS, True, 1),
+        (SqlJoinType.INNER, SqlComparison.EQUALS, False, 1),
+        # An engine can choose to join a range last, and then the filter has to limit the rows first.
+        (SqlJoinType.INNER, SqlComparison.LESS_THAN_OR_EQUALS, True, 2),
+    ),
+)
+def test_moved_filter_has_table_name(
+    it_helpers: IntegrationTestHelpers,
+    join_type: SqlJoinType,
+    comparison: SqlComparison,
+    is_left_filtered: bool,
+    select_count: int,
+) -> None:
+    """Both tables have a `user_id`, so the filter can't use the name alone after the join."""
+    is_user = _is_user(
+        SqlColumnReferenceExpression.create(
+            SqlColumnReference("a" if is_left_filtered else "b", "user_id"), should_render_table_alias=False
+        )
+    )
+    filters = {"listing_filter" if is_left_filtered else "view_filter": is_user}
+    sql = _check_reduced_rows(
+        it_helpers, _hosts_and_viewers(it_helpers, join_type=join_type, comparison=comparison, **filters)
+    )
+    if sql.count("SELECT") != select_count:
+        pytest.fail(f"Expected {select_count} SELECTs in:\n{sql}")
+
+
+def test_filter_with_alias_stays_inside(it_helpers: IntegrationTestHelpers) -> None:
+    """A column alias has no table, and after the join, two tables have a column with that name."""
+    is_user = _is_user(SqlColumnAliasReferenceExpression.create("user_id"))
+    sql = _check_reduced_rows(it_helpers, _hosts_and_viewers(it_helpers, listing_filter=is_user))
+    if sql.count("SELECT") != 2:
+        pytest.fail(f"Expected 2 SELECTs in:\n{sql}")
+
+
+def test_same_filter_is_written_once(it_helpers: IntegrationTestHelpers) -> None:
+    """A step that reads a join has the same filter as a source of the join."""
+    viewers = _hosts_and_viewers(it_helpers, view_filter=_is_user(_column("b", "user_id")))
+    node = SqlSelectStatementNode.create(
+        description="Viewers",
+        select_columns=(SqlSelectColumn(_column("viewers", "viewer"), "viewer"),),
+        from_source=viewers,
+        from_source_alias="viewers",
+        where=_is_user(_column("viewers", "viewer")),
+    )
+    sql = _check_reduced_rows(it_helpers, node)
+    if sql.count("u0004114") != 1:
+        pytest.fail(f"Expected one filter in:\n{sql}")
+
+
+@pytest.mark.parametrize("is_in_filter", (True, False))
+def test_random_value_stays_inside(it_helpers: IntegrationTestHelpers, is_in_filter: bool) -> None:
+    """A listing has one ID, and not one for each view of it."""
+    random_id = SqlGenerateUuidExpression.create()
+    # This filter keeps all rows, so that the result doesn't depend on the values.
+    has_id = SqlComparisonExpression.create(
+        random_id, SqlComparison.GREATER_THAN, SqlStringLiteralExpression.create("00000000-0000-0000-0000-000000000000")
+    )
+    node = (
+        _hosts_and_viewers(it_helpers, listing_filter=has_id)
+        if is_in_filter
+        else _hosts_and_viewers(it_helpers, listing_id=random_id)
+    )
+    sql = _check_reduced_rows(it_helpers, node)
+    if sql.count("SELECT") != 2:
+        pytest.fail(f"Expected 2 SELECTs in:\n{sql}")
+
+
+def test_filter_with_typed_name_stays_inside(it_helpers: IntegrationTestHelpers) -> None:
+    """A name that a user typed has no table, and after the join, two tables have a column with that name."""
+    month = "{{ TimeDimension('metric_time', 'month') }}"
+    results = []
+    for level in (SqlOptimizationLevel.O0, SqlOptimizationLevel.O5):
+        request = EhatQueryRequest.create(
+            metric_names=("bookings_growth_2_weeks",),
+            group_by_names=("metric_time__month", "listing"),
+            where_constraints=(f"metric_time__month >= '2020-01-01' OR NOT {month} > '2019-12-01'",),
+            sql_optimization_level=level,
+        )
+        table = it_helpers.ehat_engine.query(request).result_df
+        if table is None or not table.rows:
+            pytest.fail("No rows")
+        results.append(sorted(table.rows, key=str))
+    if results[0] != results[1]:
+        pytest.fail(f"Expected {results[0]}, got {results[1]}")
 
 
 def test_filter_on_aggregate_stays_outside(it_helpers: IntegrationTestHelpers) -> None:
