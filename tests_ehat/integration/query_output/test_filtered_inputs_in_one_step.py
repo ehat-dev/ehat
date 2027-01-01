@@ -80,6 +80,11 @@ metric:
   type_params: {expr: rider_id, metric_aggregation_params: {semantic_model: trips, agg: count_distinct}}
 ---
 metric:
+  name: riders_in_lower_case
+  type: simple
+  type_params: {expr: LOWER(rider_id), metric_aggregation_params: {semantic_model: trips, agg: count_distinct}}
+---
+metric:
   name: median_fare
   type: simple
   type_params: {expr: fare, metric_aggregation_params: {semantic_model: trips, agg: median}}
@@ -143,26 +148,26 @@ _MAR_1, _MAR_2, _MAR_3 = (datetime.datetime(2020, 3, day) for day in (1, 2, 3))
             id="only the riders have a filter",
         ),
         pytest.param(
+            ("median_fare", "electric_fares"),
+            ((_MAR_1, 20, 30), (_MAR_2, 5, None), (_MAR_3, 7, 7)),
+            (10, 37),
+            0,
+            id="median of all fares",
+        ),
+        pytest.param(
             ("fares", "electric_median_fare"),
             ((_MAR_1, 90, 15), (_MAR_2, 5, None), (_MAR_3, 7, 7)),
             (102, 10),
-            0,
-            id="median with a filter",
-        ),
-        # Redshift can't calculate the next two in one SELECT.
-        pytest.param(
-            ("median_fare", "electric_median_fare", "electric_fares"),
-            ((_MAR_1, 20, 15, 30), (_MAR_2, 5, None, None), (_MAR_3, 7, 7, 7)),
-            (10, 10, 37),
             1,
-            id="two medians",
+            id="only the median has a filter",
         ),
+        # Calculating the distinct count in the same step isn't supported because of `LOWER`, but the fares still share one.
         pytest.param(
-            ("riders", "electric_median_fare"),
-            ((_MAR_1, 2, 15), (_MAR_2, 1, None), (_MAR_3, 0, 7)),
-            (2, 10),
+            ("electric_fares", "electric_member_fares", "riders_in_lower_case"),
+            ((_MAR_1, 30, 10, 2), (_MAR_2, None, None, 1), (_MAR_3, 7, None, 0)),
+            (37, 10, 2),
             1,
-            id="riders and a median",
+            id="expression that can't be merged",
         ),
     ),
 )

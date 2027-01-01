@@ -431,32 +431,37 @@ class ConditionalAggregationOptimizer(
         )
 
     def _find_branches_to_merge(self, branches: Sequence[_SimpleFilteredBranch]) -> Sequence[_SimpleFilteredBranch]:
-        """Leave out branches with a distinct count or a percentile that can't be calculated next to the others.
+        """Return the branches that can be calculated in one step, or nothing.
 
-        * `COUNT(DISTINCT CASE ...)` is 0 instead of NULL if a group has no matching rows. So the filters of a distinct
-          count have to apply to all branches, e.g. all riders next to electric trips, but not the other way around.
-        * Redshift can't calculate percentiles of different values, or a percentile and a distinct count, in one SELECT.
-          So only one branch can have them.
+        A distinct count or a percentile is left out if its filters don't apply to all branches. For example, all riders
+        can be next to electric trips, but electric riders can't be next to all trips:
+
+        * `COUNT(DISTINCT CASE ...)` is 0 instead of NULL if a group has no matching rows.
+        * A percentile would be calculated for more groups, and Redshift has a limit for approximate ones.
         """
         filter_key_sets = tuple(
             frozenset(_filter_spec_dedup_key(filter_spec) for filter_spec in branch.filter_specs) for branch in branches
         )
         shared_filter_keys = frozenset.intersection(*filter_key_sets)
-        branches_to_merge: List[_SimpleFilteredBranch] = []
-        has_distinct_count_or_percentile = False
-        for branch, filter_keys in zip(branches, filter_key_sets):
-            aggregation_types = {
+        other_branches = tuple(
+            branch
+            for branch in branches
+            if not any(
                 self._manifest_object_lookup.simple_metric_name_to_input[spec.simple_metric_input_spec.element_name].agg
+                in (AggregationType.COUNT_DISTINCT, AggregationType.PERCENTILE)
                 for spec in branch.conditional_metric_specs
-            }
-            if AggregationType.COUNT_DISTINCT in aggregation_types and filter_keys != shared_filter_keys:
-                continue
-            if aggregation_types & {AggregationType.COUNT_DISTINCT, AggregationType.PERCENTILE}:
-                if has_distinct_count_or_percentile:
-                    continue
-                has_distinct_count_or_percentile = True
-            branches_to_merge.append(branch)
-        return branches_to_merge
+            )
+        )
+        branches_with_shared_filters = tuple(
+            branch
+            for branch, filter_keys in zip(branches, filter_key_sets)
+            if filter_keys == shared_filter_keys or branch in other_branches
+        )
+        # An expression such as `COUNT(DISTINCT LOWER(email))` can't be merged, but the other branches still can.
+        for candidates in (branches_with_shared_filters, other_branches):
+            if self._can_merge_group(candidates):
+                return candidates
+        return ()
 
     def _can_merge_group(self, branches: Sequence[_SimpleFilteredBranch]) -> bool:
         """Verify all safety guards across the candidate merged group before emitting a single-pass node."""
@@ -634,10 +639,8 @@ class ConditionalAggregationOptimizer(
                 continue
             assert group_branches is not None
             branches_to_merge = self._find_branches_to_merge(group_branches)
-            if self._can_merge_group(branches_to_merge):
+            if branches_to_merge:
                 new_parents.append(self._build_merged_node(branches_to_merge))
-            else:
-                branches_to_merge = ()
             new_parents.extend(branch.original_node for branch in group_branches if branch not in branches_to_merge)
 
         if len(new_parents) == 1:
