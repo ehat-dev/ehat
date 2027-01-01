@@ -140,51 +140,60 @@ def test_null_expr(default_expr_renderer: DefaultSqlExpressionRenderer) -> None:
     assert actual == "NULL"
 
 
-def test_and_expr(default_expr_renderer: DefaultSqlExpressionRenderer) -> None:  # noqa: D103
+@pytest.mark.parametrize(
+    ("operator", "condition", "expected_sql"),
+    (
+        (SqlLogicalOperator.AND, "1 < 2", "foo AND 1 < 2"),
+        (SqlLogicalOperator.AND, "a BETWEEN 1 AND 2", "foo AND a BETWEEN 1 AND 2"),
+        (SqlLogicalOperator.AND, "a = 1 or b = 2", "foo AND (a = 1 or b = 2)"),
+        (SqlLogicalOperator.AND, "a XOR b", "foo AND (a XOR b)"),
+        (SqlLogicalOperator.AND, "a ? b : c", "foo AND (a ? b : c)"),
+        (SqlLogicalOperator.AND, "a = 1 -- b", "foo\n  AND (\n    a = 1 -- b\n  )"),
+        (SqlLogicalOperator.AND, "a = 1\nOR b = 2", "foo\n  AND (\n    a = 1\n    OR b = 2\n  )"),
+        (SqlLogicalOperator.OR, "1 < 2", "foo OR 1 < 2"),
+        (SqlLogicalOperator.OR, "a = 1 AND b = 2", "foo OR (a = 1 AND b = 2)"),
+    ),
+)
+def test_parentheses_around_filter_text(
+    default_expr_renderer: DefaultSqlExpressionRenderer,
+    operator: SqlLogicalOperator,
+    condition: str,
+    expected_sql: str,
+) -> None:
+    """Text from a user keeps its parentheses unless it surely means the same without them."""
     actual = default_expr_renderer.render_sql_expr(
         SqlLogicalExpression.create(
-            operator=SqlLogicalOperator.AND,
+            operator=operator,
             args=(
-                SqlStringExpression.create("1 < 2", requires_parenthesis=True),
                 SqlStringExpression.create("foo", requires_parenthesis=False),
+                SqlStringExpression.create(condition, requires_parenthesis=True),
             ),
         )
     ).sql
-    assert (
-        actual
-        == textwrap.dedent(
-            """\
-            (1 < 2) AND foo
-            """
-        ).rstrip()
-    )
+    if actual != expected_sql:
+        pytest.fail(f"Expected:\n{expected_sql}\n\nGot:\n{actual}")
 
 
-def test_long_and_expr(default_expr_renderer: DefaultSqlExpressionRenderer) -> None:  # noqa: D103
+def test_nested_conditions(default_expr_renderer: DefaultSqlExpressionRenderer) -> None:
+    """An AND in an AND needs no parentheses, but an OR in an AND does."""
+    a, b, c = (SqlStringExpression.create(name * 30, requires_parenthesis=False) for name in "abc")
+    a_and_b = SqlLogicalExpression.create(SqlLogicalOperator.AND, (a, b))
+    b_or_c = SqlLogicalExpression.create(SqlLogicalOperator.OR, (b, c, a))
     actual = default_expr_renderer.render_sql_expr(
-        SqlLogicalExpression.create(
-            operator=SqlLogicalOperator.AND,
-            args=(
-                SqlStringExpression.create("some_long_expression1"),
-                SqlStringExpression.create("some_long_expression2"),
-                SqlStringExpression.create("some_long_expression3"),
-            ),
-        )
+        SqlLogicalExpression.create(SqlLogicalOperator.AND, (a_and_b, b_or_c))
     ).sql
-    assert (
-        actual
-        == textwrap.dedent(
-            """\
-            (
-              some_long_expression1
-            ) AND (
-              some_long_expression2
-            ) AND (
-              some_long_expression3
-            )
-            """
-        ).rstrip()
+    expected_sql = textwrap.dedent(
+        f"""\
+        {"a" * 30}
+          AND {"b" * 30}
+          AND (
+            {"b" * 30}
+            OR {"c" * 30}
+            OR {"a" * 30}
+          )"""
     )
+    if actual != expected_sql:
+        pytest.fail(f"Expected:\n{expected_sql}\n\nGot:\n{actual}")
 
 
 def test_string_literal_expr(default_expr_renderer: DefaultSqlExpressionRenderer) -> None:  # noqa: D103

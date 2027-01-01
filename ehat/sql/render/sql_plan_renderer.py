@@ -8,7 +8,12 @@ from string import Template
 from typing import List, Optional, Sequence
 
 from ehat_semantics.sql.sql_bind_parameters import SqlBindParameterSet
-from ehat_semantics.sql.sql_exprs import SqlExpressionNode
+from ehat_semantics.sql.sql_exprs import (
+    SqlExpressionNode,
+    SqlLogicalExpression,
+    SqlLogicalOperator,
+    SqlStringExpression,
+)
 from ehat_semantics.sql.sql_join_type import SqlJoinType
 from ehat_semantics.toolkit.string_helpers import ehat_indent
 from typing_extensions import override
@@ -231,8 +236,7 @@ class DefaultSqlPlanRenderer(SqlPlanRenderer):
         JOIN (
           SELECT...
         ) right
-        ON
-          left.ds = right.ds
+          ON left.ds = right.ds
 
         Returns a tuple of the "JOIN" section as a string and the associated execution parameters.
         """
@@ -253,15 +257,10 @@ class DefaultSqlPlanRenderer(SqlPlanRenderer):
                 params = params.merge(on_condition_rendered.bind_parameter_set)
 
             if join_description.right_source.as_sql_table_node is not None:
-                join_section_lines.append(join_description.join_type.value)
-                join_section_lines.append(
-                    textwrap.indent(
-                        self._render_aliased_table_expression(
-                            table_sql=right_source_rendered.sql, alias=join_description.right_source_alias
-                        ),
-                        prefix=SqlRenderingConstants.INDENT,
-                    )
+                table = self._render_aliased_table_expression(
+                    table_sql=right_source_rendered.sql, alias=join_description.right_source_alias
                 )
+                join_section_lines.append(f"{join_description.join_type.value} {table}")
             else:
                 join_section_lines.append(f"{join_description.join_type.value} (")
                 join_section_lines.append(
@@ -270,9 +269,8 @@ class DefaultSqlPlanRenderer(SqlPlanRenderer):
                 join_section_lines.append(f") {join_description.right_source_alias}")
 
             if on_condition_rendered:
-                join_section_lines.append("ON")
                 join_section_lines.append(
-                    textwrap.indent(on_condition_rendered.sql, prefix=SqlRenderingConstants.INDENT)
+                    textwrap.indent(f"ON {on_condition_rendered.sql}", prefix=SqlRenderingConstants.INDENT)
                 )
 
         return SqlPlanRenderResult("\n".join(join_section_lines), params)
@@ -355,12 +353,14 @@ class DefaultSqlPlanRenderer(SqlPlanRenderer):
         assert predicate
         inner = ehat_indent(f"SELECT 1\n{source.sql}\n{predicate.sql}", indent_prefix=SqlRenderingConstants.INDENT)
         params = source.bind_parameter_set.merge(predicate.bind_parameter_set)
-        sql = f"WHERE EXISTS (\n{inner}\n)"
+        exists: SqlExpressionNode = SqlStringExpression.create(
+            f"EXISTS (\n{inner}\n)", bind_parameter_set=params, requires_parenthesis=False
+        )
         if where:
-            condition = self.EXPR_RENDERER.render_sql_expr(where)
-            sql += f" AND ({condition.sql})"
-            params = params.merge(condition.bind_parameter_set)
-        return SqlPlanRenderResult(sql, params)
+            exists = SqlLogicalExpression.create(SqlLogicalOperator.AND, (exists, where))
+        where_exists = self._render_where(exists)
+        assert where_exists
+        return where_exists
 
     def visit_select_statement_node(self, node: SqlSelectStatementNode) -> SqlPlanRenderResult:  # noqa: D102
         joins = node.join_descs
