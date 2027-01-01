@@ -27,6 +27,8 @@ _DATE_WORDS = frozenset(
     )
     for suffix in ("", "s")
 )
+# BigQuery has e.g. `DATE_TRUNC(created_at, WEEK(MONDAY))`.
+_WEEKDAYS = frozenset(("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"))
 _NAME_TOKEN_TYPES = (TokenType.VAR, TokenType.IDENTIFIER)
 # SQL such as `tag_name ~ 'gift'` or `payload:key` is only valid in some of them. The first one is the default dialect.
 _DIALECTS = ("", "postgres", "snowflake", "databricks", "bigquery")
@@ -105,7 +107,26 @@ def parse_field_condition(condition_sql: str, field_names: Collection[str]) -> F
             sql_parts.extend((condition_sql[sql_part_start : token.start], mark_name_in_filter(name)))
             sql_part_start = token.end + 1
         # e.g. `day` is fine in `DATEDIFF(day, created_at, closed_at)`, but not in `day = 1`.
-        elif not (is_date_word and is_argument):
+        elif is_date_word and is_argument:
+            continue
+        elif (
+            name in _WEEKDAYS
+            and token.token_type is TokenType.VAR
+            and index >= 2
+            and tokens[index - 2].text.lower() == "week"
+            and previous_type is TokenType.L_PAREN
+            and next_type is TokenType.R_PAREN
+        ):
+            continue
+        # A word that's a part of the SQL, e.g. `AT` and `ZONE` in `tagged_at AT TIME ZONE 'UTC'`.
+        elif (
+            column_starts is not None
+            and token.start not in column_starts
+            and token.token_type is TokenType.VAR
+            and not is_argument
+        ):
+            continue
+        else:
             unknown_names[condition_sql[token.start : token.end + 1]] = None
 
     if unknown_names:
@@ -153,7 +174,13 @@ def _find_column_starts(condition_sql: str) -> Optional[Collection[int]]:
             "The condition is about one row, so it can't have an aggregation. To count rows, define a metric for the "
             "count and use it in the filter, such as {{ Metric('tag_count', ['order']) }} >= 3."
         )
-    return frozenset(column.this.meta.get("start") for column in expression.find_all(exp.Column))
+    # With the names before a dot, e.g. `tags` in `tags.tag_name`.
+    return frozenset(
+        part.meta["start"]
+        for column in expression.find_all(exp.Column)
+        for part in column.parts
+        if "start" in part.meta
+    )
 
 
 def replace_columns_with_null(expr_sql: str) -> Optional[str]:
@@ -173,9 +200,11 @@ def replace_columns_with_null(expr_sql: str) -> Optional[str]:
     if expression is None:
         raise FieldConditionError("ehat can't read the SQL.")
 
-    column_ranges = sorted(
-        (column.parts[0].meta["start"], column.parts[-1].meta["end"] + 1) for column in expression.find_all(exp.Column)
-    )
+    columns = tuple(expression.find_all(exp.Column))
+    for column in columns:
+        if any("start" not in part.meta for part in column.parts):
+            raise FieldConditionError(f"ehat can't tell where `{column.name}` is in the SQL.")
+    column_ranges = sorted((column.parts[0].meta["start"], column.parts[-1].meta["end"] + 1) for column in columns)
     for index, token in enumerate(tokens):
         if token.token_type not in _NAME_TOKEN_TYPES or _is_function(tokens, index):
             continue

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import re
 from collections.abc import Sequence
 
 from ehat_semantics.model.semantics.collection_lookup import Collection, CollectionField, CollectionLookup
@@ -16,22 +15,12 @@ from ehat_semantic_interfaces.references import EntityReference, SemanticModelEl
 
 logger = logging.getLogger(__name__)
 
-# e.g. `EXISTS (SELECT 1 FROM order__tags WHERE` -> `order__tags`. Not for a name with a schema.
-_EXISTS_WITH_SELECT = re.compile(r"\bEXISTS\s*\(\s*SELECT\b.*?\bFROM\s+(\w+)\b(?!\s*\.)", re.IGNORECASE | re.DOTALL)
-
 
 class ExistsResolver:
     """Resolves `EXISTS(order__tags WHERE ...)` to the model and fields that it needs."""
 
     def __init__(self, collection_lookup: CollectionLookup) -> None:  # noqa: D107
         self._collection_lookup = collection_lookup
-
-    def check_sql(self, where_sql_template: str) -> None:
-        """Raise an `InvalidExistsException` if the name of a collection is used like a table of the warehouse."""
-        for match in _EXISTS_WITH_SELECT.finditer(where_sql_template):
-            path = match[1].lower()
-            if self._collection_lookup.has_path(path):
-                raise InvalidExistsException(f"Write EXISTS({path} WHERE ...), without SELECT.")
 
     def resolve(self, call: ExistsCallParameterSet, entity: AnnotatedSpec) -> ExistsMatch:
         """Resolve the call, given the group-by item of the entity that it starts with."""

@@ -422,11 +422,6 @@ def test_tags_are_only_read_for_queries_that_need_them(engine: EhatEngine) -> No
             "fields(.|\n)*tag_name",
         ),
         (
-            "EXISTS(order__tags WHERE tag_name = 'gift')",
-            "EXISTS (SELECT 1 FROM order__tags WHERE tag_name = 'gift')",
-            "Dimension `is_gift`(.|\n)*EXISTS\\(order__tags WHERE ...\\), without SELECT",
-        ),
-        (
             "EXISTS(customer__reviews)",
             "EXISTS(order__customer__reviews)",
             "has to start with an entity(.|\n)*`customer`",
