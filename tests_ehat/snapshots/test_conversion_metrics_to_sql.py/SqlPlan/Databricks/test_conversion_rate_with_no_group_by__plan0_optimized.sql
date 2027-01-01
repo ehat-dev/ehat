@@ -29,16 +29,9 @@ WITH overall_visits AS (
       , UUID() AS mf_internal_uuid
     FROM ***************************.fct_buys
   ) fct_buys_rows
-  ON
-    (
-      fct_visits.user_id = fct_buys_rows.user
-    ) AND (
-      (
-        DATE_TRUNC('day', fct_visits.ds) <= fct_buys_rows.metric_time__day
-      ) AND (
-        DATE_TRUNC('day', fct_visits.ds) > DATEADD(day, -7, fct_buys_rows.metric_time__day)
-      )
-    )
+    ON fct_visits.user_id = fct_buys_rows.user
+      AND DATE_TRUNC('day', fct_visits.ds) <= fct_buys_rows.metric_time__day
+      AND DATE_TRUNC('day', fct_visits.ds) > DATEADD(day, -7, fct_buys_rows.metric_time__day)
 )
 
 , overall_buys AS (
@@ -52,5 +45,4 @@ WITH overall_visits AS (
 SELECT
   CAST(MAX(overall_buys.__buys) AS DOUBLE) / CAST(NULLIF(MAX(overall_visits.__visits), 0) AS DOUBLE) AS visit_buy_conversion_rate_7days
 FROM overall_visits
-CROSS JOIN
-  overall_buys
+CROSS JOIN overall_buys

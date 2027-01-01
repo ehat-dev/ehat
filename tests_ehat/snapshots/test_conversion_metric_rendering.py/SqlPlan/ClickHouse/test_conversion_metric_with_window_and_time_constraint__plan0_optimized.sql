@@ -10,14 +10,9 @@ WITH visits_by_day_and_referrer_id AS (
     , referrer_id AS visit__referrer_id
     , SUM(1) AS __visits
   FROM ***************************.fct_visits
-  WHERE (
-    referrer_id = 'ref_id_01'
-  ) AND (
-    toStartOfDay(ds) BETWEEN '2020-01-01' AND '2020-01-02'
-  )
-  GROUP BY
-    toStartOfDay(ds)
-    , referrer_id
+  WHERE referrer_id = 'ref_id_01'
+    AND toStartOfDay(ds) BETWEEN '2020-01-01' AND '2020-01-02'
+  GROUP BY toStartOfDay(ds), referrer_id
 )
 
 , filtered_fct_visits AS (
@@ -49,16 +44,9 @@ WITH visits_by_day_and_referrer_id AS (
       , generateUUIDv4() AS mf_internal_uuid
     FROM ***************************.fct_buys
   ) fct_buys_rows
-  ON
-    (
-      filtered_fct_visits.user = fct_buys_rows.user
-    ) AND (
-      (
-        filtered_fct_visits.metric_time__day <= fct_buys_rows.metric_time__day
-      ) AND (
-        filtered_fct_visits.metric_time__day > addDays(fct_buys_rows.metric_time__day, -7)
-      )
-    )
+    ON filtered_fct_visits.user = fct_buys_rows.user
+      AND filtered_fct_visits.metric_time__day <= fct_buys_rows.metric_time__day
+      AND filtered_fct_visits.metric_time__day > addDays(fct_buys_rows.metric_time__day, -7)
 )
 
 , buys_by_day_and_referrer_id AS (
@@ -67,18 +55,10 @@ WITH visits_by_day_and_referrer_id AS (
     , visit__referrer_id
     , SUM(__buys) AS __buys
   FROM fct_visits_with_fct_buys
-  WHERE (
-    metric_time__day BETWEEN '2020-01-01' AND '2020-01-02'
-  ) AND (
-    (
-      visit__referrer_id = 'ref_id_01'
-    ) AND (
-      mf_internal_uuid__row_number = 1
-    )
-  )
-  GROUP BY
-    metric_time__day
-    , visit__referrer_id
+  WHERE metric_time__day BETWEEN '2020-01-01' AND '2020-01-02'
+    AND visit__referrer_id = 'ref_id_01'
+    AND mf_internal_uuid__row_number = 1
+  GROUP BY metric_time__day, visit__referrer_id
 )
 
 , visits_and_buys_by_day_and_referrer_id AS (
@@ -88,14 +68,9 @@ WITH visits_by_day_and_referrer_id AS (
     , MAX(visits_by_day_and_referrer_id.__visits) AS __visits
     , MAX(buys_by_day_and_referrer_id.__buys) AS __buys
   FROM visits_by_day_and_referrer_id
-  FULL OUTER JOIN
-    buys_by_day_and_referrer_id
-  ON
-    (
-      visits_by_day_and_referrer_id.visit__referrer_id = buys_by_day_and_referrer_id.visit__referrer_id
-    ) AND (
-      visits_by_day_and_referrer_id.metric_time__day = buys_by_day_and_referrer_id.metric_time__day
-    )
+  FULL OUTER JOIN buys_by_day_and_referrer_id
+    ON visits_by_day_and_referrer_id.visit__referrer_id = buys_by_day_and_referrer_id.visit__referrer_id
+      AND visits_by_day_and_referrer_id.metric_time__day = buys_by_day_and_referrer_id.metric_time__day
   GROUP BY
     COALESCE(visits_by_day_and_referrer_id.metric_time__day, buys_by_day_and_referrer_id.metric_time__day)
     , COALESCE(visits_by_day_and_referrer_id.visit__referrer_id, buys_by_day_and_referrer_id.visit__referrer_id)

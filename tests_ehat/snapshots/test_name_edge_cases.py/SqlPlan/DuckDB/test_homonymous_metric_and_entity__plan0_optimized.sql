@@ -15,5 +15,4 @@ FROM (
   FROM ***************************.fct_bookings
 ) fct_bookings_rows
 WHERE homonymous_metric_and_entity IS NOT NULL
-GROUP BY
-  metric_time__day
+GROUP BY metric_time__day

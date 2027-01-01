@@ -9,8 +9,7 @@ WITH distinct_month AS (
     TIMESTAMP_TRUNC(ds, month) AS metric_time__month
   FROM ***************************.mf_time_spine
   WHERE ds = '2020-01-01'
-  GROUP BY
-    metric_time__month
+  GROUP BY metric_time__month
 )
 
 , bookings_by_month AS (
@@ -19,15 +18,12 @@ WITH distinct_month AS (
     TIMESTAMP_TRUNC(ds, month) AS metric_time__month
     , SUM(1) AS __bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    metric_time__month
+  GROUP BY metric_time__month
 )
 
 SELECT
   distinct_month.metric_time__month AS metric_time__month
   , bookings_by_month.__bookings AS bookings_at_start_of_month
 FROM distinct_month
-INNER JOIN
-  bookings_by_month
-ON
-  TIMESTAMP_TRUNC(distinct_month.metric_time__month, month) = bookings_by_month.metric_time__month
+INNER JOIN bookings_by_month
+  ON TIMESTAMP_TRUNC(distinct_month.metric_time__month, month) = bookings_by_month.metric_time__month

@@ -29,16 +29,9 @@ WITH overall_visits AS (
       , GEN_RANDOM_UUID() AS mf_internal_uuid
     FROM ***************************.fct_buys
   ) fct_buys_rows
-  ON
-    (
-      fct_visits.user_id = fct_buys_rows.user
-    ) AND (
-      (
-        DATE_TRUNC('month', fct_visits.ds) <= fct_buys_rows.metric_time__month
-      ) AND (
-        DATE_TRUNC('month', fct_visits.ds) > fct_buys_rows.metric_time__month - INTERVAL 1 month
-      )
-    )
+    ON fct_visits.user_id = fct_buys_rows.user
+      AND DATE_TRUNC('month', fct_visits.ds) <= fct_buys_rows.metric_time__month
+      AND DATE_TRUNC('month', fct_visits.ds) > fct_buys_rows.metric_time__month - INTERVAL 1 month
 )
 
 , overall_buys_month AS (
@@ -52,5 +45,4 @@ WITH overall_visits AS (
 SELECT
   CAST(MAX(overall_buys_month.__buys_month) AS DOUBLE) / CAST(NULLIF(MAX(overall_visits.__visits), 0) AS DOUBLE) AS visit_buy_conversion_rate_with_monthly_conversion
 FROM overall_visits
-CROSS JOIN
-  overall_buys_month
+CROSS JOIN overall_buys_month

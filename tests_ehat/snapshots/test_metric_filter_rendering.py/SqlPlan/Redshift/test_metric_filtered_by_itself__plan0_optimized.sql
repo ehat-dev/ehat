@@ -17,19 +17,12 @@ WITH fct_bookings_rows AS (
     listing
     , COUNT(DISTINCT __bookers) AS listing__bookers
   FROM fct_bookings_rows
-  GROUP BY
-    listing
+  GROUP BY listing
 )
 
 SELECT
   COUNT(DISTINCT fct_bookings_rows.__bookers) AS bookers
 FROM fct_bookings_rows
-LEFT OUTER JOIN
-  bookers_by_listing
-ON
-  fct_bookings_rows.listing = bookers_by_listing.listing
-WHERE COALESCE(bookers_by_listing.listing__bookers, CASE
-  WHEN fct_bookings_rows.listing IS NULL
-    THEN NULL
-  ELSE 0
-END) > 1.00
+LEFT OUTER JOIN bookers_by_listing
+  ON fct_bookings_rows.listing = bookers_by_listing.listing
+WHERE COALESCE(bookers_by_listing.listing__bookers, CASE WHEN fct_bookings_rows.listing IS NULL THEN NULL ELSE 0 END) > 1.00

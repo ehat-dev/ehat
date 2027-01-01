@@ -282,14 +282,12 @@ FROM (
                 FROM ***************************.dim_users_latest users_latest_src_28000
               ) subq_2
             ) subq_3
-            ON
-              subq_1.user = subq_3.user
+              ON subq_1.user = subq_3.user
           ) subq_4
         ) subq_5
         WHERE listing__is_lux_latest OR listing__capacity_latest > 4
       ) subq_6
     ) subq_7
-    GROUP BY
-      user__home_state_latest
+    GROUP BY user__home_state_latest
   ) subq_8
 ) subq_9

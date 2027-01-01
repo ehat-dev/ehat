@@ -7,6 +7,5 @@ sql_engine: ClickHouse
 SELECT
   ds AS metric_time__day
 FROM ***************************.mf_time_spine
-GROUP BY
-  ds
+GROUP BY ds
 SETTINGS join_use_nulls = 1

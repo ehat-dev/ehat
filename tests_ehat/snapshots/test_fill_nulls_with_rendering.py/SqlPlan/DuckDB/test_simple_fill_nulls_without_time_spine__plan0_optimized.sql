@@ -7,5 +7,4 @@ SELECT
   DATE_TRUNC('day', ds) AS metric_time__day
   , COALESCE(SUM(1), 0) AS bookings_fill_nulls_with_0_without_time_spine
 FROM ***************************.fct_bookings
-GROUP BY
-  DATE_TRUNC('day', ds)
+GROUP BY DATE_TRUNC('day', ds)

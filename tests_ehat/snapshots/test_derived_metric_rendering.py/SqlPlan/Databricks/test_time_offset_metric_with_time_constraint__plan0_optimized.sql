@@ -13,9 +13,7 @@ INNER JOIN (
     , SUM(1) AS __bookings
   FROM ***************************.fct_bookings
   WHERE ds >= CAST('2019-12-14' AS TIMESTAMP) AND ds < CAST('2019-12-29' AS TIMESTAMP)
-  GROUP BY
-    DATE_TRUNC('day', ds)
+  GROUP BY DATE_TRUNC('day', ds)
 ) bookings_by_day
-ON
-  DATEADD(day, -5, mf_time_spine.ds) = bookings_by_day.metric_time__day
+  ON DATEADD(day, -5, mf_time_spine.ds) = bookings_by_day.metric_time__day
 WHERE mf_time_spine.ds BETWEEN '2019-12-19' AND '2020-01-02'

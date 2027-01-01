@@ -8,8 +8,7 @@ WITH booking_value_by_day AS (
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , SUM(booking_value) AS __booking_value
   FROM ***************************.fct_bookings
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 , booking_fees_by_day AS (
@@ -24,18 +23,14 @@ WITH booking_value_by_day AS (
     mf_time_spine.ds AS metric_time__day
     , booking_value_by_day.__booking_value * 0.05 AS booking_fees_start_of_month
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    booking_value_by_day
-  ON
-    TIMESTAMP_TRUNC(mf_time_spine.ds, month) = booking_value_by_day.metric_time__day
+  INNER JOIN booking_value_by_day
+    ON TIMESTAMP_TRUNC(mf_time_spine.ds, month) = booking_value_by_day.metric_time__day
 )
 
 SELECT
   metric_time__day
   , MAX(booking_fees_by_day.booking_fees) - MAX(booking_fees_start_of_month_by_day.booking_fees_start_of_month) AS booking_fees_since_start_of_month
 FROM booking_fees_by_day
-FULL OUTER JOIN
-  booking_fees_start_of_month_by_day
-USING (metric_time__day)
-GROUP BY
-  metric_time__day
+FULL OUTER JOIN booking_fees_start_of_month_by_day
+  USING (metric_time__day)
+GROUP BY metric_time__day

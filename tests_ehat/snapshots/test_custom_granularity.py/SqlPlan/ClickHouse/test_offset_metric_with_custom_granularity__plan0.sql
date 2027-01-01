@@ -385,17 +385,13 @@ FROM (
                 FROM ***************************.fct_bookings bookings_source_src_28000
               ) subq_0
             ) subq_1
-            ON
-              addDays(subq_5.booking__ds__day, -5) = subq_1.booking__ds__day
-            LEFT OUTER JOIN
-              ***************************.mf_time_spine subq_6
-            ON
-              subq_5.booking__ds__day = subq_6.ds
+              ON addDays(subq_5.booking__ds__day, -5) = subq_1.booking__ds__day
+            LEFT OUTER JOIN ***************************.mf_time_spine subq_6
+              ON subq_5.booking__ds__day = subq_6.ds
           ) subq_7
         ) subq_8
       ) subq_9
-      GROUP BY
-        subq_9.booking__ds__alien_day
+      GROUP BY subq_9.booking__ds__alien_day
     ) subq_10
   ) subq_11
 ) subq_12

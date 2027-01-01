@@ -7,8 +7,7 @@ WITH nested_fill_nulls_without_time_spine_by_day AS (
     toStartOfDay(ds) AS metric_time__day
     , 3 * (2 * COALESCE(SUM(1), 0)) AS nested_fill_nulls_without_time_spine
   FROM ***************************.fct_bookings
-  GROUP BY
-    toStartOfDay(ds)
+  GROUP BY toStartOfDay(ds)
 )
 
 , listings_by_day AS (
@@ -16,8 +15,7 @@ WITH nested_fill_nulls_without_time_spine_by_day AS (
     toStartOfDay(created_at) AS metric_time__day
     , SUM(1) AS listings
   FROM ***************************.dim_listings_latest
-  GROUP BY
-    toStartOfDay(created_at)
+  GROUP BY toStartOfDay(created_at)
 )
 
 SELECT
@@ -25,10 +23,7 @@ SELECT
   , MAX(nested_fill_nulls_without_time_spine_by_day.nested_fill_nulls_without_time_spine) AS nested_fill_nulls_without_time_spine
   , MAX(listings_by_day.listings) AS listings
 FROM nested_fill_nulls_without_time_spine_by_day
-FULL OUTER JOIN
-  listings_by_day
-ON
-  nested_fill_nulls_without_time_spine_by_day.metric_time__day = listings_by_day.metric_time__day
-GROUP BY
-  COALESCE(nested_fill_nulls_without_time_spine_by_day.metric_time__day, listings_by_day.metric_time__day)
+FULL OUTER JOIN listings_by_day
+  ON nested_fill_nulls_without_time_spine_by_day.metric_time__day = listings_by_day.metric_time__day
+GROUP BY COALESCE(nested_fill_nulls_without_time_spine_by_day.metric_time__day, listings_by_day.metric_time__day)
 SETTINGS join_use_nulls = 1

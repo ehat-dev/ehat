@@ -6,6 +6,5 @@ SELECT
   toStartOfDay(ds) AS metric_time__day
   , 3 * (2 * COALESCE(SUM(1), 0)) AS nested_fill_nulls_without_time_spine
 FROM ***************************.fct_bookings
-GROUP BY
-  toStartOfDay(ds)
+GROUP BY toStartOfDay(ds)
 SETTINGS join_use_nulls = 1

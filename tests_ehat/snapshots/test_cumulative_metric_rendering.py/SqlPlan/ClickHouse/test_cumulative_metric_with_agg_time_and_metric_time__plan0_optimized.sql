@@ -15,17 +15,9 @@ INNER JOIN (
     , toStartOfDay(created_at) AS metric_time__day
     , SUM(revenue) AS __revenue
   FROM ***************************.fct_revenue
-  GROUP BY
-    toStartOfMonth(created_at)
-    , toStartOfDay(created_at)
+  GROUP BY toStartOfMonth(created_at), toStartOfDay(created_at)
 ) revenue_by_month_and_day
-ON
-  (
-    revenue_by_month_and_day.metric_time__day <= mf_time_spine.ds
-  ) AND (
-    revenue_by_month_and_day.metric_time__day > addMonths(mf_time_spine.ds, -2)
-  )
-GROUP BY
-  toStartOfMonth(mf_time_spine.ds)
-  , mf_time_spine.ds
+  ON revenue_by_month_and_day.metric_time__day <= mf_time_spine.ds
+    AND revenue_by_month_and_day.metric_time__day > addMonths(mf_time_spine.ds, -2)
+GROUP BY toStartOfMonth(mf_time_spine.ds), mf_time_spine.ds
 SETTINGS join_use_nulls = 1

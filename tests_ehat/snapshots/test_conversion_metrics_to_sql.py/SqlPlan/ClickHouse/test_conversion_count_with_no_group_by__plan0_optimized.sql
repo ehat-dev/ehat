@@ -20,16 +20,9 @@ WITH fct_buys_with_fct_visits AS (
       , generateUUIDv4() AS mf_internal_uuid
     FROM ***************************.fct_buys
   ) fct_buys_rows
-  ON
-    (
-      fct_visits.user_id = fct_buys_rows.user
-    ) AND (
-      (
-        toStartOfDay(fct_visits.ds) <= fct_buys_rows.metric_time__day
-      ) AND (
-        toStartOfDay(fct_visits.ds) > addDays(fct_buys_rows.metric_time__day, -7)
-      )
-    )
+    ON fct_visits.user_id = fct_buys_rows.user
+      AND toStartOfDay(fct_visits.ds) <= fct_buys_rows.metric_time__day
+      AND toStartOfDay(fct_visits.ds) > addDays(fct_buys_rows.metric_time__day, -7)
 )
 
 SELECT

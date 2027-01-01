@@ -5,6 +5,5 @@ sql_engine: ClickHouse
 SELECT
   toStartOfSecond(bio_added_ts) AS user__bio_added_ts__second
 FROM ***************************.dim_users
-GROUP BY
-  toStartOfSecond(bio_added_ts)
+GROUP BY toStartOfSecond(bio_added_ts)
 SETTINGS join_use_nulls = 1

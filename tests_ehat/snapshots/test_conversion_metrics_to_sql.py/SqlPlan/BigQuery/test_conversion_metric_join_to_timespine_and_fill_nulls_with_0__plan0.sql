@@ -164,11 +164,9 @@ FROM (
             ) subq_1
           ) subq_2
         ) subq_3
-        GROUP BY
-          metric_time__day
+        GROUP BY metric_time__day
       ) subq_4
-      ON
-        subq_8.metric_time__day = subq_4.metric_time__day
+        ON subq_8.metric_time__day = subq_4.metric_time__day
     ) subq_9
     FULL OUTER JOIN (
       -- Join to Time Spine Dataset
@@ -505,30 +503,19 @@ FROM (
                     ) subq_13
                   ) subq_14
                 ) subq_15
-                ON
-                  (
-                    subq_12.user = subq_15.user
-                  ) AND (
-                    (
-                      subq_12.metric_time__day <= subq_15.metric_time__day
-                    ) AND (
-                      subq_12.metric_time__day > DATE_SUB(CAST(subq_15.metric_time__day AS DATETIME), INTERVAL 7 day)
-                    )
-                  )
+                  ON subq_12.user = subq_15.user
+                    AND subq_12.metric_time__day <= subq_15.metric_time__day
+                    AND subq_12.metric_time__day > DATE_SUB(CAST(subq_15.metric_time__day AS DATETIME), INTERVAL 7 day)
               ) subq_16
               WHERE subq_16.mf_internal_uuid__row_number = 1
             ) subq_17
           ) subq_18
         ) subq_19
-        GROUP BY
-          metric_time__day
+        GROUP BY metric_time__day
       ) subq_20
-      ON
-        subq_24.metric_time__day = subq_20.metric_time__day
+        ON subq_24.metric_time__day = subq_20.metric_time__day
     ) subq_25
-    ON
-      subq_9.metric_time__day = subq_25.metric_time__day
-    GROUP BY
-      metric_time__day
+      ON subq_9.metric_time__day = subq_25.metric_time__day
+    GROUP BY metric_time__day
   ) subq_26
 ) subq_27

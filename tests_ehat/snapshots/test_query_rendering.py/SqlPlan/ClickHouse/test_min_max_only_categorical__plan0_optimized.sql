@@ -11,7 +11,6 @@ FROM (
   SELECT
     country AS listing__country_latest
   FROM ***************************.dim_listings_latest
-  GROUP BY
-    country
+  GROUP BY country
 ) distinct_country_latest
 SETTINGS join_use_nulls = 1

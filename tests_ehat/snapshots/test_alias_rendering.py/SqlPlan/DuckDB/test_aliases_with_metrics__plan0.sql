@@ -619,14 +619,12 @@ FROM (
                         ) subq_7
                       ) subq_8
                     ) subq_9
-                    GROUP BY
-                      subq_9.listing
+                    GROUP BY subq_9.listing
                   ) subq_10
                 ) subq_11
               ) subq_12
             ) subq_13
-            ON
-              subq_6.listing = subq_13.listing
+              ON subq_6.listing = subq_13.listing
             LEFT OUTER JOIN (
               -- Select: ['capacity_latest', 'listing']
               SELECT
@@ -769,8 +767,7 @@ FROM (
                 ) subq_14
               ) subq_15
             ) subq_16
-            ON
-              subq_6.listing = subq_16.listing
+              ON subq_6.listing = subq_16.listing
           ) subq_17
         ) subq_18
         WHERE listing__booking_fees > 2

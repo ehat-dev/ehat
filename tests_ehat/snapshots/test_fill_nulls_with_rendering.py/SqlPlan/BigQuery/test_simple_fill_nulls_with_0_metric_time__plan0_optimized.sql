@@ -12,8 +12,6 @@ LEFT OUTER JOIN (
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , SUM(1) AS __bookings_fill_nulls_with_0
   FROM ***************************.fct_bookings
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 ) bookings_fill_nulls_with_0_by_day
-ON
-  mf_time_spine.ds = bookings_fill_nulls_with_0_by_day.metric_time__day
+  ON mf_time_spine.ds = bookings_fill_nulls_with_0_by_day.metric_time__day

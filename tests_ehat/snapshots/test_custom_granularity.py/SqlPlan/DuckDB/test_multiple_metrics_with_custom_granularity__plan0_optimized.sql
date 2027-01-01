@@ -15,12 +15,9 @@ WITH fct_bookings_rows AS (
     mf_time_spine.alien_day AS metric_time__alien_day
     , SUM(fct_bookings_rows.__bookings) AS bookings
   FROM fct_bookings_rows
-  LEFT OUTER JOIN
-    ***************************.mf_time_spine
-  ON
-    fct_bookings_rows.ds__day = mf_time_spine.ds
-  GROUP BY
-    mf_time_spine.alien_day
+  LEFT OUTER JOIN ***************************.mf_time_spine
+    ON fct_bookings_rows.ds__day = mf_time_spine.ds
+  GROUP BY mf_time_spine.alien_day
 )
 
 , dim_listings_latest_rows AS (
@@ -36,12 +33,9 @@ WITH fct_bookings_rows AS (
     mf_time_spine.alien_day AS metric_time__alien_day
     , SUM(dim_listings_latest_rows.__listings) AS listings
   FROM dim_listings_latest_rows
-  LEFT OUTER JOIN
-    ***************************.mf_time_spine
-  ON
-    dim_listings_latest_rows.ds__day = mf_time_spine.ds
-  GROUP BY
-    mf_time_spine.alien_day
+  LEFT OUTER JOIN ***************************.mf_time_spine
+    ON dim_listings_latest_rows.ds__day = mf_time_spine.ds
+  GROUP BY mf_time_spine.alien_day
 )
 
 SELECT
@@ -49,8 +43,6 @@ SELECT
   , MAX(bookings_by_alien_day.bookings) AS bookings
   , MAX(listings_by_alien_day.listings) AS listings
 FROM bookings_by_alien_day
-FULL OUTER JOIN
-  listings_by_alien_day
-USING (metric_time__alien_day)
-GROUP BY
-  metric_time__alien_day
+FULL OUTER JOIN listings_by_alien_day
+  USING (metric_time__alien_day)
+GROUP BY metric_time__alien_day

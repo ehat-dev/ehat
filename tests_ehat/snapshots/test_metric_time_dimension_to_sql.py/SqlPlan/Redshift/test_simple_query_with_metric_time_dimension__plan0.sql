@@ -250,8 +250,7 @@ FROM (
           ) subq_1
         ) subq_2
       ) subq_3
-      GROUP BY
-        subq_3.metric_time__day
+      GROUP BY subq_3.metric_time__day
     ) subq_4
   ) subq_5
   FULL OUTER JOIN (
@@ -468,12 +467,9 @@ FROM (
           ) subq_7
         ) subq_8
       ) subq_9
-      GROUP BY
-        subq_9.metric_time__day
+      GROUP BY subq_9.metric_time__day
     ) subq_10
   ) subq_11
-  ON
-    subq_5.metric_time__day = subq_11.metric_time__day
-  GROUP BY
-    COALESCE(subq_5.metric_time__day, subq_11.metric_time__day)
+    ON subq_5.metric_time__day = subq_11.metric_time__day
+  GROUP BY COALESCE(subq_5.metric_time__day, subq_11.metric_time__day)
 ) subq_12

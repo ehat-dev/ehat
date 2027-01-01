@@ -8,8 +8,7 @@ WITH bookings_by_day AS (
     DATE_TRUNC('day', ds) AS metric_time__day
     , SUM(1) AS __bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    DATE_TRUNC('day', ds)
+  GROUP BY DATE_TRUNC('day', ds)
 )
 
 , bookings_2_weeks_ago_by_day AS (
@@ -17,18 +16,14 @@ WITH bookings_by_day AS (
     mf_time_spine.ds AS metric_time__day
     , bookings_by_day.__bookings AS bookings_2_weeks_ago
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    bookings_by_day
-  ON
-    mf_time_spine.ds - INTERVAL 14 day = bookings_by_day.metric_time__day
+  INNER JOIN bookings_by_day
+    ON mf_time_spine.ds - INTERVAL 14 day = bookings_by_day.metric_time__day
 )
 
 SELECT
   metric_time__day
   , MAX(bookings_by_day.__bookings) - MAX(bookings_2_weeks_ago_by_day.bookings_2_weeks_ago) AS bookings_growth_2_weeks
 FROM bookings_by_day
-FULL OUTER JOIN
-  bookings_2_weeks_ago_by_day
-USING (metric_time__day)
-GROUP BY
-  metric_time__day
+FULL OUTER JOIN bookings_2_weeks_ago_by_day
+  USING (metric_time__day)
+GROUP BY metric_time__day

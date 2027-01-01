@@ -123,8 +123,7 @@ FROM (
           WHERE metric_time__day = '2020-01-01'
         ) subq_3
       ) subq_4
-      GROUP BY
-        subq_4.metric_time__day
+      GROUP BY subq_4.metric_time__day
     ) subq_5
     FULL OUTER JOIN (
       -- Aggregate Inputs for Simple Metrics
@@ -420,16 +419,9 @@ FROM (
                     ) subq_9
                   ) subq_10
                 ) subq_11
-                ON
-                  (
-                    subq_8.user = subq_11.user
-                  ) AND (
-                    (
-                      subq_8.metric_time__day <= subq_11.metric_time__day
-                    ) AND (
-                      subq_8.metric_time__day > DATEADD(day, -7, subq_11.metric_time__day)
-                    )
-                  )
+                  ON subq_8.user = subq_11.user
+                    AND subq_8.metric_time__day <= subq_11.metric_time__day
+                    AND subq_8.metric_time__day > DATEADD(day, -7, subq_11.metric_time__day)
               ) subq_12
               WHERE subq_12.mf_internal_uuid__row_number = 1
             ) subq_13
@@ -437,12 +429,9 @@ FROM (
           ) subq_14
         ) subq_15
       ) subq_16
-      GROUP BY
-        subq_16.metric_time__day
+      GROUP BY subq_16.metric_time__day
     ) subq_17
-    ON
-      subq_5.metric_time__day = subq_17.metric_time__day
-    GROUP BY
-      COALESCE(subq_5.metric_time__day, subq_17.metric_time__day)
+      ON subq_5.metric_time__day = subq_17.metric_time__day
+    GROUP BY COALESCE(subq_5.metric_time__day, subq_17.metric_time__day)
   ) subq_18
 ) subq_19

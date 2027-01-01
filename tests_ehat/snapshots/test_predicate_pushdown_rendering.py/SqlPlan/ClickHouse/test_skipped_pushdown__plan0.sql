@@ -498,15 +498,13 @@ FROM (
                 ) subq_2
               ) subq_3
             ) subq_4
-            ON
-              subq_1.listing = subq_4.listing
+              ON subq_1.listing = subq_4.listing
           ) subq_5
         ) subq_6
         WHERE booking__is_instant OR listing__is_lux_latest
       ) subq_7
     ) subq_8
-    GROUP BY
-      subq_8.listing__country_latest
+    GROUP BY subq_8.listing__country_latest
   ) subq_9
 ) subq_10
 SETTINGS join_use_nulls = 1

@@ -58,8 +58,7 @@ FROM (
           ) subq_5
         ) subq_6
       ) subq_7
-      GROUP BY
-        metric_time__month
+      GROUP BY metric_time__month
     ) subq_8
     LEFT OUTER JOIN (
       -- Aggregate Inputs for Simple Metrics
@@ -291,10 +290,8 @@ FROM (
           ) subq_1
         ) subq_2
       ) subq_3
-      GROUP BY
-        metric_time__month
+      GROUP BY metric_time__month
     ) subq_4
-    ON
-      subq_8.metric_time__month = subq_4.metric_time__month
+      ON subq_8.metric_time__month = subq_4.metric_time__month
   ) subq_9
 ) subq_10

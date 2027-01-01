@@ -12,7 +12,9 @@ FROM (
   -- Window Function for Metric Re-aggregation
   SELECT DISTINCT
     subq_9.metric_time__year
-    , AVG(subq_9.trailing_2_months_revenue) OVER (PARTITION BY subq_9.metric_time__year) AS trailing_2_months_revenue
+    , AVG(subq_9.trailing_2_months_revenue) OVER (
+      PARTITION BY subq_9.metric_time__year
+    ) AS trailing_2_months_revenue
   FROM (
     -- Compute Metrics via Expressions
     SELECT
@@ -159,18 +161,12 @@ FROM (
                   FROM ***************************.fct_revenue revenue_src_28000
                 ) subq_0
               ) subq_1
-              ON
-                (
-                  subq_1.metric_time__day <= subq_2.metric_time__day
-                ) AND (
-                  subq_1.metric_time__day > DATEADD(month, -2, subq_2.metric_time__day)
-                )
+                ON subq_1.metric_time__day <= subq_2.metric_time__day
+                  AND subq_1.metric_time__day > DATEADD(month, -2, subq_2.metric_time__day)
             ) subq_4
           ) subq_5
         ) subq_6
-        GROUP BY
-          subq_6.metric_time__day
-          , subq_6.metric_time__year
+        GROUP BY subq_6.metric_time__day, subq_6.metric_time__year
       ) subq_7
     ) subq_8
   ) subq_9

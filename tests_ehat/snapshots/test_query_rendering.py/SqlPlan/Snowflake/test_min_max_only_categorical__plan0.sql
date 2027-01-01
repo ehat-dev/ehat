@@ -85,7 +85,6 @@ FROM (
         FROM ***************************.dim_listings_latest listings_latest_src_28000
       ) subq_0
     ) subq_1
-    GROUP BY
-      subq_1.listing__country_latest
+    GROUP BY subq_1.listing__country_latest
   ) subq_2
 ) subq_3

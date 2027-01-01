@@ -183,17 +183,12 @@ FROM (
               ) subq_2
               WHERE subq_2.metric_time__day BETWEEN '2019-11-01' AND '2020-01-01'
             ) subq_3
-            ON
-              (
-                subq_3.metric_time__day <= subq_4.metric_time__day
-              ) AND (
-                subq_3.metric_time__day > addMonths(subq_4.metric_time__day, -2)
-              )
+              ON subq_3.metric_time__day <= subq_4.metric_time__day
+                AND subq_3.metric_time__day > addMonths(subq_4.metric_time__day, -2)
           ) subq_6
         ) subq_7
       ) subq_8
-      GROUP BY
-        subq_8.metric_time__day
+      GROUP BY subq_8.metric_time__day
     ) subq_9
   ) subq_10
 ) subq_11

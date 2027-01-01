@@ -417,11 +417,9 @@ FROM (
               ) subq_4
             ) subq_5
           ) subq_6
-          GROUP BY
-            subq_6.metric_time__day
+          GROUP BY subq_6.metric_time__day
         ) subq_7
-        ON
-          DATEADD(day, -5, subq_12.metric_time__day) = subq_7.metric_time__day
+          ON DATEADD(day, -5, subq_12.metric_time__day) = subq_7.metric_time__day
       ) subq_13
       WHERE subq_13.metric_time__day BETWEEN '2019-12-19' AND '2020-01-02'
     ) subq_14

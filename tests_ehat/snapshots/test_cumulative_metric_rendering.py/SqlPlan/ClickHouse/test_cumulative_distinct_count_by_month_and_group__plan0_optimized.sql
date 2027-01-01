@@ -13,10 +13,8 @@ WITH day_by_month_is_instant_and_has_no_rows AS (
     , fct_bookings.is_instant AS booking__is_instant
     , toStartOfDay(fct_bookings.ds) IS NULL AS _has_no_rows
   FROM ***************************.mf_time_spine
-  LEFT OUTER JOIN
-    ***************************.fct_bookings
-  ON
-    mf_time_spine.ds = toStartOfDay(fct_bookings.ds)
+  LEFT OUTER JOIN ***************************.fct_bookings
+    ON mf_time_spine.ds = toStartOfDay(fct_bookings.ds)
   GROUP BY
     toStartOfMonth(mf_time_spine.ds)
     , fct_bookings.is_instant
@@ -28,17 +26,14 @@ WITH day_by_month_is_instant_and_has_no_rows AS (
     metric_time__day
     , metric_time__month
   FROM day_by_month_is_instant_and_has_no_rows
-  GROUP BY
-    metric_time__day
-    , metric_time__month
+  GROUP BY metric_time__day, metric_time__month
 )
 
 , distinct_day AS (
   SELECT
     toStartOfDay(ds) AS metric_time__day
   FROM ***************************.fct_bookings
-  GROUP BY
-    toStartOfDay(ds)
+  GROUP BY toStartOfDay(ds)
 )
 
 , day_by_month_and_row_time AS (
@@ -47,14 +42,9 @@ WITH day_by_month_is_instant_and_has_no_rows AS (
     , day_by_month.metric_time__month AS metric_time__month
     , distinct_day.metric_time__day AS row_time
   FROM day_by_month
-  INNER JOIN
-    distinct_day
-  ON
-    (
-      distinct_day.metric_time__day <= day_by_month.metric_time__day
-    ) AND (
-      distinct_day.metric_time__day > addDays(day_by_month.metric_time__day, -2)
-    )
+  INNER JOIN distinct_day
+    ON distinct_day.metric_time__day <= day_by_month.metric_time__day
+      AND distinct_day.metric_time__day > addDays(day_by_month.metric_time__day, -2)
   GROUP BY
     day_by_month.metric_time__day
     , day_by_month.metric_time__month
@@ -68,10 +58,8 @@ WITH day_by_month_is_instant_and_has_no_rows AS (
     , fct_bookings.is_instant AS booking__is_instant
     , COUNT(DISTINCT fct_bookings.guest_id) AS every_two_days_bookers
   FROM day_by_month_and_row_time
-  INNER JOIN
-    ***************************.fct_bookings
-  ON
-    day_by_month_and_row_time.row_time = toStartOfDay(fct_bookings.ds)
+  INNER JOIN ***************************.fct_bookings
+    ON day_by_month_and_row_time.row_time = toStartOfDay(fct_bookings.ds)
   GROUP BY
     day_by_month_and_row_time.metric_time__day
     , day_by_month_and_row_time.metric_time__month
@@ -82,9 +70,7 @@ SELECT DISTINCT
   metric_time__month
   , booking__is_instant
   , FIRST_VALUE(every_two_days_bookers) OVER (
-    PARTITION BY
-      booking__is_instant
-      , metric_time__month
+    PARTITION BY booking__is_instant, metric_time__month
     ORDER BY metric_time__day
     ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
   ) AS every_two_days_bookers

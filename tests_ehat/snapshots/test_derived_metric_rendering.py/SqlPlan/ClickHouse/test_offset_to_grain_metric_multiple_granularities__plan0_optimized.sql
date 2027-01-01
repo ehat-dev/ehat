@@ -17,11 +17,7 @@ INNER JOIN (
     , toStartOfYear(ds) AS metric_time__year
     , SUM(1) AS __bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    toStartOfDay(ds)
-    , toStartOfMonth(ds)
-    , toStartOfYear(ds)
+  GROUP BY toStartOfDay(ds), toStartOfMonth(ds), toStartOfYear(ds)
 ) bookings_by_day_month_and_year
-ON
-  toStartOfMonth(mf_time_spine.ds) = bookings_by_day_month_and_year.metric_time__day
+  ON toStartOfMonth(mf_time_spine.ds) = bookings_by_day_month_and_year.metric_time__day
 SETTINGS join_use_nulls = 1

@@ -17,19 +17,13 @@ WITH filtered_mf_time_spine AS (
     TIMESTAMP_TRUNC(created_at, day) AS metric_time__day
     , SUM(revenue) AS __revenue
   FROM ***************************.fct_revenue
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 SELECT
   filtered_mf_time_spine.metric_time__day AS metric_time__day
   , SUM(revenue_by_day.__revenue) AS revenue_all_time
 FROM filtered_mf_time_spine
-INNER JOIN
-  revenue_by_day
-ON
-  (
-    revenue_by_day.metric_time__day <= filtered_mf_time_spine.metric_time__day
-  )
-GROUP BY
-  metric_time__day
+INNER JOIN revenue_by_day
+  ON revenue_by_day.metric_time__day <= filtered_mf_time_spine.metric_time__day
+GROUP BY metric_time__day

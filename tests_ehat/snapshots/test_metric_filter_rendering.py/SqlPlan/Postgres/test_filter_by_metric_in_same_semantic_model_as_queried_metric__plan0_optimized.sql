@@ -13,13 +13,7 @@ LEFT OUTER JOIN (
     guest_id AS guest
     , SUM(booking_value) AS guest__booking_value
   FROM ***************************.fct_bookings
-  GROUP BY
-    guest_id
+  GROUP BY guest_id
 ) booking_value_by_guest
-ON
-  fct_bookings.guest_id = booking_value_by_guest.guest
-WHERE COALESCE(booking_value_by_guest.guest__booking_value, CASE
-  WHEN fct_bookings.guest_id IS NULL
-    THEN NULL
-  ELSE 0
-END) > 1.00
+  ON fct_bookings.guest_id = booking_value_by_guest.guest
+WHERE COALESCE(booking_value_by_guest.guest__booking_value, CASE WHEN fct_bookings.guest_id IS NULL THEN NULL ELSE 0 END) > 1.00

@@ -8,8 +8,7 @@ WITH bookings_by_day AS (
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , SUM(1) AS __bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 , month_start_bookings_by_day AS (
@@ -17,10 +16,8 @@ WITH bookings_by_day AS (
     mf_time_spine.ds AS metric_time__day
     , bookings_by_day.__bookings AS month_start_bookings
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    bookings_by_day
-  ON
-    TIMESTAMP_TRUNC(mf_time_spine.ds, month) = bookings_by_day.metric_time__day
+  INNER JOIN bookings_by_day
+    ON TIMESTAMP_TRUNC(mf_time_spine.ds, month) = bookings_by_day.metric_time__day
 )
 
 , bookings_1_month_ago_by_day AS (
@@ -28,18 +25,14 @@ WITH bookings_by_day AS (
     mf_time_spine.ds AS metric_time__day
     , bookings_by_day.__bookings AS bookings_1_month_ago
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    bookings_by_day
-  ON
-    DATE_SUB(CAST(mf_time_spine.ds AS DATETIME), INTERVAL 1 month) = bookings_by_day.metric_time__day
+  INNER JOIN bookings_by_day
+    ON DATE_SUB(CAST(mf_time_spine.ds AS DATETIME), INTERVAL 1 month) = bookings_by_day.metric_time__day
 )
 
 SELECT
   metric_time__day
   , MAX(month_start_bookings_by_day.month_start_bookings) - MAX(bookings_1_month_ago_by_day.bookings_1_month_ago) AS bookings_month_start_compared_to_1_month_prior
 FROM month_start_bookings_by_day
-FULL OUTER JOIN
-  bookings_1_month_ago_by_day
-USING (metric_time__day)
-GROUP BY
-  metric_time__day
+FULL OUTER JOIN bookings_1_month_ago_by_day
+  USING (metric_time__day)
+GROUP BY metric_time__day

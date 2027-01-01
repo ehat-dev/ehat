@@ -522,16 +522,13 @@ FROM (
                     ) subq_2
                   ) subq_3
                 ) subq_4
-                ON
-                  subq_1.listing = subq_4.listing
+                  ON subq_1.listing = subq_4.listing
               ) subq_5
             ) subq_6
             WHERE booking__is_instant
           ) subq_7
         ) subq_8
-        GROUP BY
-          subq_8.metric_time__day
-          , subq_8.listing__country_latest
+        GROUP BY subq_8.metric_time__day, subq_8.listing__country_latest
       ) subq_9
     ) subq_10
     FULL OUTER JOIN (
@@ -1081,27 +1078,19 @@ FROM (
                       ) subq_2
                     ) subq_12
                   ) subq_13
-                  ON
-                    subq_11.listing = subq_13.listing
+                    ON subq_11.listing = subq_13.listing
                 ) subq_14
               ) subq_15
               WHERE booking__is_instant
             ) subq_16
           ) subq_17
-          GROUP BY
-            subq_17.metric_time__day
-            , subq_17.listing__country_latest
+          GROUP BY subq_17.metric_time__day, subq_17.listing__country_latest
         ) subq_18
-        ON
-          subq_22.metric_time__day - MAKE_INTERVAL(days => 14) = subq_18.metric_time__day
+          ON subq_22.metric_time__day - MAKE_INTERVAL(days => 14) = subq_18.metric_time__day
       ) subq_23
     ) subq_24
-    ON
-      (
-        subq_10.listing__country_latest = subq_24.listing__country_latest
-      ) AND (
-        subq_10.metric_time__day = subq_24.metric_time__day
-      )
+      ON subq_10.listing__country_latest = subq_24.listing__country_latest
+        AND subq_10.metric_time__day = subq_24.metric_time__day
     GROUP BY
       COALESCE(subq_10.metric_time__day, subq_24.metric_time__day)
       , COALESCE(subq_10.listing__country_latest, subq_24.listing__country_latest)

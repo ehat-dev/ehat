@@ -10,9 +10,7 @@ WITH revenue_by_day_and_week AS (
     , toStartOfWeek(created_at, 1) AS metric_time__week
     , SUM(revenue) AS __revenue
   FROM ***************************.fct_revenue
-  GROUP BY
-    toStartOfDay(created_at)
-    , toStartOfWeek(created_at, 1)
+  GROUP BY toStartOfDay(created_at), toStartOfWeek(created_at, 1)
 )
 
 , revenue_by_day_and_week_2 AS (
@@ -21,17 +19,10 @@ WITH revenue_by_day_and_week AS (
     , toStartOfWeek(mf_time_spine.ds, 1) AS metric_time__week
     , SUM(revenue_by_day_and_week.__revenue) AS __revenue
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    revenue_by_day_and_week
-  ON
-    (
-      revenue_by_day_and_week.metric_time__day <= mf_time_spine.ds
-    ) AND (
-      revenue_by_day_and_week.metric_time__day > addMonths(mf_time_spine.ds, -2)
-    )
-  GROUP BY
-    mf_time_spine.ds
-    , toStartOfWeek(mf_time_spine.ds, 1)
+  INNER JOIN revenue_by_day_and_week
+    ON revenue_by_day_and_week.metric_time__day <= mf_time_spine.ds
+      AND revenue_by_day_and_week.metric_time__day > addMonths(mf_time_spine.ds, -2)
+  GROUP BY mf_time_spine.ds, toStartOfWeek(mf_time_spine.ds, 1)
 )
 
 , t2mr_by_week AS (

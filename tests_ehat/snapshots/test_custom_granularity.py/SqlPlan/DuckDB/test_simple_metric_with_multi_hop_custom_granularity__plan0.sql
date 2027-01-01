@@ -1430,24 +1430,16 @@ FROM (
                   ) subq_28
                 ) subq_29
               ) subq_30
-              ON
-                subq_27.user = subq_30.user
+                ON subq_27.user = subq_30.user
             ) subq_31
           ) subq_32
-          ON
-            (
-              subq_25.listing = subq_32.listing
-            ) AND (
-              subq_25.ds_partitioned__day = subq_32.user__ds_partitioned__day
-            )
-          LEFT OUTER JOIN
-            ***************************.mf_time_spine subq_33
-          ON
-            subq_32.user__ds__day = subq_33.ds
+            ON subq_25.listing = subq_32.listing
+              AND subq_25.ds_partitioned__day = subq_32.user__ds_partitioned__day
+          LEFT OUTER JOIN ***************************.mf_time_spine subq_33
+            ON subq_32.user__ds__day = subq_33.ds
         ) subq_34
       ) subq_35
     ) subq_36
-    GROUP BY
-      subq_36.listing__user__ds__alien_day
+    GROUP BY subq_36.listing__user__ds__alien_day
   ) subq_37
 ) subq_38

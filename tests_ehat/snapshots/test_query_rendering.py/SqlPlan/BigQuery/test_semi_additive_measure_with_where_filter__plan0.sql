@@ -162,7 +162,6 @@ FROM (
         WHERE account__account_type = 'savings'
       ) subq_5
     ) subq_6
-    GROUP BY
-      user
+    GROUP BY user
   ) subq_7
 ) subq_8

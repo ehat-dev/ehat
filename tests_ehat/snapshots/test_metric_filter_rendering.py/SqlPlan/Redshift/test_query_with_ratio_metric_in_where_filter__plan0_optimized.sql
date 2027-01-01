@@ -18,15 +18,12 @@ WITH dim_listings_latest_rows AS (
     listing_id AS listing
     , CAST(SUM(1) AS DOUBLE PRECISION) / CAST(NULLIF(COUNT(DISTINCT guest_id), 0) AS DOUBLE PRECISION) AS listing__bookings_per_booker
   FROM ***************************.fct_bookings
-  GROUP BY
-    listing_id
+  GROUP BY listing_id
 )
 
 SELECT
   SUM(dim_listings_latest_rows.__listings) AS listings
 FROM dim_listings_latest_rows
-LEFT OUTER JOIN
-  bookings_per_booker_by_listing
-ON
-  dim_listings_latest_rows.listing = bookings_per_booker_by_listing.listing
+LEFT OUTER JOIN bookings_per_booker_by_listing
+  ON dim_listings_latest_rows.listing = bookings_per_booker_by_listing.listing
 WHERE bookings_per_booker_by_listing.listing__bookings_per_booker > 1

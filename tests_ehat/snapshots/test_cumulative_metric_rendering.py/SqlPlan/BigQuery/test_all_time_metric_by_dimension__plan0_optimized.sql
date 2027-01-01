@@ -16,18 +16,9 @@ INNER JOIN (
     , dim_users_latest.home_state_latest AS user__home_state_latest
     , SUM(fct_revenue.revenue) AS __revenue
   FROM ***************************.fct_revenue
-  LEFT OUTER JOIN
-    ***************************.dim_users_latest
-  ON
-    fct_revenue.user_id = dim_users_latest.user_id
-  GROUP BY
-    metric_time__day
-    , user__home_state_latest
+  LEFT OUTER JOIN ***************************.dim_users_latest
+    ON fct_revenue.user_id = dim_users_latest.user_id
+  GROUP BY metric_time__day, user__home_state_latest
 ) revenue_by_day_and_home_state_latest
-ON
-  (
-    revenue_by_day_and_home_state_latest.metric_time__day <= mf_time_spine.ds
-  )
-GROUP BY
-  metric_time__day
-  , user__home_state_latest
+  ON revenue_by_day_and_home_state_latest.metric_time__day <= mf_time_spine.ds
+GROUP BY metric_time__day, user__home_state_latest

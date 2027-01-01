@@ -8,5 +8,4 @@ SELECT
   , SUM(1) AS bookings
   , SUM(booking_value) AS booking_value
 FROM ***************************.fct_bookings
-GROUP BY
-  metric_time__day
+GROUP BY metric_time__day

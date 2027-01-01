@@ -353,15 +353,12 @@ FROM (
                 ) subq_2
               ) subq_3
             ) subq_4
-            GROUP BY
-              subq_4.metric_time__day
+            GROUP BY subq_4.metric_time__day
           ) subq_5
-          ON
-            DATEADD(day, -5, subq_9.metric_time__day) = subq_5.metric_time__day
+            ON DATEADD(day, -5, subq_9.metric_time__day) = subq_5.metric_time__day
         ) subq_10
       ) subq_11
     ) subq_12
-    ON
-      DATEADD(day, -2, subq_17.metric_time__day) = subq_12.metric_time__day
+      ON DATEADD(day, -2, subq_17.metric_time__day) = subq_12.metric_time__day
   ) subq_18
 ) subq_19

@@ -195,12 +195,8 @@ FROM (
                     FROM ***************************.fct_revenue revenue_src_28000
                   ) subq_0
                 ) subq_1
-                ON
-                  (
-                    subq_1.metric_time__day <= subq_2.metric_time__day
-                  ) AND (
-                    subq_1.metric_time__day > subq_2.metric_time__day - INTERVAL 2 month
-                  )
+                  ON subq_1.metric_time__day <= subq_2.metric_time__day
+                    AND subq_1.metric_time__day > subq_2.metric_time__day - INTERVAL 2 month
               ) subq_4
               LEFT OUTER JOIN (
                 -- Select: ['home_state_latest', 'user']
@@ -238,15 +234,13 @@ FROM (
                   FROM ***************************.dim_users_latest users_latest_src_28000
                 ) subq_5
               ) subq_6
-              ON
-                subq_4.user = subq_6.user
+                ON subq_4.user = subq_6.user
             ) subq_7
           ) subq_8
           WHERE user__home_state_latest = 'CA'
         ) subq_9
       ) subq_10
-      GROUP BY
-        subq_10.metric_time__day
+      GROUP BY subq_10.metric_time__day
     ) subq_11
   ) subq_12
 ) subq_13

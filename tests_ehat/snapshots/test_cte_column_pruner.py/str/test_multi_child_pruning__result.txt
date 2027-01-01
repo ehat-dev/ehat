@@ -28,8 +28,7 @@ sql_before_optimizing:
       , cte_source_0_alias_in_right_source.cte_source_0__col_1 AS right_source__col_1
     FROM cte_source_0 cte_source_0_alias_in_right_source
   ) right_source_alias
-  ON
-    cte_source_0_alias.cte_source_0__col_1 = right_source_alias.right_source__col_1
+    ON cte_source_0_alias.cte_source_0__col_1 = right_source_alias.right_source__col_1
 
 sql_after_optimizing:
   -- Top-level SELECT
@@ -51,5 +50,4 @@ sql_after_optimizing:
       cte_source_0_alias_in_right_source.cte_source_0__col_1 AS right_source__col_1
     FROM cte_source_0 cte_source_0_alias_in_right_source
   ) right_source_alias
-  ON
-    cte_source_0_alias.cte_source_0__col_1 = right_source_alias.right_source__col_1
+    ON cte_source_0_alias.cte_source_0__col_1 = right_source_alias.right_source__col_1

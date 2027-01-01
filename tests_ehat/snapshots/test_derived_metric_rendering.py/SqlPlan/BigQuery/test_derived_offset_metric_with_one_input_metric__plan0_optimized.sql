@@ -12,8 +12,6 @@ INNER JOIN (
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , SUM(1) AS __bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 ) bookings_by_day
-ON
-  DATE_SUB(CAST(mf_time_spine.ds AS DATETIME), INTERVAL 5 day) = bookings_by_day.metric_time__day
+  ON DATE_SUB(CAST(mf_time_spine.ds AS DATETIME), INTERVAL 5 day) = bookings_by_day.metric_time__day

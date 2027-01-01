@@ -17,9 +17,7 @@ FROM (
     subq_9.metric_time__month
     , subq_9.booking__is_instant
     , FIRST_VALUE(subq_9.every_two_days_bookers) OVER (
-      PARTITION BY
-        subq_9.booking__is_instant
-        , subq_9.metric_time__month
+      PARTITION BY subq_9.booking__is_instant, subq_9.metric_time__month
       ORDER BY subq_9.metric_time__day
       ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
     ) AS every_two_days_bookers
@@ -388,12 +386,8 @@ FROM (
                   FROM ***************************.fct_bookings bookings_source_src_28000
                 ) subq_0
               ) subq_1
-              ON
-                (
-                  subq_1.metric_time__day <= subq_2.metric_time__day
-                ) AND (
-                  subq_1.metric_time__day > DATEADD(day, -2, subq_2.metric_time__day)
-                )
+                ON subq_1.metric_time__day <= subq_2.metric_time__day
+                  AND subq_1.metric_time__day > DATEADD(day, -2, subq_2.metric_time__day)
             ) subq_4
           ) subq_5
         ) subq_6

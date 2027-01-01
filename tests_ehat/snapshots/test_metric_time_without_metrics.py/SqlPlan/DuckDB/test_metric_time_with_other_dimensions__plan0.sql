@@ -231,8 +231,7 @@ FROM (
           FROM ***************************.dim_users_latest users_latest_src_28000
         ) subq_4
       ) subq_5
-      ON
-        subq_0.user = subq_5.user
+        ON subq_0.user = subq_5.user
     ) subq_6
   ) subq_7
   GROUP BY

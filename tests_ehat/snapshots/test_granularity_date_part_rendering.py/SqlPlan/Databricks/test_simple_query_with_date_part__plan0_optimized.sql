@@ -7,5 +7,4 @@ SELECT
   EXTRACT(DAYOFWEEK_ISO FROM ds) AS metric_time__extract_dow
   , SUM(1) AS bookings
 FROM ***************************.fct_bookings
-GROUP BY
-  EXTRACT(DAYOFWEEK_ISO FROM ds)
+GROUP BY EXTRACT(DAYOFWEEK_ISO FROM ds)

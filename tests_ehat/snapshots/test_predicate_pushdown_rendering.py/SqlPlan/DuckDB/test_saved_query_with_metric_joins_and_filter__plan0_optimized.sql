@@ -20,17 +20,11 @@ WITH fct_bookings_rows AS (
     dim_listings_latest.capacity AS listing__capacity_latest
     , SUM(fct_bookings_rows.__bookings) AS bookings
   FROM fct_bookings_rows
-  INNER JOIN
-    ***************************.dim_listings_latest
-  ON
-    fct_bookings_rows.listing = dim_listings_latest.listing_id
-  WHERE (
-    dim_listings_latest.is_lux
-  ) AND (
-    fct_bookings_rows.metric_time__day >= '2020-01-02'
-  )
-  GROUP BY
-    dim_listings_latest.capacity
+  INNER JOIN ***************************.dim_listings_latest
+    ON fct_bookings_rows.listing = dim_listings_latest.listing_id
+  WHERE dim_listings_latest.is_lux
+    AND fct_bookings_rows.metric_time__day >= '2020-01-02'
+  GROUP BY dim_listings_latest.capacity
 )
 
 , fct_views_rows AS (
@@ -47,17 +41,10 @@ WITH fct_bookings_rows AS (
     dim_listings_latest.capacity AS listing__capacity_latest
     , SUM(fct_views_rows.__views) AS views
   FROM fct_views_rows
-  INNER JOIN
-    ***************************.dim_listings_latest
-  ON
-    fct_views_rows.listing = dim_listings_latest.listing_id
-  WHERE (
-    dim_listings_latest.is_lux
-  ) AND (
-    fct_views_rows.metric_time__day >= '2020-01-02'
-  )
-  GROUP BY
-    dim_listings_latest.capacity
+  INNER JOIN ***************************.dim_listings_latest
+    ON fct_views_rows.listing = dim_listings_latest.listing_id
+  WHERE dim_listings_latest.is_lux AND fct_views_rows.metric_time__day >= '2020-01-02'
+  GROUP BY dim_listings_latest.capacity
 )
 
 , bookings_and_views_by_capacity_latest AS (
@@ -66,11 +53,9 @@ WITH fct_bookings_rows AS (
     , MAX(bookings_by_capacity_latest.bookings) AS bookings
     , MAX(views_by_capacity_latest.views) AS views
   FROM bookings_by_capacity_latest
-  FULL OUTER JOIN
-    views_by_capacity_latest
-  USING (listing__capacity_latest)
-  GROUP BY
-    listing__capacity_latest
+  FULL OUTER JOIN views_by_capacity_latest
+    USING (listing__capacity_latest)
+  GROUP BY listing__capacity_latest
 )
 
 SELECT

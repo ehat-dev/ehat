@@ -24,8 +24,7 @@ LEFT OUTER JOIN (
     , dim_listings_src1.listing_id AS listing
   FROM demo.dim_listings dim_listings_src1
 ) listings_src1
-ON
-  bookings_src.listing = listings_src1.listing
+  ON bookings_src.listing = listings_src1.listing
 LEFT OUTER JOIN (
   -- listings_src2
   SELECT
@@ -33,8 +32,7 @@ LEFT OUTER JOIN (
     , dim_listings_src2.listing_id AS listing
   FROM demo.dim_listings dim_listings_src2
 ) listings_src2
-ON
-  listings_src1.listing = listings_src2.listing
+  ON listings_src1.listing = listings_src2.listing
 GROUP BY
   bookings_src.ds
   , listings_src1.country_latest

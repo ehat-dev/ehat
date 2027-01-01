@@ -7,5 +7,4 @@ SELECT
   TIMESTAMP_TRUNC(paid_at, day) AS booking__paid_at__day
   , COALESCE(SUM(1), 0) AS bookings_fill_nulls_with_0
 FROM ***************************.fct_bookings
-GROUP BY
-  booking__paid_at__day
+GROUP BY booking__paid_at__day

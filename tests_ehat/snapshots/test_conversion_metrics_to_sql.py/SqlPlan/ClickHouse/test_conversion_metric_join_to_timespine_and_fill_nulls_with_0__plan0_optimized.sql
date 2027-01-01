@@ -9,8 +9,7 @@ WITH visits_fill_nulls_with_0_join_to_timespine_by_day AS (
     toStartOfDay(ds) AS metric_time__day
     , SUM(1) AS __visits_fill_nulls_with_0_join_to_timespine
   FROM ***************************.fct_visits
-  GROUP BY
-    toStartOfDay(ds)
+  GROUP BY toStartOfDay(ds)
 )
 
 , visits_fill_nulls_with_0_join_to_timespine_by_day_2 AS (
@@ -18,10 +17,8 @@ WITH visits_fill_nulls_with_0_join_to_timespine_by_day AS (
     mf_time_spine.ds AS metric_time__day
     , visits_fill_nulls_with_0_join_to_timespine_by_day.__visits_fill_nulls_with_0_join_to_timespine AS __visits_fill_nulls_with_0_join_to_timespine
   FROM ***************************.mf_time_spine
-  LEFT OUTER JOIN
-    visits_fill_nulls_with_0_join_to_timespine_by_day
-  ON
-    mf_time_spine.ds = visits_fill_nulls_with_0_join_to_timespine_by_day.metric_time__day
+  LEFT OUTER JOIN visits_fill_nulls_with_0_join_to_timespine_by_day
+    ON mf_time_spine.ds = visits_fill_nulls_with_0_join_to_timespine_by_day.metric_time__day
 )
 
 , fct_buys_with_fct_visits AS (
@@ -41,16 +38,9 @@ WITH visits_fill_nulls_with_0_join_to_timespine_by_day AS (
       , generateUUIDv4() AS mf_internal_uuid
     FROM ***************************.fct_buys
   ) fct_buys_rows
-  ON
-    (
-      fct_visits.user_id = fct_buys_rows.user
-    ) AND (
-      (
-        toStartOfDay(fct_visits.ds) <= fct_buys_rows.metric_time__day
-      ) AND (
-        toStartOfDay(fct_visits.ds) > addDays(fct_buys_rows.metric_time__day, -7)
-      )
-    )
+    ON fct_visits.user_id = fct_buys_rows.user
+      AND toStartOfDay(fct_visits.ds) <= fct_buys_rows.metric_time__day
+      AND toStartOfDay(fct_visits.ds) > addDays(fct_buys_rows.metric_time__day, -7)
 )
 
 , buys_null_filled_by_day AS (
@@ -59,8 +49,7 @@ WITH visits_fill_nulls_with_0_join_to_timespine_by_day AS (
     , SUM(__buys_null_filled) AS __buys_null_filled
   FROM fct_buys_with_fct_visits
   WHERE mf_internal_uuid__row_number = 1
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 , buys_null_filled_by_day_2 AS (
@@ -68,10 +57,8 @@ WITH visits_fill_nulls_with_0_join_to_timespine_by_day AS (
     mf_time_spine.ds AS metric_time__day
     , buys_null_filled_by_day.__buys_null_filled AS __buys_null_filled
   FROM ***************************.mf_time_spine
-  LEFT OUTER JOIN
-    buys_null_filled_by_day
-  ON
-    mf_time_spine.ds = buys_null_filled_by_day.metric_time__day
+  LEFT OUTER JOIN buys_null_filled_by_day
+    ON mf_time_spine.ds = buys_null_filled_by_day.metric_time__day
 )
 
 , visits_fill_nulls_with_0_join_to_timespine_and_more_by_day AS (
@@ -80,12 +67,9 @@ WITH visits_fill_nulls_with_0_join_to_timespine_by_day AS (
     , COALESCE(MAX(visits_fill_nulls_with_0_join_to_timespine_by_day_2.__visits_fill_nulls_with_0_join_to_timespine), 0) AS __visits_fill_nulls_with_0_join_to_timespine
     , COALESCE(MAX(buys_null_filled_by_day_2.__buys_null_filled), 0) AS __buys_null_filled
   FROM visits_fill_nulls_with_0_join_to_timespine_by_day_2
-  FULL OUTER JOIN
-    buys_null_filled_by_day_2
-  ON
-    visits_fill_nulls_with_0_join_to_timespine_by_day_2.metric_time__day = buys_null_filled_by_day_2.metric_time__day
-  GROUP BY
-    COALESCE(visits_fill_nulls_with_0_join_to_timespine_by_day_2.metric_time__day, buys_null_filled_by_day_2.metric_time__day)
+  FULL OUTER JOIN buys_null_filled_by_day_2
+    ON visits_fill_nulls_with_0_join_to_timespine_by_day_2.metric_time__day = buys_null_filled_by_day_2.metric_time__day
+  GROUP BY COALESCE(visits_fill_nulls_with_0_join_to_timespine_by_day_2.metric_time__day, buys_null_filled_by_day_2.metric_time__day)
 )
 
 SELECT

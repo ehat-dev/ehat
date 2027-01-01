@@ -194,8 +194,7 @@ FROM (
                   FROM ***************************.fct_revenue revenue_src_28000
                 ) subq_0
               ) subq_1
-              ON
-                (subq_1.metric_time__day <= subq_2.metric_time__day)
+                ON subq_1.metric_time__day <= subq_2.metric_time__day
             ) subq_4
             LEFT OUTER JOIN (
               -- Select: ['home_state_latest', 'user']
@@ -233,14 +232,11 @@ FROM (
                 FROM ***************************.dim_users_latest users_latest_src_28000
               ) subq_5
             ) subq_6
-            ON
-              subq_4.user = subq_6.user
+              ON subq_4.user = subq_6.user
           ) subq_7
         ) subq_8
       ) subq_9
-      GROUP BY
-        subq_9.metric_time__day
-        , subq_9.user__home_state_latest
+      GROUP BY subq_9.metric_time__day, subq_9.user__home_state_latest
     ) subq_10
   ) subq_11
 ) subq_12

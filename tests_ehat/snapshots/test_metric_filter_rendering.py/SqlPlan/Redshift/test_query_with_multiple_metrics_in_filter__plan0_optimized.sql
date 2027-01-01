@@ -26,8 +26,7 @@ WITH fct_bookings_rows AS (
     listing
     , SUM(__bookings) AS listing__bookings
   FROM fct_bookings_rows
-  GROUP BY
-    listing
+  GROUP BY listing
 )
 
 , bookers_by_listing AS (
@@ -35,27 +34,14 @@ WITH fct_bookings_rows AS (
     listing
     , COUNT(DISTINCT __bookers) AS listing__bookers
   FROM fct_bookings_rows
-  GROUP BY
-    listing
+  GROUP BY listing
 )
 
 SELECT
   SUM(dim_listings_latest_rows.__listings) AS listings
 FROM dim_listings_latest_rows
-LEFT OUTER JOIN
-  bookings_by_listing
-ON
-  dim_listings_latest_rows.listing = bookings_by_listing.listing
-LEFT OUTER JOIN
-  bookers_by_listing
-ON
-  dim_listings_latest_rows.listing = bookers_by_listing.listing
-WHERE COALESCE(bookings_by_listing.listing__bookings, CASE
-  WHEN dim_listings_latest_rows.listing IS NULL
-    THEN NULL
-  ELSE 0
-END) > 2 AND COALESCE(bookers_by_listing.listing__bookers, CASE
-  WHEN dim_listings_latest_rows.listing IS NULL
-    THEN NULL
-  ELSE 0
-END) > 1
+LEFT OUTER JOIN bookings_by_listing
+  ON dim_listings_latest_rows.listing = bookings_by_listing.listing
+LEFT OUTER JOIN bookers_by_listing
+  ON dim_listings_latest_rows.listing = bookers_by_listing.listing
+WHERE COALESCE(bookings_by_listing.listing__bookings, CASE WHEN dim_listings_latest_rows.listing IS NULL THEN NULL ELSE 0 END) > 2 AND COALESCE(bookers_by_listing.listing__bookers, CASE WHEN dim_listings_latest_rows.listing IS NULL THEN NULL ELSE 0 END) > 1

@@ -10,8 +10,7 @@ WITH visits_by_day AS (
     , SUM(1) AS __visits
   FROM ***************************.fct_visits
   WHERE referrer_id = 'fb_ad_1'
-  GROUP BY
-    toStartOfDay(ds)
+  GROUP BY toStartOfDay(ds)
 )
 
 , filtered_fct_visits AS (
@@ -42,16 +41,9 @@ WITH visits_by_day AS (
       , generateUUIDv4() AS mf_internal_uuid
     FROM ***************************.fct_buys
   ) fct_buys_rows
-  ON
-    (
-      filtered_fct_visits.user = fct_buys_rows.user
-    ) AND (
-      (
-        filtered_fct_visits.metric_time__day <= fct_buys_rows.metric_time__day
-      ) AND (
-        filtered_fct_visits.metric_time__day > addDays(fct_buys_rows.metric_time__day, -7)
-      )
-    )
+    ON filtered_fct_visits.user = fct_buys_rows.user
+      AND filtered_fct_visits.metric_time__day <= fct_buys_rows.metric_time__day
+      AND filtered_fct_visits.metric_time__day > addDays(fct_buys_rows.metric_time__day, -7)
 )
 
 , buys_by_day AS (
@@ -60,8 +52,7 @@ WITH visits_by_day AS (
     , SUM(__buys) AS __buys
   FROM fct_visits_with_fct_buys
   WHERE mf_internal_uuid__row_number = 1
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 , visits_and_buys_by_day AS (
@@ -70,12 +61,9 @@ WITH visits_by_day AS (
     , MAX(visits_by_day.__visits) AS __visits
     , MAX(buys_by_day.__buys) AS __buys
   FROM visits_by_day
-  FULL OUTER JOIN
-    buys_by_day
-  ON
-    visits_by_day.metric_time__day = buys_by_day.metric_time__day
-  GROUP BY
-    COALESCE(visits_by_day.metric_time__day, buys_by_day.metric_time__day)
+  FULL OUTER JOIN buys_by_day
+    ON visits_by_day.metric_time__day = buys_by_day.metric_time__day
+  GROUP BY COALESCE(visits_by_day.metric_time__day, buys_by_day.metric_time__day)
 )
 
 SELECT

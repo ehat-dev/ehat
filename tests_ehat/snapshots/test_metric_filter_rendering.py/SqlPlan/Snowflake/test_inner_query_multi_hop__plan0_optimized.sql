@@ -10,10 +10,8 @@ WITH bridge_table_with_customer_other_data AS (
     , bridge_table.account_id
     , customer_other_data.customer_third_hop_id AS customer_id__customer_third_hop_id
   FROM ***************************.bridge_table
-  LEFT OUTER JOIN
-    ***************************.customer_other_data
-  ON
-    bridge_table.customer_id = customer_other_data.customer_id
+  LEFT OUTER JOIN ***************************.customer_other_data
+    ON bridge_table.customer_id = customer_other_data.customer_id
 )
 
 , txn_count_by_customer_third_hop_id AS (
@@ -21,27 +19,15 @@ WITH bridge_table_with_customer_other_data AS (
     bridge_table_with_customer_other_data.customer_id__customer_third_hop_id AS account_id__customer_id__customer_third_hop_id
     , SUM(account_month_txns.txn_count) AS account_id__customer_id__customer_third_hop_id__txn_count
   FROM ***************************.account_month_txns
-  LEFT OUTER JOIN
-    bridge_table_with_customer_other_data
-  ON
-    (
-      account_month_txns.account_id = bridge_table_with_customer_other_data.account_id
-    ) AND (
-      DATE_TRUNC('day', account_month_txns.ds_partitioned) = bridge_table_with_customer_other_data.ds_partitioned__day
-    )
-  GROUP BY
-    bridge_table_with_customer_other_data.customer_id__customer_third_hop_id
+  LEFT OUTER JOIN bridge_table_with_customer_other_data
+    ON account_month_txns.account_id = bridge_table_with_customer_other_data.account_id
+      AND DATE_TRUNC('day', account_month_txns.ds_partitioned) = bridge_table_with_customer_other_data.ds_partitioned__day
+  GROUP BY bridge_table_with_customer_other_data.customer_id__customer_third_hop_id
 )
 
 SELECT
   COUNT(DISTINCT third_hop_table.customer_third_hop_id) AS third_hop_count
 FROM ***************************.third_hop_table
-LEFT OUTER JOIN
-  txn_count_by_customer_third_hop_id
-ON
-  third_hop_table.customer_third_hop_id = txn_count_by_customer_third_hop_id.account_id__customer_id__customer_third_hop_id
-WHERE COALESCE(txn_count_by_customer_third_hop_id.account_id__customer_id__customer_third_hop_id__txn_count, CASE
-  WHEN third_hop_table.customer_third_hop_id IS NULL
-    THEN NULL
-  ELSE 0
-END) > 2
+LEFT OUTER JOIN txn_count_by_customer_third_hop_id
+  ON third_hop_table.customer_third_hop_id = txn_count_by_customer_third_hop_id.account_id__customer_id__customer_third_hop_id
+WHERE COALESCE(txn_count_by_customer_third_hop_id.account_id__customer_id__customer_third_hop_id__txn_count, CASE WHEN third_hop_table.customer_third_hop_id IS NULL THEN NULL ELSE 0 END) > 2

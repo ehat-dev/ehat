@@ -22,10 +22,8 @@ WITH fct_visits_rows AS (
     , fct_visits_rows.visit__referrer_id
     , fct_visits_rows.__visits
   FROM fct_visits_rows
-  LEFT OUTER JOIN
-    ***************************.dim_users_latest
-  ON
-    fct_visits_rows."user" = dim_users_latest.user_id
+  LEFT OUTER JOIN ***************************.dim_users_latest
+    ON fct_visits_rows."user" = dim_users_latest.user_id
 )
 
 , visits_by_day_and_home_state_latest AS (
@@ -35,9 +33,7 @@ WITH fct_visits_rows AS (
     , SUM(__visits) AS __visits
   FROM fct_visits_with_dim_users_latest
   WHERE visit__referrer_id = '123456'
-  GROUP BY
-    metric_time__day
-    , user__home_state_latest
+  GROUP BY metric_time__day, user__home_state_latest
 )
 
 , fct_visits_with_fct_buys AS (
@@ -64,16 +60,9 @@ WITH fct_visits_rows AS (
       , GEN_RANDOM_UUID() AS mf_internal_uuid
     FROM ***************************.fct_buys
   ) fct_buys_rows
-  ON
-    (
-      fct_visits_with_dim_users_latest."user" = fct_buys_rows."user"
-    ) AND (
-      (
-        fct_visits_with_dim_users_latest.metric_time__day <= fct_buys_rows.metric_time__day
-      ) AND (
-        fct_visits_with_dim_users_latest.metric_time__day > fct_buys_rows.metric_time__day - MAKE_INTERVAL(days => 7)
-      )
-    )
+    ON fct_visits_with_dim_users_latest."user" = fct_buys_rows."user"
+      AND fct_visits_with_dim_users_latest.metric_time__day <= fct_buys_rows.metric_time__day
+      AND fct_visits_with_dim_users_latest.metric_time__day > fct_buys_rows.metric_time__day - MAKE_INTERVAL(days => 7)
 )
 
 , buys_by_day_and_home_state_latest AS (
@@ -83,14 +72,8 @@ WITH fct_visits_rows AS (
     , user__home_state_latest
     , SUM(__buys) AS __buys
   FROM fct_visits_with_fct_buys
-  WHERE (
-    visit__referrer_id = '123456'
-  ) AND (
-    mf_internal_uuid__row_number = 1
-  )
-  GROUP BY
-    metric_time__day
-    , user__home_state_latest
+  WHERE visit__referrer_id = '123456' AND mf_internal_uuid__row_number = 1
+  GROUP BY metric_time__day, user__home_state_latest
 )
 
 , visits_and_buys_by_day_and_home_state_latest AS (
@@ -100,12 +83,9 @@ WITH fct_visits_rows AS (
     , MAX(visits_by_day_and_home_state_latest.__visits) AS __visits
     , MAX(buys_by_day_and_home_state_latest.__buys) AS __buys
   FROM visits_by_day_and_home_state_latest
-  FULL OUTER JOIN
-    buys_by_day_and_home_state_latest
-  USING (user__home_state_latest, metric_time__day)
-  GROUP BY
-    metric_time__day
-    , user__home_state_latest
+  FULL OUTER JOIN buys_by_day_and_home_state_latest
+    USING (user__home_state_latest, metric_time__day)
+  GROUP BY metric_time__day, user__home_state_latest
 )
 
 SELECT

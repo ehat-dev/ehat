@@ -12,6 +12,5 @@ FROM (
   SELECT
     DATE_TRUNC('week', ds) AS metric_time__week
   FROM ***************************.mf_time_spine
-  GROUP BY
-    DATE_TRUNC('week', ds)
+  GROUP BY DATE_TRUNC('week', ds)
 ) distinct_week

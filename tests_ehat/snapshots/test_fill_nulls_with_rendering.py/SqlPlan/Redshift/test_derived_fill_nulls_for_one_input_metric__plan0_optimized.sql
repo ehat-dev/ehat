@@ -22,8 +22,7 @@ WITH fct_bookings_rows AS (
     metric_time__day
     , SUM(__bookings_fill_nulls_with_0) AS __bookings_fill_nulls_with_0
   FROM fct_bookings_rows
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 , bookings_fill_nulls_with_0_by_day_2 AS (
@@ -31,10 +30,8 @@ WITH fct_bookings_rows AS (
     mf_time_spine_rows.metric_time__day
     , COALESCE(bookings_fill_nulls_with_0_by_day.__bookings_fill_nulls_with_0, 0) AS bookings_fill_nulls_with_0
   FROM mf_time_spine_rows
-  LEFT OUTER JOIN
-    bookings_fill_nulls_with_0_by_day
-  ON
-    mf_time_spine_rows.metric_time__day = bookings_fill_nulls_with_0_by_day.metric_time__day
+  LEFT OUTER JOIN bookings_fill_nulls_with_0_by_day
+    ON mf_time_spine_rows.metric_time__day = bookings_fill_nulls_with_0_by_day.metric_time__day
 )
 
 , bookings_by_day AS (
@@ -42,8 +39,7 @@ WITH fct_bookings_rows AS (
     metric_time__day
     , SUM(__bookings) AS __bookings
   FROM fct_bookings_rows
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 , bookings_2_weeks_ago_by_day AS (
@@ -51,19 +47,14 @@ WITH fct_bookings_rows AS (
     mf_time_spine_rows.metric_time__day
     , bookings_by_day.__bookings AS bookings_2_weeks_ago
   FROM mf_time_spine_rows
-  INNER JOIN
-    bookings_by_day
-  ON
-    DATEADD(day, -14, mf_time_spine_rows.metric_time__day) = bookings_by_day.metric_time__day
+  INNER JOIN bookings_by_day
+    ON DATEADD(day, -14, mf_time_spine_rows.metric_time__day) = bookings_by_day.metric_time__day
 )
 
 SELECT
   COALESCE(bookings_fill_nulls_with_0_by_day_2.metric_time__day, bookings_2_weeks_ago_by_day.metric_time__day) AS metric_time__day
   , COALESCE(MAX(bookings_fill_nulls_with_0_by_day_2.bookings_fill_nulls_with_0), 0) - MAX(bookings_2_weeks_ago_by_day.bookings_2_weeks_ago) AS bookings_growth_2_weeks_fill_nulls_with_0_for_non_offset
 FROM bookings_fill_nulls_with_0_by_day_2
-FULL OUTER JOIN
-  bookings_2_weeks_ago_by_day
-ON
-  bookings_fill_nulls_with_0_by_day_2.metric_time__day = bookings_2_weeks_ago_by_day.metric_time__day
-GROUP BY
-  COALESCE(bookings_fill_nulls_with_0_by_day_2.metric_time__day, bookings_2_weeks_ago_by_day.metric_time__day)
+FULL OUTER JOIN bookings_2_weeks_ago_by_day
+  ON bookings_fill_nulls_with_0_by_day_2.metric_time__day = bookings_2_weeks_ago_by_day.metric_time__day
+GROUP BY COALESCE(bookings_fill_nulls_with_0_by_day_2.metric_time__day, bookings_2_weeks_ago_by_day.metric_time__day)

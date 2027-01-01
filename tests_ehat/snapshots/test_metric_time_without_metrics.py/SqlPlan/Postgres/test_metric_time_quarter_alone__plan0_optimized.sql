@@ -5,5 +5,4 @@ sql_engine: Postgres
 SELECT
   DATE_TRUNC('quarter', ds) AS metric_time__quarter
 FROM ***************************.mf_time_spine
-GROUP BY
-  DATE_TRUNC('quarter', ds)
+GROUP BY DATE_TRUNC('quarter', ds)

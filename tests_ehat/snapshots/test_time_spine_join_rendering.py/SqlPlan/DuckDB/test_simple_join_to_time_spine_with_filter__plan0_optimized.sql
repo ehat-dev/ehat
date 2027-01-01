@@ -15,8 +15,6 @@ LEFT OUTER JOIN (
     , SUM(1) AS __bookings_fill_nulls_with_0
   FROM ***************************.fct_bookings
   WHERE is_instant
-  GROUP BY
-    DATE_TRUNC('day', ds)
+  GROUP BY DATE_TRUNC('day', ds)
 ) bookings_fill_nulls_with_0_by_day
-ON
-  mf_time_spine.ds = bookings_fill_nulls_with_0_by_day.metric_time__day
+  ON mf_time_spine.ds = bookings_fill_nulls_with_0_by_day.metric_time__day

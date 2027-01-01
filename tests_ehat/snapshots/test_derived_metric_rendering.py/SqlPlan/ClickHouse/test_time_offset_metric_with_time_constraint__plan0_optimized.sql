@@ -12,10 +12,8 @@ INNER JOIN (
     , SUM(1) AS __bookings
   FROM ***************************.fct_bookings
   WHERE toStartOfDay(ds) BETWEEN '2019-12-14' AND '2019-12-28'
-  GROUP BY
-    toStartOfDay(ds)
+  GROUP BY toStartOfDay(ds)
 ) bookings_by_day
-ON
-  addDays(mf_time_spine.ds, -5) = bookings_by_day.metric_time__day
+  ON addDays(mf_time_spine.ds, -5) = bookings_by_day.metric_time__day
 WHERE mf_time_spine.ds BETWEEN '2019-12-19' AND '2020-01-02'
 SETTINGS join_use_nulls = 1

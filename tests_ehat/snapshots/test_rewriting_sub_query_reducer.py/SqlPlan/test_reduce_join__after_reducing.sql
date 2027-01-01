@@ -16,10 +16,7 @@ FROM (
     , fct_bookings_src.listing_id AS listing
   FROM demo.fct_bookings fct_bookings_src
 ) bookings_src
-LEFT OUTER JOIN
-  demo.dim_listings dim_listings_src
-ON
-  bookings_src.listing = dim_listings_src.listing_id
+LEFT OUTER JOIN demo.dim_listings dim_listings_src
+  ON bookings_src.listing = dim_listings_src.listing_id
 WHERE bookings_src.ds <= '2020-01-05'
-GROUP BY
-  bookings_src.ds
+GROUP BY bookings_src.ds

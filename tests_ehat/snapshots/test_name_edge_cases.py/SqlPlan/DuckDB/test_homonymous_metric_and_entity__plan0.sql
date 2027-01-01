@@ -137,7 +137,6 @@ FROM (
         WHERE homonymous_metric_and_entity IS NOT NULL
       ) subq_3
     ) subq_4
-    GROUP BY
-      subq_4.metric_time__day
+    GROUP BY subq_4.metric_time__day
   ) subq_5
 ) subq_6

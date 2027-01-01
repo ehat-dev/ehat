@@ -22,14 +22,10 @@ WITH fct_bookings_rows AS (
     , dim_listings_latest.country AS listing__country_latest
     , SUM(fct_bookings_rows.__bookings) AS __bookings
   FROM fct_bookings_rows
-  LEFT OUTER JOIN
-    ***************************.dim_listings_latest
-  ON
-    fct_bookings_rows.listing = dim_listings_latest.listing_id
+  LEFT OUTER JOIN ***************************.dim_listings_latest
+    ON fct_bookings_rows.listing = dim_listings_latest.listing_id
   WHERE fct_bookings_rows.booking__is_instant
-  GROUP BY
-    metric_time__day
-    , listing__country_latest
+  GROUP BY metric_time__day, listing__country_latest
 )
 
 , bookings_2_weeks_ago_by_day_and_more AS (
@@ -38,10 +34,8 @@ WITH fct_bookings_rows AS (
     , bookings_by_day_and_country_latest.listing__country_latest AS listing__country_latest
     , bookings_by_day_and_country_latest.__bookings AS bookings_2_weeks_ago
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    bookings_by_day_and_country_latest
-  ON
-    DATE_SUB(CAST(mf_time_spine.ds AS DATETIME), INTERVAL 14 day) = bookings_by_day_and_country_latest.metric_time__day
+  INNER JOIN bookings_by_day_and_country_latest
+    ON DATE_SUB(CAST(mf_time_spine.ds AS DATETIME), INTERVAL 14 day) = bookings_by_day_and_country_latest.metric_time__day
 )
 
 SELECT
@@ -49,9 +43,6 @@ SELECT
   , listing__country_latest
   , MAX(bookings_by_day_and_country_latest.__bookings) - MAX(bookings_2_weeks_ago_by_day_and_more.bookings_2_weeks_ago) AS bookings_growth_2_weeks
 FROM bookings_by_day_and_country_latest
-FULL OUTER JOIN
-  bookings_2_weeks_ago_by_day_and_more
-USING (listing__country_latest, metric_time__day)
-GROUP BY
-  metric_time__day
-  , listing__country_latest
+FULL OUTER JOIN bookings_2_weeks_ago_by_day_and_more
+  USING (listing__country_latest, metric_time__day)
+GROUP BY metric_time__day, listing__country_latest

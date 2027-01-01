@@ -7,8 +7,7 @@ WITH bookings_by_day AS (
     toStartOfDay(ds) AS metric_time__day
     , SUM(1) AS __bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    toStartOfDay(ds)
+  GROUP BY toStartOfDay(ds)
 )
 
 , bookings_2_weeks_ago_by_day AS (
@@ -16,20 +15,15 @@ WITH bookings_by_day AS (
     mf_time_spine.ds AS metric_time__day
     , bookings_by_day.__bookings AS bookings_2_weeks_ago
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    bookings_by_day
-  ON
-    addDays(mf_time_spine.ds, -14) = bookings_by_day.metric_time__day
+  INNER JOIN bookings_by_day
+    ON addDays(mf_time_spine.ds, -14) = bookings_by_day.metric_time__day
 )
 
 SELECT
   COALESCE(bookings_by_day.metric_time__day, bookings_2_weeks_ago_by_day.metric_time__day) AS metric_time__day
   , MAX(bookings_by_day.__bookings) - MAX(bookings_2_weeks_ago_by_day.bookings_2_weeks_ago) AS bookings_growth_2_weeks
 FROM bookings_by_day
-FULL OUTER JOIN
-  bookings_2_weeks_ago_by_day
-ON
-  bookings_by_day.metric_time__day = bookings_2_weeks_ago_by_day.metric_time__day
-GROUP BY
-  COALESCE(bookings_by_day.metric_time__day, bookings_2_weeks_ago_by_day.metric_time__day)
+FULL OUTER JOIN bookings_2_weeks_ago_by_day
+  ON bookings_by_day.metric_time__day = bookings_2_weeks_ago_by_day.metric_time__day
+GROUP BY COALESCE(bookings_by_day.metric_time__day, bookings_2_weeks_ago_by_day.metric_time__day)
 SETTINGS join_use_nulls = 1

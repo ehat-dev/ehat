@@ -14,8 +14,7 @@ sql_without_cte:
       DATE_TRUNC('day', ds) AS metric_time__day
       , SUM(1) AS metric_level_0_index_0
     FROM ***************************.bookings_source
-    GROUP BY
-      DATE_TRUNC('day', ds)
+    GROUP BY DATE_TRUNC('day', ds)
   )
 
   , metric_level_1_index_0_by_day AS (
@@ -23,11 +22,9 @@ sql_without_cte:
       metric_time__day
       , MAX(metric_level_0_index_0_by_day.metric_level_0_index_0) + MAX(metric_level_0_index_0_by_day_2.metric_level_0_index_0) AS metric_level_1_index_0
     FROM metric_level_0_index_0_by_day
-    FULL OUTER JOIN
-      metric_level_0_index_0_by_day metric_level_0_index_0_by_day_2
-    USING (metric_time__day)
-    GROUP BY
-      metric_time__day
+    FULL OUTER JOIN metric_level_0_index_0_by_day metric_level_0_index_0_by_day_2
+      USING (metric_time__day)
+    GROUP BY metric_time__day
   )
 
   SELECT
@@ -35,11 +32,9 @@ sql_without_cte:
     , MAX(metric_level_1_index_0_by_day.metric_level_1_index_0) AS metric_level_1_index_0
     , MAX(metric_level_1_index_0_by_day_2.metric_level_1_index_0) AS metric_level_1_index_1
   FROM metric_level_1_index_0_by_day
-  FULL OUTER JOIN
-    metric_level_1_index_0_by_day metric_level_1_index_0_by_day_2
-  USING (metric_time__day)
-  GROUP BY
-    metric_time__day
+  FULL OUTER JOIN metric_level_1_index_0_by_day metric_level_1_index_0_by_day_2
+    USING (metric_time__day)
+  GROUP BY metric_time__day
 
 
 sql_with_cte:
@@ -49,8 +44,7 @@ sql_with_cte:
       DATE_TRUNC('day', ds) AS metric_time__day
       , SUM(1) AS bookings
     FROM ***************************.bookings_source
-    GROUP BY
-      DATE_TRUNC('day', ds)
+    GROUP BY DATE_TRUNC('day', ds)
   )
 
   , metric_level_0_index_0_by_day AS (
@@ -72,11 +66,9 @@ sql_with_cte:
       metric_time__day
       , MAX(metric_level_0_index_0_by_day.metric_level_0_index_0) + MAX(metric_level_0_index_1_by_day.metric_level_0_index_1) AS metric_level_1_index_0
     FROM metric_level_0_index_0_by_day
-    FULL OUTER JOIN
-      metric_level_0_index_1_by_day
-    USING (metric_time__day)
-    GROUP BY
-      metric_time__day
+    FULL OUTER JOIN metric_level_0_index_1_by_day
+      USING (metric_time__day)
+    GROUP BY metric_time__day
   )
 
   , metric_level_0_index_0_by_day_2 AS (
@@ -98,11 +90,9 @@ sql_with_cte:
       metric_time__day
       , MAX(metric_level_0_index_0_by_day_2.metric_level_0_index_0) + MAX(metric_level_0_index_1_by_day_2.metric_level_0_index_1) AS metric_level_1_index_1
     FROM metric_level_0_index_0_by_day_2
-    FULL OUTER JOIN
-      metric_level_0_index_1_by_day_2
-    USING (metric_time__day)
-    GROUP BY
-      metric_time__day
+    FULL OUTER JOIN metric_level_0_index_1_by_day_2
+      USING (metric_time__day)
+    GROUP BY metric_time__day
   )
 
   SELECT
@@ -110,8 +100,6 @@ sql_with_cte:
     , MAX(metric_level_1_index_0_by_day.metric_level_1_index_0) AS metric_level_1_index_0
     , MAX(metric_level_1_index_1_by_day.metric_level_1_index_1) AS metric_level_1_index_1
   FROM metric_level_1_index_0_by_day
-  FULL OUTER JOIN
-    metric_level_1_index_1_by_day
-  USING (metric_time__day)
-  GROUP BY
-    metric_time__day
+  FULL OUTER JOIN metric_level_1_index_1_by_day
+    USING (metric_time__day)
+  GROUP BY metric_time__day

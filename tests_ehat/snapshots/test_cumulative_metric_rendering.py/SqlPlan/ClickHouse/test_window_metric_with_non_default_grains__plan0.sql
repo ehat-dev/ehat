@@ -15,9 +15,7 @@ FROM (
     subq_14.metric_time__week
     , subq_14.booking__ds__month
     , FIRST_VALUE(subq_14.every_two_days_bookers_fill_nulls_with_0) OVER (
-      PARTITION BY
-        subq_14.metric_time__week
-        , subq_14.booking__ds__month
+      PARTITION BY subq_14.metric_time__week, subq_14.booking__ds__month
       ORDER BY subq_14.metric_time__day
       ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
     ) AS every_two_days_bookers_fill_nulls_with_0
@@ -427,12 +425,8 @@ FROM (
                     FROM ***************************.fct_bookings bookings_source_src_28000
                   ) subq_0
                 ) subq_1
-                ON
-                  (
-                    subq_1.metric_time__day <= subq_2.metric_time__day
-                  ) AND (
-                    subq_1.metric_time__day > addDays(subq_2.metric_time__day, -2)
-                  )
+                  ON subq_1.metric_time__day <= subq_2.metric_time__day
+                    AND subq_1.metric_time__day > addDays(subq_2.metric_time__day, -2)
               ) subq_4
             ) subq_5
           ) subq_6
@@ -441,14 +435,9 @@ FROM (
             , subq_6.metric_time__day
             , subq_6.metric_time__week
         ) subq_7
-        ON
-          (
-            subq_11.metric_time__week = subq_7.metric_time__week
-          ) AND (
-            subq_11.booking__ds__month = subq_7.booking__ds__month
-          ) AND (
-            subq_11.metric_time__day = subq_7.metric_time__day
-          )
+          ON subq_11.metric_time__week = subq_7.metric_time__week
+            AND subq_11.booking__ds__month = subq_7.booking__ds__month
+            AND subq_11.metric_time__day = subq_7.metric_time__day
       ) subq_12
     ) subq_13
   ) subq_14

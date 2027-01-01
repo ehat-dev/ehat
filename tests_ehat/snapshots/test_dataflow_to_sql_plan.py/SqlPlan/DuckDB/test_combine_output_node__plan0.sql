@@ -123,8 +123,7 @@ FROM (
       FROM ***************************.fct_bookings bookings_source_src_28000
     ) subq_0
   ) subq_1
-  GROUP BY
-    subq_1.is_instant
+  GROUP BY subq_1.is_instant
 ) subq_2
 FULL OUTER JOIN (
   -- Aggregate Inputs for Simple Metrics
@@ -241,10 +240,7 @@ FULL OUTER JOIN (
       FROM ***************************.fct_bookings bookings_source_src_28000
     ) subq_3
   ) subq_4
-  GROUP BY
-    subq_4.is_instant
+  GROUP BY subq_4.is_instant
 ) subq_5
-ON
-  subq_2.is_instant = subq_5.is_instant
-GROUP BY
-  COALESCE(subq_2.is_instant, subq_5.is_instant)
+  ON subq_2.is_instant = subq_5.is_instant
+GROUP BY COALESCE(subq_2.is_instant, subq_5.is_instant)

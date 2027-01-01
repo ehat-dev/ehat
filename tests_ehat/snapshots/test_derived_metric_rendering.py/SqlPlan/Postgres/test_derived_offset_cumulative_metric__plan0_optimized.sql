@@ -7,8 +7,7 @@ WITH distinct_day AS (
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
   FROM ***************************.fct_bookings
-  GROUP BY
-    DATE_TRUNC('day', ds)
+  GROUP BY DATE_TRUNC('day', ds)
 )
 
 , bookers_by_day AS (
@@ -17,27 +16,17 @@ WITH distinct_day AS (
     mf_time_spine.ds AS metric_time__day
     , COUNT(DISTINCT fct_bookings.guest_id) AS __bookers
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    distinct_day
-  ON
-    (
-      distinct_day.metric_time__day <= mf_time_spine.ds
-    ) AND (
-      distinct_day.metric_time__day > mf_time_spine.ds - MAKE_INTERVAL(days => 2)
-    )
-  INNER JOIN
-    ***************************.fct_bookings
-  ON
-    distinct_day.metric_time__day = DATE_TRUNC('day', fct_bookings.ds)
-  GROUP BY
-    mf_time_spine.ds
+  INNER JOIN distinct_day
+    ON distinct_day.metric_time__day <= mf_time_spine.ds
+      AND distinct_day.metric_time__day > mf_time_spine.ds - MAKE_INTERVAL(days => 2)
+  INNER JOIN ***************************.fct_bookings
+    ON distinct_day.metric_time__day = DATE_TRUNC('day', fct_bookings.ds)
+  GROUP BY mf_time_spine.ds
 )
 
 SELECT
   mf_time_spine.ds AS metric_time__day
   , bookers_by_day.__bookers AS every_2_days_bookers_2_days_ago
 FROM ***************************.mf_time_spine
-INNER JOIN
-  bookers_by_day
-ON
-  mf_time_spine.ds - MAKE_INTERVAL(days => 2) = bookers_by_day.metric_time__day
+INNER JOIN bookers_by_day
+  ON mf_time_spine.ds - MAKE_INTERVAL(days => 2) = bookers_by_day.metric_time__day

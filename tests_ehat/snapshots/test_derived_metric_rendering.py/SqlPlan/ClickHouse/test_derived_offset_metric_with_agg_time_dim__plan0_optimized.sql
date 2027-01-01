@@ -7,8 +7,7 @@ WITH booking_value_by_day AS (
     toStartOfDay(ds) AS booking__ds__day
     , SUM(booking_value) AS __booking_value
   FROM ***************************.fct_bookings
-  GROUP BY
-    toStartOfDay(ds)
+  GROUP BY toStartOfDay(ds)
 )
 
 , booking_value_by_day_2 AS (
@@ -16,10 +15,8 @@ WITH booking_value_by_day AS (
     mf_time_spine.ds AS booking__ds__day
     , booking_value_by_day.__booking_value AS booking_value
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    booking_value_by_day
-  ON
-    addDays(mf_time_spine.ds, -7) = booking_value_by_day.booking__ds__day
+  INNER JOIN booking_value_by_day
+    ON addDays(mf_time_spine.ds, -7) = booking_value_by_day.booking__ds__day
 )
 
 , bookers_by_day AS (
@@ -27,18 +24,14 @@ WITH booking_value_by_day AS (
     toStartOfDay(ds) AS booking__ds__day
     , COUNT(DISTINCT guest_id) AS bookers
   FROM ***************************.fct_bookings
-  GROUP BY
-    toStartOfDay(ds)
+  GROUP BY toStartOfDay(ds)
 )
 
 SELECT
   COALESCE(booking_value_by_day_2.booking__ds__day, bookers_by_day.booking__ds__day) AS booking__ds__day
   , MAX(booking_value_by_day_2.booking_value) * 0.05 / MAX(bookers_by_day.bookers) AS booking_fees_last_week_per_booker_this_week
 FROM booking_value_by_day_2
-FULL OUTER JOIN
-  bookers_by_day
-ON
-  booking_value_by_day_2.booking__ds__day = bookers_by_day.booking__ds__day
-GROUP BY
-  COALESCE(booking_value_by_day_2.booking__ds__day, bookers_by_day.booking__ds__day)
+FULL OUTER JOIN bookers_by_day
+  ON booking_value_by_day_2.booking__ds__day = bookers_by_day.booking__ds__day
+GROUP BY COALESCE(booking_value_by_day_2.booking__ds__day, bookers_by_day.booking__ds__day)
 SETTINGS join_use_nulls = 1

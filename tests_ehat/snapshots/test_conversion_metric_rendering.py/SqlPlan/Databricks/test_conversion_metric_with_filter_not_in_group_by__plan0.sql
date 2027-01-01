@@ -49,9 +49,7 @@ FROM (
                 , subq_6.__buys_fill_nulls_with_0
                 , ROW_NUMBER() OVER (
                   PARTITION BY subq_6.mf_internal_uuid
-                  ORDER BY
-                    subq_3.metric_time__day DESC
-                    , subq_3.visit__referrer_id
+                  ORDER BY subq_3.metric_time__day DESC, subq_3.visit__referrer_id
                 ) AS mf_internal_uuid__row_number
               FROM (
                 -- Select: ['__visits', 'visit__referrer_id', 'metric_time__day', 'user']
@@ -309,16 +307,9 @@ FROM (
                   ) subq_4
                 ) subq_5
               ) subq_6
-              ON
-                (
-                  subq_3.user = subq_6.user
-                ) AND (
-                  (
-                    subq_3.metric_time__day <= subq_6.metric_time__day
-                  ) AND (
-                    subq_3.metric_time__day > DATEADD(day, -7, subq_6.metric_time__day)
-                  )
-                )
+                ON subq_3.user = subq_6.user
+                  AND subq_3.metric_time__day <= subq_6.metric_time__day
+                  AND subq_3.metric_time__day > DATEADD(day, -7, subq_6.metric_time__day)
             ) subq_7
             WHERE subq_7.mf_internal_uuid__row_number = 1
           ) subq_8

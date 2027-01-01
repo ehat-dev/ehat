@@ -11,7 +11,6 @@ FROM (
   SELECT
     toStartOfWeek(ds, 1) AS metric_time__week
   FROM ***************************.mf_time_spine
-  GROUP BY
-    toStartOfWeek(ds, 1)
+  GROUP BY toStartOfWeek(ds, 1)
 ) distinct_week
 SETTINGS join_use_nulls = 1

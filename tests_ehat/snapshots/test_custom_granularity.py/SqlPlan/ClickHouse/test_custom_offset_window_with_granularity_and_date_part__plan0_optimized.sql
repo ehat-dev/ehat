@@ -16,10 +16,7 @@ WITH mf_time_spine_rows AS (
       ORDER BY ds
       ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
     ) AS ds__alien_day__last_value
-    , ROW_NUMBER() OVER (
-      PARTITION BY alien_day
-      ORDER BY ds
-    ) AS ds__day__row_number
+    , ROW_NUMBER() OVER (PARTITION BY alien_day ORDER BY ds) AS ds__day__row_number
   FROM ***************************.mf_time_spine
 )
 
@@ -29,10 +26,7 @@ WITH mf_time_spine_rows AS (
     , ds__alien_day__first_value
     , ds__alien_day__last_value
   FROM mf_time_spine_rows
-  GROUP BY
-    ds__alien_day
-    , ds__alien_day__first_value
-    , ds__alien_day__last_value
+  GROUP BY ds__alien_day, ds__alien_day__first_value, ds__alien_day__last_value
 )
 
 , distinct_alien_day AS (
@@ -58,10 +52,8 @@ WITH mf_time_spine_rows AS (
       ELSE NULL
     END AS ds__day__lead
   FROM mf_time_spine_rows
-  INNER JOIN
-    distinct_alien_day
-  ON
-    mf_time_spine_rows.ds__alien_day = distinct_alien_day.ds__alien_day
+  INNER JOIN distinct_alien_day
+    ON mf_time_spine_rows.ds__alien_day = distinct_alien_day.ds__alien_day
   WHERE ds__alien_day__first_value__lead IS NOT NULL
 )
 
@@ -78,14 +70,10 @@ SELECT
   , toYear(mf_time_spine_with_distinct_alien_day.ds__day__lead) AS metric_time__extract_year
   , SUM(fct_bookings_rows.__bookings) AS bookings_offset_one_alien_day
 FROM mf_time_spine_with_distinct_alien_day
-INNER JOIN
-  fct_bookings_rows
-ON
-  mf_time_spine_with_distinct_alien_day.ds__day = fct_bookings_rows.metric_time__day
-LEFT OUTER JOIN
-  ***************************.mf_time_spine
-ON
-  mf_time_spine_with_distinct_alien_day.ds__day__lead = mf_time_spine.ds
+INNER JOIN fct_bookings_rows
+  ON mf_time_spine_with_distinct_alien_day.ds__day = fct_bookings_rows.metric_time__day
+LEFT OUTER JOIN ***************************.mf_time_spine
+  ON mf_time_spine_with_distinct_alien_day.ds__day__lead = mf_time_spine.ds
 GROUP BY
   mf_time_spine.alien_day
   , toStartOfMonth(mf_time_spine_with_distinct_alien_day.ds__day__lead)

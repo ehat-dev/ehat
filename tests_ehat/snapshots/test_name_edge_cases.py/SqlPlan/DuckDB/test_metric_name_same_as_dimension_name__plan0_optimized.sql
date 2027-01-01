@@ -14,5 +14,4 @@ FROM (
     , booking_value AS __homonymous_metric_and_dimension
   FROM ***************************.fct_bookings
 ) fct_bookings_rows
-GROUP BY
-  booking__homonymous_metric_and_dimension
+GROUP BY booking__homonymous_metric_and_dimension

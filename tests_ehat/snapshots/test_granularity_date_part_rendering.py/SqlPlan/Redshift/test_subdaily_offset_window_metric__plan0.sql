@@ -467,11 +467,9 @@ FROM (
             ) subq_1
           ) subq_2
         ) subq_3
-        GROUP BY
-          subq_3.metric_time__hour
+        GROUP BY subq_3.metric_time__hour
       ) subq_4
-      ON
-        DATEADD(hour, -1, subq_8.metric_time__hour) = subq_4.metric_time__hour
+        ON DATEADD(hour, -1, subq_8.metric_time__hour) = subq_4.metric_time__hour
     ) subq_9
   ) subq_10
 ) subq_11

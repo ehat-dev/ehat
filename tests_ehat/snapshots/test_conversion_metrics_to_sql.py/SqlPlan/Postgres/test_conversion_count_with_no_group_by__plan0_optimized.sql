@@ -22,16 +22,9 @@ WITH fct_buys_with_fct_visits AS (
       , GEN_RANDOM_UUID() AS mf_internal_uuid
     FROM ***************************.fct_buys
   ) fct_buys_rows
-  ON
-    (
-      fct_visits.user_id = fct_buys_rows."user"
-    ) AND (
-      (
-        DATE_TRUNC('day', fct_visits.ds) <= fct_buys_rows.metric_time__day
-      ) AND (
-        DATE_TRUNC('day', fct_visits.ds) > fct_buys_rows.metric_time__day - MAKE_INTERVAL(days => 7)
-      )
-    )
+    ON fct_visits.user_id = fct_buys_rows."user"
+      AND DATE_TRUNC('day', fct_visits.ds) <= fct_buys_rows.metric_time__day
+      AND DATE_TRUNC('day', fct_visits.ds) > fct_buys_rows.metric_time__day - MAKE_INTERVAL(days => 7)
 )
 
 SELECT

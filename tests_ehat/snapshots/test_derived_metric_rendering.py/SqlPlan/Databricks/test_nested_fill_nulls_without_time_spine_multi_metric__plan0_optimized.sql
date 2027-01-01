@@ -8,8 +8,7 @@ WITH nested_fill_nulls_without_time_spine_by_day AS (
     DATE_TRUNC('day', ds) AS metric_time__day
     , 3 * (2 * COALESCE(SUM(1), 0)) AS nested_fill_nulls_without_time_spine
   FROM ***************************.fct_bookings
-  GROUP BY
-    DATE_TRUNC('day', ds)
+  GROUP BY DATE_TRUNC('day', ds)
 )
 
 , listings_by_day AS (
@@ -18,8 +17,7 @@ WITH nested_fill_nulls_without_time_spine_by_day AS (
     DATE_TRUNC('day', created_at) AS metric_time__day
     , SUM(1) AS listings
   FROM ***************************.dim_listings_latest
-  GROUP BY
-    DATE_TRUNC('day', created_at)
+  GROUP BY DATE_TRUNC('day', created_at)
 )
 
 SELECT
@@ -27,8 +25,6 @@ SELECT
   , MAX(nested_fill_nulls_without_time_spine_by_day.nested_fill_nulls_without_time_spine) AS nested_fill_nulls_without_time_spine
   , MAX(listings_by_day.listings) AS listings
 FROM nested_fill_nulls_without_time_spine_by_day
-FULL OUTER JOIN
-  listings_by_day
-USING (metric_time__day)
-GROUP BY
-  metric_time__day
+FULL OUTER JOIN listings_by_day
+  USING (metric_time__day)
+GROUP BY metric_time__day

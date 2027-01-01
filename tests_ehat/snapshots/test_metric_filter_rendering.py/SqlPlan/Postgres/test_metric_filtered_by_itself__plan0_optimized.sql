@@ -13,13 +13,7 @@ LEFT OUTER JOIN (
     listing_id AS listing
     , COUNT(DISTINCT guest_id) AS listing__bookers
   FROM ***************************.fct_bookings
-  GROUP BY
-    listing_id
+  GROUP BY listing_id
 ) bookers_by_listing
-ON
-  fct_bookings.listing_id = bookers_by_listing.listing
-WHERE COALESCE(bookers_by_listing.listing__bookers, CASE
-  WHEN fct_bookings.listing_id IS NULL
-    THEN NULL
-  ELSE 0
-END) > 1.00
+  ON fct_bookings.listing_id = bookers_by_listing.listing
+WHERE COALESCE(bookers_by_listing.listing__bookers, CASE WHEN fct_bookings.listing_id IS NULL THEN NULL ELSE 0 END) > 1.00

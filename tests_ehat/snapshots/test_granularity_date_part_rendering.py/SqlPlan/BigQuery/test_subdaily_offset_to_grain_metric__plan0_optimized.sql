@@ -12,8 +12,6 @@ INNER JOIN (
     TIMESTAMP_TRUNC(archived_at, hour) AS metric_time__hour
     , SUM(1) AS __archived_users
   FROM ***************************.dim_users
-  GROUP BY
-    metric_time__hour
+  GROUP BY metric_time__hour
 ) archived_users_by_hour
-ON
-  TIMESTAMP_TRUNC(mf_time_spine_hour.ts, hour) = archived_users_by_hour.metric_time__hour
+  ON TIMESTAMP_TRUNC(mf_time_spine_hour.ts, hour) = archived_users_by_hour.metric_time__hour

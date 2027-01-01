@@ -159,8 +159,7 @@ FROM (
           WHERE visit__referrer_id = 'ref_id_01'
         ) subq_6
       ) subq_7
-      GROUP BY
-        subq_7.visit__referrer_id
+      GROUP BY subq_7.visit__referrer_id
     ) subq_8
     FULL OUTER JOIN (
       SELECT
@@ -204,9 +203,7 @@ FROM (
                     , subq_15.__buys AS __buys
                     , ROW_NUMBER() OVER (
                       PARTITION BY subq_15.mf_internal_uuid
-                      ORDER BY
-                        subq_12.metric_time__day DESC
-                        , subq_12.visit__referrer_id
+                      ORDER BY subq_12.metric_time__day DESC, subq_12.visit__referrer_id
                     ) AS mf_internal_uuid__row_number
                   FROM (
                     SELECT
@@ -502,12 +499,8 @@ FROM (
                       ) subq_13
                     ) subq_14
                   ) subq_15
-                  ON
-                    (
-                      subq_12.user = subq_15.user
-                    ) AND (
-                      (subq_12.metric_time__day <= subq_15.metric_time__day)
-                    )
+                    ON subq_12.user = subq_15.user
+                      AND subq_12.metric_time__day <= subq_15.metric_time__day
                 ) subq_16
                 WHERE subq_16.mf_internal_uuid__row_number = 1
               ) subq_17
@@ -517,13 +510,10 @@ FROM (
           ) subq_19
         ) subq_20
       ) subq_21
-      GROUP BY
-        subq_21.visit__referrer_id
+      GROUP BY subq_21.visit__referrer_id
     ) subq_22
-    ON
-      subq_8.visit__referrer_id = subq_22.visit__referrer_id
-    GROUP BY
-      COALESCE(subq_8.visit__referrer_id, subq_22.visit__referrer_id)
+      ON subq_8.visit__referrer_id = subq_22.visit__referrer_id
+    GROUP BY COALESCE(subq_8.visit__referrer_id, subq_22.visit__referrer_id)
   ) subq_23
 ) subq_24
 SETTINGS join_use_nulls = 1

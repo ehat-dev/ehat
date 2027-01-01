@@ -23,10 +23,8 @@ WITH fct_bookings_rows AS (
     , fct_bookings_rows.booking__is_instant
     , fct_bookings_rows.metric_time__day IS NULL AS _has_no_rows
   FROM ***************************.mf_time_spine
-  LEFT OUTER JOIN
-    fct_bookings_rows
-  ON
-    mf_time_spine.ds = fct_bookings_rows.metric_time__day
+  LEFT OUTER JOIN fct_bookings_rows
+    ON mf_time_spine.ds = fct_bookings_rows.metric_time__day
   GROUP BY
     DATE_TRUNC('month', mf_time_spine.ds)
     , fct_bookings_rows.booking__is_instant
@@ -38,17 +36,14 @@ WITH fct_bookings_rows AS (
     metric_time__day
     , metric_time__month
   FROM day_by_month_is_instant_and_has_no_rows
-  GROUP BY
-    metric_time__day
-    , metric_time__month
+  GROUP BY metric_time__day, metric_time__month
 )
 
 , distinct_day AS (
   SELECT
     metric_time__day
   FROM fct_bookings_rows
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 , day_by_month_and_row_time AS (
@@ -58,14 +53,9 @@ WITH fct_bookings_rows AS (
     , day_by_month.metric_time__month
     , distinct_day.metric_time__day AS row_time
   FROM day_by_month
-  INNER JOIN
-    distinct_day
-  ON
-    (
-      distinct_day.metric_time__day <= day_by_month.metric_time__day
-    ) AND (
-      distinct_day.metric_time__day > DATEADD(day, -2, day_by_month.metric_time__day)
-    )
+  INNER JOIN distinct_day
+    ON distinct_day.metric_time__day <= day_by_month.metric_time__day
+      AND distinct_day.metric_time__day > DATEADD(day, -2, day_by_month.metric_time__day)
   GROUP BY
     day_by_month.metric_time__day
     , day_by_month.metric_time__month
@@ -80,10 +70,8 @@ WITH fct_bookings_rows AS (
     , fct_bookings_rows.booking__is_instant
     , COUNT(DISTINCT fct_bookings_rows.__bookers) AS every_two_days_bookers
   FROM day_by_month_and_row_time
-  INNER JOIN
-    fct_bookings_rows
-  ON
-    day_by_month_and_row_time.row_time = fct_bookings_rows.metric_time__day
+  INNER JOIN fct_bookings_rows
+    ON day_by_month_and_row_time.row_time = fct_bookings_rows.metric_time__day
   GROUP BY
     day_by_month_and_row_time.metric_time__day
     , day_by_month_and_row_time.metric_time__month
@@ -94,9 +82,7 @@ SELECT DISTINCT
   metric_time__month
   , booking__is_instant
   , FIRST_VALUE(every_two_days_bookers) OVER (
-    PARTITION BY
-      booking__is_instant
-      , metric_time__month
+    PARTITION BY booking__is_instant, metric_time__month
     ORDER BY metric_time__day
     ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
   ) AS every_two_days_bookers

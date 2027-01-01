@@ -22,21 +22,14 @@ WITH filtered_mf_time_spine AS (
     , SUM(revenue) AS __revenue
   FROM ***************************.fct_revenue
   WHERE created_at >= '2019-11-01' AND created_at < '2020-01-02'
-  GROUP BY
-    DATE_TRUNC('day', created_at)
+  GROUP BY DATE_TRUNC('day', created_at)
 )
 
 SELECT
   filtered_mf_time_spine.metric_time__day
   , SUM(revenue_by_day.__revenue) AS trailing_2_months_revenue
 FROM filtered_mf_time_spine
-INNER JOIN
-  revenue_by_day
-ON
-  (
-    revenue_by_day.metric_time__day <= filtered_mf_time_spine.metric_time__day
-  ) AND (
-    revenue_by_day.metric_time__day > filtered_mf_time_spine.metric_time__day - INTERVAL 2 month
-  )
-GROUP BY
-  filtered_mf_time_spine.metric_time__day
+INNER JOIN revenue_by_day
+  ON revenue_by_day.metric_time__day <= filtered_mf_time_spine.metric_time__day
+    AND revenue_by_day.metric_time__day > filtered_mf_time_spine.metric_time__day - INTERVAL 2 month
+GROUP BY filtered_mf_time_spine.metric_time__day

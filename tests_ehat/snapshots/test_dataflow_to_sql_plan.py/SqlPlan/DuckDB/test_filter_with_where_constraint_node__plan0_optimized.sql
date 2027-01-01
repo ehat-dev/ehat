@@ -16,8 +16,5 @@ FROM (
     , 1 AS bookings
   FROM ***************************.fct_bookings
 ) fct_bookings_rows
-WHERE (
-  booking__ds__day = '2020-01-01' OR booking__ds__day = '2020-01-02'
-) AND (
-  booking__is_instant
-)
+WHERE (booking__ds__day = '2020-01-01' OR booking__ds__day = '2020-01-02')
+  AND booking__is_instant

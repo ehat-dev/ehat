@@ -17,10 +17,8 @@ WITH fct_visits_rows AS (
     , fct_visits_rows.__visits AS __visits
     , mf_time_spine.alien_day AS metric_time__alien_day
   FROM fct_visits_rows
-  LEFT OUTER JOIN
-    ***************************.mf_time_spine
-  ON
-    fct_visits_rows.ds__day = mf_time_spine.ds
+  LEFT OUTER JOIN ***************************.mf_time_spine
+    ON fct_visits_rows.ds__day = mf_time_spine.ds
 )
 
 , overall_visits AS (
@@ -47,32 +45,20 @@ WITH fct_visits_rows AS (
       , generateUUIDv4() AS mf_internal_uuid
     FROM ***************************.fct_buys
   ) fct_buys_rows
-  ON
-    (
-      fct_visits_with_mf_time_spine.user = fct_buys_rows.user
-    ) AND (
-      (
-        fct_visits_with_mf_time_spine.metric_time__day <= fct_buys_rows.metric_time__day
-      ) AND (
-        fct_visits_with_mf_time_spine.metric_time__day > addDays(fct_buys_rows.metric_time__day, -7)
-      )
-    )
+    ON fct_visits_with_mf_time_spine.user = fct_buys_rows.user
+      AND fct_visits_with_mf_time_spine.metric_time__day <= fct_buys_rows.metric_time__day
+      AND fct_visits_with_mf_time_spine.metric_time__day > addDays(fct_buys_rows.metric_time__day, -7)
 )
 
 , overall_buys AS (
   SELECT
     SUM(__buys) AS __buys
   FROM fct_buys_with_fct_visits
-  WHERE (
-    metric_time__alien_day = '2020-01-01'
-  ) AND (
-    mf_internal_uuid__row_number = 1
-  )
+  WHERE metric_time__alien_day = '2020-01-01' AND mf_internal_uuid__row_number = 1
 )
 
 SELECT
   CAST(MAX(overall_buys.__buys) AS Nullable(Float64)) / CAST(NULLIF(MAX(overall_visits.__visits), 0) AS Nullable(Float64)) AS visit_buy_conversion_rate_7days
 FROM overall_visits
-CROSS JOIN
-  overall_buys
+CROSS JOIN overall_buys
 SETTINGS join_use_nulls = 1

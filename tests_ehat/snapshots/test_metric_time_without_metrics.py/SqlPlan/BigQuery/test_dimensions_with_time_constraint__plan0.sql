@@ -237,14 +237,10 @@ FROM (
             FROM ***************************.dim_users_latest users_latest_src_28000
           ) subq_9
         ) subq_10
-        ON
-          subq_5.user = subq_10.user
+          ON subq_5.user = subq_10.user
       ) subq_11
     ) subq_12
     WHERE subq_12.metric_time__day BETWEEN '2020-01-01' AND '2020-01-03'
   ) subq_13
-  GROUP BY
-    metric_time__day
-    , listing__is_lux_latest
-    , user__home_state_latest
+  GROUP BY metric_time__day, listing__is_lux_latest, user__home_state_latest
 ) subq_14

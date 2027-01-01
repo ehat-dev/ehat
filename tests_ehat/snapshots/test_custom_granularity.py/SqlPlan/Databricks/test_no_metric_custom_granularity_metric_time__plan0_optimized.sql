@@ -5,9 +5,6 @@ sql_engine: Databricks
 SELECT
   mf_time_spine_2.alien_day AS metric_time__alien_day
 FROM ***************************.mf_time_spine
-LEFT OUTER JOIN
-  ***************************.mf_time_spine mf_time_spine_2
-ON
-  mf_time_spine.ds = mf_time_spine_2.ds
-GROUP BY
-  mf_time_spine_2.alien_day
+LEFT OUTER JOIN ***************************.mf_time_spine mf_time_spine_2
+  ON mf_time_spine.ds = mf_time_spine_2.ds
+GROUP BY mf_time_spine_2.alien_day

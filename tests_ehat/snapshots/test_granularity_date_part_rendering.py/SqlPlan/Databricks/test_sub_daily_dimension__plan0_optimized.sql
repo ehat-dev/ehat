@@ -6,5 +6,4 @@ sql_engine: Databricks
 SELECT
   DATE_TRUNC('second', bio_added_ts) AS user__bio_added_ts__second
 FROM ***************************.dim_users
-GROUP BY
-  DATE_TRUNC('second', bio_added_ts)
+GROUP BY DATE_TRUNC('second', bio_added_ts)

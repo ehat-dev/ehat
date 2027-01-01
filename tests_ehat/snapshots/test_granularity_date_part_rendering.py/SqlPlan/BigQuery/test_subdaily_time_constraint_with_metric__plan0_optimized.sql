@@ -13,9 +13,7 @@ LEFT OUTER JOIN (
     , SUM(1) AS __subdaily_join_to_time_spine_metric
   FROM ***************************.dim_users
   WHERE TIMESTAMP_TRUNC(archived_at, hour) BETWEEN '2020-01-01 02:00:00' AND '2020-01-01 05:00:00'
-  GROUP BY
-    metric_time__hour
+  GROUP BY metric_time__hour
 ) subdaily_join_to_time_spine_metric_by_hour
-ON
-  mf_time_spine_hour.ts = subdaily_join_to_time_spine_metric_by_hour.metric_time__hour
+  ON mf_time_spine_hour.ts = subdaily_join_to_time_spine_metric_by_hour.metric_time__hour
 WHERE mf_time_spine_hour.ts BETWEEN '2020-01-01 02:00:00' AND '2020-01-01 05:00:00'

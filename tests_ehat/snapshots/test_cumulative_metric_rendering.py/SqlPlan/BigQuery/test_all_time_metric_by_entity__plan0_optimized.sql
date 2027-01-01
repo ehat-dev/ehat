@@ -17,14 +17,7 @@ INNER JOIN (
     , user_id AS user
     , SUM(revenue) AS __revenue
   FROM ***************************.fct_revenue
-  GROUP BY
-    metric_time__day
-    , user
+  GROUP BY metric_time__day, user
 ) revenue_by_day_and_user
-ON
-  (
-    revenue_by_day_and_user.metric_time__day <= mf_time_spine.ds
-  )
-GROUP BY
-  metric_time__day
-  , user
+  ON revenue_by_day_and_user.metric_time__day <= mf_time_spine.ds
+GROUP BY metric_time__day, user

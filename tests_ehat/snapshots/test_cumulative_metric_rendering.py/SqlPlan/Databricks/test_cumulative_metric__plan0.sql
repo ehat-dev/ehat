@@ -105,8 +105,7 @@ FROM (
           ) subq_1
         ) subq_2
       ) subq_3
-      GROUP BY
-        subq_3.ds__day
+      GROUP BY subq_3.ds__day
     ) subq_4
   ) subq_5
 ) subq_6

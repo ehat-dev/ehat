@@ -17,8 +17,7 @@ query_b2a9d821:
       FROM default_schema.fct_bookings
     ) fct_bookings_rows
     WHERE invalid_column > 1
-    GROUP BY
-      metric_time__day
+    GROUP BY metric_time__day
   sql_exception:
     (_duckdb.BinderException) Binder Error: Referenced column "invalid_column" not found in FROM clause!
     Candidate bindings: "metric_time__day"
@@ -36,6 +35,5 @@ query_b2a9d821:
       FROM default_schema.fct_bookings
     ) fct_bookings_rows
     WHERE invalid_column > 1
-    GROUP BY
-      metric_time__day]
+    GROUP BY metric_time__day]
     (Background on this error at: https://sqlalche.me/e/20/f405)

@@ -12,12 +12,8 @@ INNER JOIN (
     , 1 AS __bookings
   FROM ***************************.fct_bookings
 ) fct_bookings_rows
-ON
-  addDays(mf_time_spine.ds, -5) = fct_bookings_rows.booking__ds__day
-LEFT OUTER JOIN
-  ***************************.mf_time_spine mf_time_spine_2
-ON
-  mf_time_spine.ds = mf_time_spine_2.ds
-GROUP BY
-  mf_time_spine_2.alien_day
+  ON addDays(mf_time_spine.ds, -5) = fct_bookings_rows.booking__ds__day
+LEFT OUTER JOIN ***************************.mf_time_spine mf_time_spine_2
+  ON mf_time_spine.ds = mf_time_spine_2.ds
+GROUP BY mf_time_spine_2.alien_day
 SETTINGS join_use_nulls = 1

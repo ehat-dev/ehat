@@ -391,14 +391,12 @@ FROM (
                   FROM ***************************.fct_bookings bookings_source_src_28000
                 ) subq_0
               ) subq_1
-              ON
-                toStartOfMonth(subq_5.metric_time__day) = subq_1.metric_time__day
+                ON toStartOfMonth(subq_5.metric_time__day) = subq_1.metric_time__day
               WHERE subq_5.metric_time__year = subq_5.metric_time__day
             ) subq_6
           ) subq_7
         ) subq_8
-        GROUP BY
-          subq_8.metric_time__year
+        GROUP BY subq_8.metric_time__year
       ) subq_9
     ) subq_10
     FULL OUTER JOIN (
@@ -778,19 +776,15 @@ FROM (
                   FROM ***************************.fct_bookings bookings_source_src_28000
                 ) subq_0
               ) subq_11
-              ON
-                subq_15.metric_time__day = (addMonths(subq_11.metric_time__day, 1))
+                ON subq_15.metric_time__day = (addMonths(subq_11.metric_time__day, 1))
             ) subq_16
           ) subq_17
         ) subq_18
-        GROUP BY
-          subq_18.metric_time__year
+        GROUP BY subq_18.metric_time__year
       ) subq_19
     ) subq_20
-    ON
-      subq_10.metric_time__year = subq_20.metric_time__year
-    GROUP BY
-      COALESCE(subq_10.metric_time__year, subq_20.metric_time__year)
+      ON subq_10.metric_time__year = subq_20.metric_time__year
+    GROUP BY COALESCE(subq_10.metric_time__year, subq_20.metric_time__year)
   ) subq_21
 ) subq_22
 SETTINGS join_use_nulls = 1

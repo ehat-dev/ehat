@@ -33,11 +33,7 @@ FROM (
             -- Join Standard Outputs
             SELECT
               subq_14.customer_id__customer_third_hop_id AS customer_third_hop_id__customer_id__customer_third_hop_id
-              , COALESCE(subq_14.customer_id__customer_third_hop_id__paraguayan_customers, CASE
-                WHEN subq_6.customer_third_hop_id IS NULL
-                  THEN NULL
-                ELSE 0
-              END) AS customer_third_hop_id__customer_id__customer_third_hop_id__paraguayan_customers
+              , COALESCE(subq_14.customer_id__customer_third_hop_id__paraguayan_customers, CASE WHEN subq_6.customer_third_hop_id IS NULL THEN NULL ELSE 0 END) AS customer_third_hop_id__customer_id__customer_third_hop_id__paraguayan_customers
               , subq_6.third_hop_ds__day
               , subq_6.third_hop_ds__week
               , subq_6.third_hop_ds__month
@@ -285,13 +281,11 @@ FROM (
                       WHERE customer_id__country = 'paraguay'
                     ) subq_10
                   ) subq_11
-                  GROUP BY
-                    subq_11.customer_id__customer_third_hop_id
+                  GROUP BY subq_11.customer_id__customer_third_hop_id
                 ) subq_12
               ) subq_13
             ) subq_14
-            ON
-              subq_6.customer_third_hop_id = subq_14.customer_id__customer_third_hop_id
+              ON subq_6.customer_third_hop_id = subq_14.customer_id__customer_third_hop_id
           ) subq_15
         ) subq_16
         WHERE customer_third_hop_id__customer_id__customer_third_hop_id__paraguayan_customers > 0

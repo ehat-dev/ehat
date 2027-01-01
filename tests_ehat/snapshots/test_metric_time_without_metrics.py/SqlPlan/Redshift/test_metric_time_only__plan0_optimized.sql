@@ -7,5 +7,4 @@ sql_engine: Redshift
 SELECT
   ds AS metric_time__day
 FROM ***************************.mf_time_spine
-GROUP BY
-  ds
+GROUP BY ds

@@ -11,9 +11,7 @@ INNER JOIN (
     toStartOfHour(archived_at) AS metric_time__hour
     , SUM(1) AS __archived_users
   FROM ***************************.dim_users
-  GROUP BY
-    toStartOfHour(archived_at)
+  GROUP BY toStartOfHour(archived_at)
 ) archived_users_by_hour
-ON
-  addHours(mf_time_spine_hour.ts, -1) = archived_users_by_hour.metric_time__hour
+  ON addHours(mf_time_spine_hour.ts, -1) = archived_users_by_hour.metric_time__hour
 SETTINGS join_use_nulls = 1

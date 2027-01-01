@@ -14,12 +14,9 @@ INNER JOIN (
     listing_id AS listing
     , SUM(booking_value) * 0.05 AS listing__booking_fees
   FROM ***************************.fct_bookings
-  GROUP BY
-    listing_id
+  GROUP BY listing_id
 ) booking_fees_by_listing
-ON
-  fct_bookings.listing_id = booking_fees_by_listing.listing
+  ON fct_bookings.listing_id = booking_fees_by_listing.listing
 WHERE booking_fees_by_listing.listing__booking_fees > 2
-GROUP BY
-  DATE_TRUNC('day', fct_bookings.ds)
+GROUP BY DATE_TRUNC('day', fct_bookings.ds)
 ORDER BY bookings_alias

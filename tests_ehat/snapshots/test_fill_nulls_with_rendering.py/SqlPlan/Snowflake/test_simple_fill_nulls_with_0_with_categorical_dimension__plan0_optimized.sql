@@ -7,5 +7,4 @@ SELECT
   is_instant AS booking__is_instant
   , COALESCE(SUM(1), 0) AS bookings_fill_nulls_with_0
 FROM ***************************.fct_bookings
-GROUP BY
-  is_instant
+GROUP BY is_instant

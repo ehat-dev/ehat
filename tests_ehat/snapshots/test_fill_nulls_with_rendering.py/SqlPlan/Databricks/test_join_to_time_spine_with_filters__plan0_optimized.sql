@@ -6,11 +6,8 @@ WITH filtered_mf_time_spine AS (
   SELECT
     ds AS metric_time__day
   FROM ***************************.mf_time_spine
-  WHERE (
-    ds BETWEEN '2020-01-03' AND '2020-01-05'
-  ) AND (
-    DATE_TRUNC('week', ds) > '2020-01-01'
-  )
+  WHERE ds BETWEEN '2020-01-03' AND '2020-01-05'
+    AND DATE_TRUNC('week', ds) > '2020-01-01'
 )
 
 , bookings_fill_nulls_with_0_by_day AS (
@@ -19,21 +16,15 @@ WITH filtered_mf_time_spine AS (
     DATE_TRUNC('day', ds) AS metric_time__day
     , SUM(1) AS __bookings_fill_nulls_with_0
   FROM ***************************.fct_bookings
-  WHERE (
-    DATE_TRUNC('week', ds) > '2020-01-01'
-  ) AND (
-    ds >= CAST('2020-01-03' AS TIMESTAMP) AND ds < CAST('2020-01-06' AS TIMESTAMP)
-  )
-  GROUP BY
-    DATE_TRUNC('day', ds)
+  WHERE DATE_TRUNC('week', ds) > '2020-01-01'
+    AND ds >= CAST('2020-01-03' AS TIMESTAMP) AND ds < CAST('2020-01-06' AS TIMESTAMP)
+  GROUP BY DATE_TRUNC('day', ds)
 )
 
 SELECT
   filtered_mf_time_spine.metric_time__day
   , COALESCE(bookings_fill_nulls_with_0_by_day.__bookings_fill_nulls_with_0, 0) AS bookings_fill_nulls_with_0
 FROM filtered_mf_time_spine
-LEFT OUTER JOIN
-  bookings_fill_nulls_with_0_by_day
-ON
-  filtered_mf_time_spine.metric_time__day = bookings_fill_nulls_with_0_by_day.metric_time__day
+LEFT OUTER JOIN bookings_fill_nulls_with_0_by_day
+  ON filtered_mf_time_spine.metric_time__day = bookings_fill_nulls_with_0_by_day.metric_time__day
 WHERE filtered_mf_time_spine.metric_time__day BETWEEN '2020-01-03' AND '2020-01-05'

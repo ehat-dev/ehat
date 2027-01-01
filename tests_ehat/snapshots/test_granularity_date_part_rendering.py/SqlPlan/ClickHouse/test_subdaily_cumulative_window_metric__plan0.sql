@@ -610,17 +610,12 @@ FROM (
                 FROM ***************************.dim_users users_ds_source_src_28000
               ) subq_0
             ) subq_1
-            ON
-              (
-                subq_1.metric_time__hour <= subq_2.metric_time__hour
-              ) AND (
-                subq_1.metric_time__hour > addHours(subq_2.metric_time__hour, -3)
-              )
+              ON subq_1.metric_time__hour <= subq_2.metric_time__hour
+                AND subq_1.metric_time__hour > addHours(subq_2.metric_time__hour, -3)
           ) subq_4
         ) subq_5
       ) subq_6
-      GROUP BY
-        subq_6.metric_time__hour
+      GROUP BY subq_6.metric_time__hour
     ) subq_7
   ) subq_8
 ) subq_9

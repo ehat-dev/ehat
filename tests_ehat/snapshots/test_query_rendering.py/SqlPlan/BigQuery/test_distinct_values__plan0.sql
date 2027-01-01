@@ -86,8 +86,7 @@ FROM (
     ) subq_1
     WHERE listing__country_latest = 'us'
   ) subq_2
-  GROUP BY
-    listing__country_latest
+  GROUP BY listing__country_latest
 ) subq_3
 ORDER BY subq_3.listing__country_latest DESC
 LIMIT 100

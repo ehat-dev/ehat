@@ -385,16 +385,9 @@ FROM (
                   ) subq_8
                 ) subq_9
               ) subq_10
-              ON
-                (
-                  subq_7.user = subq_10.user
-                ) AND (
-                  (
-                    subq_7.metric_time__month <= subq_10.metric_time__month
-                  ) AND (
-                    subq_7.metric_time__month > DATEADD(month, -1, subq_10.metric_time__month)
-                  )
-                )
+                ON subq_7.user = subq_10.user
+                  AND subq_7.metric_time__month <= subq_10.metric_time__month
+                  AND subq_7.metric_time__month > DATEADD(month, -1, subq_10.metric_time__month)
             ) subq_11
             WHERE subq_11.mf_internal_uuid__row_number = 1
           ) subq_12

@@ -7,5 +7,4 @@ SELECT
   DATE_TRUNC('hour', archived_at) AS user__archived_at__hour
   , SUM(1) AS new_users
 FROM ***************************.dim_users
-GROUP BY
-  DATE_TRUNC('hour', archived_at)
+GROUP BY DATE_TRUNC('hour', archived_at)

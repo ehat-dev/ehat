@@ -37,16 +37,9 @@ WITH fct_visits_rows AS (
       , CAST(RANDOM()*100000000 AS INT)::VARCHAR || '-' || CAST(RANDOM()*100000000 AS INT)::VARCHAR || '-' || CAST(RANDOM()*100000000 AS INT)::VARCHAR AS mf_internal_uuid
     FROM ***************************.fct_buys
   ) fct_buys_rows
-  ON
-    (
-      fct_visits_rows."user" = fct_buys_rows."user"
-    ) AND (
-      (
-        fct_visits_rows.metric_time__day <= fct_buys_rows.metric_time__day
-      ) AND (
-        fct_visits_rows.metric_time__day > DATEADD(day, -7, fct_buys_rows.metric_time__day)
-      )
-    )
+    ON fct_visits_rows."user" = fct_buys_rows."user"
+      AND fct_visits_rows.metric_time__day <= fct_buys_rows.metric_time__day
+      AND fct_visits_rows.metric_time__day > DATEADD(day, -7, fct_buys_rows.metric_time__day)
 )
 
 , overall_buys AS (
@@ -60,5 +53,4 @@ WITH fct_visits_rows AS (
 SELECT
   CAST(MAX(overall_buys.__buys) AS DOUBLE PRECISION) / CAST(NULLIF(MAX(overall_visits.__visits), 0) AS DOUBLE PRECISION) AS visit_buy_conversion_rate_7days
 FROM overall_visits
-CROSS JOIN
-  overall_buys
+CROSS JOIN overall_buys

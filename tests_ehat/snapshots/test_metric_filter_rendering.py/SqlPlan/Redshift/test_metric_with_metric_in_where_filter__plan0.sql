@@ -38,11 +38,7 @@ FROM (
           FROM (
             -- Join Standard Outputs
             SELECT
-              COALESCE(subq_12.listing__bookings, CASE
-                WHEN subq_5.listing IS NULL
-                  THEN NULL
-                ELSE 0
-              END) AS listing__bookings
+              COALESCE(subq_12.listing__bookings, CASE WHEN subq_5.listing IS NULL THEN NULL ELSE 0 END) AS listing__bookings
               , subq_5.ds__day
               , subq_5.ds__week
               , subq_5.ds__month
@@ -488,19 +484,16 @@ FROM (
                       ) subq_7
                     ) subq_8
                   ) subq_9
-                  GROUP BY
-                    subq_9.listing
+                  GROUP BY subq_9.listing
                 ) subq_10
               ) subq_11
             ) subq_12
-            ON
-              subq_5.listing = subq_12.listing
+              ON subq_5.listing = subq_12.listing
           ) subq_13
         ) subq_14
         WHERE listing__bookings > 2
       ) subq_15
     ) subq_16
-    GROUP BY
-      subq_16.metric_time__day
+    GROUP BY subq_16.metric_time__day
   ) subq_17
 ) subq_18

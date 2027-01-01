@@ -19,8 +19,7 @@ WITH fct_bookings_rows AS (
     listing_id AS listing
     , SUM(booking_value) * 0.05 AS listing__booking_fees
   FROM ***************************.fct_bookings
-  GROUP BY
-    listing_id
+  GROUP BY listing_id
 )
 
 SELECT
@@ -29,14 +28,10 @@ SELECT
   , dim_listings_latest.capacity AS listing_capacity
   , SUM(fct_bookings_rows.__bookings) AS bookings_alias
 FROM fct_bookings_rows
-INNER JOIN
-  booking_fees_by_listing
-ON
-  fct_bookings_rows.listing = booking_fees_by_listing.listing
-LEFT OUTER JOIN
-  ***************************.dim_listings_latest
-ON
-  fct_bookings_rows.listing = dim_listings_latest.listing_id
+INNER JOIN booking_fees_by_listing
+  ON fct_bookings_rows.listing = booking_fees_by_listing.listing
+LEFT OUTER JOIN ***************************.dim_listings_latest
+  ON fct_bookings_rows.listing = dim_listings_latest.listing_id
 WHERE booking_fees_by_listing.listing__booking_fees > 2
 GROUP BY
   fct_bookings_rows.metric_time__day

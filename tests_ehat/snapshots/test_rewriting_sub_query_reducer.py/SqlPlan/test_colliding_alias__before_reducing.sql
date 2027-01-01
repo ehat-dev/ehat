@@ -23,8 +23,6 @@ LEFT OUTER JOIN (
     , colliding_alias.listing_id AS listing
   FROM demo.dim_listings colliding_alias
 ) listings_src
-ON
-  bookings_src.listing = listings_src.listing
+  ON bookings_src.listing = listings_src.listing
 WHERE bookings_src.ds <= '2020-01-05'
-GROUP BY
-  bookings_src.ds
+GROUP BY bookings_src.ds

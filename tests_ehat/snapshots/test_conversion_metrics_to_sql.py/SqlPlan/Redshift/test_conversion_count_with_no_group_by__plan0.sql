@@ -295,16 +295,9 @@ FROM (
                 ) subq_4
               ) subq_5
             ) subq_6
-            ON
-              (
-                subq_3."user" = subq_6."user"
-              ) AND (
-                (
-                  subq_3.metric_time__day <= subq_6.metric_time__day
-                ) AND (
-                  subq_3.metric_time__day > DATEADD(day, -7, subq_6.metric_time__day)
-                )
-              )
+              ON subq_3."user" = subq_6."user"
+                AND subq_3.metric_time__day <= subq_6.metric_time__day
+                AND subq_3.metric_time__day > DATEADD(day, -7, subq_6.metric_time__day)
           ) subq_7
           WHERE subq_7.mf_internal_uuid__row_number = 1
         ) subq_8

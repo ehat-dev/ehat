@@ -10,10 +10,8 @@ WITH revenue_by_day_and_home_state_latest AS (
     , dim_users_latest.home_state_latest AS user__home_state_latest
     , SUM(fct_revenue.revenue) AS __revenue
   FROM ***************************.fct_revenue
-  LEFT OUTER JOIN
-    ***************************.dim_users_latest
-  ON
-    fct_revenue.user_id = dim_users_latest.user_id
+  LEFT OUTER JOIN ***************************.dim_users_latest
+    ON fct_revenue.user_id = dim_users_latest.user_id
   GROUP BY
     toStartOfDay(fct_revenue.created_at)
     , dim_users_latest.home_state_latest
@@ -42,20 +40,12 @@ SELECT
   , filtered_revenue_by_day_and_home_state_latest.user__home_state_latest AS user__home_state_latest
   , SUM(filtered_revenue_by_day_and_home_state_latest.__revenue) AS revenue_all_time
 FROM ***************************.mf_time_spine
-INNER JOIN
-  filtered_revenue_by_day_and_home_state_latest
-ON
-  (
-    (
-      filtered_revenue_by_day_and_home_state_latest.metric_time__day <= mf_time_spine.ds
-    )
-  ) AND (
-    (
+INNER JOIN filtered_revenue_by_day_and_home_state_latest
+  ON filtered_revenue_by_day_and_home_state_latest.metric_time__day <= mf_time_spine.ds
+    AND (
       filtered_revenue_by_day_and_home_state_latest.metric_time__day__lead > mf_time_spine.ds
-    ) OR (
-      filtered_revenue_by_day_and_home_state_latest.metric_time__day__lead IS NULL
+      OR filtered_revenue_by_day_and_home_state_latest.metric_time__day__lead IS NULL
     )
-  )
 GROUP BY
   mf_time_spine.ds
   , filtered_revenue_by_day_and_home_state_latest.user__home_state_latest

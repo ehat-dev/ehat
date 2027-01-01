@@ -259,8 +259,7 @@ FROM (
             WHERE metric_time__day = '2020-01-01' or metric_time__day = '2020-01-14'
           ) subq_3
         ) subq_4
-        GROUP BY
-          metric_time__day
+        GROUP BY metric_time__day
       ) subq_5
     ) subq_6
     FULL OUTER JOIN (
@@ -552,16 +551,12 @@ FROM (
               ) subq_7
             ) subq_8
           ) subq_9
-          GROUP BY
-            metric_time__day
+          GROUP BY metric_time__day
         ) subq_10
-        ON
-          DATE_SUB(CAST(subq_15.metric_time__day AS DATETIME), INTERVAL 14 day) = subq_10.metric_time__day
+          ON DATE_SUB(CAST(subq_15.metric_time__day AS DATETIME), INTERVAL 14 day) = subq_10.metric_time__day
       ) subq_16
     ) subq_17
-    ON
-      subq_6.metric_time__day = subq_17.metric_time__day
-    GROUP BY
-      metric_time__day
+      ON subq_6.metric_time__day = subq_17.metric_time__day
+    GROUP BY metric_time__day
   ) subq_18
 ) subq_19

@@ -522,16 +522,13 @@ FROM (
                     ) subq_2
                   ) subq_3
                 ) subq_4
-                ON
-                  subq_1.listing = subq_4.listing
+                  ON subq_1.listing = subq_4.listing
               ) subq_5
             ) subq_6
             WHERE booking__is_instant
           ) subq_7
         ) subq_8
-        GROUP BY
-          metric_time__day
-          , listing__country_latest
+        GROUP BY metric_time__day, listing__country_latest
       ) subq_9
     ) subq_10
     FULL OUTER JOIN (
@@ -1081,29 +1078,19 @@ FROM (
                       ) subq_2
                     ) subq_12
                   ) subq_13
-                  ON
-                    subq_11.listing = subq_13.listing
+                    ON subq_11.listing = subq_13.listing
                 ) subq_14
               ) subq_15
               WHERE booking__is_instant
             ) subq_16
           ) subq_17
-          GROUP BY
-            metric_time__day
-            , listing__country_latest
+          GROUP BY metric_time__day, listing__country_latest
         ) subq_18
-        ON
-          DATE_SUB(CAST(subq_22.metric_time__day AS DATETIME), INTERVAL 14 day) = subq_18.metric_time__day
+          ON DATE_SUB(CAST(subq_22.metric_time__day AS DATETIME), INTERVAL 14 day) = subq_18.metric_time__day
       ) subq_23
     ) subq_24
-    ON
-      (
-        subq_10.listing__country_latest = subq_24.listing__country_latest
-      ) AND (
-        subq_10.metric_time__day = subq_24.metric_time__day
-      )
-    GROUP BY
-      metric_time__day
-      , listing__country_latest
+      ON subq_10.listing__country_latest = subq_24.listing__country_latest
+        AND subq_10.metric_time__day = subq_24.metric_time__day
+    GROUP BY metric_time__day, listing__country_latest
   ) subq_25
 ) subq_26

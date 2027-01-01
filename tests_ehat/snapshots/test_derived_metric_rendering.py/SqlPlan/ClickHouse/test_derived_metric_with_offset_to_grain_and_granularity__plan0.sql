@@ -243,8 +243,7 @@ FROM (
             ) subq_1
           ) subq_2
         ) subq_3
-        GROUP BY
-          subq_3.metric_time__week
+        GROUP BY subq_3.metric_time__week
       ) subq_4
     ) subq_5
     FULL OUTER JOIN (
@@ -624,20 +623,16 @@ FROM (
                   FROM ***************************.fct_bookings bookings_source_src_28000
                 ) subq_0
               ) subq_6
-              ON
-                toStartOfMonth(subq_10.metric_time__day) = subq_6.metric_time__day
+                ON toStartOfMonth(subq_10.metric_time__day) = subq_6.metric_time__day
               WHERE subq_10.metric_time__week = subq_10.metric_time__day
             ) subq_11
           ) subq_12
         ) subq_13
-        GROUP BY
-          subq_13.metric_time__week
+        GROUP BY subq_13.metric_time__week
       ) subq_14
     ) subq_15
-    ON
-      subq_5.metric_time__week = subq_15.metric_time__week
-    GROUP BY
-      COALESCE(subq_5.metric_time__week, subq_15.metric_time__week)
+      ON subq_5.metric_time__week = subq_15.metric_time__week
+    GROUP BY COALESCE(subq_5.metric_time__week, subq_15.metric_time__week)
   ) subq_16
 ) subq_17
 SETTINGS join_use_nulls = 1

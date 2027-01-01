@@ -226,8 +226,7 @@ FROM (
             FROM ***************************.dim_users_latest users_latest_src_28000
           ) subq_9
         ) subq_10
-        ON
-          subq_5.user = subq_10.user
+          ON subq_5.user = subq_10.user
       ) subq_11
     ) subq_12
     WHERE subq_12.metric_time__day BETWEEN '2020-01-01' AND '2020-01-03'

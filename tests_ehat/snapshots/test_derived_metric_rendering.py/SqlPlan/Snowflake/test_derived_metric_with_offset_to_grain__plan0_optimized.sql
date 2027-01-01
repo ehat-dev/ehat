@@ -8,8 +8,7 @@ WITH bookings_by_day AS (
     DATE_TRUNC('day', ds) AS metric_time__day
     , SUM(1) AS __bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    DATE_TRUNC('day', ds)
+  GROUP BY DATE_TRUNC('day', ds)
 )
 
 , bookings_at_start_of_month_by_day AS (
@@ -17,19 +16,14 @@ WITH bookings_by_day AS (
     mf_time_spine.ds AS metric_time__day
     , bookings_by_day.__bookings AS bookings_at_start_of_month
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    bookings_by_day
-  ON
-    DATE_TRUNC('month', mf_time_spine.ds) = bookings_by_day.metric_time__day
+  INNER JOIN bookings_by_day
+    ON DATE_TRUNC('month', mf_time_spine.ds) = bookings_by_day.metric_time__day
 )
 
 SELECT
   COALESCE(bookings_by_day.metric_time__day, bookings_at_start_of_month_by_day.metric_time__day) AS metric_time__day
   , MAX(bookings_by_day.__bookings) - MAX(bookings_at_start_of_month_by_day.bookings_at_start_of_month) AS bookings_growth_since_start_of_month
 FROM bookings_by_day
-FULL OUTER JOIN
-  bookings_at_start_of_month_by_day
-ON
-  bookings_by_day.metric_time__day = bookings_at_start_of_month_by_day.metric_time__day
-GROUP BY
-  COALESCE(bookings_by_day.metric_time__day, bookings_at_start_of_month_by_day.metric_time__day)
+FULL OUTER JOIN bookings_at_start_of_month_by_day
+  ON bookings_by_day.metric_time__day = bookings_at_start_of_month_by_day.metric_time__day
+GROUP BY COALESCE(bookings_by_day.metric_time__day, bookings_at_start_of_month_by_day.metric_time__day)

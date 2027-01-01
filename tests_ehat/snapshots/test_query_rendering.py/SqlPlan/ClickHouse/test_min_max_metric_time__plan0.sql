@@ -61,8 +61,7 @@ FROM (
         ) subq_0
       ) subq_1
     ) subq_2
-    GROUP BY
-      subq_2.metric_time__day
+    GROUP BY subq_2.metric_time__day
   ) subq_3
 ) subq_4
 SETTINGS join_use_nulls = 1

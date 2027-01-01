@@ -6,9 +6,6 @@ SELECT
   mf_time_spine.alien_day AS booking__ds__alien_day
   , SUM(fct_bookings.booking_value) * 0.05 / COUNT(DISTINCT fct_bookings.guest_id) AS booking_fees_per_booker
 FROM ***************************.fct_bookings
-LEFT OUTER JOIN
-  ***************************.mf_time_spine
-ON
-  TIMESTAMP_TRUNC(fct_bookings.ds, day) = mf_time_spine.ds
-GROUP BY
-  booking__ds__alien_day
+LEFT OUTER JOIN ***************************.mf_time_spine
+  ON TIMESTAMP_TRUNC(fct_bookings.ds, day) = mf_time_spine.ds
+GROUP BY booking__ds__alien_day

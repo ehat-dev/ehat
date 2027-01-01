@@ -11,9 +11,7 @@ WITH revenue_by_day_and_user AS (
     , user_id AS "user"
     , SUM(revenue) AS __revenue
   FROM ***************************.fct_revenue
-  GROUP BY
-    DATE_TRUNC('day', created_at)
-    , user_id
+  GROUP BY DATE_TRUNC('day', created_at), user_id
 )
 
 , filtered_revenue_by_day_and_user AS (
@@ -39,20 +37,10 @@ SELECT
   , filtered_revenue_by_day_and_user."user"
   , SUM(filtered_revenue_by_day_and_user.__revenue) AS revenue_all_time
 FROM ***************************.mf_time_spine
-INNER JOIN
-  filtered_revenue_by_day_and_user
-ON
-  (
-    (
-      filtered_revenue_by_day_and_user.metric_time__day <= mf_time_spine.ds
-    )
-  ) AND (
-    (
+INNER JOIN filtered_revenue_by_day_and_user
+  ON filtered_revenue_by_day_and_user.metric_time__day <= mf_time_spine.ds
+    AND (
       filtered_revenue_by_day_and_user.metric_time__day__lead > mf_time_spine.ds
-    ) OR (
-      filtered_revenue_by_day_and_user.metric_time__day__lead IS NULL
+      OR filtered_revenue_by_day_and_user.metric_time__day__lead IS NULL
     )
-  )
-GROUP BY
-  mf_time_spine.ds
-  , filtered_revenue_by_day_and_user."user"
+GROUP BY mf_time_spine.ds, filtered_revenue_by_day_and_user."user"

@@ -525,29 +525,18 @@ FROM (
                   FROM ***************************.dim_users_latest users_latest_src_26000
                 ) subq_9
               ) subq_10
-              ON
-                subq_8.user = subq_10.user
+                ON subq_8.user = subq_10.user
             ) subq_11
           ) subq_12
-          ON
-            (
-              subq_7.listing = subq_12.listing
-            ) AND (
-              (
-                subq_7.metric_time__day >= subq_12.window_start__day
-              ) AND (
-                (
-                  subq_7.metric_time__day < subq_12.window_end__day
-                ) OR (
-                  subq_12.window_end__day IS NULL
-                )
+            ON subq_7.listing = subq_12.listing
+              AND subq_7.metric_time__day >= subq_12.window_start__day
+              AND (
+                subq_7.metric_time__day < subq_12.window_end__day
+                OR subq_12.window_end__day IS NULL
               )
-            )
         ) subq_13
       ) subq_14
     ) subq_15
-    GROUP BY
-      subq_15.metric_time__day
-      , subq_15.listing__user__home_state_latest
+    GROUP BY subq_15.metric_time__day, subq_15.listing__user__home_state_latest
   ) subq_16
 ) subq_17

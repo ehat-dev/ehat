@@ -118,8 +118,5 @@ FROM (
     FROM ***************************.fct_bookings bookings_source_src_28000
   ) subq_0
 ) subq_1
-WHERE (
-  booking__ds__day = '2020-01-01' OR booking__ds__day = '2020-01-02'
-) AND (
-  booking__is_instant
-)
+WHERE (booking__ds__day = '2020-01-01' OR booking__ds__day = '2020-01-02')
+  AND booking__is_instant

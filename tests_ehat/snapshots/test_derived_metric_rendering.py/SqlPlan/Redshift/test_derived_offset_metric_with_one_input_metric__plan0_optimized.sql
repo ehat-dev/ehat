@@ -12,8 +12,6 @@ INNER JOIN (
     DATE_TRUNC('day', ds) AS metric_time__day
     , SUM(1) AS __bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    DATE_TRUNC('day', ds)
+  GROUP BY DATE_TRUNC('day', ds)
 ) bookings_by_day
-ON
-  DATEADD(day, -5, mf_time_spine.ds) = bookings_by_day.metric_time__day
+  ON DATEADD(day, -5, mf_time_spine.ds) = bookings_by_day.metric_time__day

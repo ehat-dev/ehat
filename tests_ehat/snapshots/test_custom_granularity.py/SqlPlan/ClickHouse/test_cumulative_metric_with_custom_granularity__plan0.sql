@@ -8,7 +8,9 @@ SELECT
 FROM (
   SELECT DISTINCT
     subq_10.metric_time__alien_day
-    , AVG(subq_10.trailing_2_months_revenue) OVER (PARTITION BY subq_10.metric_time__alien_day) AS trailing_2_months_revenue
+    , AVG(subq_10.trailing_2_months_revenue) OVER (
+      PARTITION BY subq_10.metric_time__alien_day
+    ) AS trailing_2_months_revenue
   FROM (
     SELECT
       subq_9.metric_time__alien_day
@@ -146,22 +148,14 @@ FROM (
                   FROM ***************************.fct_revenue revenue_src_28000
                 ) subq_0
               ) subq_1
-              ON
-                (
-                  subq_1.metric_time__day <= subq_2.metric_time__day
-                ) AND (
-                  subq_1.metric_time__day > addMonths(subq_2.metric_time__day, -2)
-                )
-              LEFT OUTER JOIN
-                ***************************.mf_time_spine subq_4
-              ON
-                subq_2.metric_time__day = subq_4.ds
+                ON subq_1.metric_time__day <= subq_2.metric_time__day
+                  AND subq_1.metric_time__day > addMonths(subq_2.metric_time__day, -2)
+              LEFT OUTER JOIN ***************************.mf_time_spine subq_4
+                ON subq_2.metric_time__day = subq_4.ds
             ) subq_5
           ) subq_6
         ) subq_7
-        GROUP BY
-          subq_7.metric_time__alien_day
-          , subq_7.metric_time__day
+        GROUP BY subq_7.metric_time__alien_day, subq_7.metric_time__day
       ) subq_8
     ) subq_9
   ) subq_10

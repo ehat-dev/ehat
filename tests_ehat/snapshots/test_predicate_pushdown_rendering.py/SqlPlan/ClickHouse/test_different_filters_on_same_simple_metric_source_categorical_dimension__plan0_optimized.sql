@@ -14,11 +14,7 @@ sql_engine: ClickHouse
 ---
 SELECT
   toStartOfDay(ds) AS metric_time__day
-  , CAST(AVG(CASE
-    WHEN is_instant
-      THEN booking_value
-  END) AS Nullable(Float64)) / CAST(NULLIF(MAX(booking_value), 0) AS Nullable(Float64)) AS instant_booking_fraction_of_max_value
+  , CAST(AVG(CASE WHEN is_instant THEN booking_value END) AS Nullable(Float64)) / CAST(NULLIF(MAX(booking_value), 0) AS Nullable(Float64)) AS instant_booking_fraction_of_max_value
 FROM ***************************.fct_bookings
-GROUP BY
-  toStartOfDay(ds)
+GROUP BY toStartOfDay(ds)
 SETTINGS join_use_nulls = 1

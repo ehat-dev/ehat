@@ -7,5 +7,4 @@ SELECT
   IF(EXTRACT(dayofweek FROM ds) = 1, 7, EXTRACT(dayofweek FROM ds) - 1) AS metric_time__extract_dow
   , SUM(1) AS bookings
 FROM ***************************.fct_bookings
-GROUP BY
-  metric_time__extract_dow
+GROUP BY metric_time__extract_dow

@@ -11,7 +11,6 @@ FROM (
   SELECT
     toStartOfQuarter(paid_at) AS booking__paid_at__quarter
   FROM ***************************.fct_bookings
-  GROUP BY
-    toStartOfQuarter(paid_at)
+  GROUP BY toStartOfQuarter(paid_at)
 ) distinct_quarter
 SETTINGS join_use_nulls = 1

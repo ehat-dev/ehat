@@ -56,8 +56,7 @@ Query for a derived metric and one of its input metrics.
         DATE_TRUNC('day', ds) AS metric_time__day
         , SUM(booking_value) AS booking_value
       FROM ***************************.fct_bookings
-      GROUP BY
-        DATE_TRUNC('day', ds)
+      GROUP BY DATE_TRUNC('day', ds)
     )
 
     , booking_fees_by_day AS (
@@ -72,8 +71,6 @@ Query for a derived metric and one of its input metrics.
       , MAX(booking_value_by_day.booking_value) AS booking_value
       , MAX(booking_fees_by_day.booking_fees) AS booking_fees
     FROM booking_value_by_day
-    FULL OUTER JOIN
-      booking_fees_by_day
-    USING (metric_time__day)
-    GROUP BY
-      metric_time__day
+    FULL OUTER JOIN booking_fees_by_day
+      USING (metric_time__day)
+    GROUP BY metric_time__day

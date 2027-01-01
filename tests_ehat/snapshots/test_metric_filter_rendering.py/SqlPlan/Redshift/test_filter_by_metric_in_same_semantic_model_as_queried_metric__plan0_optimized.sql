@@ -18,19 +18,12 @@ WITH fct_bookings_rows AS (
     guest
     , SUM(__booking_value) AS guest__booking_value
   FROM fct_bookings_rows
-  GROUP BY
-    guest
+  GROUP BY guest
 )
 
 SELECT
   COUNT(DISTINCT fct_bookings_rows.__bookers) AS bookers
 FROM fct_bookings_rows
-LEFT OUTER JOIN
-  booking_value_by_guest
-ON
-  fct_bookings_rows.guest = booking_value_by_guest.guest
-WHERE COALESCE(booking_value_by_guest.guest__booking_value, CASE
-  WHEN fct_bookings_rows.guest IS NULL
-    THEN NULL
-  ELSE 0
-END) > 1.00
+LEFT OUTER JOIN booking_value_by_guest
+  ON fct_bookings_rows.guest = booking_value_by_guest.guest
+WHERE COALESCE(booking_value_by_guest.guest__booking_value, CASE WHEN fct_bookings_rows.guest IS NULL THEN NULL ELSE 0 END) > 1.00

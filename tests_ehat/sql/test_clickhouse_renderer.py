@@ -363,7 +363,7 @@ def test_clickhouse_shadowed_date_column(level: SqlOptimizationLevel) -> None:
     table_alias = "events" if level >= SqlOptimizationLevel.O4 else "src"
     assert f"toStartOfMonth({table_alias}.event_date) AS event_month" in sql
     assert f"WHERE {table_alias}.event_date IS NULL" in sql
-    assert f"GROUP BY\n  toStartOfMonth({table_alias}.event_date)" in sql
+    assert f"GROUP BY toStartOfMonth({table_alias}.event_date)" in sql
     assert f"ORDER BY toStartOfMonth({table_alias}.event_date)" in sql
 
 

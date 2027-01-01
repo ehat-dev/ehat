@@ -301,18 +301,14 @@ FROM (
                   , bookings_source_src_28000.host_id AS booking__host
                 FROM ***************************.fct_bookings bookings_source_src_28000
               ) subq_0
-              LEFT OUTER JOIN
-                ***************************.mf_time_spine subq_1
-              ON
-                subq_0.ds__day = subq_1.ds
+              LEFT OUTER JOIN ***************************.mf_time_spine subq_1
+                ON subq_0.ds__day = subq_1.ds
             ) subq_2
           ) subq_3
         ) subq_4
-        GROUP BY
-          metric_time__day
+        GROUP BY metric_time__day
       ) subq_5
-      ON
-        DATE_SUB(CAST(subq_10.metric_time__day AS DATETIME), INTERVAL 5 day) = subq_5.metric_time__day
+        ON DATE_SUB(CAST(subq_10.metric_time__day AS DATETIME), INTERVAL 5 day) = subq_5.metric_time__day
     ) subq_11
   ) subq_12
 ) subq_13

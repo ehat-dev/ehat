@@ -73,8 +73,7 @@ FROM (
           ) subq_7
           WHERE metric_time__day = '2020-01-01'
         ) subq_8
-        GROUP BY
-          metric_time__month
+        GROUP BY metric_time__month
       ) subq_9
       INNER JOIN (
         -- Aggregate Inputs for Simple Metrics
@@ -306,11 +305,9 @@ FROM (
             ) subq_1
           ) subq_2
         ) subq_3
-        GROUP BY
-          metric_time__month
+        GROUP BY metric_time__month
       ) subq_4
-      ON
-        TIMESTAMP_TRUNC(subq_9.metric_time__month, month) = subq_4.metric_time__month
+        ON TIMESTAMP_TRUNC(subq_9.metric_time__month, month) = subq_4.metric_time__month
     ) subq_10
   ) subq_11
 ) subq_12

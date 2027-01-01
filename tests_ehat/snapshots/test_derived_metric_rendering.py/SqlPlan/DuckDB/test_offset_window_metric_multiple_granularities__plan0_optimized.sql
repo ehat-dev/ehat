@@ -12,10 +12,7 @@ WITH booking_value_by_day_month_and_year AS (
     , DATE_TRUNC('year', ds) AS metric_time__year
     , SUM(booking_value) AS __booking_value
   FROM ***************************.fct_bookings
-  GROUP BY
-    DATE_TRUNC('day', ds)
-    , DATE_TRUNC('month', ds)
-    , DATE_TRUNC('year', ds)
+  GROUP BY DATE_TRUNC('day', ds), DATE_TRUNC('month', ds), DATE_TRUNC('year', ds)
 )
 
 , booking_value_by_day_month_and_year_2 AS (
@@ -25,10 +22,8 @@ WITH booking_value_by_day_month_and_year AS (
     , DATE_TRUNC('year', mf_time_spine.ds) AS metric_time__year
     , booking_value_by_day_month_and_year.__booking_value AS booking_value
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    booking_value_by_day_month_and_year
-  ON
-    mf_time_spine.ds - INTERVAL 1 week = booking_value_by_day_month_and_year.metric_time__day
+  INNER JOIN booking_value_by_day_month_and_year
+    ON mf_time_spine.ds - INTERVAL 1 week = booking_value_by_day_month_and_year.metric_time__day
 )
 
 , bookers_by_day_month_and_year AS (
@@ -39,10 +34,7 @@ WITH booking_value_by_day_month_and_year AS (
     , DATE_TRUNC('year', ds) AS metric_time__year
     , COUNT(DISTINCT guest_id) AS bookers
   FROM ***************************.fct_bookings
-  GROUP BY
-    DATE_TRUNC('day', ds)
-    , DATE_TRUNC('month', ds)
-    , DATE_TRUNC('year', ds)
+  GROUP BY DATE_TRUNC('day', ds), DATE_TRUNC('month', ds), DATE_TRUNC('year', ds)
 )
 
 SELECT
@@ -51,10 +43,6 @@ SELECT
   , metric_time__year
   , MAX(booking_value_by_day_month_and_year_2.booking_value) * 0.05 / MAX(bookers_by_day_month_and_year.bookers) AS booking_fees_last_week_per_booker_this_week
 FROM booking_value_by_day_month_and_year_2
-FULL OUTER JOIN
-  bookers_by_day_month_and_year
-USING (metric_time__day, metric_time__month, metric_time__year)
-GROUP BY
-  metric_time__day
-  , metric_time__month
-  , metric_time__year
+FULL OUTER JOIN bookers_by_day_month_and_year
+  USING (metric_time__day, metric_time__month, metric_time__year)
+GROUP BY metric_time__day, metric_time__month, metric_time__year

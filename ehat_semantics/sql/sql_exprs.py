@@ -101,6 +101,11 @@ class SqlExpressionNode(DagNode["SqlExpressionNode"], Visitable, ABC):
         return None
 
     @property
+    def as_logical_expression(self) -> Optional[SqlLogicalExpression]:
+        """If this is a logical expression, return self."""
+        return None
+
+    @property
     def is_verbose(self) -> bool:
         """Denotes if the statement is typically verbose, and therefore can be hard to read when optimized.
 
@@ -1424,6 +1429,10 @@ class SqlLogicalExpression(SqlExpressionNode):
     @property
     def description(self) -> str:  # noqa: D102
         return f"Logical Operator {self.operator.value}"
+
+    @property
+    def as_logical_expression(self) -> Optional[SqlLogicalExpression]:  # noqa: D102
+        return self
 
     def rewrite(  # noqa: D102
         self,

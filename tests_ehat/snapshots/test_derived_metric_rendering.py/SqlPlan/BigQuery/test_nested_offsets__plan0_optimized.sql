@@ -14,8 +14,7 @@ WITH mf_time_spine_rows AS (
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , SUM(1) AS __bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 , bookings_offset_once_by_day AS (
@@ -23,17 +22,13 @@ WITH mf_time_spine_rows AS (
     mf_time_spine.ds AS metric_time__day
     , 2 * bookings_by_day.__bookings AS bookings_offset_once
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    bookings_by_day
-  ON
-    DATE_SUB(CAST(mf_time_spine.ds AS DATETIME), INTERVAL 5 day) = bookings_by_day.metric_time__day
+  INNER JOIN bookings_by_day
+    ON DATE_SUB(CAST(mf_time_spine.ds AS DATETIME), INTERVAL 5 day) = bookings_by_day.metric_time__day
 )
 
 SELECT
   mf_time_spine_rows.metric_time__day AS metric_time__day
   , 2 * bookings_offset_once_by_day.bookings_offset_once AS bookings_offset_twice
 FROM mf_time_spine_rows
-INNER JOIN
-  bookings_offset_once_by_day
-ON
-  DATE_SUB(CAST(mf_time_spine_rows.metric_time__day AS DATETIME), INTERVAL 2 day) = bookings_offset_once_by_day.metric_time__day
+INNER JOIN bookings_offset_once_by_day
+  ON DATE_SUB(CAST(mf_time_spine_rows.metric_time__day AS DATETIME), INTERVAL 2 day) = bookings_offset_once_by_day.metric_time__day

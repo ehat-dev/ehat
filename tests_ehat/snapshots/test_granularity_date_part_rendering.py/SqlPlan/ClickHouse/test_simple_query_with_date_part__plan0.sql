@@ -234,8 +234,7 @@ FROM (
         ) subq_1
       ) subq_2
     ) subq_3
-    GROUP BY
-      subq_3.metric_time__extract_dow
+    GROUP BY subq_3.metric_time__extract_dow
   ) subq_4
 ) subq_5
 SETTINGS join_use_nulls = 1

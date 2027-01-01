@@ -11,9 +11,7 @@ WITH revenue_by_day_and_week AS (
     , DATE_TRUNC('week', created_at) AS metric_time__week
     , SUM(revenue) AS __revenue
   FROM ***************************.fct_revenue
-  GROUP BY
-    DATE_TRUNC('day', created_at)
-    , DATE_TRUNC('week', created_at)
+  GROUP BY DATE_TRUNC('day', created_at), DATE_TRUNC('week', created_at)
 )
 
 , revenue_all_time_by_day_and_week AS (
@@ -23,15 +21,9 @@ WITH revenue_by_day_and_week AS (
     , DATE_TRUNC('week', mf_time_spine.ds) AS metric_time__week
     , SUM(revenue_by_day_and_week.__revenue) AS revenue_all_time
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    revenue_by_day_and_week
-  ON
-    (
-      revenue_by_day_and_week.metric_time__day <= mf_time_spine.ds
-    )
-  GROUP BY
-    mf_time_spine.ds
-    , DATE_TRUNC('week', mf_time_spine.ds)
+  INNER JOIN revenue_by_day_and_week
+    ON revenue_by_day_and_week.metric_time__day <= mf_time_spine.ds
+  GROUP BY mf_time_spine.ds, DATE_TRUNC('week', mf_time_spine.ds)
 )
 
 SELECT DISTINCT

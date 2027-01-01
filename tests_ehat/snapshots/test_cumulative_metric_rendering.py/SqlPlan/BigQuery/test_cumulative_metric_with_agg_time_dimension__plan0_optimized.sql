@@ -15,14 +15,8 @@ INNER JOIN (
     TIMESTAMP_TRUNC(created_at, day) AS revenue_instance__ds__day
     , SUM(revenue) AS __revenue
   FROM ***************************.fct_revenue
-  GROUP BY
-    revenue_instance__ds__day
+  GROUP BY revenue_instance__ds__day
 ) revenue_by_day
-ON
-  (
-    revenue_by_day.revenue_instance__ds__day <= mf_time_spine.ds
-  ) AND (
-    revenue_by_day.revenue_instance__ds__day > DATE_SUB(CAST(mf_time_spine.ds AS DATETIME), INTERVAL 2 month)
-  )
-GROUP BY
-  revenue_instance__ds__day
+  ON revenue_by_day.revenue_instance__ds__day <= mf_time_spine.ds
+    AND revenue_by_day.revenue_instance__ds__day > DATE_SUB(CAST(mf_time_spine.ds AS DATETIME), INTERVAL 2 month)
+GROUP BY revenue_instance__ds__day

@@ -113,10 +113,8 @@ FROM (
                   , visits_source_src_28000.session_id AS visit__session
                 FROM ***************************.fct_visits visits_source_src_28000
               ) subq_0
-              LEFT OUTER JOIN
-                ***************************.mf_time_spine subq_1
-              ON
-                subq_0.ds__day = subq_1.ds
+              LEFT OUTER JOIN ***************************.mf_time_spine subq_1
+                ON subq_0.ds__day = subq_1.ds
             ) subq_2
           ) subq_3
           WHERE metric_time__alien_day = '2020-01-01'
@@ -258,10 +256,8 @@ FROM (
                           , visits_source_src_28000.session_id AS visit__session
                         FROM ***************************.fct_visits visits_source_src_28000
                       ) subq_0
-                      LEFT OUTER JOIN
-                        ***************************.mf_time_spine subq_7
-                      ON
-                        subq_0.ds__day = subq_7.ds
+                      LEFT OUTER JOIN ***************************.mf_time_spine subq_7
+                        ON subq_0.ds__day = subq_7.ds
                     ) subq_8
                   ) subq_9
                 ) subq_10
@@ -425,16 +421,9 @@ FROM (
                     ) subq_11
                   ) subq_12
                 ) subq_13
-                ON
-                  (
-                    subq_10.user = subq_13.user
-                  ) AND (
-                    (
-                      subq_10.metric_time__day <= subq_13.metric_time__day
-                    ) AND (
-                      subq_10.metric_time__day > DATEADD(day, -7, subq_13.metric_time__day)
-                    )
-                  )
+                  ON subq_10.user = subq_13.user
+                    AND subq_10.metric_time__day <= subq_13.metric_time__day
+                    AND subq_10.metric_time__day > DATEADD(day, -7, subq_13.metric_time__day)
               ) subq_14
               WHERE subq_14.mf_internal_uuid__row_number = 1
             ) subq_15

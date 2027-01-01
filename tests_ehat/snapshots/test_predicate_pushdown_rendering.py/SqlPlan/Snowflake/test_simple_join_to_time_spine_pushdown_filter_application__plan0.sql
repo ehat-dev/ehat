@@ -313,12 +313,9 @@ FROM (
             WHERE booking__is_instant
           ) subq_3
         ) subq_4
-        GROUP BY
-          subq_4.metric_time__day
-          , subq_4.booking__is_instant
+        GROUP BY subq_4.metric_time__day, subq_4.booking__is_instant
       ) subq_5
-      ON
-        subq_9.metric_time__day = subq_5.metric_time__day
+        ON subq_9.metric_time__day = subq_5.metric_time__day
     ) subq_10
     WHERE booking__is_instant
   ) subq_11

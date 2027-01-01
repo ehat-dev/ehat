@@ -304,11 +304,9 @@ FROM (
             ) subq_1
           ) subq_2
         ) subq_3
-        GROUP BY
-          subq_3.metric_time__day
+        GROUP BY subq_3.metric_time__day
       ) subq_4
-      ON
-        subq_9.metric_time__day - INTERVAL 5 day = subq_4.metric_time__day
+        ON subq_9.metric_time__day - INTERVAL 5 day = subq_4.metric_time__day
     ) subq_10
   ) subq_11
 ) subq_12

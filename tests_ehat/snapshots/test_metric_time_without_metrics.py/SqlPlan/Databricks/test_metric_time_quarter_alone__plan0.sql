@@ -59,6 +59,5 @@ FROM (
       ) subq_0
     ) subq_1
   ) subq_2
-  GROUP BY
-    subq_2.metric_time__quarter
+  GROUP BY subq_2.metric_time__quarter
 ) subq_3

@@ -8,8 +8,7 @@ WITH bookings_by_quarter AS (
     TIMESTAMP_TRUNC(ds, quarter) AS metric_time__quarter
     , SUM(1) AS bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    metric_time__quarter
+  GROUP BY metric_time__quarter
 )
 
 , fct_bookings_rows AS (
@@ -25,20 +24,15 @@ WITH bookings_by_quarter AS (
     TIMESTAMP_TRUNC(mf_time_spine.ds, quarter) AS metric_time__quarter
     , SUM(fct_bookings_rows.__bookings) AS bookings_2_weeks_ago
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    fct_bookings_rows
-  ON
-    DATE_SUB(CAST(mf_time_spine.ds AS DATETIME), INTERVAL 14 day) = fct_bookings_rows.metric_time__day
-  GROUP BY
-    metric_time__quarter
+  INNER JOIN fct_bookings_rows
+    ON DATE_SUB(CAST(mf_time_spine.ds AS DATETIME), INTERVAL 14 day) = fct_bookings_rows.metric_time__day
+  GROUP BY metric_time__quarter
 )
 
 SELECT
   metric_time__quarter
   , MAX(bookings_by_quarter.bookings) - MAX(bookings_2_weeks_ago_by_quarter.bookings_2_weeks_ago) AS bookings_growth_2_weeks
 FROM bookings_by_quarter
-FULL OUTER JOIN
-  bookings_2_weeks_ago_by_quarter
-USING (metric_time__quarter)
-GROUP BY
-  metric_time__quarter
+FULL OUTER JOIN bookings_2_weeks_ago_by_quarter
+  USING (metric_time__quarter)
+GROUP BY metric_time__quarter

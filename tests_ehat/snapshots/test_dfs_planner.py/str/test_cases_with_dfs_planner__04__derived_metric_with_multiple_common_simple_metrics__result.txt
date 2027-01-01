@@ -68,8 +68,7 @@ Query for a derived metric and input metrics that are from different models
         DATE_TRUNC('day', ds) AS metric_time__day
         , SUM(1) AS bookings
       FROM ***************************.fct_bookings
-      GROUP BY
-        DATE_TRUNC('day', ds)
+      GROUP BY DATE_TRUNC('day', ds)
     )
 
     , listings_by_day AS (
@@ -77,8 +76,7 @@ Query for a derived metric and input metrics that are from different models
         DATE_TRUNC('day', created_at) AS metric_time__day
         , SUM(1) AS listings
       FROM ***************************.dim_listings_latest
-      GROUP BY
-        DATE_TRUNC('day', created_at)
+      GROUP BY DATE_TRUNC('day', created_at)
     )
 
     , bookings_and_listings_by_day AS (
@@ -87,11 +85,9 @@ Query for a derived metric and input metrics that are from different models
         , MAX(bookings_by_day.bookings) AS bookings
         , MAX(listings_by_day.listings) AS listings
       FROM bookings_by_day
-      FULL OUTER JOIN
-        listings_by_day
-      USING (metric_time__day)
-      GROUP BY
-        metric_time__day
+      FULL OUTER JOIN listings_by_day
+        USING (metric_time__day)
+      GROUP BY metric_time__day
     )
 
     SELECT
@@ -100,11 +96,8 @@ Query for a derived metric and input metrics that are from different models
       , MAX(listings_by_day.listings) AS listings
       , MAX(CAST(bookings_and_listings_by_day.bookings AS DOUBLE) / CAST(NULLIF(bookings_and_listings_by_day.listings, 0) AS DOUBLE)) AS bookings_per_listing
     FROM bookings_by_day
-    FULL OUTER JOIN
-      listings_by_day
-    USING (metric_time__day)
-    FULL OUTER JOIN
-      bookings_and_listings_by_day
-    USING (metric_time__day)
-    GROUP BY
-      metric_time__day
+    FULL OUTER JOIN listings_by_day
+      USING (metric_time__day)
+    FULL OUTER JOIN bookings_and_listings_by_day
+      USING (metric_time__day)
+    GROUP BY metric_time__day

@@ -13,11 +13,7 @@ FROM (
     , toStartOfMonth(created_at) AS listing__ds__month
   FROM ***************************.dim_listings_latest
 ) dim_listings_latest_rows
-LEFT OUTER JOIN
-  ***************************.mf_time_spine
-ON
-  dim_listings_latest_rows.ds__day = mf_time_spine.ds
-GROUP BY
-  mf_time_spine.alien_day
-  , dim_listings_latest_rows.listing__ds__month
+LEFT OUTER JOIN ***************************.mf_time_spine
+  ON dim_listings_latest_rows.ds__day = mf_time_spine.ds
+GROUP BY mf_time_spine.alien_day, dim_listings_latest_rows.listing__ds__month
 SETTINGS join_use_nulls = 1

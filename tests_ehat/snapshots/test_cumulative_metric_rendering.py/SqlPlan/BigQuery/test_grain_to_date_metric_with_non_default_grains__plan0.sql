@@ -175,12 +175,8 @@ FROM (
                   FROM ***************************.fct_revenue revenue_src_28000
                 ) subq_0
               ) subq_1
-              ON
-                (
-                  subq_1.metric_time__day <= subq_2.metric_time__day
-                ) AND (
-                  TIMESTAMP_TRUNC(subq_1.metric_time__day, month) = TIMESTAMP_TRUNC(subq_2.metric_time__day, month)
-                )
+                ON subq_1.metric_time__day <= subq_2.metric_time__day
+                  AND TIMESTAMP_TRUNC(subq_1.metric_time__day, month) = TIMESTAMP_TRUNC(subq_2.metric_time__day, month)
             ) subq_4
           ) subq_5
         ) subq_6

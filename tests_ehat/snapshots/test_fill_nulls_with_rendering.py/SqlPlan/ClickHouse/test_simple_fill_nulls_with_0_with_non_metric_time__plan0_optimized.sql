@@ -6,6 +6,5 @@ SELECT
   toStartOfDay(paid_at) AS booking__paid_at__day
   , COALESCE(SUM(1), 0) AS bookings_fill_nulls_with_0
 FROM ***************************.fct_bookings
-GROUP BY
-  toStartOfDay(paid_at)
+GROUP BY toStartOfDay(paid_at)
 SETTINGS join_use_nulls = 1

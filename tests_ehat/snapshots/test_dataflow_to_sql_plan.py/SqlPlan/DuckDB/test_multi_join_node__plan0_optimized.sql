@@ -32,11 +32,7 @@ SELECT
   , fct_bookings_rows.listing
   , fct_bookings_rows.__bookings
 FROM fct_bookings_rows
-LEFT OUTER JOIN
-  dim_listings_latest_rows
-ON
-  fct_bookings_rows.listing = dim_listings_latest_rows.listing
-LEFT OUTER JOIN
-  dim_listings_latest_rows_2
-ON
-  fct_bookings_rows.listing = dim_listings_latest_rows_2.listing
+LEFT OUTER JOIN dim_listings_latest_rows
+  ON fct_bookings_rows.listing = dim_listings_latest_rows.listing
+LEFT OUTER JOIN dim_listings_latest_rows_2
+  ON fct_bookings_rows.listing = dim_listings_latest_rows_2.listing

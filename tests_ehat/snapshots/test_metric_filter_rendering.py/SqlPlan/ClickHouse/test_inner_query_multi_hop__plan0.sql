@@ -26,11 +26,7 @@ FROM (
           FROM (
             SELECT
               subq_26.account_id__customer_id__customer_third_hop_id AS customer_third_hop_id__account_id__customer_id__customer_third_hop_id
-              , COALESCE(subq_26.account_id__customer_id__customer_third_hop_id__txn_count, CASE
-                WHEN subq_11.customer_third_hop_id IS NULL
-                  THEN NULL
-                ELSE 0
-              END) AS customer_third_hop_id__account_id__customer_id__customer_third_hop_id__txn_count
+              , COALESCE(subq_26.account_id__customer_id__customer_third_hop_id__txn_count, CASE WHEN subq_11.customer_third_hop_id IS NULL THEN NULL ELSE 0 END) AS customer_third_hop_id__account_id__customer_id__customer_third_hop_id__txn_count
               , subq_11.third_hop_ds__day AS third_hop_ds__day
               , subq_11.third_hop_ds__week AS third_hop_ds__week
               , subq_11.third_hop_ds__month AS third_hop_ds__month
@@ -687,26 +683,19 @@ FROM (
                                 ) subq_16
                               ) subq_17
                             ) subq_18
-                            ON
-                              subq_15.customer_id = subq_18.customer_id
+                              ON subq_15.customer_id = subq_18.customer_id
                           ) subq_19
                         ) subq_20
-                        ON
-                          (
-                            subq_13.account_id = subq_20.account_id
-                          ) AND (
-                            subq_13.ds_partitioned__day = subq_20.ds_partitioned__day
-                          )
+                          ON subq_13.account_id = subq_20.account_id
+                            AND subq_13.ds_partitioned__day = subq_20.ds_partitioned__day
                       ) subq_21
                     ) subq_22
                   ) subq_23
-                  GROUP BY
-                    subq_23.account_id__customer_id__customer_third_hop_id
+                  GROUP BY subq_23.account_id__customer_id__customer_third_hop_id
                 ) subq_24
               ) subq_25
             ) subq_26
-            ON
-              subq_11.customer_third_hop_id = subq_26.account_id__customer_id__customer_third_hop_id
+              ON subq_11.customer_third_hop_id = subq_26.account_id__customer_id__customer_third_hop_id
           ) subq_27
         ) subq_28
         WHERE customer_third_hop_id__account_id__customer_id__customer_third_hop_id__txn_count > 2

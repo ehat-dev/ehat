@@ -18,19 +18,11 @@ INNER JOIN (
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
   FROM ***************************.fct_bookings
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 ) distinct_day
-ON
-  (
-    distinct_day.metric_time__day <= mf_time_spine.ds
-  ) AND (
-    distinct_day.metric_time__day > DATE_SUB(CAST(mf_time_spine.ds AS DATETIME), INTERVAL 2 day)
-  )
-INNER JOIN
-  ***************************.fct_bookings
-ON
-  distinct_day.metric_time__day = TIMESTAMP_TRUNC(fct_bookings.ds, day)
+  ON distinct_day.metric_time__day <= mf_time_spine.ds
+    AND distinct_day.metric_time__day > DATE_SUB(CAST(mf_time_spine.ds AS DATETIME), INTERVAL 2 day)
+INNER JOIN ***************************.fct_bookings
+  ON distinct_day.metric_time__day = TIMESTAMP_TRUNC(fct_bookings.ds, day)
 WHERE mf_time_spine.ds = '2020-01-03' or mf_time_spine.ds = '2020-01-07'
-GROUP BY
-  metric_time__day
+GROUP BY metric_time__day

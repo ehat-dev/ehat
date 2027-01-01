@@ -19,22 +19,14 @@ WITH dim_listings_latest_rows AS (
     listing_id AS listing
     , SUM(1) AS listing__bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    listing_id
+  GROUP BY listing_id
 )
 
 SELECT
   dim_listings_latest_rows.metric_time__day
   , SUM(dim_listings_latest_rows.__active_listings) AS active_listings
 FROM dim_listings_latest_rows
-LEFT OUTER JOIN
-  bookings_by_listing
-ON
-  dim_listings_latest_rows.listing = bookings_by_listing.listing
-WHERE COALESCE(bookings_by_listing.listing__bookings, CASE
-  WHEN dim_listings_latest_rows.listing IS NULL
-    THEN NULL
-  ELSE 0
-END) > 2
-GROUP BY
-  dim_listings_latest_rows.metric_time__day
+LEFT OUTER JOIN bookings_by_listing
+  ON dim_listings_latest_rows.listing = bookings_by_listing.listing
+WHERE COALESCE(bookings_by_listing.listing__bookings, CASE WHEN dim_listings_latest_rows.listing IS NULL THEN NULL ELSE 0 END) > 2
+GROUP BY dim_listings_latest_rows.metric_time__day

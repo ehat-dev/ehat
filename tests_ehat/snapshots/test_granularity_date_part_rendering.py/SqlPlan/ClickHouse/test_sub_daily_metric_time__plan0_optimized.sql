@@ -5,6 +5,5 @@ sql_engine: ClickHouse
 SELECT
   ts AS metric_time__millisecond
 FROM ***************************.mf_time_spine_millisecond
-GROUP BY
-  ts
+GROUP BY ts
 SETTINGS join_use_nulls = 1

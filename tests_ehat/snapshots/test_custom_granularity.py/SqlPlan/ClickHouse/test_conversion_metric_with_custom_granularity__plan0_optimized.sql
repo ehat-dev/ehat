@@ -17,10 +17,8 @@ WITH fct_visits_rows AS (
     , fct_visits_rows.__visits AS __visits
     , mf_time_spine.alien_day AS metric_time__alien_day
   FROM fct_visits_rows
-  LEFT OUTER JOIN
-    ***************************.mf_time_spine
-  ON
-    fct_visits_rows.ds__day = mf_time_spine.ds
+  LEFT OUTER JOIN ***************************.mf_time_spine
+    ON fct_visits_rows.ds__day = mf_time_spine.ds
 )
 
 , visits_by_alien_day AS (
@@ -28,8 +26,7 @@ WITH fct_visits_rows AS (
     metric_time__alien_day
     , SUM(__visits) AS __visits
   FROM fct_visits_with_mf_time_spine
-  GROUP BY
-    metric_time__alien_day
+  GROUP BY metric_time__alien_day
 )
 
 , fct_buys_with_fct_visits AS (
@@ -49,16 +46,9 @@ WITH fct_visits_rows AS (
       , generateUUIDv4() AS mf_internal_uuid
     FROM ***************************.fct_buys
   ) fct_buys_rows
-  ON
-    (
-      fct_visits_with_mf_time_spine.user = fct_buys_rows.user
-    ) AND (
-      (
-        fct_visits_with_mf_time_spine.metric_time__day <= fct_buys_rows.metric_time__day
-      ) AND (
-        fct_visits_with_mf_time_spine.metric_time__day > addDays(fct_buys_rows.metric_time__day, -7)
-      )
-    )
+    ON fct_visits_with_mf_time_spine.user = fct_buys_rows.user
+      AND fct_visits_with_mf_time_spine.metric_time__day <= fct_buys_rows.metric_time__day
+      AND fct_visits_with_mf_time_spine.metric_time__day > addDays(fct_buys_rows.metric_time__day, -7)
 )
 
 , buys_by_alien_day AS (
@@ -67,8 +57,7 @@ WITH fct_visits_rows AS (
     , SUM(__buys) AS __buys
   FROM fct_buys_with_fct_visits
   WHERE mf_internal_uuid__row_number = 1
-  GROUP BY
-    metric_time__alien_day
+  GROUP BY metric_time__alien_day
 )
 
 , visits_and_buys_by_alien_day AS (
@@ -77,12 +66,9 @@ WITH fct_visits_rows AS (
     , MAX(visits_by_alien_day.__visits) AS __visits
     , MAX(buys_by_alien_day.__buys) AS __buys
   FROM visits_by_alien_day
-  FULL OUTER JOIN
-    buys_by_alien_day
-  ON
-    visits_by_alien_day.metric_time__alien_day = buys_by_alien_day.metric_time__alien_day
-  GROUP BY
-    COALESCE(visits_by_alien_day.metric_time__alien_day, buys_by_alien_day.metric_time__alien_day)
+  FULL OUTER JOIN buys_by_alien_day
+    ON visits_by_alien_day.metric_time__alien_day = buys_by_alien_day.metric_time__alien_day
+  GROUP BY COALESCE(visits_by_alien_day.metric_time__alien_day, buys_by_alien_day.metric_time__alien_day)
 )
 
 SELECT

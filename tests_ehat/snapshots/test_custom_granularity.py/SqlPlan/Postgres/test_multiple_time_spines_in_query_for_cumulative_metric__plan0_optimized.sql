@@ -15,20 +15,10 @@ INNER JOIN (
     , DATE_TRUNC('day', archived_at) AS metric_time__day
     , SUM(1) AS __simple_subdaily_metric_default_day
   FROM ***************************.dim_users
-  GROUP BY
-    DATE_TRUNC('hour', archived_at)
-    , DATE_TRUNC('day', archived_at)
+  GROUP BY DATE_TRUNC('hour', archived_at), DATE_TRUNC('day', archived_at)
 ) simple_subdaily_metric_default_day_by_hour_and_more
-ON
-  (
-    simple_subdaily_metric_default_day_by_hour_and_more.metric_time__hour <= mf_time_spine_hour.ts
-  ) AND (
-    simple_subdaily_metric_default_day_by_hour_and_more.metric_time__hour > mf_time_spine_hour.ts - MAKE_INTERVAL(hours => 3)
-  )
-LEFT OUTER JOIN
-  ***************************.mf_time_spine
-ON
-  DATE_TRUNC('day', mf_time_spine_hour.ts) = mf_time_spine.ds
-GROUP BY
-  mf_time_spine.alien_day
-  , mf_time_spine_hour.ts
+  ON simple_subdaily_metric_default_day_by_hour_and_more.metric_time__hour <= mf_time_spine_hour.ts
+    AND simple_subdaily_metric_default_day_by_hour_and_more.metric_time__hour > mf_time_spine_hour.ts - MAKE_INTERVAL(hours => 3)
+LEFT OUTER JOIN ***************************.mf_time_spine
+  ON DATE_TRUNC('day', mf_time_spine_hour.ts) = mf_time_spine.ds
+GROUP BY mf_time_spine.alien_day, mf_time_spine_hour.ts

@@ -18,10 +18,6 @@ INNER JOIN (
     , DATE_TRUNC('year', ds) AS metric_time__year
     , SUM(1) AS __bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    DATE_TRUNC('day', ds)
-    , DATE_TRUNC('month', ds)
-    , DATE_TRUNC('year', ds)
+  GROUP BY DATE_TRUNC('day', ds), DATE_TRUNC('month', ds), DATE_TRUNC('year', ds)
 ) bookings_by_day_month_and_year
-ON
-  DATE_TRUNC('month', mf_time_spine.ds) = bookings_by_day_month_and_year.metric_time__day
+  ON DATE_TRUNC('month', mf_time_spine.ds) = bookings_by_day_month_and_year.metric_time__day

@@ -7,5 +7,4 @@ SELECT
   TIMESTAMP_TRUNC(ds, day) AS metric_time__day
   , 3 * (2 * COALESCE(SUM(1), 0)) AS nested_fill_nulls_without_time_spine
 FROM ***************************.fct_bookings
-GROUP BY
-  metric_time__day
+GROUP BY metric_time__day

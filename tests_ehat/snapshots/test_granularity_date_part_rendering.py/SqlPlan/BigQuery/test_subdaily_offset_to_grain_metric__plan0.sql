@@ -467,11 +467,9 @@ FROM (
             ) subq_1
           ) subq_2
         ) subq_3
-        GROUP BY
-          metric_time__hour
+        GROUP BY metric_time__hour
       ) subq_4
-      ON
-        TIMESTAMP_TRUNC(subq_8.metric_time__hour, hour) = subq_4.metric_time__hour
+        ON TIMESTAMP_TRUNC(subq_8.metric_time__hour, hour) = subq_4.metric_time__hour
     ) subq_9
   ) subq_10
 ) subq_11

@@ -20,9 +20,7 @@ WITH fct_visits_rows AS (
     , visit__referrer_id
     , SUM(__visits) AS __visits
   FROM fct_visits_rows
-  GROUP BY
-    metric_time__day
-    , visit__referrer_id
+  GROUP BY metric_time__day, visit__referrer_id
 )
 
 , fct_visits_with_fct_buys AS (
@@ -47,16 +45,9 @@ WITH fct_visits_rows AS (
       , CAST(RANDOM()*100000000 AS INT)::VARCHAR || '-' || CAST(RANDOM()*100000000 AS INT)::VARCHAR || '-' || CAST(RANDOM()*100000000 AS INT)::VARCHAR AS mf_internal_uuid
     FROM ***************************.fct_buys
   ) fct_buys_rows
-  ON
-    (
-      fct_visits_rows."user" = fct_buys_rows."user"
-    ) AND (
-      (
-        fct_visits_rows.metric_time__day <= fct_buys_rows.metric_time__day
-      ) AND (
-        fct_visits_rows.metric_time__day > DATEADD(day, -7, fct_buys_rows.metric_time__day)
-      )
-    )
+    ON fct_visits_rows."user" = fct_buys_rows."user"
+      AND fct_visits_rows.metric_time__day <= fct_buys_rows.metric_time__day
+      AND fct_visits_rows.metric_time__day > DATEADD(day, -7, fct_buys_rows.metric_time__day)
 )
 
 , buys_by_day_and_referrer_id AS (
@@ -67,9 +58,7 @@ WITH fct_visits_rows AS (
     , SUM(__buys) AS __buys
   FROM fct_visits_with_fct_buys
   WHERE mf_internal_uuid__row_number = 1
-  GROUP BY
-    metric_time__day
-    , visit__referrer_id
+  GROUP BY metric_time__day, visit__referrer_id
 )
 
 , visits_and_buys_by_day_and_referrer_id AS (
@@ -79,14 +68,9 @@ WITH fct_visits_rows AS (
     , MAX(visits_by_day_and_referrer_id.__visits) AS __visits
     , MAX(buys_by_day_and_referrer_id.__buys) AS __buys
   FROM visits_by_day_and_referrer_id
-  FULL OUTER JOIN
-    buys_by_day_and_referrer_id
-  ON
-    (
-      visits_by_day_and_referrer_id.visit__referrer_id = buys_by_day_and_referrer_id.visit__referrer_id
-    ) AND (
-      visits_by_day_and_referrer_id.metric_time__day = buys_by_day_and_referrer_id.metric_time__day
-    )
+  FULL OUTER JOIN buys_by_day_and_referrer_id
+    ON visits_by_day_and_referrer_id.visit__referrer_id = buys_by_day_and_referrer_id.visit__referrer_id
+      AND visits_by_day_and_referrer_id.metric_time__day = buys_by_day_and_referrer_id.metric_time__day
   GROUP BY
     COALESCE(visits_by_day_and_referrer_id.metric_time__day, buys_by_day_and_referrer_id.metric_time__day)
     , COALESCE(visits_by_day_and_referrer_id.visit__referrer_id, buys_by_day_and_referrer_id.visit__referrer_id)

@@ -349,8 +349,7 @@ FROM (
                         ) subq_18
                       ) subq_19
                     ) subq_20
-                    GROUP BY
-                      subq_20."user"
+                    GROUP BY subq_20."user"
                   ) subq_21
                   FULL OUTER JOIN (
                     -- Aggregate Inputs for Simple Metrics
@@ -639,29 +638,21 @@ FROM (
                                 ) subq_25
                               ) subq_26
                             ) subq_27
-                            ON
-                              (
-                                subq_24."user" = subq_27."user"
-                              ) AND (
-                                (subq_24.metric_time__day <= subq_27.metric_time__day)
-                              )
+                              ON subq_24."user" = subq_27."user"
+                                AND subq_24.metric_time__day <= subq_27.metric_time__day
                           ) subq_28
                           WHERE subq_28.mf_internal_uuid__row_number = 1
                         ) subq_29
                       ) subq_30
                     ) subq_31
-                    GROUP BY
-                      subq_31."user"
+                    GROUP BY subq_31."user"
                   ) subq_32
-                  ON
-                    subq_21."user" = subq_32."user"
-                  GROUP BY
-                    COALESCE(subq_21."user", subq_32."user")
+                    ON subq_21."user" = subq_32."user"
+                  GROUP BY COALESCE(subq_21."user", subq_32."user")
                 ) subq_33
               ) subq_34
             ) subq_35
-            ON
-              subq_16."user" = subq_35."user"
+              ON subq_16."user" = subq_35."user"
           ) subq_36
         ) subq_37
         WHERE user__visit_buy_conversion_rate > 2

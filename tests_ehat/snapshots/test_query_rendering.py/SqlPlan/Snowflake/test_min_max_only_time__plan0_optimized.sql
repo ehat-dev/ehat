@@ -13,6 +13,5 @@ FROM (
   SELECT
     DATE_TRUNC('day', paid_at) AS booking__paid_at__day
   FROM ***************************.fct_bookings
-  GROUP BY
-    DATE_TRUNC('day', paid_at)
+  GROUP BY DATE_TRUNC('day', paid_at)
 ) distinct_day

@@ -14,14 +14,9 @@ WITH day_by_month_is_instant_and_has_no_rows AS (
     , fct_bookings.is_instant AS booking__is_instant
     , TIMESTAMP_TRUNC(fct_bookings.ds, day) IS NULL AS _has_no_rows
   FROM ***************************.mf_time_spine
-  LEFT OUTER JOIN
-    ***************************.fct_bookings
-  ON
-    mf_time_spine.ds = TIMESTAMP_TRUNC(fct_bookings.ds, day)
-  GROUP BY
-    metric_time__month
-    , booking__is_instant
-    , _has_no_rows
+  LEFT OUTER JOIN ***************************.fct_bookings
+    ON mf_time_spine.ds = TIMESTAMP_TRUNC(fct_bookings.ds, day)
+  GROUP BY metric_time__month, booking__is_instant, _has_no_rows
 )
 
 , day_by_month AS (
@@ -29,9 +24,7 @@ WITH day_by_month_is_instant_and_has_no_rows AS (
     metric_time__day
     , metric_time__month
   FROM day_by_month_is_instant_and_has_no_rows
-  GROUP BY
-    metric_time__day
-    , metric_time__month
+  GROUP BY metric_time__day, metric_time__month
 )
 
 , distinct_day AS (
@@ -39,8 +32,7 @@ WITH day_by_month_is_instant_and_has_no_rows AS (
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
   FROM ***************************.fct_bookings
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 , day_by_month_and_row_time AS (
@@ -50,18 +42,10 @@ WITH day_by_month_is_instant_and_has_no_rows AS (
     , day_by_month.metric_time__month AS metric_time__month
     , distinct_day.metric_time__day AS row_time
   FROM day_by_month
-  INNER JOIN
-    distinct_day
-  ON
-    (
-      distinct_day.metric_time__day <= day_by_month.metric_time__day
-    ) AND (
-      distinct_day.metric_time__day > DATE_SUB(CAST(day_by_month.metric_time__day AS DATETIME), INTERVAL 2 day)
-    )
-  GROUP BY
-    metric_time__day
-    , metric_time__month
-    , row_time
+  INNER JOIN distinct_day
+    ON distinct_day.metric_time__day <= day_by_month.metric_time__day
+      AND distinct_day.metric_time__day > DATE_SUB(CAST(day_by_month.metric_time__day AS DATETIME), INTERVAL 2 day)
+  GROUP BY metric_time__day, metric_time__month, row_time
 )
 
 , every_two_days_bookers_by_day_month_and_more AS (
@@ -72,23 +56,16 @@ WITH day_by_month_is_instant_and_has_no_rows AS (
     , fct_bookings.is_instant AS booking__is_instant
     , COUNT(DISTINCT fct_bookings.guest_id) AS every_two_days_bookers
   FROM day_by_month_and_row_time
-  INNER JOIN
-    ***************************.fct_bookings
-  ON
-    day_by_month_and_row_time.row_time = TIMESTAMP_TRUNC(fct_bookings.ds, day)
-  GROUP BY
-    metric_time__day
-    , metric_time__month
-    , booking__is_instant
+  INNER JOIN ***************************.fct_bookings
+    ON day_by_month_and_row_time.row_time = TIMESTAMP_TRUNC(fct_bookings.ds, day)
+  GROUP BY metric_time__day, metric_time__month, booking__is_instant
 )
 
 SELECT DISTINCT
   metric_time__month
   , booking__is_instant
   , FIRST_VALUE(every_two_days_bookers) OVER (
-    PARTITION BY
-      booking__is_instant
-      , metric_time__month
+    PARTITION BY booking__is_instant, metric_time__month
     ORDER BY metric_time__day
     ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
   ) AS every_two_days_bookers

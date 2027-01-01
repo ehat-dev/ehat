@@ -39,14 +39,8 @@ WITH fct_visits_rows AS (
       , CAST(RANDOM()*100000000 AS INT)::VARCHAR || '-' || CAST(RANDOM()*100000000 AS INT)::VARCHAR || '-' || CAST(RANDOM()*100000000 AS INT)::VARCHAR AS mf_internal_uuid
     FROM ***************************.fct_buys
   ) fct_buys_rows
-  ON
-    (
-      fct_visits_rows."user" = fct_buys_rows."user"
-    ) AND (
-      (
-        fct_visits_rows.metric_time__day <= fct_buys_rows.metric_time__day
-      )
-    )
+    ON fct_visits_rows."user" = fct_buys_rows."user"
+      AND fct_visits_rows.metric_time__day <= fct_buys_rows.metric_time__day
 )
 
 , overall_buys AS (
@@ -54,15 +48,10 @@ WITH fct_visits_rows AS (
   SELECT
     SUM(__buys) AS __buys
   FROM fct_buys_with_fct_visits
-  WHERE (
-    metric_time__day = '2020-01-01'
-  ) AND (
-    mf_internal_uuid__row_number = 1
-  )
+  WHERE metric_time__day = '2020-01-01' AND mf_internal_uuid__row_number = 1
 )
 
 SELECT
   CAST(MAX(overall_buys.__buys) AS DOUBLE PRECISION) / CAST(NULLIF(MAX(overall_visits.__visits), 0) AS DOUBLE PRECISION) AS visit_buy_conversion_rate
 FROM overall_visits
-CROSS JOIN
-  overall_buys
+CROSS JOIN overall_buys

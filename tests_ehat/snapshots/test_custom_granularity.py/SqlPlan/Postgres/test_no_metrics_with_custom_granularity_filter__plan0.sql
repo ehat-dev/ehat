@@ -85,14 +85,11 @@ FROM (
           , listings_latest_src_28000.user_id AS listing__user
           , subq_0.alien_day AS listing__ds__alien_day
         FROM ***************************.dim_listings_latest listings_latest_src_28000
-        LEFT OUTER JOIN
-          ***************************.mf_time_spine subq_0
-        ON
-          DATE_TRUNC('day', listings_latest_src_28000.created_at) = subq_0.ds
+        LEFT OUTER JOIN ***************************.mf_time_spine subq_0
+          ON DATE_TRUNC('day', listings_latest_src_28000.created_at) = subq_0.ds
       ) subq_1
     ) subq_2
     WHERE listing__ds__alien_day = '2020-01-01'
   ) subq_3
-  GROUP BY
-    subq_3.listing__ds__day
+  GROUP BY subq_3.listing__ds__day
 ) subq_4

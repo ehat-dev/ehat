@@ -8,8 +8,7 @@ WITH bookings_by_week AS (
     TIMESTAMP_TRUNC(ds, isoweek) AS metric_time__week
     , SUM(1) AS bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    metric_time__week
+  GROUP BY metric_time__week
 )
 
 , fct_bookings_rows AS (
@@ -25,21 +24,16 @@ WITH bookings_by_week AS (
     TIMESTAMP_TRUNC(mf_time_spine.ds, isoweek) AS metric_time__week
     , SUM(fct_bookings_rows.__bookings) AS bookings_at_start_of_month
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    fct_bookings_rows
-  ON
-    TIMESTAMP_TRUNC(mf_time_spine.ds, month) = fct_bookings_rows.metric_time__day
+  INNER JOIN fct_bookings_rows
+    ON TIMESTAMP_TRUNC(mf_time_spine.ds, month) = fct_bookings_rows.metric_time__day
   WHERE TIMESTAMP_TRUNC(mf_time_spine.ds, isoweek) = mf_time_spine.ds
-  GROUP BY
-    metric_time__week
+  GROUP BY metric_time__week
 )
 
 SELECT
   metric_time__week
   , MAX(bookings_by_week.bookings) - MAX(bookings_at_start_of_month_by_week.bookings_at_start_of_month) AS bookings_growth_since_start_of_month
 FROM bookings_by_week
-FULL OUTER JOIN
-  bookings_at_start_of_month_by_week
-USING (metric_time__week)
-GROUP BY
-  metric_time__week
+FULL OUTER JOIN bookings_at_start_of_month_by_week
+  USING (metric_time__week)
+GROUP BY metric_time__week

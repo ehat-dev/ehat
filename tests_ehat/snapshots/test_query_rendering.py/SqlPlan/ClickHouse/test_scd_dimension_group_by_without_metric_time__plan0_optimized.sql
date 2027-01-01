@@ -12,23 +12,13 @@ FROM (
     , 1 AS __family_bookings
   FROM ***************************.fct_bookings
 ) fct_bookings_rows
-INNER JOIN
-  ***************************.dim_listings
-ON
-  (
-    fct_bookings_rows.listing = dim_listings.listing_id
-  ) AND (
-    (
-      fct_bookings_rows.metric_time__day >= dim_listings.active_from
-    ) AND (
-      (
-        fct_bookings_rows.metric_time__day < dim_listings.active_to
-      ) OR (
-        dim_listings.active_to IS NULL
-      )
+INNER JOIN ***************************.dim_listings
+  ON fct_bookings_rows.listing = dim_listings.listing_id
+    AND fct_bookings_rows.metric_time__day >= dim_listings.active_from
+    AND (
+      fct_bookings_rows.metric_time__day < dim_listings.active_to
+      OR dim_listings.active_to IS NULL
     )
-  )
 WHERE dim_listings.capacity > 2
-GROUP BY
-  dim_listings.capacity
+GROUP BY dim_listings.capacity
 SETTINGS join_use_nulls = 1

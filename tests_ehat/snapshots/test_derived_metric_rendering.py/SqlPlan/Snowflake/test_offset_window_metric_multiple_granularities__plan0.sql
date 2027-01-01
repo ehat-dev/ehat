@@ -327,8 +327,7 @@ FROM (
             , subq_3.metric_time__month
             , subq_3.metric_time__year
         ) subq_4
-        ON
-          DATEADD(week, -1, subq_8.metric_time__day) = subq_4.metric_time__day
+          ON DATEADD(week, -1, subq_8.metric_time__day) = subq_4.metric_time__day
       ) subq_9
     ) subq_10
     FULL OUTER JOIN (
@@ -580,14 +579,9 @@ FROM (
           , subq_13.metric_time__year
       ) subq_14
     ) subq_15
-    ON
-      (
-        subq_10.metric_time__day = subq_15.metric_time__day
-      ) AND (
-        subq_10.metric_time__month = subq_15.metric_time__month
-      ) AND (
-        subq_10.metric_time__year = subq_15.metric_time__year
-      )
+      ON subq_10.metric_time__day = subq_15.metric_time__day
+        AND subq_10.metric_time__month = subq_15.metric_time__month
+        AND subq_10.metric_time__year = subq_15.metric_time__year
     GROUP BY
       COALESCE(subq_10.metric_time__day, subq_15.metric_time__day)
       , COALESCE(subq_10.metric_time__month, subq_15.metric_time__month)

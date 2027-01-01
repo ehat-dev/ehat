@@ -11,7 +11,6 @@ FROM (
   SELECT
     toStartOfDay(paid_at) AS booking__paid_at__day
   FROM ***************************.fct_bookings
-  GROUP BY
-    toStartOfDay(paid_at)
+  GROUP BY toStartOfDay(paid_at)
 ) distinct_day
 SETTINGS join_use_nulls = 1

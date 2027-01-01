@@ -7,8 +7,7 @@ WITH bookings_by_extract_dow AS (
     toDayOfWeek(ds, 0) AS metric_time__extract_dow
     , SUM(1) AS bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    toDayOfWeek(ds, 0)
+  GROUP BY toDayOfWeek(ds, 0)
 )
 
 , fct_bookings_rows AS (
@@ -23,22 +22,16 @@ WITH bookings_by_extract_dow AS (
     toDayOfWeek(mf_time_spine.ds, 0) AS metric_time__extract_dow
     , SUM(fct_bookings_rows.__bookings) AS bookings_2_weeks_ago
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    fct_bookings_rows
-  ON
-    addDays(mf_time_spine.ds, -14) = fct_bookings_rows.metric_time__day
-  GROUP BY
-    toDayOfWeek(mf_time_spine.ds, 0)
+  INNER JOIN fct_bookings_rows
+    ON addDays(mf_time_spine.ds, -14) = fct_bookings_rows.metric_time__day
+  GROUP BY toDayOfWeek(mf_time_spine.ds, 0)
 )
 
 SELECT
   COALESCE(bookings_by_extract_dow.metric_time__extract_dow, bookings_2_weeks_ago_by_extract_dow.metric_time__extract_dow) AS metric_time__extract_dow
   , MAX(bookings_by_extract_dow.bookings) - MAX(bookings_2_weeks_ago_by_extract_dow.bookings_2_weeks_ago) AS bookings_growth_2_weeks
 FROM bookings_by_extract_dow
-FULL OUTER JOIN
-  bookings_2_weeks_ago_by_extract_dow
-ON
-  bookings_by_extract_dow.metric_time__extract_dow = bookings_2_weeks_ago_by_extract_dow.metric_time__extract_dow
-GROUP BY
-  COALESCE(bookings_by_extract_dow.metric_time__extract_dow, bookings_2_weeks_ago_by_extract_dow.metric_time__extract_dow)
+FULL OUTER JOIN bookings_2_weeks_ago_by_extract_dow
+  ON bookings_by_extract_dow.metric_time__extract_dow = bookings_2_weeks_ago_by_extract_dow.metric_time__extract_dow
+GROUP BY COALESCE(bookings_by_extract_dow.metric_time__extract_dow, bookings_2_weeks_ago_by_extract_dow.metric_time__extract_dow)
 SETTINGS join_use_nulls = 1

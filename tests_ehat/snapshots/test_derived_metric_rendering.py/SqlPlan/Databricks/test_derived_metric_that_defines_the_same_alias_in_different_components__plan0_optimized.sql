@@ -11,8 +11,7 @@ WITH fct_bookings_by_is_instant AS (
     , SUM(1) - 10 AS derived_shared_alias_1a
     , SUM(CASE WHEN is_instant THEN 1 ELSE 0 END) + 10 AS derived_shared_alias_2
   FROM ***************************.fct_bookings
-  GROUP BY
-    is_instant
+  GROUP BY is_instant
 )
 
 SELECT
@@ -20,9 +19,7 @@ SELECT
   , MAX(fct_bookings_by_is_instant.derived_shared_alias_1a) AS derived_shared_alias_1a
   , MAX(fct_bookings_by_is_instant_2.derived_shared_alias_2) AS derived_shared_alias_2
 FROM fct_bookings_by_is_instant
-FULL OUTER JOIN
-  fct_bookings_by_is_instant fct_bookings_by_is_instant_2
-USING (booking__is_instant)
-GROUP BY
-  booking__is_instant
+FULL OUTER JOIN fct_bookings_by_is_instant fct_bookings_by_is_instant_2
+  USING (booking__is_instant)
+GROUP BY booking__is_instant
 LIMIT 1

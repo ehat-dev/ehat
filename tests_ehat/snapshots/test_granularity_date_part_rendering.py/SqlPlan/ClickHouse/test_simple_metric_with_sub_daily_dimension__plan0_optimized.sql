@@ -6,6 +6,5 @@ SELECT
   toStartOfHour(archived_at) AS user__archived_at__hour
   , SUM(1) AS new_users
 FROM ***************************.dim_users
-GROUP BY
-  toStartOfHour(archived_at)
+GROUP BY toStartOfHour(archived_at)
 SETTINGS join_use_nulls = 1

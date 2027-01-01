@@ -20,7 +20,5 @@ SELECT
   cte_0.col_0
   , cte_1.col_1
 FROM cte_0
-LEFT OUTER JOIN
-  cte_1
-ON
-  cte_0.col_0 = cte_1.col_1
+LEFT OUTER JOIN cte_1
+  ON cte_0.col_0 = cte_1.col_1

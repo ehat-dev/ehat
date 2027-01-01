@@ -300,11 +300,9 @@ FROM (
               ) subq_1
             ) subq_2
           ) subq_3
-          GROUP BY
-            subq_3.metric_time__day
+          GROUP BY subq_3.metric_time__day
         ) subq_4
-        ON
-          subq_8.metric_time__day = subq_4.metric_time__day
+          ON subq_8.metric_time__day = subq_4.metric_time__day
       ) subq_9
     ) subq_10
     FULL OUTER JOIN (
@@ -590,16 +588,12 @@ FROM (
               ) subq_11
             ) subq_12
           ) subq_13
-          GROUP BY
-            subq_13.metric_time__day
+          GROUP BY subq_13.metric_time__day
         ) subq_14
-        ON
-          DATEADD(day, -14, subq_18.metric_time__day) = subq_14.metric_time__day
+          ON DATEADD(day, -14, subq_18.metric_time__day) = subq_14.metric_time__day
       ) subq_19
     ) subq_20
-    ON
-      subq_10.metric_time__day = subq_20.metric_time__day
-    GROUP BY
-      COALESCE(subq_10.metric_time__day, subq_20.metric_time__day)
+      ON subq_10.metric_time__day = subq_20.metric_time__day
+    GROUP BY COALESCE(subq_10.metric_time__day, subq_20.metric_time__day)
   ) subq_21
 ) subq_22

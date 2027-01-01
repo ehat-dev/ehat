@@ -12,10 +12,8 @@ WITH fct_bookings_with_dim_listings_latest AS (
     , dim_listings_latest.country AS listing__country_latest
     , DATE_TRUNC('day', fct_bookings.ds) AS metric_time__day
   FROM ***************************.fct_bookings
-  LEFT OUTER JOIN
-    ***************************.dim_listings_latest
-  ON
-    fct_bookings.listing_id = dim_listings_latest.listing_id
+  LEFT OUTER JOIN ***************************.dim_listings_latest
+    ON fct_bookings.listing_id = dim_listings_latest.listing_id
   WHERE fct_bookings.is_instant
 )
 
@@ -23,8 +21,7 @@ WITH fct_bookings_with_dim_listings_latest AS (
   SELECT
     metric_time__day
   FROM fct_bookings_with_dim_listings_latest
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 SELECT
@@ -32,18 +29,11 @@ SELECT
   , fct_bookings_with_dim_listings_latest.listing__country_latest
   , COUNT(DISTINCT fct_bookings_with_dim_listings_latest.__bookers) AS every_two_days_bookers
 FROM ***************************.mf_time_spine
-INNER JOIN
-  distinct_day
-ON
-  (
-    distinct_day.metric_time__day <= mf_time_spine.ds
-  ) AND (
-    distinct_day.metric_time__day > mf_time_spine.ds - INTERVAL 2 day
-  )
-INNER JOIN
-  fct_bookings_with_dim_listings_latest
-ON
-  distinct_day.metric_time__day = fct_bookings_with_dim_listings_latest.metric_time__day
+INNER JOIN distinct_day
+  ON distinct_day.metric_time__day <= mf_time_spine.ds
+    AND distinct_day.metric_time__day > mf_time_spine.ds - INTERVAL 2 day
+INNER JOIN fct_bookings_with_dim_listings_latest
+  ON distinct_day.metric_time__day = fct_bookings_with_dim_listings_latest.metric_time__day
 GROUP BY
   mf_time_spine.ds
   , fct_bookings_with_dim_listings_latest.listing__country_latest

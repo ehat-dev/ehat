@@ -3,14 +3,11 @@ from __future__ import annotations
 import datetime as dt
 import logging
 import re
-import textwrap
 from abc import ABC, abstractmethod
-from collections import namedtuple
 from collections.abc import Set
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Collection, List, Optional
+from typing import TYPE_CHECKING, Collection, List, Optional, Sequence
 
-import jinja2
 from ehat_semantics.errors.error_classes import UnsupportedEngineFeatureError
 from ehat_semantics.sql.reserved_words import RESERVED_WORDS, mark_name_in_filter
 from ehat_semantics.sql.sql_bind_parameters import SqlBindParameterSet
@@ -33,6 +30,7 @@ from ehat_semantics.sql.sql_exprs import (
     SqlIntegerExpression,
     SqlIsNullExpression,
     SqlLogicalExpression,
+    SqlLogicalOperator,
     SqlNullExpression,
     SqlPercentileExpression,
     SqlPercentileFunctionType,
@@ -57,6 +55,63 @@ if TYPE_CHECKING:
 
 
 logger = logging.getLogger(__name__)
+
+# Conditions, CASE expressions, window functions and lists of columns are put on one line up to this length.
+MAX_ONE_LINE_LENGTH = 80
+
+
+# Stands for a line break in text from a user until the whole query is rendered, as indenting the text could change it.
+_KEPT_LINE_BREAK = "\x00"
+
+
+def _needs_own_lines(sql: str) -> bool:
+    """Whether the SQL has several lines, or a comment (`--`, `#` or `//`) that would hide what follows on its line."""
+    return any(text in sql for text in ("\n", _KEPT_LINE_BREAK, "--", "#", "//"))
+
+
+def _keep_line_breaks(text: str) -> str:
+    """Protect the line breaks in text from a user from indentation, unless they're surely outside of quotes.
+
+    Indenting `note = 'a<line break>b'` would change the value. Databases have many kinds of quotes and comments, so this
+    only trusts text that has nothing but plain `'...'` quotes.
+    """
+    other_syntax = ('"', "`", "$", "\\", "'''", "--", "#", "//", "/*")
+    if not any(syntax in text for syntax in other_syntax) and not any(line.count("'") % 2 for line in text.split("\n")):
+        return text
+    return text.replace("\n", _KEPT_LINE_BREAK)
+
+
+def restore_line_breaks(sql: str) -> str:
+    """Put back the line breaks that were kept from being indented."""
+    return sql.replace(_KEPT_LINE_BREAK, "\n")
+
+
+def _fits_on_one_line(sql: str) -> bool:
+    return len(sql) <= MAX_ONE_LINE_LENGTH and not _needs_own_lines(sql)
+
+
+def render_clause(keyword: str, items: Sequence[str]) -> str:
+    """Render e.g. `GROUP BY a, b`, or one item per line if that gets too long."""
+    one_line = f"{keyword} {', '.join(items)}"
+    if len(items) == 1 or _fits_on_one_line(one_line):
+        return one_line
+    return f"{keyword}\n" + ehat_indent("\n, ".join(items), indent_prefix=SqlRenderingConstants.INDENT)
+
+
+def _binds_tighter_than(operator: SqlLogicalOperator, condition: str) -> bool:
+    """Whether a condition written by a user surely keeps its meaning next to the operator without parentheses.
+
+    e.g. `country = 'US'` does, but `country = 'US' OR country = 'CA'` doesn't next to an AND. Anything that isn't plain
+    (comments, `->`, `? :`) doesn't either. Words in quotes count too, since parentheses are always safe.
+    """
+    if _needs_own_lines(condition) or "->" in condition or "/*" in condition:
+        return False
+    # ClickHouse allows `a = 1 AS name` in a filter. A number can touch the next word, e.g. `a = 1OR b = 2`.
+    loose_words = "OR|XOR|AS" if operator is SqlLogicalOperator.AND else "AND|OR|XOR|AS"
+    return (
+        re.fullmatch(r"""[\w\s.,:()'"`<>=!+*/%-]+""", condition) is not None
+        and re.search(rf"(?<![a-z_])({loose_words})\b", condition, re.IGNORECASE) is None
+    )
 
 
 @dataclass(frozen=True)
@@ -149,7 +204,7 @@ class DefaultSqlExpressionRenderer(SqlExpressionRenderer):
                 rendered = self.render_sql_expr(column)
                 sql += (f"({rendered.sql})" if column.requires_parenthesis else rendered.sql) + text
                 bind_parameter_set = bind_parameter_set.merge(rendered.bind_parameter_set)
-            return SqlExpressionRenderResult(sql=sql, bind_parameter_set=bind_parameter_set)
+            return SqlExpressionRenderResult(sql=_keep_line_breaks(sql), bind_parameter_set=bind_parameter_set)
 
         sql = node.sql_expr
         for column_name in node.used_columns or ():
@@ -163,7 +218,7 @@ class DefaultSqlExpressionRenderer(SqlExpressionRenderer):
                     sql,
                     flags=re.IGNORECASE,
                 )
-        return SqlExpressionRenderResult(sql=sql, bind_parameter_set=node.bind_parameter_set)
+        return SqlExpressionRenderResult(sql=_keep_line_breaks(sql), bind_parameter_set=node.bind_parameter_set)
 
     def visit_column_reference_expr(self, node: SqlColumnReferenceExpression) -> SqlExpressionRenderResult:
         """Render a reference to a column in a table like my_table.my_col."""
@@ -285,66 +340,57 @@ class DefaultSqlExpressionRenderer(SqlExpressionRenderer):
             bind_parameter_set=SqlBindParameterSet(),
         )
 
-    def visit_logical_expr(self, node: SqlLogicalExpression) -> SqlExpressionRenderResult:  # noqa: D102
-        RenderedExpr = namedtuple("RenderedExpr", ["expr", "requires_parenthesis"])
-        args_rendered = [RenderedExpr(self.render_sql_expr(x), x.requires_parenthesis) for x in node.args]
-        combined_parameters = SqlBindParameterSet()
-        args_sql: List[str] = []
+    def visit_logical_expr(self, node: SqlLogicalExpression) -> SqlExpressionRenderResult:
+        """Render conditions on one line if they're short, and otherwise one per line.
 
-        can_be_rendered_in_one_line = sum(len(x.expr.sql) for x in args_rendered) < 60
+        e.g. `a = 1 AND b = 2`, or
 
-        for arg_rendered in args_rendered:
-            combined_parameters = combined_parameters.merge(arg_rendered.expr.bind_parameter_set)
-            arg_sql = self._render_logical_arg(
-                arg_rendered.expr, arg_rendered.requires_parenthesis, render_in_one_line=can_be_rendered_in_one_line
-            )
-            args_sql.append(arg_sql)
+            some_long_condition
+              AND (some_condition OR other_condition)
+        """
+        return self._render_conditions(node, next_line_indent=SqlRenderingConstants.INDENT)
 
-        sql = f" {node.operator.value} ".join(args_sql)
-
+    def _render_conditions(self, node: SqlLogicalExpression, next_line_indent: str) -> SqlExpressionRenderResult:
+        args = tuple(self._render_condition(arg, node.operator) for arg in self._flatten_conditions(node))
+        sql = f" {node.operator.value} ".join(arg.sql for arg in args)
+        if not _fits_on_one_line(sql):
+            first, *others = (ehat_indent(arg.sql, indent_prefix=next_line_indent).lstrip() for arg in args)
+            sql = "\n".join((first, *(f"{next_line_indent}{node.operator.value} {other}" for other in others)))
         return SqlExpressionRenderResult(
             sql=sql,
-            bind_parameter_set=combined_parameters,
+            bind_parameter_set=SqlBindParameterSet.merge_iterable([arg.bind_parameter_set for arg in args]),
         )
 
-    @staticmethod
-    def _render_logical_arg(
-        arg_rendered: SqlExpressionRenderResult, requires_parenthesis: bool, render_in_one_line: bool
-    ) -> str:
-        # Put everything on 1 line for short expressions, but otherwise put one expression per line
-        # Note: multi-line expressions are always enclosed in parentheses.
+    def _flatten_conditions(self, node: SqlLogicalExpression) -> Sequence[SqlExpressionNode]:
+        """Return the conditions without nesting that has no meaning, e.g. `(a AND b) AND c` -> `a`, `b`, `c`."""
+        conditions: List[SqlExpressionNode] = []
+        for arg in node.args:
+            nested = arg.as_logical_expression
+            while nested is not None and len(nested.args) == 1:
+                (arg,) = nested.args
+                nested = arg.as_logical_expression
+            if nested is not None and nested.operator is node.operator:
+                conditions.extend(self._flatten_conditions(nested))
+            else:
+                conditions.append(arg)
+        return conditions
 
-        # e.g.
-        # Put everything on 1 line for short expressions like:
-        #
-        # (1 < 2) AND foo
-        #
-        # but for long expressions do:
-        #
-        #  (
-        #    some_long_expression1
-        #  ) AND (
-        #    some_long_expression2
-        #  ) AND (
-        #    some_long_expression3
-        # )
-
-        if render_in_one_line:
-            return arg_rendered.sql if not requires_parenthesis else f"({arg_rendered.sql})"
+    def _render_condition(self, arg: SqlExpressionNode, operator: SqlLogicalOperator) -> SqlExpressionRenderResult:
+        """Render one side of an AND or OR, with parentheses if it might be split up without them."""
+        nested = arg.as_logical_expression
+        if nested is not None:
+            rendered = self._render_conditions(nested, next_line_indent="")
         else:
-            return (
-                jinja2.Template(
-                    textwrap.dedent(
-                        """\
-                    (
-                      {{ arg_sql | indent(2) }}
-                    )
-                    """
-                    )
-                )
-                .render(arg_sql=arg_rendered.sql)
-                .rstrip()
-            )
+            rendered = self.render_sql_expr(arg)
+            # Comparisons, functions and so on all bind tighter than AND. Only text can have any operator.
+            text = arg.as_string_expression
+            if text is None or not text.requires_parenthesis or _binds_tighter_than(operator, rendered.sql):
+                return rendered
+
+        sql = f"({rendered.sql})"
+        if _needs_own_lines(rendered.sql):
+            sql = f"(\n{ehat_indent(rendered.sql, indent_prefix=SqlRenderingConstants.INDENT)}\n)"
+        return SqlExpressionRenderResult(sql=sql, bind_parameter_set=rendered.bind_parameter_set)
 
     def visit_is_null_expr(self, node: SqlIsNullExpression) -> SqlExpressionRenderResult:  # noqa: D102
         arg_rendered = self.render_sql_expr(node.arg)
@@ -550,32 +596,16 @@ class DefaultSqlExpressionRenderer(SqlExpressionRenderer):
             node.sql_function, tuple(x.sql for x in sql_function_args_rendered)
         )
         window_string_lines: List[str] = []
-        if len(partition_by_args_rendered) == 1:
-            window_string_lines.append(f"PARTITION BY {partition_by_args_rendered[0].sql}")
-        elif len(partition_by_args_rendered) > 1:
-            window_string_lines.append("PARTITION BY")
+        if partition_by_args_rendered:
+            window_string_lines.append(render_clause("PARTITION BY", [x.sql for x in partition_by_args_rendered]))
+        if order_by_args_rendered:
             window_string_lines.append(
-                ehat_indent(
-                    "\n, ".join([x.sql for x in partition_by_args_rendered]),
-                    indent_prefix=SqlRenderingConstants.INDENT,
-                )
-            )
-        if len(order_by_args_rendered) == 1:
-            rendered_result, order_by_arg = tuple(order_by_args_rendered.items())[0]
-            window_string_lines.append(
-                "ORDER BY " + rendered_result.sql + (f" {order_by_arg.suffix}" if order_by_arg.suffix else "")
-            )
-        elif len(order_by_args_rendered) > 1:
-            window_string_lines.append("ORDER BY")
-            window_string_lines.append(
-                ehat_indent(
-                    "\n, ".join(
-                        [
-                            rendered_result.sql + (f" {order_by_arg.suffix}" if order_by_arg.suffix else "")
-                            for rendered_result, order_by_arg in order_by_args_rendered.items()
-                        ]
-                    ),
-                    indent_prefix=SqlRenderingConstants.INDENT,
+                render_clause(
+                    "ORDER BY",
+                    [
+                        rendered_result.sql + (f" {order_by_arg.suffix}" if order_by_arg.suffix else "")
+                        for rendered_result, order_by_arg in order_by_args_rendered.items()
+                    ],
                 )
             )
 
@@ -584,19 +614,11 @@ class DefaultSqlExpressionRenderer(SqlExpressionRenderer):
             frame_end = "UNBOUNDED FOLLOWING" if node.sql_function.requires_ordering else "CURRENT ROW"
             window_string_lines.append(f"ROWS BETWEEN UNBOUNDED PRECEDING AND {frame_end}")
 
-        window_string = "\n".join(window_string_lines)
-
-        if len(window_string_lines) <= 1:
-            return SqlExpressionRenderResult(
-                sql=f"{call} OVER ({window_string})",
-                bind_parameter_set=combined_params,
-            )
-        else:
-            indented_window_string = ehat_indent(window_string, indent_prefix=SqlRenderingConstants.INDENT)
-            return SqlExpressionRenderResult(
-                sql=f"{call} OVER (\n{indented_window_string}\n)",
-                bind_parameter_set=combined_params,
-            )
+        sql = f"{call} OVER ({' '.join(window_string_lines)})"
+        if window_string_lines and not _fits_on_one_line(sql):
+            window_string = ehat_indent("\n".join(window_string_lines), indent_prefix=SqlRenderingConstants.INDENT)
+            sql = f"{call} OVER (\n{window_string}\n)"
+        return SqlExpressionRenderResult(sql=sql, bind_parameter_set=combined_params)
 
     def visit_generate_uuid_expr(self, node: SqlGenerateUuidExpression) -> SqlExpressionRenderResult:  # noqa: D102
         return SqlExpressionRenderResult(
@@ -604,27 +626,26 @@ class DefaultSqlExpressionRenderer(SqlExpressionRenderer):
             bind_parameter_set=SqlBindParameterSet(),
         )
 
-    def visit_case_expr(self, node: SqlCaseExpression) -> SqlExpressionRenderResult:  # noqa: D102
+    def visit_case_expr(self, node: SqlCaseExpression) -> SqlExpressionRenderResult:
+        """Render on one line if it's short, e.g. `CASE WHEN a = 1 THEN b END`, and otherwise one line per part."""
         combined_parameters = SqlBindParameterSet()
-        sql = "CASE\n"
+        parts = ["CASE"]
         for when, then in node.when_to_then_exprs.items():
             when_rendered = self.render_sql_expr(when)
             then_rendered = self.render_sql_expr(then)
             combined_parameters = combined_parameters.merge(when_rendered.bind_parameter_set)
             combined_parameters = combined_parameters.merge(then_rendered.bind_parameter_set)
-            sql += ehat_indent(f"WHEN {when_rendered.sql}\n", indent_prefix=SqlRenderingConstants.INDENT) + ehat_indent(
-                f"THEN {then_rendered.sql}\n",
-                indent_prefix=SqlRenderingConstants.INDENT * 2,
-            )
+            parts.append(ehat_indent(f"WHEN {when_rendered.sql}", indent_prefix=SqlRenderingConstants.INDENT))
+            parts.append(ehat_indent(f"THEN {then_rendered.sql}", indent_prefix=SqlRenderingConstants.INDENT * 2))
         if node.else_expr:
             else_rendered = self.render_sql_expr(node.else_expr)
             combined_parameters = combined_parameters.merge(else_rendered.bind_parameter_set)
-            sql += ehat_indent(
-                f"ELSE {else_rendered.sql}\n",
-                indent_prefix=SqlRenderingConstants.INDENT,
-            )
-        sql += "END"
-        return SqlExpressionRenderResult(sql=sql, bind_parameter_set=combined_parameters)
+            parts.append(ehat_indent(f"ELSE {else_rendered.sql}", indent_prefix=SqlRenderingConstants.INDENT))
+        parts.append("END")
+        one_line = " ".join(part.strip() for part in parts)
+        return SqlExpressionRenderResult(
+            sql=one_line if _fits_on_one_line(one_line) else "\n".join(parts), bind_parameter_set=combined_parameters
+        )
 
     def visit_arithmetic_expr(self, node: SqlArithmeticExpression) -> SqlExpressionRenderResult:  # noqa: D102
         sql = f"{self.render_sql_expr(node.left_expr).sql} {node.operator.value} {self.render_sql_expr(node.right_expr).sql}"

@@ -11,8 +11,7 @@ WITH distinct_day AS (
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
   FROM ***************************.fct_bookings
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 , bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m AS (
@@ -23,22 +22,12 @@ WITH distinct_day AS (
     , TIMESTAMP_TRUNC(mf_time_spine.ds, isoweek) AS metric_time__week
     , COUNT(DISTINCT fct_bookings.guest_id) AS __bookers_fill_nulls_with_0_join_to_timespine
   FROM ***************************.mf_time_spine
-  INNER JOIN
-    distinct_day
-  ON
-    (
-      distinct_day.metric_time__day <= mf_time_spine.ds
-    ) AND (
-      distinct_day.metric_time__day > DATE_SUB(CAST(mf_time_spine.ds AS DATETIME), INTERVAL 2 day)
-    )
-  INNER JOIN
-    ***************************.fct_bookings
-  ON
-    distinct_day.metric_time__day = TIMESTAMP_TRUNC(fct_bookings.ds, day)
-  GROUP BY
-    booking__ds__month
-    , metric_time__day
-    , metric_time__week
+  INNER JOIN distinct_day
+    ON distinct_day.metric_time__day <= mf_time_spine.ds
+      AND distinct_day.metric_time__day > DATE_SUB(CAST(mf_time_spine.ds AS DATETIME), INTERVAL 2 day)
+  INNER JOIN ***************************.fct_bookings
+    ON distinct_day.metric_time__day = TIMESTAMP_TRUNC(fct_bookings.ds, day)
+  GROUP BY booking__ds__month, metric_time__day, metric_time__week
 )
 
 SELECT DISTINCT
@@ -52,13 +41,7 @@ SELECT DISTINCT
     ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
   ) AS every_two_days_bookers_fill_nulls_with_0
 FROM ***************************.mf_time_spine
-LEFT OUTER JOIN
-  bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m
-ON
-  (
-    TIMESTAMP_TRUNC(mf_time_spine.ds, isoweek) = bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m.metric_time__week
-  ) AND (
-    TIMESTAMP_TRUNC(mf_time_spine.ds, month) = bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m.booking__ds__month
-  ) AND (
-    mf_time_spine.ds = bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m.metric_time__day
-  )
+LEFT OUTER JOIN bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m
+  ON TIMESTAMP_TRUNC(mf_time_spine.ds, isoweek) = bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m.metric_time__week
+    AND TIMESTAMP_TRUNC(mf_time_spine.ds, month) = bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m.booking__ds__month
+    AND mf_time_spine.ds = bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m.metric_time__day

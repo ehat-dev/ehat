@@ -120,8 +120,7 @@ FROM (
           WHERE visit__referrer_id = 'ref_id_01'
         ) subq_3
       ) subq_4
-      GROUP BY
-        subq_4.metric_time__day
+      GROUP BY subq_4.metric_time__day
     ) subq_5
     FULL OUTER JOIN (
       SELECT
@@ -151,9 +150,7 @@ FROM (
                 , subq_12.__buys AS __buys
                 , ROW_NUMBER() OVER (
                   PARTITION BY subq_12.mf_internal_uuid
-                  ORDER BY
-                    subq_9.metric_time__day DESC
-                    , subq_9.visit__referrer_id
+                  ORDER BY subq_9.metric_time__day DESC, subq_9.visit__referrer_id
                 ) AS mf_internal_uuid__row_number
               FROM (
                 SELECT
@@ -412,28 +409,18 @@ FROM (
                   ) subq_10
                 ) subq_11
               ) subq_12
-              ON
-                (
-                  subq_9.user = subq_12.user
-                ) AND (
-                  (
-                    subq_9.metric_time__day <= subq_12.metric_time__day
-                  ) AND (
-                    subq_9.metric_time__day > addDays(subq_12.metric_time__day, -7)
-                  )
-                )
+                ON subq_9.user = subq_12.user
+                  AND subq_9.metric_time__day <= subq_12.metric_time__day
+                  AND subq_9.metric_time__day > addDays(subq_12.metric_time__day, -7)
             ) subq_13
             WHERE subq_13.mf_internal_uuid__row_number = 1
           ) subq_14
         ) subq_15
       ) subq_16
-      GROUP BY
-        subq_16.metric_time__day
+      GROUP BY subq_16.metric_time__day
     ) subq_17
-    ON
-      subq_5.metric_time__day = subq_17.metric_time__day
-    GROUP BY
-      COALESCE(subq_5.metric_time__day, subq_17.metric_time__day)
+      ON subq_5.metric_time__day = subq_17.metric_time__day
+    GROUP BY COALESCE(subq_5.metric_time__day, subq_17.metric_time__day)
   ) subq_18
 ) subq_19
 SETTINGS join_use_nulls = 1

@@ -182,12 +182,10 @@ FROM (
             FROM ***************************.dim_users_latest users_latest_src_28000
           ) subq_1
         ) subq_2
-        ON
-          subq_0.user = subq_2.user
+          ON subq_0.user = subq_2.user
       ) subq_3
     ) subq_4
     WHERE listing__country_latest = 'us'
   ) subq_5
-  GROUP BY
-    subq_5.user__home_state_latest
+  GROUP BY subq_5.user__home_state_latest
 ) subq_6

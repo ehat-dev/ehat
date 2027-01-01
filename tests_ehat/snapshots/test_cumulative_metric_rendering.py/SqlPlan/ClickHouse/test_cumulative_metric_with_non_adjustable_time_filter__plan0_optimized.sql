@@ -16,20 +16,12 @@ INNER JOIN (
   SELECT
     toStartOfDay(ds) AS metric_time__day
   FROM ***************************.fct_bookings
-  GROUP BY
-    toStartOfDay(ds)
+  GROUP BY toStartOfDay(ds)
 ) distinct_day
-ON
-  (
-    distinct_day.metric_time__day <= mf_time_spine.ds
-  ) AND (
-    distinct_day.metric_time__day > addDays(mf_time_spine.ds, -2)
-  )
-INNER JOIN
-  ***************************.fct_bookings
-ON
-  distinct_day.metric_time__day = toStartOfDay(fct_bookings.ds)
+  ON distinct_day.metric_time__day <= mf_time_spine.ds
+    AND distinct_day.metric_time__day > addDays(mf_time_spine.ds, -2)
+INNER JOIN ***************************.fct_bookings
+  ON distinct_day.metric_time__day = toStartOfDay(fct_bookings.ds)
 WHERE mf_time_spine.ds = '2020-01-03' or mf_time_spine.ds = '2020-01-07'
-GROUP BY
-  mf_time_spine.ds
+GROUP BY mf_time_spine.ds
 SETTINGS join_use_nulls = 1

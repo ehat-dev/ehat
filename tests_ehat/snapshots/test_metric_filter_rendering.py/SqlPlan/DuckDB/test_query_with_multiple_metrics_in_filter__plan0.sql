@@ -34,16 +34,8 @@ FROM (
           FROM (
             -- Join Standard Outputs
             SELECT
-              COALESCE(subq_16.listing__bookings, CASE
-                WHEN subq_9.listing IS NULL
-                  THEN NULL
-                ELSE 0
-              END) AS listing__bookings
-              , COALESCE(subq_22.listing__bookers, CASE
-                WHEN subq_9.listing IS NULL
-                  THEN NULL
-                ELSE 0
-              END) AS listing__bookers
+              COALESCE(subq_16.listing__bookings, CASE WHEN subq_9.listing IS NULL THEN NULL ELSE 0 END) AS listing__bookings
+              , COALESCE(subq_22.listing__bookers, CASE WHEN subq_9.listing IS NULL THEN NULL ELSE 0 END) AS listing__bookers
               , subq_9.ds__day
               , subq_9.ds__week
               , subq_9.ds__month
@@ -489,13 +481,11 @@ FROM (
                       ) subq_11
                     ) subq_12
                   ) subq_13
-                  GROUP BY
-                    subq_13.listing
+                  GROUP BY subq_13.listing
                 ) subq_14
               ) subq_15
             ) subq_16
-            ON
-              subq_9.listing = subq_16.listing
+              ON subq_9.listing = subq_16.listing
             LEFT OUTER JOIN (
               -- Select: ['listing', 'listing__bookers']
               SELECT
@@ -736,13 +726,11 @@ FROM (
                       ) subq_17
                     ) subq_18
                   ) subq_19
-                  GROUP BY
-                    subq_19.listing
+                  GROUP BY subq_19.listing
                 ) subq_20
               ) subq_21
             ) subq_22
-            ON
-              subq_9.listing = subq_22.listing
+              ON subq_9.listing = subq_22.listing
           ) subq_23
         ) subq_24
         WHERE listing__bookings > 2 AND listing__bookers > 1

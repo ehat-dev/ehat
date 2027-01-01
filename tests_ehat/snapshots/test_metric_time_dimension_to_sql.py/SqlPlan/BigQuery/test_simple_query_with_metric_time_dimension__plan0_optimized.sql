@@ -10,8 +10,7 @@ WITH bookings_by_day AS (
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , SUM(1) AS bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 , booking_payments_by_day AS (
@@ -20,8 +19,7 @@ WITH bookings_by_day AS (
     TIMESTAMP_TRUNC(paid_at, day) AS metric_time__day
     , SUM(booking_value) AS booking_payments
   FROM ***************************.fct_bookings
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 )
 
 SELECT
@@ -29,8 +27,6 @@ SELECT
   , MAX(bookings_by_day.bookings) AS bookings
   , MAX(booking_payments_by_day.booking_payments) AS booking_payments
 FROM bookings_by_day
-FULL OUTER JOIN
-  booking_payments_by_day
-USING (metric_time__day)
-GROUP BY
-  metric_time__day
+FULL OUTER JOIN booking_payments_by_day
+  USING (metric_time__day)
+GROUP BY metric_time__day

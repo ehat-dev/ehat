@@ -11,9 +11,7 @@ WITH visits_by_day_and_referrer_id AS (
     , referrer_id AS visit__referrer_id
     , SUM(1) AS __visits
   FROM ***************************.fct_visits
-  GROUP BY
-    metric_time__day
-    , visit__referrer_id
+  GROUP BY metric_time__day, visit__referrer_id
 )
 
 , fct_visits_with_fct_buys AS (
@@ -24,9 +22,7 @@ WITH visits_by_day_and_referrer_id AS (
     , fct_buys_rows.__buys AS __buys
     , ROW_NUMBER() OVER (
       PARTITION BY fct_buys_rows.mf_internal_uuid
-      ORDER BY
-        TIMESTAMP_TRUNC(fct_visits.ds, day) DESC
-        , fct_visits.referrer_id
+      ORDER BY TIMESTAMP_TRUNC(fct_visits.ds, day) DESC, fct_visits.referrer_id
     ) AS mf_internal_uuid__row_number
   FROM ***************************.fct_visits
   INNER JOIN (
@@ -38,16 +34,9 @@ WITH visits_by_day_and_referrer_id AS (
       , GENERATE_UUID() AS mf_internal_uuid
     FROM ***************************.fct_buys
   ) fct_buys_rows
-  ON
-    (
-      fct_visits.user_id = fct_buys_rows.user
-    ) AND (
-      (
-        TIMESTAMP_TRUNC(fct_visits.ds, day) <= fct_buys_rows.metric_time__day
-      ) AND (
-        TIMESTAMP_TRUNC(fct_visits.ds, day) > DATE_SUB(CAST(fct_buys_rows.metric_time__day AS DATETIME), INTERVAL 7 day)
-      )
-    )
+    ON fct_visits.user_id = fct_buys_rows.user
+      AND TIMESTAMP_TRUNC(fct_visits.ds, day) <= fct_buys_rows.metric_time__day
+      AND TIMESTAMP_TRUNC(fct_visits.ds, day) > DATE_SUB(CAST(fct_buys_rows.metric_time__day AS DATETIME), INTERVAL 7 day)
 )
 
 , buys_by_day_and_referrer_id AS (
@@ -58,9 +47,7 @@ WITH visits_by_day_and_referrer_id AS (
     , SUM(__buys) AS __buys
   FROM fct_visits_with_fct_buys
   WHERE mf_internal_uuid__row_number = 1
-  GROUP BY
-    metric_time__day
-    , visit__referrer_id
+  GROUP BY metric_time__day, visit__referrer_id
 )
 
 , visits_and_buys_by_day_and_referrer_id AS (
@@ -70,12 +57,9 @@ WITH visits_by_day_and_referrer_id AS (
     , MAX(visits_by_day_and_referrer_id.__visits) AS __visits
     , MAX(buys_by_day_and_referrer_id.__buys) AS __buys
   FROM visits_by_day_and_referrer_id
-  FULL OUTER JOIN
-    buys_by_day_and_referrer_id
-  USING (visit__referrer_id, metric_time__day)
-  GROUP BY
-    metric_time__day
-    , visit__referrer_id
+  FULL OUTER JOIN buys_by_day_and_referrer_id
+    USING (visit__referrer_id, metric_time__day)
+  GROUP BY metric_time__day, visit__referrer_id
 )
 
 SELECT

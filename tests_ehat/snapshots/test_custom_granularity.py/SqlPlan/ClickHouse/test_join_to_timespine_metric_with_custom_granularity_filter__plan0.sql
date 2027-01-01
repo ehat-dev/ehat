@@ -56,8 +56,7 @@ FROM (
         ) subq_9
         WHERE metric_time__alien_day = '2020-01-01'
       ) subq_10
-      GROUP BY
-        subq_10.metric_time__alien_day
+      GROUP BY subq_10.metric_time__alien_day
     ) subq_11
     LEFT OUTER JOIN (
       SELECT
@@ -286,20 +285,16 @@ FROM (
                   , bookings_source_src_28000.host_id AS booking__host
                 FROM ***************************.fct_bookings bookings_source_src_28000
               ) subq_0
-              LEFT OUTER JOIN
-                ***************************.mf_time_spine subq_1
-              ON
-                subq_0.ds__day = subq_1.ds
+              LEFT OUTER JOIN ***************************.mf_time_spine subq_1
+                ON subq_0.ds__day = subq_1.ds
             ) subq_2
           ) subq_3
           WHERE metric_time__alien_day = '2020-01-01'
         ) subq_4
       ) subq_5
-      GROUP BY
-        subq_5.metric_time__alien_day
+      GROUP BY subq_5.metric_time__alien_day
     ) subq_6
-    ON
-      subq_11.metric_time__alien_day = subq_6.metric_time__alien_day
+      ON subq_11.metric_time__alien_day = subq_6.metric_time__alien_day
   ) subq_12
 ) subq_13
 SETTINGS join_use_nulls = 1

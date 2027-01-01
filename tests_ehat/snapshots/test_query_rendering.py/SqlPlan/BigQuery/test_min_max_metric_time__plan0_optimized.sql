@@ -12,6 +12,5 @@ FROM (
   SELECT
     ds AS metric_time__day
   FROM ***************************.mf_time_spine
-  GROUP BY
-    metric_time__day
+  GROUP BY metric_time__day
 ) distinct_day

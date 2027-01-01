@@ -15,13 +15,7 @@ FROM (
     , 1 AS __identity_verifications
   FROM ***************************.fct_id_verifications
 ) fct_id_verifications_rows
-LEFT OUTER JOIN
-  ***************************.dim_users
-ON
-  (
-    fct_id_verifications_rows.user = dim_users.user_id
-  ) AND (
-    fct_id_verifications_rows.ds_partitioned__day = DATE_TRUNC('day', dim_users.ds_partitioned)
-  )
-GROUP BY
-  dim_users.home_state
+LEFT OUTER JOIN ***************************.dim_users
+  ON fct_id_verifications_rows.user = dim_users.user_id
+    AND fct_id_verifications_rows.ds_partitioned__day = DATE_TRUNC('day', dim_users.ds_partitioned)
+GROUP BY dim_users.home_state

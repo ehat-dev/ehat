@@ -11,9 +11,7 @@ INNER JOIN (
     toStartOfDay(ds) AS metric_time__day
     , SUM(1) AS __bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    toStartOfDay(ds)
+  GROUP BY toStartOfDay(ds)
 ) bookings_by_day
-ON
-  addDays(mf_time_spine.ds, -5) = bookings_by_day.metric_time__day
+  ON addDays(mf_time_spine.ds, -5) = bookings_by_day.metric_time__day
 SETTINGS join_use_nulls = 1

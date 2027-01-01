@@ -10,8 +10,7 @@ WITH bookings_by_is_instant AS (
     is_instant
     , SUM(1) AS __bookings
   FROM ***************************.fct_bookings
-  GROUP BY
-    is_instant
+  GROUP BY is_instant
 )
 
 , fct_bookings_by_is_instant AS (
@@ -21,8 +20,7 @@ WITH bookings_by_is_instant AS (
     , SUM(CASE WHEN is_instant THEN 1 ELSE 0 END) AS __instant_bookings
     , COUNT(DISTINCT guest_id) AS __bookers
   FROM ***************************.fct_bookings
-  GROUP BY
-    is_instant
+  GROUP BY is_instant
 )
 
 SELECT
@@ -31,8 +29,6 @@ SELECT
   , COALESCE(MAX(fct_bookings_by_is_instant.__instant_bookings), 1) AS __instant_bookings
   , COALESCE(MAX(fct_bookings_by_is_instant.__bookers), 1) AS __bookers
 FROM bookings_by_is_instant
-FULL OUTER JOIN
-  fct_bookings_by_is_instant
-USING (is_instant)
-GROUP BY
-  is_instant
+FULL OUTER JOIN fct_bookings_by_is_instant
+  USING (is_instant)
+GROUP BY is_instant

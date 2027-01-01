@@ -19,20 +19,15 @@ WITH fct_bookings_rows AS (
     fct_bookings_rows.metric_time__day
     , SUM(fct_bookings_rows.__bookings) AS __bookings
   FROM fct_bookings_rows
-  INNER JOIN
-    ***************************.dim_listings_latest
-  ON
-    fct_bookings_rows.listing = dim_listings_latest.listing_id
+  INNER JOIN ***************************.dim_listings_latest
+    ON fct_bookings_rows.listing = dim_listings_latest.listing_id
   WHERE dim_listings_latest.country == 'us'
-  GROUP BY
-    fct_bookings_rows.metric_time__day
+  GROUP BY fct_bookings_rows.metric_time__day
 )
 
 SELECT
   mf_time_spine.ds AS metric_time__day
   , 2 * bookings_by_day.__bookings AS bookings_offset_once
 FROM ***************************.mf_time_spine
-INNER JOIN
-  bookings_by_day
-ON
-  mf_time_spine.ds - INTERVAL 5 day = bookings_by_day.metric_time__day
+INNER JOIN bookings_by_day
+  ON mf_time_spine.ds - INTERVAL 5 day = bookings_by_day.metric_time__day

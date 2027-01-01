@@ -74,8 +74,7 @@ Query for a simple metric and a derived metric that time-offsets the same simple
         DATE_TRUNC('day', ds) AS metric_time__day
         , SUM(1) AS __bookings
       FROM ***************************.fct_bookings
-      GROUP BY
-        DATE_TRUNC('day', ds)
+      GROUP BY DATE_TRUNC('day', ds)
     )
 
     , mf_time_spine_rows AS (
@@ -89,10 +88,8 @@ Query for a simple metric and a derived metric that time-offsets the same simple
         mf_time_spine.ds AS metric_time__day
         , 2 * bookings_by_day.__bookings AS bookings_offset_once
       FROM ***************************.mf_time_spine
-      INNER JOIN
-        bookings_by_day
-      ON
-        mf_time_spine.ds - INTERVAL 5 day = bookings_by_day.metric_time__day
+      INNER JOIN bookings_by_day
+        ON mf_time_spine.ds - INTERVAL 5 day = bookings_by_day.metric_time__day
     )
 
     , bookings_offset_twice_by_day AS (
@@ -100,10 +97,8 @@ Query for a simple metric and a derived metric that time-offsets the same simple
         mf_time_spine_rows.metric_time__day
         , 2 * bookings_offset_once_by_day.bookings_offset_once AS bookings_offset_twice
       FROM mf_time_spine_rows
-      INNER JOIN
-        bookings_offset_once_by_day
-      ON
-        mf_time_spine_rows.metric_time__day - INTERVAL 2 day = bookings_offset_once_by_day.metric_time__day
+      INNER JOIN bookings_offset_once_by_day
+        ON mf_time_spine_rows.metric_time__day - INTERVAL 2 day = bookings_offset_once_by_day.metric_time__day
     )
 
     SELECT
@@ -111,8 +106,6 @@ Query for a simple metric and a derived metric that time-offsets the same simple
       , MAX(bookings_by_day.__bookings) AS bookings
       , MAX(bookings_offset_twice_by_day.bookings_offset_twice) AS bookings_offset_twice
     FROM bookings_by_day
-    FULL OUTER JOIN
-      bookings_offset_twice_by_day
-    USING (metric_time__day)
-    GROUP BY
-      metric_time__day
+    FULL OUTER JOIN bookings_offset_twice_by_day
+      USING (metric_time__day)
+    GROUP BY metric_time__day

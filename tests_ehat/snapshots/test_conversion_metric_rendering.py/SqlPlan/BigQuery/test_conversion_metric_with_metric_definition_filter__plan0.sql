@@ -125,8 +125,7 @@ FROM (
           WHERE visit__referrer_id = 'fb_ad_1'
         ) subq_3
       ) subq_4
-      GROUP BY
-        metric_time__day
+      GROUP BY metric_time__day
     ) subq_5
     FULL OUTER JOIN (
       -- Aggregate Inputs for Simple Metrics
@@ -161,9 +160,7 @@ FROM (
                 , subq_12.__buys AS __buys
                 , ROW_NUMBER() OVER (
                   PARTITION BY subq_12.mf_internal_uuid
-                  ORDER BY
-                    subq_9.metric_time__day DESC
-                    , subq_9.visit__referrer_id
+                  ORDER BY subq_9.metric_time__day DESC, subq_9.visit__referrer_id
                 ) AS mf_internal_uuid__row_number
               FROM (
                 -- Select: ['__visits', 'visit__referrer_id', 'metric_time__day', 'user']
@@ -430,27 +427,17 @@ FROM (
                   ) subq_10
                 ) subq_11
               ) subq_12
-              ON
-                (
-                  subq_9.user = subq_12.user
-                ) AND (
-                  (
-                    subq_9.metric_time__day <= subq_12.metric_time__day
-                  ) AND (
-                    subq_9.metric_time__day > DATE_SUB(CAST(subq_12.metric_time__day AS DATETIME), INTERVAL 7 day)
-                  )
-                )
+                ON subq_9.user = subq_12.user
+                  AND subq_9.metric_time__day <= subq_12.metric_time__day
+                  AND subq_9.metric_time__day > DATE_SUB(CAST(subq_12.metric_time__day AS DATETIME), INTERVAL 7 day)
             ) subq_13
             WHERE subq_13.mf_internal_uuid__row_number = 1
           ) subq_14
         ) subq_15
       ) subq_16
-      GROUP BY
-        metric_time__day
+      GROUP BY metric_time__day
     ) subq_17
-    ON
-      subq_5.metric_time__day = subq_17.metric_time__day
-    GROUP BY
-      metric_time__day
+      ON subq_5.metric_time__day = subq_17.metric_time__day
+    GROUP BY metric_time__day
   ) subq_18
 ) subq_19

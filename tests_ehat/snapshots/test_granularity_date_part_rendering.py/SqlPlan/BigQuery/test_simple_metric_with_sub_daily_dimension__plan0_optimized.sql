@@ -7,5 +7,4 @@ SELECT
   TIMESTAMP_TRUNC(archived_at, hour) AS user__archived_at__hour
   , SUM(1) AS new_users
 FROM ***************************.dim_users
-GROUP BY
-  user__archived_at__hour
+GROUP BY user__archived_at__hour

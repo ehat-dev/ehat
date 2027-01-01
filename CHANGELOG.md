@@ -87,6 +87,8 @@ Column names in the generated SQL are the same as in MetricFlow, including `mf_i
 - Leave out more comments about internal steps, such as `Combine Aggregated Outputs`. Also write `trips.fare` instead of
   `trips.fare AS fare` next to joins, except on BigQuery and ClickHouse, and no double brackets in percentiles
 - Write `INNER JOIN` instead of `LEFT OUTER JOIN` if a filter on the joined table removes the rows without a match anyway
+- Put joins, and short conditions, `CASE` expressions, window functions and `GROUP BY` lists, on one line, and only use
+  parentheses around conditions that need them
 
 ### Fixed
 
@@ -141,6 +143,8 @@ Column names in the generated SQL are the same as in MetricFlow, including `mf_i
   without notes when grouping by `note`, `order` and `order__status`. The ID was empty, filters on it and with `EXISTS`
   were wrong, and with three tables such a row could be repeated. The ID now needs the same type in each of the tables,
   as it already did for metrics from two models. If the types differ, add a cast to the `expr` of the entity
+- Keep a line break inside a quoted value of a filter or an `expr`. Indenting the SQL added spaces to the value, so the
+  filter could find other rows
 
 ### From MetricFlow after 0.214.0
 

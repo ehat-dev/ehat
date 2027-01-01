@@ -15,10 +15,6 @@ sql_engine: BigQuery
 -- Read Elements From Semantic Model 'bookings_source'
 SELECT
   TIMESTAMP_TRUNC(ds, day) AS metric_time__day
-  , CAST(AVG(CASE
-    WHEN is_instant
-      THEN booking_value
-  END) AS FLOAT64) / CAST(NULLIF(MAX(booking_value), 0) AS FLOAT64) AS instant_booking_fraction_of_max_value
+  , CAST(AVG(CASE WHEN is_instant THEN booking_value END) AS FLOAT64) / CAST(NULLIF(MAX(booking_value), 0) AS FLOAT64) AS instant_booking_fraction_of_max_value
 FROM ***************************.fct_bookings
-GROUP BY
-  metric_time__day
+GROUP BY metric_time__day

@@ -148,17 +148,12 @@ FROM (
                 FROM ***************************.fct_revenue revenue_src_28000
               ) subq_0
             ) subq_1
-            ON
-              (
-                subq_1.revenue_instance__ds__day <= subq_2.revenue_instance__ds__day
-              ) AND (
-                subq_1.revenue_instance__ds__day > subq_2.revenue_instance__ds__day - INTERVAL 2 month
-              )
+              ON subq_1.revenue_instance__ds__day <= subq_2.revenue_instance__ds__day
+                AND subq_1.revenue_instance__ds__day > subq_2.revenue_instance__ds__day - INTERVAL 2 month
           ) subq_4
         ) subq_5
       ) subq_6
-      GROUP BY
-        subq_6.revenue_instance__ds__day
+      GROUP BY subq_6.revenue_instance__ds__day
     ) subq_7
   ) subq_8
 ) subq_9

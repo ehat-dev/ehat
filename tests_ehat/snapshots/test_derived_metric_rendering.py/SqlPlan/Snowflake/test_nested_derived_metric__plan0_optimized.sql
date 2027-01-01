@@ -10,8 +10,7 @@ WITH fct_bookings_by_day AS (
     , SUM(1) AS bookings
     , SUM(CASE WHEN is_instant THEN 1 ELSE 0 END) AS instant
   FROM ***************************.fct_bookings
-  GROUP BY
-    DATE_TRUNC('day', ds)
+  GROUP BY DATE_TRUNC('day', ds)
 )
 
 , fct_bookings_by_day_2 AS (
@@ -26,9 +25,6 @@ SELECT
   COALESCE(fct_bookings_by_day_2.metric_time__day, fct_bookings_by_day.metric_time__day) AS metric_time__day
   , MAX(fct_bookings_by_day_2.non_referred) + (MAX(fct_bookings_by_day.instant) * 1.0 / MAX(fct_bookings_by_day_2.bookings)) AS instant_plus_non_referred_bookings_pct
 FROM fct_bookings_by_day_2
-FULL OUTER JOIN
-  fct_bookings_by_day
-ON
-  fct_bookings_by_day_2.metric_time__day = fct_bookings_by_day.metric_time__day
-GROUP BY
-  COALESCE(fct_bookings_by_day_2.metric_time__day, fct_bookings_by_day.metric_time__day)
+FULL OUTER JOIN fct_bookings_by_day
+  ON fct_bookings_by_day_2.metric_time__day = fct_bookings_by_day.metric_time__day
+GROUP BY COALESCE(fct_bookings_by_day_2.metric_time__day, fct_bookings_by_day.metric_time__day)

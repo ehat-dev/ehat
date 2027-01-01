@@ -410,12 +410,8 @@ FROM (
                     ) subq_9
                   ) subq_10
                 ) subq_11
-                ON
-                  (
-                    subq_8.user = subq_11.user
-                  ) AND (
-                    (subq_8.metric_time__day <= subq_11.metric_time__day)
-                  )
+                  ON subq_8.user = subq_11.user
+                    AND subq_8.metric_time__day <= subq_11.metric_time__day
               ) subq_12
               WHERE subq_12.mf_internal_uuid__row_number = 1
             ) subq_13
