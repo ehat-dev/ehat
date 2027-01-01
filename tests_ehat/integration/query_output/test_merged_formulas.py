@@ -144,6 +144,15 @@ def test_repeated_input_is_calculated_once(
     if "twice + twice" not in sql:
         pytest.fail(f"Expected the formula to use the name of its input in:\n{sql}")
 
+    sql = _query_and_check_rows(
+        simple_semantic_manifest,
+        it_helpers,
+        {"ratio_change": ("bookings_per_view - 1 / NULLIF(bookings_per_view, 0)", ("bookings_per_view",))},
+        group_by_names,
+    )
+    if "bookings_per_view - 1 / NULLIF(bookings_per_view, 0)" not in sql:
+        pytest.fail(f"Expected the formula to use the name of its input in:\n{sql}")
+
 
 def test_unknown_function_stays_outside(
     simple_semantic_manifest: PydanticSemanticManifest, it_helpers: IntegrationTestHelpers

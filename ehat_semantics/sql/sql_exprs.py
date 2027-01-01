@@ -87,6 +87,11 @@ class SqlExpressionNode(DagNode["SqlExpressionNode"], Visitable, ABC):
         return None
 
     @property
+    def as_ratio_computation_expression(self) -> Optional[SqlRatioComputationExpression]:
+        """If this is the division for a ratio metric, return self."""
+        return None
+
+    @property
     def is_verbose(self) -> bool:
         """Denotes if the statement is typically verbose, and therefore can be hard to read when optimized.
 
@@ -1781,6 +1786,10 @@ class SqlRatioComputationExpression(SqlExpressionNode):
     @property
     def requires_parenthesis(self) -> bool:  # noqa: D102
         return True
+
+    @property
+    def as_ratio_computation_expression(self) -> Optional[SqlRatioComputationExpression]:  # noqa: D102
+        return self
 
     def accept(self, visitor: SqlExpressionNodeVisitor[VisitorOutputT]) -> VisitorOutputT:  # noqa: D102
         return visitor.visit_ratio_computation_expr(self)

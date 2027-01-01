@@ -445,7 +445,7 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
             return False
 
         if not self._select_columns_are_column_references(node.select_columns):
-            # Merge only if that doesn't repeat an aggregate or a formula, e.g. `trips / NULLIF(trips, 0)` ->
+            # Merge only if that doesn't repeat an aggregate, a formula or a ratio, e.g. `trips / NULLIF(trips, 0)` ->
             # `SUM(ones) / NULLIF(SUM(ones), 0)`.
             column_name_to_use_count = Counter(
                 column.col_ref.column_name
@@ -457,6 +457,7 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
                 and (
                     column.expr.lineage.contains_aggregate_exprs
                     or any(not x.is_row_level for x in column.expr.lineage.string_exprs)
+                    or any(x.as_ratio_computation_expression for x in column.expr.lineage.other_exprs)
                 )
                 for column in from_source_node_as_select_node.select_columns
             ):
