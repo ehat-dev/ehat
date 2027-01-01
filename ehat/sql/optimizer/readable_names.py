@@ -110,17 +110,17 @@ def _names_in_expression(expr: SqlExpressionNode) -> Set[str]:
     }
 
 
-def _names_in_query(node: SqlPlanNode) -> Iterable[str]:
-    """Return the names of all columns and tables in the query, but not the aliases of tables."""
+def _names_in_query(node: SqlPlanNode, cte_aliases: Set[str]) -> Iterable[str]:
+    """Return the names of all columns and tables in the query, but not the aliases of tables and CTEs."""
     select_node, table_node = node.as_select_node, node.as_sql_table_node
     if select_node is not None:
         yield from (column.column_alias for column in select_node.select_columns)
         for expr in expressions_in_select(select_node):
             yield from _names_in_expression(expr)
-    elif table_node is not None:
+    elif table_node is not None and table_node.sql_table.sql not in cte_aliases:
         yield table_node.sql_table.table_name
     for parent_node in node.parent_nodes:
-        yield from _names_in_query(parent_node)
+        yield from _names_in_query(parent_node, cte_aliases)
 
 
 def selects_in_query(node: SqlPlanNode) -> Iterator[SqlSelectStatementNode]:
@@ -426,7 +426,7 @@ class SqlReadableNameOptimizer(SqlPlanOptimizer):
         selects = tuple(selects_in_query(node))
         # All CTEs get new names.
         cte_aliases = {cte.cte_alias for select in selects for cte in select.cte_sources}
-        names = {name.lower() for name in _names_in_query(node) if name not in cte_aliases}
+        names = {name.lower() for name in _names_in_query(node, cte_aliases)}
         # A single subquery is short enough to read in place.
         move_subqueries_to_ctes = self._allow_cte and len(selects) > 2
         return node.accept(_ReadableNameVisitor(RESERVED_WORDS_AND_USER | names, move_subqueries_to_ctes)).node

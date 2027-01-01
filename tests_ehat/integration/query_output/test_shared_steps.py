@@ -8,6 +8,7 @@ from collections.abc import Mapping, Sequence
 import pytest
 from ehat_semantics.sql.sql_exprs import (
     SqlAggregateFunctionExpression,
+    SqlColumnAliasReferenceExpression,
     SqlColumnReferenceExpression,
     SqlComparison,
     SqlComparisonExpression,
@@ -21,6 +22,7 @@ from ehat_semantics.sql.sql_table import SqlTable
 
 from ehat.engine.ehat_engine import EhatQueryRequest
 from ehat.sql.optimizer.optimization_levels import SqlGenerationOptionSet, SqlOptimizationLevel
+from ehat.sql.optimizer.shared_steps import SqlSharedStepOptimizer
 from ehat.sql.sql_cte_node import SqlCteNode
 from ehat.sql.sql_plan import SqlPlan, SqlPlanNode, SqlSelectColumn
 from ehat.sql.sql_select_node import SqlJoinDescription, SqlSelectStatementNode
@@ -252,6 +254,11 @@ def test_random_values_are_not_shared(it_helpers: IntegrationTestHelpers) -> Non
     if any(row[0] == row[1] for row in rows):
         pytest.fail(f"Got the same random value twice from:\n{sql}")
 
+    # Some functions return several rows, e.g. `UNNEST(...)`, so nothing is added to a step with unknown functions.
+    steps = (_step(it_helpers, {"a": total}, False), _step(it_helpers, {"b": _aggregate(SqlFunction.SUM)}, False))
+    sql, _ = _optimize_and_query(it_helpers, steps, _column("step_0", "a"), _column("step_1", "b"))
+    _check_step_count(sql, 2)
+
 
 def test_name_in_raw_sql_is_kept(it_helpers: IntegrationTestHelpers) -> None:
     """`AGAIN + 1` can't be rewritten to `total + 1`, so the step has the sum under both names."""
@@ -297,3 +304,70 @@ def test_raw_sql_with_copied_columns(it_helpers: IntegrationTestHelpers) -> None
         first_joined_step=1,
     )
     _check_step_count(sql, 4)
+
+
+def test_raw_sql_with_more_columns_in_first_step(it_helpers: IntegrationTestHelpers) -> None:
+    """If the second step was replaced with the first one, then `highest + 1` could mean two columns."""
+    highest = {"highest": _aggregate(SqlFunction.MAX)}
+    steps = (
+        _step(it_helpers, {"total": _aggregate(SqlFunction.SUM), **highest}, False),
+        _step(it_helpers, {"total": _aggregate(SqlFunction.SUM)}, False),
+        _step(it_helpers, highest, False, limit=1),
+        _copy({"first_highest": "highest"}, limit=1),
+    )
+    raw = SqlStringExpression.create("highest + 1", used_columns=("highest",))
+    columns = (_column("step_1", "total"), raw, _column("step_3", "first_highest"))
+    sql, _ = _optimize_and_query(it_helpers, steps, *columns, first_joined_step=1)
+    _check_step_count(sql, 4)
+
+
+def test_group_by_alias(it_helpers: IntegrationTestHelpers) -> None:
+    """`GROUP BY bucket` means the column `bucket` of a source if there is one, and otherwise the one in the SELECT."""
+    first = _step(it_helpers, {"total": _aggregate(SqlFunction.SUM), "bucket": _aggregate(SqlFunction.MAX, "guest_id")})
+    for second in (_copy({"day": "day", "total": "total"}), _step(it_helpers, {"total": _aggregate(SqlFunction.SUM)})):
+        bucket = SqlSelectColumn(SqlIntegerExpression.create(1), "bucket")
+        grouped = SqlSelectStatementNode.create(
+            description="Group by alias",
+            select_columns=(
+                bucket,
+                SqlSelectColumn(
+                    SqlAggregateFunctionExpression.create(SqlFunction.SUM, (_column("src", "total"),)), "grand_total"
+                ),
+            ),
+            from_source=SqlTableNode.create(SqlTable(None, "cte_1")),
+            from_source_alias="src",
+            group_bys=(SqlSelectColumn(SqlColumnAliasReferenceExpression.create("bucket"), "bucket"),),
+        )
+        sql, _ = _optimize_and_query(
+            it_helpers, (first, second, grouped), _column("step_0", "bucket"), _column("step_2", "grand_total")
+        )
+        _check_step_count(sql, 3)
+
+
+def test_ctes_in_a_subquery(it_helpers: IntegrationTestHelpers) -> None:
+    """Both the query and a subquery have a CTE called `totals`."""
+    table = SqlTableNode.create(SqlTable(None, "totals"))
+
+    def select_from_cte(function: SqlFunction, *joins: SqlJoinDescription) -> SqlSelectStatementNode:
+        return SqlSelectStatementNode.create(
+            description="Read CTE",
+            select_columns=tuple(
+                SqlSelectColumn(_column(alias, "value"), f"{alias}_value" if joins else "value")
+                for alias in ("src", *(join.right_source_alias for join in joins))
+            ),
+            from_source=table,
+            from_source_alias="src",
+            join_descs=joins,
+            cte_sources=tuple(
+                SqlCteNode.create(_step(it_helpers, {"value": _aggregate(function)}, False), cte_alias)
+                for cte_alias in ("totals", "same_totals")
+            ),
+        )
+
+    subquery = select_from_cte(SqlFunction.MAX)
+    node = select_from_cte(SqlFunction.SUM, SqlJoinDescription(subquery, "subquery", SqlJoinType.CROSS_JOIN))
+    render = it_helpers.sql_client.sql_plan_renderer.render_sql_plan
+    sql = render(SqlPlan(SqlSharedStepOptimizer(next_optimizers=()).optimize(node))).sql
+    expected, actual = (it_helpers.sql_client.query(x).rows for x in (render(SqlPlan(node)).sql, sql))
+    if not expected or actual != expected:
+        pytest.fail(f"Expected {expected}, got {actual} from:\n{sql}")

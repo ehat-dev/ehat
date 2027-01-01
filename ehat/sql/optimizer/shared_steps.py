@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import logging
+from collections import defaultdict
 from collections.abc import Mapping, Sequence, Set
 from dataclasses import dataclass
 
@@ -43,18 +44,18 @@ def _column_aliases(node: SqlSelectStatementNode) -> Set[str]:
     return {column.column_alias.lower() for column in node.select_columns}
 
 
-def _names_in_raw_sql(node: SqlSelectStatementNode) -> Set[str]:
-    """Return the names in lowercase that can't be rewritten, e.g. `trips` in the metric "trips - last_week"."""
+def _names_without_table(node: SqlSelectStatementNode) -> Set[str]:
+    """Return the names in lowercase that have no table, so they could mean another column if a source has more columns.
+
+    e.g. `trips` in the metric "trips - last_week", or in `GROUP BY trips`.
+    """
     lineages = tuple(expr.lineage for expr in expressions_in_select(node))
     texts = (
         text for lineage in lineages for x in lineage.string_exprs for text in x.text_around_columns or (x.sql_expr,)
     )
-    column_aliases = {x.column_alias.lower() for lineage in lineages for x in lineage.column_alias_reference_exprs}
-    return {name.lower() for text in texts for name in IDENTIFIER_REGEX.findall(text)} | (
-        # Otherwise, it's a column of the SELECT itself, e.g. in the ORDER BY.
-        column_aliases
-        - _column_aliases(node)
-    )
+    return {name.lower() for text in texts for name in IDENTIFIER_REGEX.findall(text)} | {
+        x.column_alias.lower() for lineage in lineages for x in lineage.column_alias_reference_exprs
+    }
 
 
 def _is_deterministic(expr: SqlExpressionNode) -> bool:
@@ -85,6 +86,8 @@ def _have_same_groups(left: SqlSelectStatementNode, right: SqlSelectStatementNod
             return False
         if node.distinct or node.order_bys or node.limit is not None:
             return False
+        if not all(_is_deterministic(x.expr) for x in node.select_columns):
+            return False
     left_tables, right_tables = (
         tuple(source.as_sql_table_node for source in (node.from_source, *(x.right_source for x in node.join_descs)))
         for node in (left, right)
@@ -113,10 +116,12 @@ class _SharedStepVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         Args:
             selects: All SELECTs in the query.
         """
-        # A column with one of these names can't get another name.
-        self._raw_names = {name for node in selects for name in _names_in_raw_sql(node)}
-        # A name without a table is ambiguous if several sources have a column with that name.
-        self._raw_names_in_joins = {name for node in selects if node.join_descs for name in _names_in_raw_sql(node)}
+        # The names without a table in the SELECTs that read a CTE.
+        self._cte_alias_to_fixed_names: defaultdict[str, set[str]] = defaultdict(set)
+        for node in selects:
+            for source in (node.from_source, *(join.right_source for join in node.join_descs)):
+                if source.as_sql_table_node:
+                    self._cte_alias_to_fixed_names[source.as_sql_table_node.sql_table.sql] |= _names_without_table(node)
         # These are by the alias of the CTE.
         self._cte_alias_to_select: dict[str, SqlPlanNode] = {}
         self._cte_alias_to_step_columns: dict[str, _StepColumns] = {}
@@ -126,8 +131,9 @@ class _SharedStepVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         """Whether there was a CTE that isn't needed."""
         return len(self._cte_alias_to_step_columns) > 0
 
+    @staticmethod
     def _add_columns(
-        self, columns: Sequence[SqlSelectColumn], node: SqlSelectStatementNode
+        columns: Sequence[SqlSelectColumn], node: SqlSelectStatementNode, fixed_names: Set[str]
     ) -> tuple[Sequence[SqlSelectColumn], Mapping[str, str]] | None:
         """Add the columns that `node` selects, unless there already is a column with the same expression.
 
@@ -135,21 +141,19 @@ class _SharedStepVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         """
         columns = list(columns)
         column_names = {}
-        fixed_names = self._raw_names | {column.column_alias.lower() for column in node.group_bys}
         for column in node.select_columns:
             name = column.column_alias
             same_names = [x.column_alias for x in columns if _match(x.expr, column.expr)]
             if same_names and name not in same_names and name.lower() not in fixed_names:
                 name = same_names[0]
             elif name not in same_names:
-                # DuckDB computes random values once if a SELECT has the same expression twice.
-                if any(x.column_alias.lower() == name.lower() for x in columns) or not _is_deterministic(column.expr):
+                if any(x.column_alias.lower() == name.lower() for x in columns):
                     return None
                 columns.append(column)
             column_names[column.column_alias] = name
         return columns, column_names
 
-    def _find_copied_cte(self, node: SqlSelectStatementNode) -> _StepColumns | None:
+    def _find_copied_cte(self, cte_alias: str, node: SqlSelectStatementNode) -> _StepColumns | None:
         """If all that the SELECT does is to return columns of a CTE, return where those are."""
         table = node.from_source.as_sql_table_node
         source = self._cte_alias_to_select.get(table.sql_table.sql) if table else None
@@ -168,38 +172,47 @@ class _SharedStepVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
             or node.order_bys
             or node.limit is not None
             or node.distinct
-            or any(name != new_name and name.lower() in self._raw_names for name, new_name in column_names.items())
-            or not self._raw_names_in_joins.isdisjoint(_column_aliases(source_select) - _column_aliases(node))
+        ):
+            return None
+        fixed_names = self._cte_alias_to_fixed_names[cte_alias]
+        if any(name != new_name and name.lower() in fixed_names for name, new_name in column_names.items()) or (
+            not fixed_names.isdisjoint(_column_aliases(source_select) - _column_aliases(node))
         ):
             return None
         return _StepColumns(table.sql_table.table_name, column_names)
 
-    def _find_shared_cte(self, node: SqlSelectStatementNode) -> _StepColumns | None:
+    def _find_shared_cte(self, cte_alias: str, node: SqlSelectStatementNode) -> _StepColumns | None:
         """If there's a CTE for the same groups, add the columns to it and return where those are."""
-        for cte_alias, other_node in self._cte_alias_to_select.items():
+        for other_cte_alias, other_node in self._cte_alias_to_select.items():
             other_select = other_node.as_select_node
             if other_select is None or not _have_same_groups(other_select, node):
                 continue
-            result = self._add_columns(other_select.select_columns, node)
-            # Columns with a new name could be what raw SQL in the same SELECT refers to in an engine like ClickHouse.
-            different_names = _column_aliases(other_select) ^ _column_aliases(node)
-            if (
-                result is None
-                or not different_names.isdisjoint(_names_in_raw_sql(other_select) | _names_in_raw_sql(node))
-                or not self._raw_names_in_joins.isdisjoint(_column_aliases(node) - _column_aliases(other_select))
-            ):
+            group_names = {column.column_alias.lower() for column in node.group_bys}
+            result = self._add_columns(
+                other_select.select_columns, node, self._cte_alias_to_fixed_names[cte_alias] | group_names
+            )
+            if result is None:
                 continue
             columns, column_names = result
+            # A new column must not have the name of something else in a SELECT that reads one of the steps. An engine like
+            # ClickHouse can also read a new column in the step itself.
+            if any(
+                not (self._cte_alias_to_fixed_names[alias] | _names_without_table(select)).isdisjoint(
+                    {column.column_alias.lower() for column in columns} - _column_aliases(select)
+                )
+                for alias, select in ((cte_alias, node), (other_cte_alias, other_select))
+            ):
+                continue
             # DuckDB reads the rows twice for COUNT(DISTINCT) and another aggregate, so it's slower to add one.
             if len(columns) > len(other_select.select_columns) and (
                 _counts_distinct(other_select) != _counts_distinct(node)
             ):
                 continue
-            self._cte_alias_to_select[cte_alias] = dataclasses.replace(
+            self._cte_alias_to_select[other_cte_alias] = dataclasses.replace(
                 other_select.with_select_columns(columns),
                 _description=f"{other_select.description}\n{node.description}",
             )
-            return _StepColumns(cte_alias, column_names)
+            return _StepColumns(other_cte_alias, column_names)
         return None
 
     @override
@@ -207,8 +220,11 @@ class _SharedStepVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         new_node = node.select_statement.accept(self)
         select_node = new_node.as_select_node
         if select_node is not None:
-            step_columns = self._find_copied_cte(select_node) or self._find_shared_cte(select_node)
+            step_columns = self._find_copied_cte(node.cte_alias, select_node) or self._find_shared_cte(
+                node.cte_alias, select_node
+            )
             if step_columns is not None:
+                self._cte_alias_to_fixed_names[step_columns.cte_alias] |= self._cte_alias_to_fixed_names[node.cte_alias]
                 self._cte_alias_to_step_columns[node.cte_alias] = step_columns
                 return node
         self._cte_alias_to_select[node.cte_alias] = new_node
@@ -309,7 +325,10 @@ class SqlSharedStepOptimizer(SqlPlanOptimizer):
 
     @override
     def optimize(self, node: SqlPlanNode) -> SqlPlanNode:
-        visitor = _SharedStepVisitor(tuple(selects_in_query(node)))
+        selects = tuple(selects_in_query(node))
+        if any(select.cte_sources for select in selects[1:]):
+            return node
+        visitor = _SharedStepVisitor(selects)
         new_node = node.accept(visitor)
         if not visitor.found_shared_step:
             return node
