@@ -49,34 +49,24 @@ WITH fct_bookings_rows AS (
     , DATE_TRUNC('week', mf_time_spine.ds)
 )
 
-, bookers_fill_nulls_with_0_join_to_timespine_by_day_and_mor AS (
-  -- Join to Time Spine Dataset
-  SELECT
-    mf_time_spine.ds AS metric_time__day
-    , DATE_TRUNC('week', mf_time_spine.ds) AS metric_time__week
-    , DATE_TRUNC('month', mf_time_spine.ds) AS booking__ds__month
-    , bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m.__bookers_fill_nulls_with_0_join_to_timespine AS __bookers_fill_nulls_with_0_join_to_timespine
-  FROM ***************************.mf_time_spine
-  LEFT OUTER JOIN
-    bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m
-  ON
-    (
-      DATE_TRUNC('week', mf_time_spine.ds) = bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m.metric_time__week
-    ) AND (
-      DATE_TRUNC('month', mf_time_spine.ds) = bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m.booking__ds__month
-    ) AND (
-      mf_time_spine.ds = bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m.metric_time__day
-    )
-)
-
 SELECT DISTINCT
-  metric_time__week
-  , booking__ds__month
-  , FIRST_VALUE(COALESCE(__bookers_fill_nulls_with_0_join_to_timespine, 0)) OVER (
+  DATE_TRUNC('week', mf_time_spine.ds) AS metric_time__week
+  , DATE_TRUNC('month', mf_time_spine.ds) AS booking__ds__month
+  , FIRST_VALUE(COALESCE(bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m.__bookers_fill_nulls_with_0_join_to_timespine, 0)) OVER (
     PARTITION BY
-      metric_time__week
-      , booking__ds__month
-    ORDER BY metric_time__day
+      DATE_TRUNC('week', mf_time_spine.ds)
+      , DATE_TRUNC('month', mf_time_spine.ds)
+    ORDER BY mf_time_spine.ds
     ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
   ) AS every_two_days_bookers_fill_nulls_with_0
-FROM bookers_fill_nulls_with_0_join_to_timespine_by_day_and_mor
+FROM ***************************.mf_time_spine
+LEFT OUTER JOIN
+  bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m
+ON
+  (
+    DATE_TRUNC('week', mf_time_spine.ds) = bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m.metric_time__week
+  ) AND (
+    DATE_TRUNC('month', mf_time_spine.ds) = bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m.booking__ds__month
+  ) AND (
+    mf_time_spine.ds = bookers_fill_nulls_with_0_join_to_timespine_by_month_and_m.metric_time__day
+  )

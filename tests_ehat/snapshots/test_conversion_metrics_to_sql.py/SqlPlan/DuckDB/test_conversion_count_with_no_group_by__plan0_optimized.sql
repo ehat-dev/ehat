@@ -67,13 +67,6 @@ WITH fct_visits_rows AS (
     )
 )
 
-, overall_fct_buys_with_fct_visits AS (
-  -- Find conversions for user within the range of 7 day
-  SELECT
-    SUM(__buys_fill_nulls_with_0) AS __buys_fill_nulls_with_0
-  FROM fct_buys_with_fct_visits
-)
-
 SELECT
-  COALESCE(__buys_fill_nulls_with_0, 0) AS visit_buy_conversions
-FROM overall_fct_buys_with_fct_visits
+  COALESCE(SUM(__buys_fill_nulls_with_0), 0) AS visit_buy_conversions
+FROM fct_buys_with_fct_visits

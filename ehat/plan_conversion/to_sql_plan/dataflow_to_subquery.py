@@ -1256,7 +1256,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 if cond_spec.null_fill_value is not None:
                     agg_expr = SqlAggregateFunctionExpression.create(
                         sql_function=SqlFunction.COALESCE,
-                        sql_function_args=(agg_expr, SqlStringExpression.create(str(cond_spec.null_fill_value))),
+                        sql_function_args=(agg_expr, SqlIntegerExpression.create(cond_spec.null_fill_value)),
                     )
                 output_alias = self._column_association_resolver.resolve_spec(cond_spec.metric_spec).column_name
                 branch_select_cols.append(SqlSelectColumn(expr=agg_expr, column_alias=output_alias))
@@ -1477,7 +1477,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             if cond_spec.null_fill_value is not None:
                 metric_expr = SqlAggregateFunctionExpression.create(
                     sql_function=SqlFunction.COALESCE,
-                    sql_function_args=(metric_expr, SqlStringExpression.create(str(cond_spec.null_fill_value))),
+                    sql_function_args=(metric_expr, SqlIntegerExpression.create(cond_spec.null_fill_value)),
                 )
 
             output_column_association = self._column_association_resolver.resolve_spec(cond_spec.metric_spec)
@@ -1520,7 +1520,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         if null_fill_value is not None:
             metric_expr = SqlAggregateFunctionExpression.create(
                 sql_function=SqlFunction.COALESCE,
-                sql_function_args=[metric_expr, SqlStringExpression.create(str(null_fill_value))],
+                sql_function_args=[metric_expr, SqlIntegerExpression.create(null_fill_value)],
             )
         return metric_expr
 
