@@ -16,16 +16,7 @@ WITH fct_bookings_rows AS (
     metric_time__day
     , SUM(__bookings) AS bookings
     , SUM(__instant_bookings) AS instant
-  FROM fct_bookings_rows
-  GROUP BY
-    metric_time__day
-)
-
-, fct_bookings_by_day_2 AS (
-  SELECT
-    metric_time__day
     , SUM(__referred_bookings) AS ref_bookings
-    , SUM(__bookings) AS bookings
   FROM fct_bookings_rows
   GROUP BY
     metric_time__day
@@ -35,7 +26,7 @@ WITH fct_bookings_rows AS (
   SELECT
     metric_time__day
     , (bookings - ref_bookings) * 1.0 / bookings AS non_referred
-  FROM fct_bookings_by_day_2
+  FROM fct_bookings_by_day
 )
 
 , fct_bookings_and_non_referred_by_day AS (

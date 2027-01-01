@@ -20,29 +20,16 @@ WITH dim_listings_latest_rows AS (
   FROM ***************************.fct_bookings
 )
 
-, dim_listings_latest_rows_2 AS (
-  SELECT
-    listing
-    , country_latest
-  FROM dim_listings_latest_rows
-)
-
-, dim_listings_latest_rows_3 AS (
-  SELECT
-    listing
-  FROM dim_listings_latest_rows
-)
-
 SELECT
-  dim_listings_latest_rows_2.country_latest AS listing__country_latest
+  dim_listings_latest_rows.country_latest AS listing__country_latest
   , fct_bookings_rows.listing AS listing
   , fct_bookings_rows.__bookings AS __bookings
 FROM fct_bookings_rows
 LEFT OUTER JOIN
-  dim_listings_latest_rows_2
+  dim_listings_latest_rows
+ON
+  fct_bookings_rows.listing = dim_listings_latest_rows.listing
+LEFT OUTER JOIN
+  dim_listings_latest_rows dim_listings_latest_rows_2
 ON
   fct_bookings_rows.listing = dim_listings_latest_rows_2.listing
-LEFT OUTER JOIN
-  dim_listings_latest_rows_3
-ON
-  fct_bookings_rows.listing = dim_listings_latest_rows_3.listing

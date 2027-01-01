@@ -13,12 +13,6 @@ WITH mf_time_spine_rows AS (
   FROM ***************************.mf_time_spine
 )
 
-, mf_time_spine_rows_2 AS (
-  SELECT
-    metric_time__day
-  FROM mf_time_spine_rows
-)
-
 , fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
@@ -46,15 +40,15 @@ WITH mf_time_spine_rows AS (
   SELECT
     mf_time_spine.alien_day AS metric_time__alien_day
     , SUM(fct_bookings_with_mf_time_spine.__bookings) AS bookings
-  FROM mf_time_spine_rows_2
+  FROM mf_time_spine_rows
   INNER JOIN
     fct_bookings_with_mf_time_spine
   ON
-    mf_time_spine_rows_2.metric_time__day - INTERVAL 2 day = fct_bookings_with_mf_time_spine.metric_time__day
+    mf_time_spine_rows.metric_time__day - INTERVAL 2 day = fct_bookings_with_mf_time_spine.metric_time__day
   LEFT OUTER JOIN
     ***************************.mf_time_spine
   ON
-    mf_time_spine_rows_2.metric_time__day = mf_time_spine.ds
+    mf_time_spine_rows.metric_time__day = mf_time_spine.ds
   GROUP BY
     mf_time_spine.alien_day
 )
