@@ -320,6 +320,13 @@ def _create_manifest_yaml() -> str:
                 *((None, 1, 160), (None, None, 80)),
             ),
         ),
+        # The three tags of order 1 have the same name and the same label.
+        (
+            ("revenue",),
+            (_TAG, "EACH(order__tags.label__status)"),
+            (),
+            (("gift", "new", 30), ("sale", "old", 60), (None, None, 240)),
+        ),
         # The same condition. Without the parentheses around it, the light tags would be used too.
         (
             ("revenue",),
