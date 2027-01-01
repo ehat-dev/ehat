@@ -51,6 +51,7 @@ from ehat_semantics.sql.sql_exprs import (
     SqlFunctionExpression,
     SqlGenerateUuidExpression,
     SqlIntegerExpression,
+    SqlIsNullExpression,
     SqlLogicalExpression,
     SqlLogicalOperator,
     SqlNullExpression,
@@ -441,6 +442,132 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             ),
         )
 
+    def _match_first_times(
+        self, node: JoinOverTimeRangeNode, time_spine_data_set: SqlDataSet, time_spec: TimeDimensionSpec
+    ) -> Tuple[SqlSelectStatementNode, str]:
+        """Return the times that can have the first value of a period, and the name of a column with the times to add up.
+
+        A period is one combination of the other times in the time spine. Without groups, its first value is at the first
+        time that has rows in its time range. With groups, it is at the first time when a group has rows, or at the first
+        time of the period if the time range has rows from before the period. An outer join returns both, as the times
+        without rows are then a group too.
+        """
+        assert node.first_times_node is not None and node.source_times_node is not None
+        resolver = self._column_association_resolver
+        spine = time_spine_data_set.annotate(alias=self._next_unique_table_alias(), metric_time_spec=time_spec)
+        row_times_data_set = self.get_output_data_set(node.first_times_node)
+        row_times = row_times_data_set.annotate(alias=self._next_unique_table_alias(), metric_time_spec=time_spec)
+        time_column_name = spine.metric_time_column_name
+        group_columns = tuple(
+            column
+            for column in create_simple_select_columns_for_instance_sets(
+                resolver, OrderedDict({row_times.alias: row_times_data_set.instance_set})
+            )
+            if column.column_alias != time_column_name
+        )
+        period_columns = tuple(
+            column
+            for column in create_simple_select_columns_for_instance_sets(
+                resolver, OrderedDict({spine.alias: time_spine_data_set.instance_set})
+            )
+            if column.column_alias != time_column_name
+        )
+        if group_columns:
+            # Keep the times without rows apart from the group where all columns are NULL.
+            group_columns += (
+                SqlSelectColumn(
+                    expr=SqlIsNullExpression.create(
+                        SqlColumnReferenceExpression.from_column_reference(
+                            table_alias=row_times.alias, column_name=time_column_name
+                        )
+                    ),
+                    column_alias=resolver.resolve_spec(MetadataSpec(element_name="has_no_rows")).column_name,
+                ),
+            )
+            join_to_rows = SqlPlanJoinBuilder.make_column_equality_sql_join_description(
+                right_source_node=row_times_data_set.checked_sql_select_node,
+                left_source_alias=spine.alias,
+                right_source_alias=row_times.alias,
+                column_equality_descriptions=(
+                    ColumnEqualityDescription(left_column_alias=time_column_name, right_column_alias=time_column_name),
+                ),
+                join_type=SqlJoinType.LEFT_OUTER,
+            )
+        else:
+            join_to_rows = SqlPlanJoinBuilder.make_cumulative_metric_time_range_join_description(
+                node=node, metric_data_set=row_times, time_spine_data_set=spine
+            )
+        first_times_select_node = SqlSelectStatementNode.create(
+            description="Find the First Times of Each Period",
+            select_columns=(
+                SqlSelectColumn(
+                    expr=SqlFunctionExpression.build_expression_for_non_percentile_aggregation(
+                        aggregation_type=AggregationType.MIN,
+                        sql_column_expression=SqlColumnReferenceExpression.from_column_reference(
+                            table_alias=spine.alias, column_name=time_column_name
+                        ),
+                    ),
+                    column_alias=time_column_name,
+                ),
+                *period_columns,
+                # Some engines can only group by columns that are selected.
+                *group_columns,
+            ),
+            from_source=time_spine_data_set.checked_sql_select_node,
+            from_source_alias=spine.alias,
+            join_descs=(join_to_rows,),
+            group_bys=(*period_columns, *group_columns),
+        )
+        if group_columns:
+            # Groups can have the same first time.
+            alias = self._next_unique_table_alias()
+            distinct_columns = create_simple_select_columns_for_instance_sets(
+                resolver, OrderedDict({alias: time_spine_data_set.instance_set})
+            )
+            first_times_select_node = SqlSelectStatementNode.create(
+                description="Remove Duplicate Times",
+                select_columns=distinct_columns,
+                from_source=first_times_select_node,
+                from_source_alias=alias,
+                group_bys=distinct_columns,
+            )
+        first_times = SqlDataSet(
+            instance_set=time_spine_data_set.instance_set, sql_select_node=first_times_select_node
+        ).annotate(alias=self._next_unique_table_alias(), metric_time_spec=time_spec)
+
+        # The pairs of times are already distinct. Grouping them keeps engines from joining the rows by range first,
+        # which is slow, because they can't tell how few times there are.
+        source_times = self.get_output_data_set(node.source_times_node).annotate(
+            alias=self._next_unique_table_alias(), metric_time_spec=time_spec
+        )
+        row_time_column_name = resolver.resolve_spec(MetadataSpec(element_name="row_time")).column_name
+        select_columns = (
+            *create_simple_select_columns_for_instance_sets(
+                resolver, OrderedDict({first_times.alias: time_spine_data_set.instance_set})
+            ),
+            SqlSelectColumn(
+                expr=SqlColumnReferenceExpression.from_column_reference(
+                    table_alias=source_times.alias, column_name=source_times.metric_time_column_name
+                ),
+                column_alias=row_time_column_name,
+            ),
+        )
+        return (
+            SqlSelectStatementNode.create(
+                description="Match the First Times to the Times of Rows",
+                select_columns=select_columns,
+                from_source=first_times.data_set.checked_sql_select_node,
+                from_source_alias=first_times.alias,
+                join_descs=(
+                    SqlPlanJoinBuilder.make_cumulative_metric_time_range_join_description(
+                        node=node, metric_data_set=source_times, time_spine_data_set=first_times
+                    ),
+                ),
+                group_bys=select_columns,
+            ),
+            row_time_column_name,
+        )
+
     def visit_join_over_time_range_node(self, node: JoinOverTimeRangeNode) -> SqlDataSet:
         """Generate time range join SQL."""
         table_alias_to_instance_set: OrderedDict[str, InstanceSet] = OrderedDict()
@@ -467,31 +594,44 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         ).spec
         if node.last_time_only:
             time_spine_data_set = self._select_last_time(time_spine_data_set, join_spec)
+        time_spine_select_node = time_spine_data_set.checked_sql_select_node
         annotated_parent = parent_data_set.annotate(alias=parent_data_set_alias, metric_time_spec=join_spec)
         annotated_time_spine = time_spine_data_set.annotate(alias=time_spine_data_set_alias, metric_time_spec=join_spec)
-        range_joined_data_set = annotated_parent
-        join_to_source_times: Tuple[SqlJoinDescription, ...] = ()
-        if source_times_data_set is not None:
-            range_joined_data_set = source_times_data_set.annotate(
+
+        def join_parent_on_time(left_alias: str, left_column_name: str) -> SqlJoinDescription:
+            return SqlPlanJoinBuilder.make_column_equality_sql_join_description(
+                right_source_node=parent_data_set.checked_sql_select_node,
+                left_source_alias=left_alias,
+                right_source_alias=parent_data_set_alias,
+                column_equality_descriptions=(
+                    ColumnEqualityDescription(
+                        left_column_alias=left_column_name,
+                        right_column_alias=annotated_parent.metric_time_column_name,
+                    ),
+                ),
+                join_type=SqlJoinType.INNER,
+            )
+
+        join_descs: Tuple[SqlJoinDescription, ...]
+        if node.first_times_node is not None:
+            time_spine_select_node, row_time_column_name = self._match_first_times(node, time_spine_data_set, join_spec)
+            join_descs = (join_parent_on_time(time_spine_data_set_alias, row_time_column_name),)
+        elif source_times_data_set is not None:
+            source_times = source_times_data_set.annotate(
                 alias=self._next_unique_table_alias(), metric_time_spec=join_spec
             )
-            join_to_source_times = (
-                SqlPlanJoinBuilder.make_column_equality_sql_join_description(
-                    right_source_node=parent_data_set.checked_sql_select_node,
-                    left_source_alias=range_joined_data_set.alias,
-                    right_source_alias=parent_data_set_alias,
-                    column_equality_descriptions=(
-                        ColumnEqualityDescription(
-                            left_column_alias=range_joined_data_set.metric_time_column_name,
-                            right_column_alias=annotated_parent.metric_time_column_name,
-                        ),
-                    ),
-                    join_type=SqlJoinType.INNER,
+            join_descs = (
+                SqlPlanJoinBuilder.make_cumulative_metric_time_range_join_description(
+                    node=node, metric_data_set=source_times, time_spine_data_set=annotated_time_spine
+                ),
+                join_parent_on_time(source_times.alias, source_times.metric_time_column_name),
+            )
+        else:
+            join_descs = (
+                SqlPlanJoinBuilder.make_cumulative_metric_time_range_join_description(
+                    node=node, metric_data_set=annotated_parent, time_spine_data_set=annotated_time_spine
                 ),
             )
-        join_desc = SqlPlanJoinBuilder.make_cumulative_metric_time_range_join_description(
-            node=node, metric_data_set=range_joined_data_set, time_spine_data_set=annotated_time_spine
-        )
 
         # Build select columns, replacing agg_time_dimensions from the parent node with columns from the time spine.
         table_alias_to_instance_set[time_spine_data_set_alias] = time_spine_data_set.instance_set
@@ -509,9 +649,9 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             sql_select_node=SqlSelectStatementNode.create(
                 description=node.description,
                 select_columns=select_columns,
-                from_source=time_spine_data_set.checked_sql_select_node,
+                from_source=time_spine_select_node,
                 from_source_alias=time_spine_data_set_alias,
-                join_descs=(join_desc, *join_to_source_times),
+                join_descs=join_descs,
             ),
         )
 

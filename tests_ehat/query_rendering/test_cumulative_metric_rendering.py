@@ -641,6 +641,34 @@ def test_cumulative_metric_with_metric_definition_filter(
     )
 
 
+@pytest.mark.sql_engine_snapshot
+def test_cumulative_distinct_count_by_month_and_group(
+    request: FixtureRequest,
+    ehat_test_configuration: EhatTestConfiguration,
+    dataflow_plan_builder: DataflowPlanBuilder,
+    dataflow_to_sql_converter: DataflowToSqlPlanConverter,
+    sql_client: SqlClient,
+    query_parser: EhatQueryParser,
+) -> None:
+    """Tests that rows are only joined to the days that can have the first value of a month.
+
+    BigQuery groups by the names of selected columns, so each grouped column has to be selected with a name of its own.
+    """
+    parsed_query = query_parser.parse_and_validate_query(
+        metric_names=("every_two_days_bookers",),
+        group_by_names=("metric_time__month", "booking__is_instant"),
+    )
+
+    render_and_check(
+        request=request,
+        ehat_test_configuration=ehat_test_configuration,
+        dataflow_to_sql_converter=dataflow_to_sql_converter,
+        sql_client=sql_client,
+        dataflow_plan_builder=dataflow_plan_builder,
+        query_spec=parsed_query.query_spec,
+    )
+
+
 # TODO: write the following tests when unblocked
 # - Query cumulative metric with non-day default_grain (using default grain and non-default grain)
 # - Query 2 metrics with different default_grains using metric_time (no grain specified)

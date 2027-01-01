@@ -32,6 +32,10 @@ class JoinOverTimeRangeNode(DataflowPlanNode):
     An optional second parent has the distinct times of the first one. With it, the time range is matched to those few
     times, and rows are then joined with `=`. That returns the same rows, but engines are slow at joining many rows by
     range.
+
+    An optional third parent is for a metric that keeps the first value of each period, e.g. of each month. It has the
+    times of the rows, and the columns of the groups if there are any. Only the times in the time spine that can have the
+    first value of a period are then joined, where a period is one combination of the other queried times.
     """
 
     queried_agg_time_dimension_specs: Tuple[TimeDimensionSpec, ...]
@@ -43,7 +47,7 @@ class JoinOverTimeRangeNode(DataflowPlanNode):
 
     def __post_init__(self) -> None:  # noqa: D105
         super().__post_init__()
-        assert len(self.parent_nodes) in (1, 2)
+        assert len(self.parent_nodes) in (1, 2, 3)
 
     @staticmethod
     def create(  # noqa: D102
@@ -55,14 +59,16 @@ class JoinOverTimeRangeNode(DataflowPlanNode):
         last_time_only: bool = False,
         time_spine_filter_specs: Tuple[WhereFilterSpec, ...] = (),
         source_times_node: Optional[DataflowPlanNode] = None,
+        first_times_node: Optional[DataflowPlanNode] = None,
     ) -> JoinOverTimeRangeNode:
         if window and grain_to_date:
             raise RuntimeError(
                 f"This node cannot be initialized with both window and grain_to_date set. This configuration should "
                 f"have been prevented by model validation. window: {window}. grain_to_date: {grain_to_date}."
             )
+        assert source_times_node is not None or first_times_node is None
         return JoinOverTimeRangeNode(
-            parent_nodes=(parent_node, source_times_node) if source_times_node is not None else (parent_node,),
+            parent_nodes=tuple(node for node in (parent_node, source_times_node, first_times_node) if node is not None),
             queried_agg_time_dimension_specs=queried_agg_time_dimension_specs,
             window=window,
             grain_to_date=grain_to_date,
@@ -90,6 +96,11 @@ class JoinOverTimeRangeNode(DataflowPlanNode):
     def source_times_node(self) -> Optional[DataflowPlanNode]:
         """The optional second parent. See the class docstring."""
         return self.parent_nodes[1] if len(self.parent_nodes) > 1 else None
+
+    @property
+    def first_times_node(self) -> Optional[DataflowPlanNode]:
+        """The optional third parent. See the class docstring."""
+        return self.parent_nodes[2] if len(self.parent_nodes) > 2 else None
 
     @property
     def displayed_properties(self) -> Sequence[DisplayedProperty]:  # noqa: D102
@@ -121,7 +132,7 @@ class JoinOverTimeRangeNode(DataflowPlanNode):
         )
 
     def with_new_parents(self, new_parent_nodes: Sequence[DataflowPlanNode]) -> JoinOverTimeRangeNode:  # noqa: D102
-        assert len(new_parent_nodes) in (1, 2)
+        assert len(new_parent_nodes) in (1, 2, 3)
         return JoinOverTimeRangeNode.create(
             parent_node=new_parent_nodes[0],
             window=self.window,
@@ -131,4 +142,5 @@ class JoinOverTimeRangeNode(DataflowPlanNode):
             last_time_only=self.last_time_only,
             time_spine_filter_specs=self.time_spine_filter_specs,
             source_times_node=new_parent_nodes[1] if len(new_parent_nodes) > 1 else None,
+            first_times_node=new_parent_nodes[2] if len(new_parent_nodes) > 2 else None,
         )
