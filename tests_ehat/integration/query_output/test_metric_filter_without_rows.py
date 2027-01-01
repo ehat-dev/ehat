@@ -329,5 +329,6 @@ def test_other_queries(engine: EhatEngine, it_helpers: IntegrationTestHelpers) -
     _check_rows(engine, sql_client, ("revenue",), (few_tags,), ((240,),), (), datetime.datetime(2020, 1, 3))
     # Only `c3`. The tags are counted for the customer of each tag's order.
     _check_rows(engine, sql_client, ("customers",), ("{{ Metric('tag_count', ['order__customer']) }} = 0",), ((1,),))
-    # Without metrics, the order of a tag is listed as well, and one tag has no order.
+    # Without metrics, the order of a tag is listed as well. One tag has no order, and it's counted in the row without an
+    # order, as in any other group-by. That was so before missing rows became 0.
     _check_rows(engine, sql_client, (), (few_tags,), ((2,), (3,), (4,), (5,), (None,)), ("order",))
