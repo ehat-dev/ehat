@@ -551,6 +551,40 @@ class SqlPlanJoinBuilder:
         )
 
     @staticmethod
+    def make_join_to_current_row(
+        join_to_earlier_rows: SqlJoinDescription,
+        right_source: SqlSelectStatementNode,
+        next_time_column_name: str,
+        time_spine_data_set: AnnotatedSqlDataSet,
+    ) -> SqlJoinDescription:
+        """Change a join to all earlier rows into a join to the last one of them, i.e. the next one is later."""
+        next_time = SqlColumnReferenceExpression.from_column_reference(
+            table_alias=join_to_earlier_rows.right_source_alias, column_name=next_time_column_name
+        )
+        time_spine_time = SqlColumnReferenceExpression.from_column_reference(
+            table_alias=time_spine_data_set.alias, column_name=time_spine_data_set.metric_time_column_name
+        )
+        assert join_to_earlier_rows.on_condition is not None
+        return SqlJoinDescription(
+            right_source=right_source,
+            right_source_alias=join_to_earlier_rows.right_source_alias,
+            join_type=join_to_earlier_rows.join_type,
+            on_condition=SqlLogicalExpression.create(
+                operator=SqlLogicalOperator.AND,
+                args=(
+                    join_to_earlier_rows.on_condition,
+                    SqlLogicalExpression.create(
+                        operator=SqlLogicalOperator.OR,
+                        args=(
+                            SqlComparisonExpression.create(next_time, SqlComparison.GREATER_THAN, time_spine_time),
+                            SqlIsNullExpression.create(next_time),
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+    @staticmethod
     def make_join_to_time_spine_join_description(
         node: JoinToTimeSpineNode,
         time_spine_alias: str,

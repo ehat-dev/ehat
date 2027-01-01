@@ -170,6 +170,13 @@ from ehat_semantic_interfaces.validations.unique_valid_name import EhatReservedK
 
 logger = logging.getLogger(__name__)
 
+# The functions that add up values that are already aggregated, in the order of a window.
+_AGGREGATION_TYPE_TO_WINDOW_FUNCTION = {
+    AggregationType.SUM: SqlWindowFunction.SUM,
+    AggregationType.MIN: SqlWindowFunction.MIN,
+    AggregationType.MAX: SqlWindowFunction.MAX,
+}
+
 DEFAULT_MAX_CACHED_OUTPUT_DATA_SETS = 1000
 
 
@@ -452,6 +459,62 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             ),
         )
 
+    def _accumulate_simple_metric_inputs(
+        self, data_set: SqlDataSet, time_spec: TimeDimensionSpec, all_time_specs: Sequence[TimeDimensionSpec]
+    ) -> Tuple[SqlSelectStatementNode, str]:
+        """Return the running totals of each group, and the name of the column with the time of the group's next row.
+
+        The running totals of a row are those of its group from `time_spec` until that next time. The inputs must be
+        aggregated by time and group, and have aggregation types that can be aggregated again.
+        """
+        alias = self._next_unique_table_alias()
+        group_instances = data_set.instance_set.without_simple_metric_inputs().transform(
+            SelectElementsTransform(exclude_specs=InstanceSpecSet(time_dimension_specs=tuple(all_time_specs)))
+        )
+        group_columns = group_instances.transform(
+            CreateSelectColumnsForInstances(alias, self._column_association_resolver)
+        ).get_columns()
+        time_column = SqlSelectColumn.from_column_reference(
+            table_alias=alias, column_name=self._column_association_resolver.resolve_spec(time_spec).column_name
+        )
+        next_time_column_name = self._column_association_resolver.resolve_spec(
+            time_spec.with_window_functions((SqlWindowFunction.LEAD,))
+        ).column_name
+
+        def over_earlier_rows(function: SqlWindowFunction, column_name: str, column_alias: str) -> SqlSelectColumn:
+            return SqlSelectColumn(
+                expr=SqlWindowFunctionExpression.create(
+                    sql_function=function,
+                    sql_function_args=(SqlColumnReferenceExpression.from_column_reference(alias, column_name),),
+                    partition_by_args=tuple(column.expr for column in group_columns),
+                    order_by_args=(SqlWindowOrderByArgument(time_column.expr),),
+                ),
+                column_alias=column_alias,
+            )
+
+        running_totals = tuple(
+            over_earlier_rows(
+                _AGGREGATION_TYPE_TO_WINDOW_FUNCTION[
+                    self._manifest_object_lookup.simple_metric_name_to_input[instance.spec.element_name].agg
+                ],
+                column_name=instance.associated_column.column_name,
+                column_alias=instance.associated_column.column_name,
+            )
+            for instance in data_set.instance_set.simple_metric_input_instances
+        )
+        next_time = over_earlier_rows(SqlWindowFunction.LEAD, time_column.column_alias, next_time_column_name)
+        select_node = SqlSelectStatementNode.create(
+            description="Running Totals",
+            select_columns=(time_column, *group_columns, *running_totals, next_time),
+            from_source=data_set.checked_sql_select_node,
+            from_source_alias=alias,
+            # Rows without a time aren't in any total. Some engines would order them first.
+            where=SqlStringExpression.create(
+                sql_expr=f"{time_column.column_alias} IS NOT NULL", used_columns=(time_column.column_alias,)
+            ),
+        )
+        return select_node, next_time_column_name
+
     def visit_join_over_time_range_node(self, node: JoinOverTimeRangeNode) -> SqlDataSet:
         """Generate time range join SQL."""
         table_alias_to_instance_set: OrderedDict[str, InstanceSet] = OrderedDict()
@@ -503,6 +566,13 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         join_desc = SqlPlanJoinBuilder.make_cumulative_metric_time_range_join_description(
             node=node, metric_data_set=range_joined_data_set, time_spine_data_set=annotated_time_spine
         )
+        if node.accumulate_first and self._engine_features.can_partition_by_any_type:
+            running_totals, next_time_column_name = self._accumulate_simple_metric_inputs(
+                parent_data_set, time_spec=join_spec, all_time_specs=node.queried_agg_time_dimension_specs
+            )
+            join_desc = SqlPlanJoinBuilder.make_join_to_current_row(
+                join_desc, running_totals, next_time_column_name, time_spine_data_set=annotated_time_spine
+            )
 
         # Build select columns, replacing agg_time_dimensions from the parent node with columns from the time spine.
         table_alias_to_instance_set[time_spine_data_set_alias] = time_spine_data_set.instance_set

@@ -1122,6 +1122,7 @@ class SqlWindowFunction(Enum):
     AVERAGE = "AVG"
     MIN = "MIN"
     MAX = "MAX"
+    SUM = "SUM"
     ROW_NUMBER = "ROW_NUMBER"
     LEAD = "LEAD"
 
@@ -1135,7 +1136,12 @@ class SqlWindowFunction(Enum):
             or self is SqlWindowFunction.LEAD
         ):
             return True
-        elif self is SqlWindowFunction.AVERAGE or self is SqlWindowFunction.MIN or self is SqlWindowFunction.MAX:
+        elif (
+            self is SqlWindowFunction.AVERAGE
+            or self is SqlWindowFunction.MIN
+            or self is SqlWindowFunction.MAX
+            or self is SqlWindowFunction.SUM
+        ):
             return False
         else:
             assert_values_exhausted(self)
@@ -1149,6 +1155,7 @@ class SqlWindowFunction(Enum):
             or self is SqlWindowFunction.AVERAGE
             or self is SqlWindowFunction.MIN
             or self is SqlWindowFunction.MAX
+            or self is SqlWindowFunction.SUM
         ):
             return True
         if self is SqlWindowFunction.ROW_NUMBER or self is SqlWindowFunction.LEAD:

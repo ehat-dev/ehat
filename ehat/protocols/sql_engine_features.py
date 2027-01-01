@@ -26,3 +26,6 @@ class SqlEngineFeatures:
 
     # Whether the SUM of no rows is NULL. If not, it's 0 unless the column is nullable, as in `SUM(CASE WHEN ... END)`.
     empty_sum_is_null: bool = True
+
+    # Whether window functions can partition by every type of column. The types of the columns aren't known.
+    can_partition_by_any_type: bool = True
