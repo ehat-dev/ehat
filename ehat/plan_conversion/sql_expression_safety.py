@@ -13,7 +13,6 @@ from typing_extensions import override
 
 from ehat.dataset.sql_dataset import SqlDataSet
 from ehat.sql.optimizer.column_pruning.column_pruner import SqlColumnPrunerOptimizer
-from ehat.sql.sql_ctas_node import SqlCreateTableAsNode
 from ehat.sql.sql_cte_node import SqlCteNode
 from ehat.sql.sql_plan import SqlPlanNode, SqlPlanNodeVisitor
 from ehat.sql.sql_select_node import SqlSelectStatementNode
@@ -229,10 +228,6 @@ class _SqlPlanExpressionsAreSafeVisitor(SqlPlanNodeVisitor[bool]):
     def visit_query_from_clause_node(self, node: SqlSelectTextNode) -> bool:
         # Arbitrary raw SQL text cannot be proven deterministic or error-safe across merged branches.
         return False
-
-    @override
-    def visit_create_table_as_node(self, node: SqlCreateTableAsNode) -> bool:
-        return node.parent_node.accept(self)
 
     @override
     def visit_cte_node(self, node: SqlCteNode) -> bool:

@@ -1,16 +1,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import Enum
 from typing import Optional
 
 from ehat_semantic_interfaces.protocols.node_relation import NodeRelation
-
-
-class SqlTableType(Enum):  # noqa: D101
-    TABLE = "table"
-    VIEW = "view"
-    # CTE type may be added later.
 
 
 @dataclass(frozen=True, order=True)
@@ -20,7 +13,6 @@ class SqlTable:
     schema_name: Optional[str]
     table_name: str
     db_name: Optional[str] = None
-    table_type: SqlTableType = SqlTableType.TABLE
 
     def __post_init__(self) -> None:  # noqa: D105
         if self.db_name is not None and self.schema_name is None:

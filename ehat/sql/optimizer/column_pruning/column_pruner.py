@@ -11,7 +11,6 @@ from ehat.sql.optimizer.column_pruning.cte_mapping_lookup_builder import SqlCteA
 from ehat.sql.optimizer.column_pruning.node_to_column_alias_maping import NodeToColumnAliasMapping
 from ehat.sql.optimizer.column_pruning.required_column_aliases import SqlMapRequiredColumnAliasesVisitor
 from ehat.sql.optimizer.sql_query_plan_optimizer import SqlPlanOptimizer
-from ehat.sql.sql_ctas_node import SqlCreateTableAsNode
 from ehat.sql.sql_cte_node import SqlCteAliasMapping, SqlCteNode
 from ehat.sql.sql_plan import (
     SqlPlanNode,
@@ -129,12 +128,6 @@ class SqlColumnPrunerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
     def visit_query_from_clause_node(self, node: SqlSelectTextNode) -> SqlPlanNode:
         """Pruning cannot be done here since this is an arbitrary user-provided SQL query."""
         return node
-
-    def visit_create_table_as_node(self, node: SqlCreateTableAsNode) -> SqlPlanNode:  # noqa: D102
-        return SqlCreateTableAsNode.create(
-            sql_table=node.sql_table,
-            parent_node=node.parent_node.accept(self),
-        )
 
     @override
     def visit_cte_node(self, node: SqlCteNode) -> SqlPlanNode:
