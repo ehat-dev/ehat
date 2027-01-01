@@ -2790,7 +2790,15 @@ class DataflowPlanBuilder:
                 output_node = WhereFilterNode.create(parent_node=output_node, filter_specs=filter_specs_after_snapshot)
 
         for each in each_group_bys:
-            output_node = JoinToEachNode.create(parent_node=output_node, each=each)
+            exists_dimension_lookup = self._semantic_manifest_lookup.exists_dimension_lookup
+            read_models = (
+                *each.rows.model_references,
+                *itertools.chain.from_iterable(
+                    exists_dimension_lookup.get_read_models(field.model_reference, field.element_name)
+                    for field in each.rows.fields
+                ),
+            )
+            output_node = JoinToEachNode.create(parent_node=output_node, each=each, read_models=read_models)
 
         output_node = SelectorNode.create(
             parent_node=output_node, include_specs=specs_to_keep_for_aggregation, distinct=distinct

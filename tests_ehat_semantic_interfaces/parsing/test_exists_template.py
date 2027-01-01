@@ -177,6 +177,11 @@ def test_invalid_each(group_by_item: str, message: str) -> None:  # noqa: D103
         ('"a" = 1', '"A" = 1', False),
         # Keys have upper and lower case in some warehouses.
         ("payload:Key = 1", "payload:key = 1", False),
+        ("payload:a.Key = 1", "payload:a.key = 1", False),
+        ("payload:Key::INT = 1", "payload:key::INT = 1", False),
+        ("payload:Key::INT = 1", "payload:Key::int = 1", True),
+        ("weight::INT > 0", "weight :: int > 0", True),
+        ("weight < 1.5E3", "weight < 1.5e3", True),
         ("a = 12", "a = 1 2", False),
         ("a = 1", None, False),
     ),

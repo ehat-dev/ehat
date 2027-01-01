@@ -2211,13 +2211,14 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
     def visit_join_to_each_node(self, node: JoinToEachNode) -> SqlDataSet:
         """Joins the groups of an `EACH(...)`. See `ExistsMatchSqlBuilder.add_each_columns` for an example."""
         parent_data_set = self.get_output_data_set(node.parent_node)
+        name_to_field = {field.name: field for field in node.each.rows.fields}
         each_instances = tuple(
             DimensionInstance(
                 associated_columns=(self._column_association_resolver.resolve_spec(spec),),
                 defined_from=(
                     SemanticModelElementReference(
-                        semantic_model_name=node.each.rows.model_reference.semantic_model_name,
-                        element_name=field_name,
+                        semantic_model_name=name_to_field[field_name].model_reference.semantic_model_name,
+                        element_name=name_to_field[field_name].element_name,
                     ),
                 ),
                 spec=spec,

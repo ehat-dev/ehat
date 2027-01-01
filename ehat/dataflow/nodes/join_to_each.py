@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Tuple
 
 from ehat_semantics.dag.ehat_dag import DisplayedProperty
 from ehat_semantics.dag.id_prefix import IdPrefix, StaticIdPrefix
@@ -27,17 +28,21 @@ class JoinToEachNode(DataflowPlanNode):
 
     Attributes:
         each: The groups. The parent node has to output the entity `each.rows.row_entity`.
+        read_models: The models that are read to find the groups, also those for fields that are defined with an `EXISTS`.
     """
 
     each: EachGroupBy
+    read_models: Tuple[SemanticModelReference, ...]
 
     def __post_init__(self) -> None:  # noqa: D105
         super().__post_init__()
         assert len(self.parent_nodes) == 1
 
     @staticmethod
-    def create(parent_node: DataflowPlanNode, each: EachGroupBy) -> JoinToEachNode:  # noqa: D102
-        return JoinToEachNode(parent_nodes=(parent_node,), each=each)
+    def create(  # noqa: D102
+        parent_node: DataflowPlanNode, each: EachGroupBy, read_models: Sequence[SemanticModelReference]
+    ) -> JoinToEachNode:
+        return JoinToEachNode(parent_nodes=(parent_node,), each=each, read_models=tuple(read_models))
 
     @classmethod
     def id_prefix(cls) -> IdPrefix:  # noqa: D102
@@ -49,7 +54,7 @@ class JoinToEachNode(DataflowPlanNode):
     @override
     @property
     def _input_semantic_models(self) -> Sequence[SemanticModelReference]:
-        return self.each.rows.model_references
+        return self.read_models
 
     @property
     def description(self) -> str:  # noqa: D102
@@ -68,4 +73,4 @@ class JoinToEachNode(DataflowPlanNode):
 
     def with_new_parents(self, new_parent_nodes: Sequence[DataflowPlanNode]) -> JoinToEachNode:  # noqa: D102
         (parent_node,) = new_parent_nodes
-        return JoinToEachNode.create(parent_node=parent_node, each=self.each)
+        return JoinToEachNode.create(parent_node=parent_node, each=self.each, read_models=self.read_models)

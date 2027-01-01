@@ -16,8 +16,9 @@ from ehat_semantic_interfaces.references import (
 from ehat_semantic_interfaces.type_enums.date_part import DatePart
 
 # The parts of a condition, to compare two of them. e.g. `Weight>2` -> `Weight`, `>`, `2`. The first group has those where upper
-# and lower case differ: texts, quoted names, and names after a colon or a dot, such as `Key` in `payload:Key`.
-_CONDITION_PART = re.compile(r"""('(?:[^']|'')*'|"[^"]*"|`[^`]*`|[:.]\s*\w+)|\w+|\S""")
+# and lower case differ: texts, quoted names, and names after a colon or a dot, such as `Key` in `payload:Key`. The type in
+# `weight::INT` and the exponent in `1.5E3` aren't names.
+_CONDITION_PART = re.compile(r"""('(?:[^']|'')*'|"[^"]*"|`[^`]*`|(?<!:):\s*\w+|\.\s*[^\W\d]\w*)|\w+|\S""")
 
 
 @dataclass(frozen=True)

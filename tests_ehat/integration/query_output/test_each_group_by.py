@@ -157,10 +157,11 @@ saved_query:
 
 # The orders in each group, as normal dimensions of the orders. Grouping by a tag has to be the same as filtering by these.
 # Fields of the same rows are in one key. All others are independent, so any of them can be combined.
+# None of them is NULL for an order.
 _ORDERS_IN_GROUP: Mapping[Tuple[str, ...], Mapping[_Row, str]] = {
     (_TAG,): {
-        ("gift",): "order_id IN (SELECT t.order_id FROM $schema.fo_order_tags t WHERE t.tag_name = 'gift')",
-        ("sale",): "order_id IN (SELECT t.order_id FROM $schema.fo_order_tags t WHERE t.tag_name = 'sale')",
+        ("gift",): "order_id IN (1, 2)",
+        ("sale",): "order_id IN (2, 3)",
         (None,): "order_id NOT IN (1, 2, 3)",
     },
     (_HEAVY_TAG,): {("gift",): "order_id = 1", ("sale",): "order_id = 2", (None,): "order_id NOT IN (1, 2)"},
@@ -320,6 +321,16 @@ def _create_manifest_yaml() -> str:
                 *((None, 1, 160), (None, None, 80)),
             ),
         ),
+        # The same condition, as the name of a type can have upper or lower case.
+        (
+            ("revenue",),
+            ("EACH(order__tags.tag_name WHERE weight::INT > 0)", "EACH(order__tags.weight WHERE weight::int > 0)"),
+            (),
+            (
+                *(("gift", 1, 30), ("gift", 3, 10), ("gift", 5, 10), ("sale", 1, 40), ("sale", 5, 20)),
+                *((None, 1, 160), (None, None, 80)),
+            ),
+        ),
         # The three tags of order 1 have the same name and the same label.
         (
             ("revenue",),
@@ -436,20 +447,20 @@ _RENDERERS = (
 _IS_DAY_3 = "{{ TimeDimension('metric_time', 'day') }} = '2020-01-03'"
 
 
-def _get_rows_with_values(
-    column_names: Sequence[str], rows: Sequence[_Row], metric_names: Sequence[str], group: Mapping[str, object]
-) -> Sequence[str]:
-    """Return comparable rows, without those that are 0 or NULL for all metrics.
-
-    As in other group-bys, a date without orders is 0 in the row with NULL. It has no row for the other groups.
-    """
-    rows_with_values = []
+def _get_comparable_rows(
+    column_names: Sequence[str], rows: Sequence[_Row], metric_names: Sequence[str]
+) -> Mapping[str, _Row]:
+    """Return the values of the metrics by the text of the other columns. NULL and 0 are different."""
+    key_to_values: dict[str, _Row] = {}
     for row in _sorted_rows(rows):
-        name_to_value = {**dict(zip(column_names, row, strict=True)), **group}
-        values = tuple(round(float(str(name_to_value.pop(name) or 0)), 9) for name in metric_names)
-        if any(values):
-            rows_with_values.append(str((sorted(name_to_value.items()), values)))
-    return sorted(rows_with_values)
+        name_to_value = dict(zip(column_names, row, strict=True))
+        values = tuple(name_to_value.pop(name) for name in metric_names)
+        key = str(sorted(name_to_value.items()))
+        if key in key_to_values:
+            pytest.fail(f"Two rows for {key}")
+        # Averages can differ in the last digit.
+        key_to_values[key] = tuple(None if value is None else round(float(str(value)), 9) for value in values)
+    return key_to_values
 
 
 def check_same_as_filter_on_the_group(
@@ -462,11 +473,17 @@ def check_same_as_filter_on_the_group(
 ) -> int:
     """Check each row against a query without `EACH` that's filtered by the orders in the group.
 
+    All rows and values have to be the same, and NULL isn't the same as 0. Two kinds of rows need more than the filter:
+
+    - A total of no orders is one row, but a group-by has no row for a group without orders. So these queries are also
+      grouped by being in the group, which is the same for all of their rows.
+    - A date that was filled in has no order, so it's in none of the filters. As in any group-by, it has NULL as the group.
+      It's compared with the rows that have NULL in a query that's grouped by being in a group, without the filter.
+
     `independent_each` has keys of `_ORDERS_IN_GROUP`. Returns the number of rows.
     """
-    expected_rows: list[str] = []
     each_column_names: Sequence[str] = ()
-    actual: list[Tuple[str, Sequence[str], Sequence[_Row]]] = []
+    actual: list[Tuple[str, Mapping[str, _Row]]] = []
     for level, optimizations in (
         (SqlOptimizationLevel.O0, frozenset[DataflowPlanOptimization]()),
         (SqlOptimizationLevel.O5, frozenset((DataflowPlanOptimization.SOURCE_SCAN,))),
@@ -487,18 +504,25 @@ def check_same_as_filter_on_the_group(
         sql_plan = result.convert_to_sql_plan_result.sql_plan
         for sql in (result.sql_statement.sql, PostgresSQLSqlPlanRenderer().render_sql_plan(sql_plan).sql):
             data_table = it_helpers.sql_client.query(sql)
-            actual.append((sql, data_table.column_names, data_table.rows))
+            actual.append((sql, _get_comparable_rows(data_table.column_names, data_table.rows, metric_names)))
 
-    for groups in itertools.product(*(_ORDERS_IN_GROUP[each_names] for each_names in independent_each)):
-        in_groups = tuple(
-            f"{{{{ Dimension('order__{_get_group_dimension_name(each_names, group)}') }}}}"
+    expected_rows: dict[str, _Row] = {}
+    no_groups = (None,) * len(each_column_names)
+    for is_in_group, groups in (
+        # Goes first, as the row can also have the values of another metric for orders without a group.
+        (False, tuple(next(iter(_ORDERS_IN_GROUP[each_names])) for each_names in independent_each)),
+        *((True, groups) for groups in itertools.product(*(_ORDERS_IN_GROUP[names] for names in independent_each))),
+    ):
+        in_group_names = tuple(
+            f"order__{_get_group_dimension_name(each_names, group)}"
             for each_names, group in zip(independent_each, groups, strict=True)
         )
+        in_group_filters = tuple(f"{{{{ Dimension('{name}') }}}}" for name in in_group_names) if is_in_group else ()
         expected = engine.query(
             EhatQueryRequest.create(
                 metric_names=metric_names,
-                group_by_names=group_by_names,
-                where_constraints=(*where, *in_groups),
+                group_by_names=(*group_by_names, *in_group_names),
+                where_constraints=(*where, *in_group_filters),
                 time_constraint_start=_DAY_1,
                 time_constraint_end=_DAY_3,
                 sql_optimization_level=SqlOptimizationLevel.O0,
@@ -506,12 +530,28 @@ def check_same_as_filter_on_the_group(
             )
         ).result_df
         assert expected is not None
-        name_to_group = dict(zip(each_column_names, itertools.chain.from_iterable(groups), strict=True))
-        expected_rows.extend(_get_rows_with_values(expected.column_names, expected.rows, metric_names, name_to_group))
-    for sql, column_names, rows in actual:
-        actual_rows = _get_rows_with_values(column_names, rows, metric_names, {})
-        if actual_rows != sorted(expected_rows):
-            pytest.fail(f"Expected {sorted(expected_rows)}, got {actual_rows} from\n{sql}")
+        in_group_indexes = tuple(expected.column_names.index(name) for name in in_group_names)
+        kept_indexes = tuple(i for i in range(len(expected.column_names)) if i not in in_group_indexes)
+        added_values = tuple(itertools.chain.from_iterable(groups)) if is_in_group else no_groups
+        expected_rows.update(
+            _get_comparable_rows(
+                (*(expected.column_names[i] for i in kept_indexes), *each_column_names),
+                tuple(
+                    (*(row[i] for i in kept_indexes), *added_values)
+                    for row in expected.rows
+                    if is_in_group or all(row[i] is None for i in in_group_indexes)
+                ),
+                metric_names,
+            )
+        )
+    for sql, actual_rows in actual:
+        if actual_rows != expected_rows:
+            differences = {
+                key: (expected_rows.get(key, "no row"), actual_rows.get(key, "no row"))
+                for key in sorted({*expected_rows, *actual_rows})
+                if expected_rows.get(key) != actual_rows.get(key) or (key in expected_rows) != (key in actual_rows)
+            }
+            pytest.fail(f"Different, as (expected, actual): {differences} from\n{sql}")
     return len(expected_rows)
 
 
@@ -841,6 +881,24 @@ def test_linked_model_that_needs_more_than_the_entity(
     listed_names = {group_by.name for group_by in engine.list_group_bys(metric_names=["revenue"])}
     if _TAG not in listed_names or (name in listed_names) != can_be_used:
         pytest.fail(f"Unexpected names: {sorted(listed_names)}")
+
+
+def test_definition_of_the_columns(engine: EhatEngine) -> None:
+    """The columns say which field they have. A field of a linked model is defined there."""
+    instances = engine.explain(
+        EhatQueryRequest.create(metric_names=("revenue",), group_by_names=(_TAG, _CATEGORY))
+    ).convert_to_sql_plan_result.instance_set.dimension_instances
+    definitions = {
+        instance.spec.dunder_name: tuple(
+            (reference.semantic_model_name, reference.element_name) for reference in instance.defined_from
+        )
+        for instance in instances
+    }
+    if definitions != {
+        "each_order__tags__tag_name": (("order_tags", "tag_name"),),
+        "each_order__items__product__category": (("products", "category"),),
+    }:
+        pytest.fail(f"Unexpected definitions: {definitions}")
 
 
 def test_queried_models(engine: EhatEngine) -> None:

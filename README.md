@@ -179,12 +179,17 @@ EACH(order__tags.tag_name), EACH(order__tags.color)
 The row for `gift` and `red` has the orders with a red gift tag: `EXISTS(order__tags WHERE tag_name = 'gift' AND color = 'red')`.
 An order with a blue gift tag and a red sale tag isn't in it.
 
-This needs the same name before the dot and the same condition. Spaces and upper or lower case don't matter, but
-`weight > 2` and `2 < weight` are different conditions. With different conditions, the tags can be different ones, as with two
+This needs the same rows and the same condition. Two paths to the same entity have the same rows, such as
+`order__customer__visits` and `tag__order__customer__visits`. Spaces and upper or lower case don't matter, but `weight > 2` and
+`2 < weight` are different conditions. With different conditions, the tags can be different ones, as with two
 tables.
 
 If a field is used with two conditions, the second column is called `each_order__tags__tag_name__2`. The condition can be left
 out in the order-by if only one of them is possible.
+
+PostgreSQL cuts column names after 63 characters, as for any group-by. A long name in `overlapping_group_bys` is then longer
+than the column in the result. Two long names that start the same, such as one field with two conditions, are an error there,
+or two columns with the same name.
 
 ### Split an amount instead
 

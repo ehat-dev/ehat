@@ -656,12 +656,17 @@ def test_queried_models(
     where: Sequence[str],
     expected_models: set[str],
 ) -> None:
-    """The models that are read for the definition are included."""
-    models = engine._query_parser.parse_and_validate_query(
+    """The models that are read for the definition are included. The plan only has them for `EACH`."""
+    query_models = engine._query_parser.parse_and_validate_query(
         metric_names=metric_names, group_by_names=group_by_names, where_constraint_strs=where
     ).queried_semantic_models
-    if {model.semantic_model_name for model in models} != expected_models:
-        pytest.fail(f"Expected {expected_models}, got {models}")
+    plan_models = engine.explain(
+        EhatQueryRequest.create(metric_names=metric_names, group_by_names=group_by_names, where_constraints=where)
+    ).dataflow_plan.source_semantic_models
+    has_each = any(name.startswith("EACH(") for name in group_by_names)
+    for models in (query_models, plan_models) if has_each else (query_models,):
+        if {model.semantic_model_name for model in models} != expected_models:
+            pytest.fail(f"Expected {expected_models}, got {models}")
 
 
 def test_listed_dimension(engine: EhatEngine) -> None:
