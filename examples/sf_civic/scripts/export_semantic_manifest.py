@@ -33,7 +33,10 @@ def render(manifest: dict[str, Any]) -> str:
     for semantic_model in manifest["semantic_models"]:
         relation = semantic_model["node_relation"]
         semantic_model["node_relation"] = {"alias": relation["alias"], "schema_name": relation["schema_name"]}
-    for time_spine in manifest["project_configuration"]["time_spines"]:
+    time_spines = manifest["project_configuration"]["time_spines"]
+    # dbt lists them in the order it finds the files, which depends on the operating system.
+    time_spines.sort(key=lambda time_spine: time_spine["node_relation"]["alias"])
+    for time_spine in time_spines:
         relation = time_spine["node_relation"]
         time_spine["node_relation"] = {"alias": relation["alias"], "schema_name": relation["schema_name"]}
     sections = []
