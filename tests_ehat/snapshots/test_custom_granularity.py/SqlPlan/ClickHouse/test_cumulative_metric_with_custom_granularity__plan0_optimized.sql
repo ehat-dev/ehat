@@ -34,15 +34,8 @@ WITH revenue_by_day AS (
     , mf_time_spine.ds
 )
 
-, trailing_2_months_revenue_by_alien_day AS (
-  SELECT
-    metric_time__alien_day
-    , __revenue AS trailing_2_months_revenue
-  FROM revenue_by_alien_day_and_day
-)
-
 SELECT DISTINCT
   metric_time__alien_day
-  , AVG(trailing_2_months_revenue) OVER (PARTITION BY metric_time__alien_day) AS trailing_2_months_revenue
-FROM trailing_2_months_revenue_by_alien_day
+  , AVG(__revenue) OVER (PARTITION BY metric_time__alien_day) AS trailing_2_months_revenue
+FROM revenue_by_alien_day_and_day
 SETTINGS join_use_nulls = 1

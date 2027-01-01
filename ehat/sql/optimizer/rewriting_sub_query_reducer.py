@@ -223,8 +223,7 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
     def _only_copies_columns(node: SqlSelectStatementNode, parent_node: SqlSelectStatementNode) -> bool:
         """Whether `node` has the columns of its parent and the same rows, except for the order and a limit."""
         return (
-            not node.distinct
-            and node.where is None
+            node.where is None
             and len(node.group_bys) == 0
             and len(parent_node.order_bys) == 0
             and [column.column_alias for column in node.select_columns]
@@ -370,11 +369,20 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         ):
             return False
 
-        # A SELECT that only copies the columns of a distinct select can be dropped. Don't reduce other distinct selects.
+        # Don't reduce if the ORDER BYs aren't column reference expressions or column alias reference expressions for simplicity.
+        # Also for simplicity, the ORDER BY must match one of the SELECT expressions.
+        for order_by in node.order_bys or from_source_node_as_select_node.order_bys:
+            try:
+                if not self._get_matching_column_for_order_by(
+                    order_by_expr=order_by.expr, select_columns=node.select_columns
+                ):
+                    return False
+            except RuntimeError:
+                return False
+
+        # Only a SELECT that copies the columns of a distinct select can be dropped.
         if from_source_node_as_select_node.distinct:
             return self._only_copies_columns(node, from_source_node_as_select_node)
-        if node.distinct:
-            return False
 
         # Flattening only substitutes referenced columns. Dropping the last aggregate here
         # would undo the pruner's cardinality protection, e.g. SELECT 1 FROM (SELECT SUM(x) ...).
@@ -438,17 +446,6 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
                 all_parent_group_bys_used_in_current_select = False
         if not all_parent_group_bys_used_in_current_select:
             return False
-
-        # Don't reduce if the ORDER BYs aren't column reference expressions or column alias reference expressions for simplicity.
-        # Also for simplicity, the ORDER BY must match one of the SELECT expressions.
-        for order_by in node.order_bys or from_source_node_as_select_node.order_bys:
-            try:
-                if not self._get_matching_column_for_order_by(
-                    order_by_expr=order_by.expr, select_columns=node.select_columns
-                ):
-                    return False
-            except RuntimeError:
-                return False
 
         # If the parent has a GROUP BY and this has a WHERE, avoid reducing as the WHERE could reference an
         # aggregation expression.
@@ -907,7 +904,7 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
                 parent_node_where=from_source_select_node.where,
             ),
             limit=new_limit,
-            distinct=from_source_select_node.distinct,
+            distinct=node.distinct or from_source_select_node.distinct,
         )
         return self._use_count(reduced_node)
 

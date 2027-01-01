@@ -38,21 +38,14 @@ WITH revenue_by_day_and_week AS (
 )
 
 , t2mr_by_week AS (
-  SELECT
-    metric_time__week
-    , __revenue AS t2mr
-  FROM revenue_by_day_and_week_2
-)
-
-, distinct_t2mr_by_week AS (
   -- Window Function for Metric Re-aggregation
   SELECT DISTINCT
     metric_time__week
-    , AVG(t2mr) OVER (PARTITION BY metric_time__week) AS t2mr
-  FROM t2mr_by_week
+    , AVG(__revenue) OVER (PARTITION BY metric_time__week) AS t2mr
+  FROM revenue_by_day_and_week_2
 )
 
 SELECT
   metric_time__week
   , t2mr - 10 AS trailing_2_months_revenue_sub_10
-FROM distinct_t2mr_by_week
+FROM t2mr_by_week
