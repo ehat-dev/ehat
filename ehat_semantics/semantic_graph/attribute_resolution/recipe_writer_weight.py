@@ -18,6 +18,7 @@ from ehat_semantics.semantic_graph.attribute_resolution.recipe_writer_path impor
 )
 from ehat_semantics.semantic_graph.nodes.node_labels import (
     GroupByAttributeLabel,
+    JoinedModelLabel,
     TimeClusterLabel,
     TimeDimensionLabel,
 )
@@ -46,7 +47,7 @@ class AttributeRecipeWriterWeightFunction(
     cases. `None` signals to the pathfinder that the edge is blocked. This weight function returns `None` to prohibit:
 
     * Repeated name elements in a dunder name (e.g. `listing__listing`).
-    * Repeated semantic models in a join.
+    * Repeated semantic models in a join, unless the join is through an entity with a role.
     * Querying a time dimension at a time grain that's smaller than the one configured in the semantic model.
 
     In addition, this can be initialized with a `GroupByItemSetFilter` to handle filtering of results as required by
@@ -68,11 +69,17 @@ class AttributeRecipeWriterWeightFunction(
         """
         self._element_filter = element_filter
         self._group_by_attribute_label = GroupByAttributeLabel.get_instance()
+        self._joined_model_label = JoinedModelLabel.get_instance()
         self._time_dimension_label = TimeDimensionLabel.get_instance()
         self._time_cluster_label = TimeClusterLabel.get_instance()
         self._max_path_model_count = max_path_model_count
 
         self._verbose_debug_logs = False
+
+    @override
+    def allows_repeated_node(self, next_edge: SemanticGraphEdge) -> bool:
+        # `incremental_weight()` checks which models can be repeated, so this only needs to allow the node for the model.
+        return self._joined_model_label in next_edge.head_node.labels
 
     @override
     def incremental_weight(
@@ -280,18 +287,26 @@ class AttributeRecipeWriterWeightFunction(
         step: AttributeRecipeStep,
         other_step: AttributeRecipeStep,
     ) -> bool:
-        """Return true if the recipe + steps would cause a repeated semantic model in the join."""
+        """Return true if the recipe + steps would repeat a semantic model in the join without the use of a role."""
         edge_add_model_join = step.add_model_join
         node_add_model_join = other_step.add_model_join
         if edge_add_model_join is None and node_add_model_join is None:
             return False
-        if edge_add_model_join == node_add_model_join:
+
+        # With a role, it's another row of the same table. e.g. `manager` leads from an employee to another employee. The
+        # recipe has the models before or after the steps, depending on the direction of the traversal.
+        if edge_add_model_join == node_add_model_join and not (
+            step.set_joined_by_role or other_step.set_joined_by_role
+        ):
             return True
 
-        for model_in_join in recipe.joined_model_ids:
-            if model_in_join == edge_add_model_join or model_in_join == node_add_model_join:
-                return True
-        return False
+        return any(
+            added_step.add_model_join in recipe.joined_model_ids
+            and not added_step.set_joined_by_role
+            and added_step.add_model_join not in recipe.model_ids_joined_by_role
+            for added_step in (step, other_step)
+            if added_step.add_model_join is not None
+        )
 
     def _invalid_entity_links(self, next_recipe: AttributeRecipe) -> bool:
         # Require entity links for dimensions / time dimensions, except for metric time

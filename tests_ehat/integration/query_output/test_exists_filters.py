@@ -503,20 +503,37 @@ def test_time_range(  # noqa: D103
         ("review_rate", ("metric_time__day",)),
     ),
 )
+@pytest.mark.parametrize(
+    "where, where_for_entity",
+    (
+        (_IS_GIFT, "{{ Entity('order') }} IN (1, 2)"),
+        ("EXISTS(order__tags WHERE weight = 99)", "{{ Entity('order') }} IN (99)"),
+        (
+            f"{_IS_GIFT} OR {{{{ TimeDimension('metric_time', 'day') }}}} = '2020-01-03'",
+            "{{ Entity('order') }} IN (1, 2) OR {{ TimeDimension('metric_time', 'day') }} = '2020-01-03'",
+        ),
+    ),
+    ids=("gift", "no_match", "gift_or_day_3"),
+)
 def test_same_as_filter_on_the_entity(
-    engine: EhatEngine, it_helpers: IntegrationTestHelpers, metric_name: str, group_by_names: Sequence[str]
+    engine: EhatEngine,
+    it_helpers: IntegrationTestHelpers,
+    metric_name: str,
+    group_by_names: Sequence[str],
+    where: str,
+    where_for_entity: str,
 ) -> None:
-    """A filter for gifts has to be the same as one that lists the orders, also when dates without orders are added."""
+    """A filter for tags has to be the same as one that lists the orders, also when dates without orders are added."""
     expected = engine.query(
         EhatQueryRequest.create(
             metric_names=(metric_name,),
             group_by_names=group_by_names,
-            where_constraints=("{{ Entity('order') }} IN (1, 2)", _UNTIL_DAY_4),
+            where_constraints=(where_for_entity, _UNTIL_DAY_4),
         )
     ).result_df
-    if expected is None or len(expected.rows) == 0:
+    if expected is None or (len(expected.rows) == 0 and "99" not in where):
         pytest.fail("There are no rows to compare")
-    _check_rows(engine, it_helpers.sql_client, (metric_name,), (_IS_GIFT, _UNTIL_DAY_4), expected.rows, group_by_names)
+    _check_rows(engine, it_helpers.sql_client, (metric_name,), (where, _UNTIL_DAY_4), expected.rows, group_by_names)
 
 
 @pytest.mark.parametrize(

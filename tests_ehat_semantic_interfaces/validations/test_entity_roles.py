@@ -143,7 +143,6 @@ def test_types_of_joined_entity(entity_type: str) -> None:
     "name",
     (
         pytest.param("usr", id="unknown"),
-        pytest.param("order", id="only_in_the_same_semantic_model"),
         # There is no column for this one.
         pytest.param("account", id="primary_entity_without_column"),
     ),
@@ -153,7 +152,7 @@ def test_role_of_entity_that_cannot_be_joined(name: str) -> None:  # noqa: D103
         _load(orders_entities=(f"{{name: {name}, role: buyer, type: foreign, expr: buyer_id}}",)),
         f"Entity `{name}` in semantic model `orders`",
         "shop.yaml",
-        "no other semantic model has a primary, unique or natural entity with that name",
+        "no semantic model has a primary, unique or natural entity with that name",
     )
 
 
@@ -164,9 +163,18 @@ def test_swapped_name_and_role() -> None:  # noqa: D103
         "Entity `buyer` in semantic model `orders`",
         "The name and the role look swapped. To join to `user`, use `name: user` and `role: buyer`.",
     )
-    # Neither of them is an entity of another semantic model here.
+    # Neither of them is an entity that can be joined here.
     if any("swapped" in error for error in _find_errors(_load(orders_entities=(swapped.replace("user", "guest"),)))):
-        pytest.fail("Expected the hint only if the role is an entity of another semantic model")
+        pytest.fail("Expected the hint only if the role is an entity that can be joined")
+
+
+def test_role_of_entity_in_the_same_semantic_model() -> None:
+    """Tests that a semantic model can be joined to itself. e.g. from a user to the one who invited them."""
+    errors = _find_errors(
+        _load(users_entities=(_USER, "{name: user, role: referrer, type: foreign, expr: referrer_id}"))
+    )
+    if errors:
+        pytest.fail(f"Got {errors}")
 
 
 @pytest.mark.parametrize(
@@ -236,11 +244,25 @@ def test_same_name_for_different_entities(
     )
 
 
-def test_common_entities() -> None:
-    """Tests that there is no warning for the roles and `user`, as those are joined with each other."""
+@pytest.mark.parametrize(
+    "users_entities",
+    (
+        pytest.param((_USER,), id="other_semantic_model"),
+        pytest.param(
+            (
+                _USER,
+                "{name: member, type: unique, expr: member_id}",
+                "{name: member, role: referrer, type: foreign, expr: referrer_id}",
+            ),
+            id="same_semantic_model",
+        ),
+    ),
+)
+def test_common_entities(users_entities: Sequence[str]) -> None:
+    """Tests that there is no warning for roles and the entities with that name, as those are joined with each other."""
     issues = (
         SemanticManifestValidator[PydanticSemanticManifest]([CommonEntitysRule()])
-        .validate_semantic_manifest(_load())
+        .validate_semantic_manifest(_load(users_entities=users_entities))
         .all_issues
     )
     entity_names = sorted(issue.message.split("`")[1] for issue in issues)

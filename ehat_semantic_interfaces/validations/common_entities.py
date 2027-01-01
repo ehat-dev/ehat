@@ -49,6 +49,11 @@ class CommonEntitysRule(SemanticManifestValidationRule[SemanticManifestT], Gener
         if (
             joined_entity in entities_to_semantic_models
             and len(entities_to_semantic_models[joined_entity].difference({semantic_model.name})) == 0
+            # With a role, the semantic model can be joined to itself. e.g. from an `employee` to the `manager`.
+            and not any(
+                other_entity.name == entity.name and other_entity.reference != entity.reference
+                for other_entity in semantic_model.entities
+            )
         ):
             issues.append(
                 ValidationWarning(
