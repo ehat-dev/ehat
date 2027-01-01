@@ -4,12 +4,8 @@ docstring:
   Tests SQL for a `ComputeMetricsNode` that passes a previously computed metric from input to the output.
 sql_engine: DuckDB
 ---
+-- Read Elements From Semantic Model 'bookings_source'
 SELECT
-  booking_value
-  , booking_value * 0.05 AS booking_fees
-FROM (
-  -- Read Elements From Semantic Model 'bookings_source'
-  SELECT
-    SUM(booking_value) AS booking_value
-  FROM ***************************.fct_bookings
-) overall_booking_value
+  SUM(booking_value) AS booking_value
+  , SUM(booking_value) * 0.05 AS booking_fees
+FROM ***************************.fct_bookings

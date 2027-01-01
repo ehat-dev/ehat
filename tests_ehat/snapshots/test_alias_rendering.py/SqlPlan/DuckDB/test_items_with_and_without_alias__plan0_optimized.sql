@@ -4,13 +4,18 @@ docstring:
   Tests querying the same query item with and without an alias.
 sql_engine: DuckDB
 ---
--- Read Elements From Semantic Model 'bookings_source'
--- Metric Time Dimension 'ds'
 SELECT
-  is_instant AS aliased_is_instant
-  , is_instant AS booking__is_instant
-  , SUM(1) AS bookings
-FROM ***************************.fct_bookings
-GROUP BY
-  is_instant
-ORDER BY bookings, aliased_is_instant
+  booking__is_instant AS aliased_is_instant
+  , booking__is_instant
+  , bookings
+FROM (
+  -- Read Elements From Semantic Model 'bookings_source'
+  -- Metric Time Dimension 'ds'
+  SELECT
+    is_instant AS booking__is_instant
+    , SUM(1) AS bookings
+  FROM ***************************.fct_bookings
+  GROUP BY
+    is_instant
+) bookings_by_is_instant
+ORDER BY bookings, booking__is_instant

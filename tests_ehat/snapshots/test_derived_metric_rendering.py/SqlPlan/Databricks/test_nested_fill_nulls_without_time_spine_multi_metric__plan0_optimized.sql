@@ -13,25 +13,11 @@ WITH bookings_fill_nulls_with_0_without_time_spine_by_day AS (
     DATE_TRUNC('day', ds)
 )
 
-, bookings_fill_nulls_with_0_without_time_spine_by_day_2 AS (
-  SELECT
-    metric_time__day
-    , COALESCE(__bookings_fill_nulls_with_0_without_time_spine, 0) AS bookings_fill_nulls_with_0_without_time_spine
-  FROM bookings_fill_nulls_with_0_without_time_spine_by_day
-)
-
-, twice_bookings_fill_nulls_with_0_without_time_spine_by_day AS (
-  SELECT
-    metric_time__day
-    , 2 * bookings_fill_nulls_with_0_without_time_spine AS twice_bookings_fill_nulls_with_0_without_time_spine
-  FROM bookings_fill_nulls_with_0_without_time_spine_by_day_2
-)
-
 , nested_fill_nulls_without_time_spine_by_day AS (
   SELECT
     metric_time__day
-    , 3 * twice_bookings_fill_nulls_with_0_without_time_spine AS nested_fill_nulls_without_time_spine
-  FROM twice_bookings_fill_nulls_with_0_without_time_spine_by_day
+    , 3 * (2 * COALESCE(__bookings_fill_nulls_with_0_without_time_spine, 0)) AS nested_fill_nulls_without_time_spine
+  FROM bookings_fill_nulls_with_0_without_time_spine_by_day
 )
 
 , listings_by_day AS (

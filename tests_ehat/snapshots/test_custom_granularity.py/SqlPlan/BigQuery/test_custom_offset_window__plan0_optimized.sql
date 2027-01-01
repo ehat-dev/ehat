@@ -73,21 +73,13 @@ WITH mf_time_spine_rows AS (
   FROM ***************************.fct_bookings
 )
 
-, bookings_by_day AS (
-  -- Join to Time Spine Dataset
-  SELECT
-    mf_time_spine_with_distinct_alien_day_and_lead.ds__day__lead AS metric_time__day
-    , SUM(fct_bookings_rows.__bookings) AS bookings
-  FROM mf_time_spine_with_distinct_alien_day_and_lead
-  INNER JOIN
-    fct_bookings_rows
-  ON
-    mf_time_spine_with_distinct_alien_day_and_lead.ds__day = fct_bookings_rows.metric_time__day
-  GROUP BY
-    metric_time__day
-)
-
 SELECT
+  mf_time_spine_with_distinct_alien_day_and_lead.ds__day__lead AS metric_time__day
+  , SUM(fct_bookings_rows.__bookings) AS bookings_offset_one_alien_day
+FROM mf_time_spine_with_distinct_alien_day_and_lead
+INNER JOIN
+  fct_bookings_rows
+ON
+  mf_time_spine_with_distinct_alien_day_and_lead.ds__day = fct_bookings_rows.metric_time__day
+GROUP BY
   metric_time__day
-  , bookings AS bookings_offset_one_alien_day
-FROM bookings_by_day

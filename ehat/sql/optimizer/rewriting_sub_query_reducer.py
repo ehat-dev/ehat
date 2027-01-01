@@ -374,8 +374,19 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         if len(from_source_node_as_select_node.group_bys) > 0 and len(node.group_bys) > 0:
             return False
 
-        # Skip this case for readability.
-        if any(col.expr.is_verbose for col in from_source_node_as_select_node.select_columns):
+        current_select_column_refs = {
+            select_column.expr.as_column_reference_expression.col_ref.column_name
+            for select_column in node.select_columns
+            if select_column.expr.as_column_reference_expression
+        }
+
+        # Skip this case for readability. The keys of joined metrics are long as well, e.g. `COALESCE(a.day, b.day)`. They are
+        # fine if this only copies them.
+        if any(
+            col.expr.is_verbose
+            and not (from_source_node_as_select_node.join_descs and col.column_alias in current_select_column_refs)
+            for col in from_source_node_as_select_node.select_columns
+        ):
             return False
 
         # Reducing substitutes the parent's select expressions into the places that
@@ -403,11 +414,6 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         # Note: this is not as fine-tuned as it could be. This checks if all parent group bys are used in the current select
         # columns as column reference expressions. If any are used in different types of expressions, we could reduce but
         # won't. This is just limited by the complexity of different expressions that might be used.
-        current_select_column_refs = {
-            select_column.expr.as_column_reference_expression.col_ref.column_name
-            for select_column in node.select_columns
-            if select_column.expr.as_column_reference_expression
-        }
         all_parent_group_bys_used_in_current_select = True
         for group_by in from_source_node_as_select_node.group_bys:
             parent_group_by_select = SqlGroupByRewritingVisitor._find_matching_select(
@@ -437,12 +443,23 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
         if self._has_ambiguous_alias_resolution and _captures_raw_sql_alias(node, from_source_node_as_select_node):
             return False
 
-        # If the parent has a GROUP BY, the case where it's easiest to merge this with the parent is if all select
-        # columns are column references.
-        if len(
-            from_source_node_as_select_node.group_bys
-        ) > 0 and not SqlRewritingSubQueryReducerVisitor._select_columns_are_column_references(node.select_columns):
-            return False
+        # If the parent has a GROUP BY, merge only if that doesn't repeat an aggregate, e.g. `trips / NULLIF(trips, 0)` ->
+        # `SUM(ones) / NULLIF(SUM(ones), 0)`. With joins, only the formula of a user stays readable, e.g. `a - b` ->
+        # `MAX(x.a) - MAX(y.b)`. The division for a ratio has casts as well.
+        if len(from_source_node_as_select_node.group_bys) > 0:
+            used_columns = [
+                column.col_ref
+                for select in node.select_columns
+                for column in select.expr.lineage.column_reference_exprs
+            ]
+            if len(used_columns) > len(set(used_columns)) or (
+                from_source_node_as_select_node.join_descs
+                and not all(
+                    select.expr.as_column_reference_expression or select.expr.as_string_expression
+                    for select in node.select_columns
+                )
+            ):
+                return False
 
         # If the group by is referencing a window function in the parent node, it can't be reduced.
         # Window functions can't be included in group by.

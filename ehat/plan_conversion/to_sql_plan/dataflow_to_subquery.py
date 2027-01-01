@@ -131,6 +131,7 @@ from ehat.plan_conversion.spec_transforms import (
     CreateSelectCoalescedColumnsForLinkableSpecs,
     SelectOnlyLinkableSpecs,
 )
+from ehat.plan_conversion.sql_expression_safety import split_at_columns
 from ehat.plan_conversion.to_sql_plan.exists_match_sql import ExistsMatchSqlBuilder
 from ehat.plan_conversion.to_sql_plan.intermediate_metric_column_resolver import IntermediateMetricColumnResolver
 from ehat.plan_conversion.to_sql_plan.output_column_orderer import OutputColumnOrderer
@@ -824,7 +825,22 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                     raise SemanticManifestConfigurationError(
                         "Derived metrics are required to have an `expr` in their YAML definition."
                     )
-                metric_expr = SqlStringExpression.create(sql_expr=metric.type_params.expr)
+                source_columns = from_data_set.checked_sql_select_node.select_columns
+                split_formula = split_at_columns(
+                    metric.type_params.expr, column_names={column.column_alias for column in source_columns}
+                )
+                metric_expr = SqlStringExpression.create(
+                    sql_expr=metric.type_params.expr,
+                    used_columns=tuple(dict.fromkeys(split_formula[1::2])) or None,
+                    text_around_columns=split_formula[::2],
+                    columns=tuple(
+                        SqlColumnReferenceExpression.create(
+                            SqlColumnReference(table_alias=from_data_set_alias, column_name=column_name),
+                            should_render_table_alias=False,
+                        )
+                        for column_name in split_formula[1::2]
+                    ),
+                )
             elif metric.type == MetricType.CONVERSION:
                 conversion_type_params = metric.type_params.conversion_type_params
                 assert (

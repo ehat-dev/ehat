@@ -46,22 +46,14 @@ WITH fct_bookings_rows AS (
     addDays(filtered_mf_time_spine.metric_time__day, -14) = bookings_by_day_2.metric_time__day
 )
 
-, bookings_and_more_by_day AS (
-  SELECT
-    COALESCE(bookings_by_day.metric_time__day, bookings_2_weeks_ago_by_day.metric_time__day) AS metric_time__day
-    , MAX(bookings_by_day.bookings) AS bookings
-    , MAX(bookings_2_weeks_ago_by_day.bookings_2_weeks_ago) AS bookings_2_weeks_ago
-  FROM bookings_by_day
-  FULL OUTER JOIN
-    bookings_2_weeks_ago_by_day
-  ON
-    bookings_by_day.metric_time__day = bookings_2_weeks_ago_by_day.metric_time__day
-  GROUP BY
-    COALESCE(bookings_by_day.metric_time__day, bookings_2_weeks_ago_by_day.metric_time__day)
-)
-
 SELECT
-  metric_time__day
-  , bookings - bookings_2_weeks_ago AS bookings_growth_2_weeks
-FROM bookings_and_more_by_day
+  COALESCE(bookings_by_day.metric_time__day, bookings_2_weeks_ago_by_day.metric_time__day) AS metric_time__day
+  , MAX(bookings_by_day.bookings) - MAX(bookings_2_weeks_ago_by_day.bookings_2_weeks_ago) AS bookings_growth_2_weeks
+FROM bookings_by_day
+FULL OUTER JOIN
+  bookings_2_weeks_ago_by_day
+ON
+  bookings_by_day.metric_time__day = bookings_2_weeks_ago_by_day.metric_time__day
+GROUP BY
+  COALESCE(bookings_by_day.metric_time__day, bookings_2_weeks_ago_by_day.metric_time__day)
 SETTINGS join_use_nulls = 1
