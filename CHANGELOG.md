@@ -72,6 +72,9 @@ Column names in the generated SQL are the same as in MetricFlow, including `mf_i
 - Write a filter that all metrics share once in the `WHERE`, instead of also in a `CASE` for each metric, and don't repeat a
   date range that the calendar already has
 - Find the latest event before each conversion with one `ROW_NUMBER` instead of a `FIRST_VALUE` for every column
+- Compare a query's date range with the date column itself, e.g. `ds >= '2020-01-01' AND ds < '2020-02-01'`, instead of
+  with `DATE_TRUNC('day', ds)`, so that warehouses can skip partitions and use indexes. Snowflake, Redshift and
+  ClickHouse keep the truncation
 
 ### Fixed
 

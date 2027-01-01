@@ -17,7 +17,7 @@ WITH filtered_mf_time_spine AS (
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , SUM(1) AS __bookings
   FROM ***************************.fct_bookings
-  WHERE TIMESTAMP_TRUNC(ds, day) BETWEEN '2019-12-14' AND '2019-12-28'
+  WHERE ds >= '2019-12-14' AND ds < '2019-12-29'
   GROUP BY
     metric_time__day
 )

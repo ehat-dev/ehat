@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import datetime as dt
 import logging
 import re
 import textwrap
@@ -42,6 +43,7 @@ from ehat_semantics.sql.sql_exprs import (
     SqlWindowFunction,
     SqlWindowFunctionExpression,
 )
+from ehat_semantics.time.dateutil_adjuster import DateutilTimePeriodAdjuster
 from ehat_semantics.toolkit.string_helpers import ehat_indent
 from typing_extensions import override
 
@@ -452,7 +454,64 @@ class DefaultSqlExpressionRenderer(SqlExpressionRenderer):
             bind_parameter_set=bind_parameter_set,
         )
 
+    @property
+    def can_filter_dates_without_truncation(self) -> bool:
+        """Whether `DATE_TRUNC('day', x) >= '2020-01-01'` and `x >= '2020-01-01'` agree for every type of date column."""
+        return True
+
+    def _render_start_of_day(self, day: dt.date) -> str:
+        """Render a day to compare with a column that can be a date or a timestamp, with or without a time zone."""
+        return f"'{day.isoformat()}'"
+
+    def _render_date_range_without_truncation(self, node: SqlBetweenExpression) -> Optional[SqlExpressionRenderResult]:
+        """Compare the column itself so that warehouses can skip partitions and use indexes.
+
+        e.g. DATE_TRUNC('month', x) BETWEEN '2020-01-01' AND '2020-02-29' -> x >= '2020-01-01' AND x < '2020-03-01'
+
+        Returns None unless the range consists of whole days. A date column can't be compared with a time of day.
+        """
+        date_trunc = node.column_arg.as_date_trunc_expression
+        start_literal = node.start_expr.as_string_literal_expression
+        end_literal = node.end_expr.as_string_literal_expression
+        if (
+            not self.can_filter_dates_without_truncation
+            or date_trunc is None
+            or date_trunc.time_granularity < TimeGranularity.SECOND
+            # Other expressions can be costly or random, and would be evaluated twice.
+            or date_trunc.arg.as_column_reference_expression is None
+            or start_literal is None
+            or end_literal is None
+        ):
+            return None
+
+        self._validate_granularity_for_engine(date_trunc.time_granularity)
+        period_adjuster = DateutilTimePeriodAdjuster()
+        start = dt.datetime.fromisoformat(start_literal.literal_value)
+        last_period_end = period_adjuster.adjust_to_end_of_period(
+            date_trunc.time_granularity, dt.datetime.fromisoformat(end_literal.literal_value)
+        )
+        end = last_period_end + dt.timedelta(seconds=1)
+        if (
+            start != period_adjuster.adjust_to_start_of_period(date_trunc.time_granularity, start)
+            or start.time() != dt.time.min
+            or end.time() != dt.time.min
+        ):
+            return None
+
+        column = self.render_sql_expr(date_trunc.arg)
+        return SqlExpressionRenderResult(
+            sql=(
+                f"{column.sql} >= {self._render_start_of_day(start.date())}"
+                f" AND {column.sql} < {self._render_start_of_day(end.date())}"
+            ),
+            bind_parameter_set=column.bind_parameter_set,
+        )
+
     def visit_between_expr(self, node: SqlBetweenExpression) -> SqlExpressionRenderResult:  # noqa: D102
+        date_range = self._render_date_range_without_truncation(node)
+        if date_range is not None:
+            return date_range
+
         rendered_column_arg = self.render_sql_expr(node.column_arg)
         rendered_start_expr = self.render_sql_expr(node.start_expr)
         rendered_end_expr = self.render_sql_expr(node.end_expr)

@@ -76,6 +76,11 @@ class SqlExpressionNode(DagNode["SqlExpressionNode"], Visitable, ABC):
         return None
 
     @property
+    def as_date_trunc_expression(self) -> Optional[SqlDateTruncExpression]:
+        """If this is a date trunc expression, return self."""
+        return None
+
+    @property
     def as_window_function_expression(self) -> Optional[SqlWindowFunctionExpression]:
         """If this is a window function expression, return self."""
         return None
@@ -1680,6 +1685,10 @@ class SqlDateTruncExpression(SqlExpressionNode):
     def description(self) -> str:  # noqa: D102
         return f"DATE_TRUNC() to {self.time_granularity}"
 
+    @property
+    def as_date_trunc_expression(self) -> Optional[SqlDateTruncExpression]:  # noqa: D102
+        return self
+
     def rewrite(  # noqa: D102
         self,
         column_replacements: Optional[SqlColumnReplacements] = None,
@@ -1862,7 +1871,7 @@ class SqlBetweenExpression(SqlExpressionNode):
 
     @property
     def requires_parenthesis(self) -> bool:  # noqa: D102
-        return False
+        return True
 
     def accept(self, visitor: SqlExpressionNodeVisitor[VisitorOutputT]) -> VisitorOutputT:  # noqa: D102
         return visitor.visit_between_expr(self)

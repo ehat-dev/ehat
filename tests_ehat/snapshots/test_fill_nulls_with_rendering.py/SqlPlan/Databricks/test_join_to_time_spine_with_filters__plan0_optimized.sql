@@ -24,7 +24,7 @@ WITH filtered_mf_time_spine AS (
   WHERE (
     DATE_TRUNC('week', ds) > '2020-01-01'
   ) AND (
-    DATE_TRUNC('day', ds) BETWEEN '2020-01-03' AND '2020-01-05'
+    ds >= CAST('2020-01-03' AS TIMESTAMP) AND ds < CAST('2020-01-06' AS TIMESTAMP)
   )
   GROUP BY
     DATE_TRUNC('day', ds)

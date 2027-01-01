@@ -19,7 +19,7 @@ WITH filtered_mf_time_spine AS (
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , SUM(1) AS __bookings_fill_nulls_with_0
   FROM ***************************.fct_bookings
-  WHERE TIMESTAMP_TRUNC(ds, day) BETWEEN '2020-01-03' AND '2020-01-05'
+  WHERE ds >= '2020-01-03' AND ds < '2020-01-06'
   GROUP BY
     metric_time__day
 )
