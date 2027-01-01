@@ -52,6 +52,7 @@ semantic_model:
     - {name: customer, type: foreign, expr: customer_id}
   dimensions:
     - {name: ordered_at, type: time, type_params: {time_granularity: day}}
+    - {name: ordered_week, type: time, expr: ordered_at, type_params: {time_granularity: week}}
     - {name: shop, type: categorical}
 ---
 semantic_model:
@@ -84,6 +85,18 @@ metric:
   name: orders_placed
   type: simple
   type_params: {expr: order_id, metric_aggregation_params: {semantic_model: orders, agg: count}}
+---
+metric:
+  name: revenue_by_week
+  type: simple
+  type_params:
+    expr: amount
+    metric_aggregation_params: {semantic_model: orders, agg: sum, agg_time_dimension: ordered_week}
+---
+metric:
+  name: revenue_by_week_so_far
+  type: cumulative
+  type_params: {cumulative_type_params: {metric: {name: revenue_by_week}}}
 ---
 metric: {name: revenue_so_far, type: cumulative, type_params: {cumulative_type_params: {metric: {name: revenue}}}}
 ---
@@ -200,6 +213,7 @@ def test_total_by_shop(engine: EhatEngine) -> None:
             id="all_functions",
         ),
         pytest.param(("revenue_so_far",), ("metric_time__month", _SHOP), (), None, True, id="month"),
+        pytest.param(("revenue_by_week_so_far",), ("metric_time__week", _SHOP), (), None, True, id="week"),
         # The customer is part of the group until the days are joined.
         pytest.param(("revenue_so_far",), ("metric_time__day", _SEGMENT), (), _BOUNDS, True, id="segment_on_that_day"),
         pytest.param(
@@ -210,9 +224,17 @@ def test_total_by_shop(engine: EhatEngine) -> None:
             True,
             id="filter_on_shop_or_day",
         ),
-        # These have at most one row per day, or don't include every earlier row.
+        # These have at most one row per day, don't include every earlier row, or can have two rows per week.
         pytest.param(("revenue_so_far",), ("metric_time__day",), (), _BOUNDS, False, id="no_group"),
         pytest.param(("revenue_month_to_date",), ("metric_time__day", _SHOP), (), _BOUNDS, False, id="month_to_date"),
+        pytest.param(
+            ("revenue_by_week_so_far",),
+            ("metric_time__week", "metric_time__month", _SHOP),
+            (),
+            None,
+            False,
+            id="week_and_month",
+        ),
     ],
 )
 def test_same_rows_as_without_optimization(

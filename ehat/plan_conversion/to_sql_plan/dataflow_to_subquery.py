@@ -557,14 +557,8 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         join_desc = SqlPlanJoinBuilder.make_cumulative_metric_time_range_join_description(
             node=node, metric_data_set=range_joined_data_set, time_spine_data_set=annotated_time_spine
         )
-        # BigQuery can't partition by a FLOAT64, and the types of dimensions aren't known.
-        if node.accumulate_first and not (
-            self._sql_engine_type is SqlEngine.BIGQUERY
-            and (
-                parent_data_set.instance_set.dimension_instances
-                or parent_data_set.instance_set.group_by_metric_instances
-            )
-        ):
+        # BigQuery can't partition by a FLOAT64, and the types of the columns aren't known.
+        if node.accumulate_first and self._sql_engine_type is not SqlEngine.BIGQUERY:
             running_totals, next_time_column_name = self._accumulate_simple_metric_inputs(
                 parent_data_set, time_spec=join_spec, all_time_specs=node.queried_agg_time_dimension_specs
             )

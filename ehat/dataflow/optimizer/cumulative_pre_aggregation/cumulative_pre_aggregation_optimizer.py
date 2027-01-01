@@ -990,11 +990,17 @@ class CumulativePreAggregationOptimizer(
 
         # Rebuild JoinOverTimeRangeNode and verify preserved SCD `metric_time` spec matches the original plan.
         range_node = chain.join_over_time_range_node
+        time_specs = range_node.queried_agg_time_dimension_specs
+        # A week can be in two months, and then a group has two rows for that week. A day is always in one of each.
+        has_one_row_per_time = len(time_specs) == 1 or any(
+            spec.base_granularity_sort_key <= TimeGranularity.DAY.to_int() for spec in time_specs
+        )
         # Every earlier row counts in an all-time total, so those are added up once instead of again for each time. Without
         # groups there is only one row per time, so that isn't worth another step.
         accumulate_first = (
             range_node.window is None
             and range_node.grain_to_date is None
+            and has_one_row_per_time
             and any(spec not in replaced_agg_time_specs for spec in pre_agg_specs.linkable_specs)
         )
         post_node: DataflowPlanNode = (
