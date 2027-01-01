@@ -3,6 +3,7 @@ from __future__ import annotations
 import datetime as dt
 import logging
 from collections import OrderedDict, defaultdict
+from dataclasses import replace
 from typing import Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
 from ehat_semantics.aggregation_properties import AggregationState
@@ -11,6 +12,7 @@ from ehat_semantics.dag.sequential_id import SequentialIdGenerator
 from ehat_semantics.errors.error_classes import EhatInternalError, SemanticManifestConfigurationError
 from ehat_semantics.filters.time_constraint import TimeRangeConstraint
 from ehat_semantics.instances import (
+    DimensionInstance,
     GroupByMetricInstance,
     InstanceSet,
     InstanceSetTransform,
@@ -21,8 +23,10 @@ from ehat_semantics.instances import (
     group_instances_by_type,
 )
 from ehat_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
+from ehat_semantics.model.semantics.exists_dimension_lookup import ExistsDimension
 from ehat_semantics.naming.linkable_spec_name import DUNDER
 from ehat_semantics.specs.column_assoc import ColumnAssociation, ColumnAssociationResolver
+from ehat_semantics.specs.dimension_spec import DimensionSpec
 from ehat_semantics.specs.entity_spec import EntitySpec
 from ehat_semantics.specs.group_by_metric_spec import GroupByMetricSpec
 from ehat_semantics.specs.instance_spec import InstanceSpec
@@ -30,6 +34,7 @@ from ehat_semantics.specs.metadata_spec import MetadataSpec
 from ehat_semantics.specs.metric_spec import MetricSpec
 from ehat_semantics.specs.spec_set import InstanceSpecSet
 from ehat_semantics.specs.time_dimension_spec import TimeDimensionSpec
+from ehat_semantics.specs.where_filter.exists_match import ExistsMatch
 from ehat_semantics.specs.where_filter.where_filter_spec import WhereFilterSpec
 from ehat_semantics.sql.reserved_words import mark_name_in_filter
 from ehat_semantics.sql.sql_exprs import (
@@ -42,6 +47,7 @@ from ehat_semantics.sql.sql_exprs import (
     SqlCaseExpression,
     SqlColumnReference,
     SqlColumnReferenceExpression,
+    SqlColumnReplacements,
     SqlComparison,
     SqlComparisonExpression,
     SqlDateTruncExpression,
@@ -51,6 +57,7 @@ from ehat_semantics.sql.sql_exprs import (
     SqlFunctionExpression,
     SqlGenerateUuidExpression,
     SqlIntegerExpression,
+    SqlIsNullExpression,
     SqlLogicalExpression,
     SqlLogicalOperator,
     SqlNullExpression,
@@ -88,6 +95,7 @@ from ehat.dataflow.nodes.join_conversion_events import JoinConversionEventsNode
 from ehat.dataflow.nodes.join_over_time import JoinOverTimeRangeNode
 from ehat.dataflow.nodes.join_to_base import JoinOnEntitiesNode
 from ehat.dataflow.nodes.join_to_custom_granularity import JoinToCustomGranularityNode
+from ehat.dataflow.nodes.join_to_each import JoinToEachNode
 from ehat.dataflow.nodes.join_to_time_spine import JoinToTimeSpineNode
 from ehat.dataflow.nodes.metric_time_transform import MetricTimeDimensionTransformNode
 from ehat.dataflow.nodes.min_max import MinMaxNode
@@ -99,8 +107,9 @@ from ehat.dataflow.nodes.semi_additive_join import SemiAdditiveJoinNode
 from ehat.dataflow.nodes.where_filter import WhereFilterNode
 from ehat.dataflow.nodes.window_reaggregation_node import WindowReaggregationNode
 from ehat.dataflow.nodes.write_to_data_table import WriteToResultDataTableNode
-from ehat.dataflow.nodes.write_to_table import WriteToResultTableNode
+from ehat.dataset.convert_semantic_model import SemanticModelToDataSetConverter
 from ehat.dataset.dataset_classes import DataSet
+from ehat.dataset.exists_match_sql import ExistsMatchSqlBuilder, create_joined_column
 from ehat.dataset.sql_dataset import AnnotatedSqlDataSet, SqlDataSet
 from ehat.plan_conversion.instance_set_transforms.aggregated_simple_metric_input import (
     CreateAggregatedSimpleMetricInputsTransform,
@@ -133,8 +142,8 @@ from ehat.plan_conversion.spec_transforms import (
 from ehat.plan_conversion.to_sql_plan.intermediate_metric_column_resolver import IntermediateMetricColumnResolver
 from ehat.plan_conversion.to_sql_plan.output_column_orderer import OutputColumnOrderer
 from ehat.plan_conversion.to_sql_plan.sql_join_builder import ColumnEqualityDescription, SqlPlanJoinBuilder
+from ehat.protocols.sql_engine_features import SqlEngineFeatures
 from ehat.sql.column_alias_renamer import ColumnAliasRenamer
-from ehat.sql.sql_ctas_node import SqlCreateTableAsNode
 from ehat.sql.sql_cte_node import SqlCteNode
 from ehat.sql.sql_plan import (
     SqlSelectColumn,
@@ -144,6 +153,7 @@ from ehat.sql.sql_table_node import SqlTableNode
 from ehat_semantic_interfaces.enum_extension import assert_values_exhausted
 from ehat_semantic_interfaces.implementations.time_spine import PydanticTimeSpineCustomGranularityColumn
 from ehat_semantic_interfaces.references import (
+    EntityReference,
     MetricModelReference,
     MetricReference,
     SemanticModelElementReference,
@@ -159,6 +169,13 @@ from ehat_semantic_interfaces.type_enums import (
 from ehat_semantic_interfaces.validations.unique_valid_name import EhatReservedKeywords
 
 logger = logging.getLogger(__name__)
+
+# The functions that add up values that are already aggregated, in the order of a window.
+_AGGREGATION_TYPE_TO_WINDOW_FUNCTION = {
+    AggregationType.SUM: SqlWindowFunction.SUM,
+    AggregationType.MIN: SqlWindowFunction.MIN,
+    AggregationType.MAX: SqlWindowFunction.MAX,
+}
 
 DEFAULT_MAX_CACHED_OUTPUT_DATA_SETS = 1000
 
@@ -176,7 +193,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         output_column_orderer: Optional[OutputColumnOrderer] = None,
         _retained_output_data_set_cache: Optional[Dict[DataflowPlanNode, SqlDataSet]] = None,
         max_cached_output_data_sets: int = DEFAULT_MAX_CACHED_OUTPUT_DATA_SETS,
-        avoid_nullable_scalar_case_aggregation: bool = False,
+        engine_features: SqlEngineFeatures = SqlEngineFeatures(),
     ) -> None:
         """Initializer.
 
@@ -187,6 +204,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             output_column_orderer: Controls the order of output columns.
             _retained_output_data_set_cache: Previously pinned data sets to retain when copying the visitor.
             max_cached_output_data_sets: Maximum number of data sets in the LRU cache. Must be positive.
+            engine_features: What the engine that runs the SQL can do.
         """
         if max_cached_output_data_sets < 1:
             raise ValueError("max_cached_output_data_sets must be positive")
@@ -208,7 +226,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         self._max_cached_output_data_sets = max_cached_output_data_sets
         self._lru_output_data_set_cache = LruCache[DataflowPlanNode, SqlDataSet](max_cached_output_data_sets)
         self._output_column_orderer = output_column_orderer
-        self._avoid_nullable_scalar_case_aggregation = avoid_nullable_scalar_case_aggregation
+        self._engine_features = engine_features
 
     @property
     def column_association_resolver(self) -> ColumnAssociationResolver:  # noqa: D102
@@ -257,7 +275,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             output_column_orderer=self._output_column_orderer,
             _retained_output_data_set_cache=self._retained_output_data_set_cache,
             max_cached_output_data_sets=self._max_cached_output_data_sets,
-            avoid_nullable_scalar_case_aggregation=self._avoid_nullable_scalar_case_aggregation,
+            engine_features=self._engine_features,
         )
 
     # TODO: replace this with a dataflow plan node for cumulative metrics - SL-3324
@@ -441,6 +459,62 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             ),
         )
 
+    def _accumulate_simple_metric_inputs(
+        self, data_set: SqlDataSet, time_spec: TimeDimensionSpec, all_time_specs: Sequence[TimeDimensionSpec]
+    ) -> Tuple[SqlSelectStatementNode, str]:
+        """Return the running totals of each group, and the name of the column with the time of the group's next row.
+
+        The running totals of a row are those of its group from `time_spec` until that next time. The inputs must be
+        aggregated by time and group, and have aggregation types that can be aggregated again.
+        """
+        alias = self._next_unique_table_alias()
+        group_instances = data_set.instance_set.without_simple_metric_inputs().transform(
+            SelectElementsTransform(exclude_specs=InstanceSpecSet(time_dimension_specs=tuple(all_time_specs)))
+        )
+        group_columns = group_instances.transform(
+            CreateSelectColumnsForInstances(alias, self._column_association_resolver)
+        ).get_columns()
+        time_column = SqlSelectColumn.from_column_reference(
+            table_alias=alias, column_name=self._column_association_resolver.resolve_spec(time_spec).column_name
+        )
+        next_time_column_name = self._column_association_resolver.resolve_spec(
+            time_spec.with_window_functions((SqlWindowFunction.LEAD,))
+        ).column_name
+
+        def over_earlier_rows(function: SqlWindowFunction, column_name: str, column_alias: str) -> SqlSelectColumn:
+            return SqlSelectColumn(
+                expr=SqlWindowFunctionExpression.create(
+                    sql_function=function,
+                    sql_function_args=(SqlColumnReferenceExpression.from_column_reference(alias, column_name),),
+                    partition_by_args=tuple(column.expr for column in group_columns),
+                    order_by_args=(SqlWindowOrderByArgument(time_column.expr),),
+                ),
+                column_alias=column_alias,
+            )
+
+        running_totals = tuple(
+            over_earlier_rows(
+                _AGGREGATION_TYPE_TO_WINDOW_FUNCTION[
+                    self._manifest_object_lookup.simple_metric_name_to_input[instance.spec.element_name].agg
+                ],
+                column_name=instance.associated_column.column_name,
+                column_alias=instance.associated_column.column_name,
+            )
+            for instance in data_set.instance_set.simple_metric_input_instances
+        )
+        next_time = over_earlier_rows(SqlWindowFunction.LEAD, time_column.column_alias, next_time_column_name)
+        select_node = SqlSelectStatementNode.create(
+            description="Running Totals",
+            select_columns=(time_column, *group_columns, *running_totals, next_time),
+            from_source=data_set.checked_sql_select_node,
+            from_source_alias=alias,
+            # Rows without a time aren't in any total. Some engines would order them first.
+            where=SqlStringExpression.create(
+                sql_expr=f"{time_column.column_alias} IS NOT NULL", used_columns=(time_column.column_alias,)
+            ),
+        )
+        return select_node, next_time_column_name
+
     def visit_join_over_time_range_node(self, node: JoinOverTimeRangeNode) -> SqlDataSet:
         """Generate time range join SQL."""
         table_alias_to_instance_set: OrderedDict[str, InstanceSet] = OrderedDict()
@@ -492,6 +566,13 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         join_desc = SqlPlanJoinBuilder.make_cumulative_metric_time_range_join_description(
             node=node, metric_data_set=range_joined_data_set, time_spine_data_set=annotated_time_spine
         )
+        if node.accumulate_first and self._engine_features.can_partition_by_any_type:
+            running_totals, next_time_column_name = self._accumulate_simple_metric_inputs(
+                parent_data_set, time_spec=join_spec, all_time_specs=node.queried_agg_time_dimension_specs
+            )
+            join_desc = SqlPlanJoinBuilder.make_join_to_current_row(
+                join_desc, running_totals, next_time_column_name, time_spine_data_set=annotated_time_spine
+            )
 
         # Build select columns, replacing agg_time_dimensions from the parent node with columns from the time spine.
         table_alias_to_instance_set[time_spine_data_set_alias] = time_spine_data_set.instance_set
@@ -523,6 +604,18 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         if node.join_targets and node.join_targets[0].join_type is SqlJoinType.SEMI:
             # Existence is a filter. It preserves every left-hand column and its aggregation state.
             (target,) = node.join_targets
+            left_node = from_data_set.checked_sql_select_node
+            right_node = self.get_output_data_set(target.join_node).checked_sql_select_node
+            # A filter can use columns of both sides, so it has to stay in one piece.
+            exists_matches = self._get_exists_matches(target.existence_filters)
+            right_column_names = {column.column_alias for column in right_node.select_columns}
+            left_matches = tuple(
+                match
+                for match in exists_matches
+                if self._column_association_resolver.resolve_spec(match.row_entity).column_name
+                not in right_column_names
+            )
+            right_matches = tuple(match for match in exists_matches if match not in left_matches)
             return SqlDataSet(
                 instance_set=from_data_set.instance_set,
                 sql_select_node=SqlSelectStatementNode.create(
@@ -532,14 +625,17 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                             from_data_set_alias, self._intermediate_column_resolver(from_data_set.instance_set)
                         )
                     ).get_columns(),
-                    from_source=from_data_set.checked_sql_select_node,
+                    from_source=self._add_match_columns(left_node, left_matches),
                     from_source_alias=from_data_set_alias,
                     join_descs=(
                         SqlJoinDescription(
-                            right_source=self.get_output_data_set(target.join_node).checked_sql_select_node,
+                            right_source=self._add_match_columns(right_node, right_matches),
                             right_source_alias=self._next_unique_table_alias(),
                             join_type=target.join_type,
-                            on_condition=self._render_where_constraint_expr(target.existence_filters),
+                            on_condition=self._render_where_constraint_expr(
+                                target.existence_filters,
+                                exists_column_names=tuple(match.column_name for match in exists_matches),
+                            ),
                         ),
                     ),
                 ),
@@ -568,21 +664,90 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         output_instance_set = from_data_set_output_instance_set
         select_columns: Tuple[SqlSelectColumn, ...] = ()
         sql_join_descs: List[SqlJoinDescription] = []
+        # After a FULL OUTER JOIN, a row can be missing on the left side, and then the joined table has its ID. Maps the
+        # column of an ID to all columns that can have it, e.g. `notes.order` to `notes.order` and `orders.order`.
+        left_column_to_equal_columns: Dict[SqlColumnReference, List[SqlExpressionNode]] = {}
+        entities_with_unmatched_partition: Set[Optional[EntityReference]] = set()
+        semantic_models = self._semantic_model_lookup.model_reference_to_model
         # A table with a validity window has no values for rows without a valid match, so other tables come first. That way,
         # they provide the names that both have, like a partition column.
-        for join_description in sorted(node.join_targets, key=lambda target: target.validity_window is not None):
+        # In a FULL OUTER JOIN, the metric of a filter comes last. Its ID can be in any of the other tables, in several rows if
+        # they have partitions, and each of those needs the value. e.g. for two titles of a page, from different days.
+        # Only the calendar is joined after it, as the rows that are only in the metric's table need the dates too.
+        has_metric_in_full_join = any(
+            target.join_type is SqlJoinType.FULL_OUTER and target.is_metric for target in node.join_targets
+        )
+        for join_description in sorted(
+            node.join_targets,
+            key=lambda target: (
+                has_metric_in_full_join and target.join_type is SqlJoinType.CROSS_JOIN,
+                has_metric_in_full_join and target.is_metric,
+                target.validity_window is not None,
+            ),
+        ):
             join_on_entity = join_description.join_on_entity
             right_node_to_join = join_description.join_node
             right_data_set: SqlDataSet = self.get_output_data_set(right_node_to_join)
             right_data_set_alias = self._next_unique_table_alias()
 
             # Build join description.
+            annotated_left_data_set = AnnotatedSqlDataSet(data_set=from_data_set, alias=from_data_set_alias)
+            annotated_right_data_set = AnnotatedSqlDataSet(data_set=right_data_set, alias=right_data_set_alias)
             sql_join_desc = SqlPlanJoinBuilder.make_base_output_join_description(
-                left_data_set=AnnotatedSqlDataSet(data_set=from_data_set, alias=from_data_set_alias),
-                right_data_set=AnnotatedSqlDataSet(data_set=right_data_set, alias=right_data_set_alias),
+                left_data_set=annotated_left_data_set,
+                right_data_set=annotated_right_data_set,
                 join_description=join_description,
             )
+            # If the left table doesn't have a partition of the joined table, e.g. a date, the join isn't on that partition.
+            # The values of a metric are for all dates.
+            partition_join_count = len(join_description.join_on_partition_dimensions) + len(
+                join_description.join_on_partition_time_dimensions
+            )
+            has_unmatched_partition = not right_data_set.instance_set.group_by_metric_instances and any(
+                len(semantic_models[instance.origin_semantic_model_reference.semantic_model_reference].partitions)
+                > partition_join_count
+                for instance in right_data_set.instance_set.entity_instances
+            )
+            # Two such tables can have different dates for the same ID, so their rows stay separate.
+            can_mix_partitions = has_unmatched_partition and join_on_entity in entities_with_unmatched_partition
+            if has_unmatched_partition:
+                entities_with_unmatched_partition.add(join_on_entity)
+            # Without this, a row that's in two joined tables but not in the left one would be repeated.
+            if left_column_to_equal_columns and sql_join_desc.on_condition is not None and not can_mix_partitions:
+                sql_join_desc = replace(
+                    sql_join_desc,
+                    on_condition=sql_join_desc.on_condition.rewrite(
+                        self._coalesce_equal_columns(left_column_to_equal_columns)
+                    ),
+                )
             sql_join_descs.append(sql_join_desc)
+            if join_description.join_type is SqlJoinType.FULL_OUTER:
+                for equal_columns in SqlPlanJoinBuilder.find_equal_columns(
+                    left_data_set=annotated_left_data_set,
+                    right_data_set=annotated_right_data_set,
+                    join_description=join_description,
+                ):
+                    # The left table can have the ID under two names, e.g. `order` and `note__order`.
+                    left_entity_instances = from_data_set.instance_set.entity_instances
+                    joined_entities = {
+                        instance.defined_from
+                        for instance in left_entity_instances
+                        if instance.associated_column.column_name == equal_columns.left_column_alias
+                    }
+                    left_column_names = (equal_columns.left_column_alias,) + tuple(
+                        instance.associated_column.column_name
+                        for instance in left_entity_instances
+                        if instance.defined_from in joined_entities
+                    )
+                    for left_column_name in dict.fromkeys(left_column_names):
+                        left_column = SqlColumnReference(from_data_set_alias, left_column_name)
+                        left_column_to_equal_columns.setdefault(
+                            left_column, [SqlColumnReferenceExpression.create(left_column)]
+                        ).append(
+                            SqlColumnReferenceExpression.from_column_reference(
+                                table_alias=right_data_set_alias, column_name=equal_columns.right_column_alias
+                            )
+                        )
 
             if join_on_entity:
                 # Remove any instances that already have the join_on_entity as the leading link. This will prevent a duplicate
@@ -595,18 +760,31 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 # required to reach the spec. If the "country" dimension was joined and "user_id" is the join_on_entity,
                 # then the joined data set should have the "user__country" dimension.
                 new_instances: Tuple[MdoInstance, ...] = ()
+                group_by_metric_specs = right_instance_set_filtered.spec_set.group_by_metric_specs
+                exists_dimensions = self._get_exists_dimensions(right_data_set.instance_set)
                 for original_instance in right_instance_set_filtered.linkable_instances:
                     new_instance = original_instance.with_entity_prefix(
                         join_on_entity, column_association_resolver=self._column_association_resolver
                     )
                     # Build new select column using the old column name as the expr and the new column name as the alias.
-                    select_column = SqlSelectColumn(
-                        expr=SqlColumnReferenceExpression.from_column_reference(
-                            table_alias=right_data_set_alias,
-                            column_name=original_instance.associated_column.column_name,
-                        ),
+                    select_column = create_joined_column(
+                        right_data_set_alias,
+                        original_instance.associated_column.column_name,
                         column_alias=new_instance.associated_column.column_name,
+                        exists_dimension=exists_dimensions.get(original_instance.spec),
                     )
+                    if original_instance.spec in group_by_metric_specs:
+                        (left_entity_column,) = from_data_set.column_associations_for_entity(join_on_entity)
+                        select_column = replace(
+                            select_column,
+                            expr=self._fill_metric_without_rows(
+                                metric_expr=select_column.expr,
+                                metric_reference=MetricReference(original_instance.spec.element_name),
+                                entity_expr=SqlColumnReferenceExpression.from_column_reference(
+                                    table_alias=from_data_set_alias, column_name=left_entity_column.column_name
+                                ),
+                            ),
+                        )
                     new_instances += (new_instance,)
                     select_columns += (select_column,)
                 right_instance_set_after_join = group_instances_by_type(new_instances)
@@ -621,10 +799,25 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             }
             output_instance_set = group_instances_by_type(tuple(spec_to_instance.values()))
 
+        # In queries without metrics, the left side can have no row too. e.g. for a customer without an order.
+        if any(join_target.join_type is SqlJoinType.FULL_OUTER for join_target in node.join_targets):
+            for spec, exists_dimension in self._get_exists_dimensions(from_data_set.instance_set).items():
+                column_name = self._column_association_resolver.resolve_spec(spec).column_name
+                select_columns += (
+                    create_joined_column(from_data_set_alias, column_name, column_name, exists_dimension),
+                )
+
         select_columns += create_simple_select_columns_for_instance_sets(
             column_resolver=self._column_association_resolver,
             table_alias_to_instance_set=instances_to_build_simple_select_columns_for,
         )
+        if left_column_to_equal_columns:
+            # Also in the value of a metric that depends on the ID. See `_fill_metric_without_rows`.
+            id_replacements = self._coalesce_equal_columns(left_column_to_equal_columns)
+            select_columns = tuple(
+                SqlSelectColumn(expr=column.expr.rewrite(id_replacements), column_alias=column.column_alias)
+                for column in select_columns
+            )
         # Multiple tables can provide the same name. Use the first one, as columns from joined tables come before those from
         # the left table. e.g. when joining `accounts` to `riders`, `account__country` is the country in `accounts`, even if
         # `riders` has the `account` entity and a `country` dimension as well.
@@ -641,6 +834,42 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 from_source_alias=from_data_set_alias,
                 join_descs=tuple(sql_join_descs),
             ),
+        )
+
+    def _fill_metric_without_rows(
+        self, metric_expr: SqlExpressionNode, metric_reference: MetricReference, entity_expr: SqlExpressionNode
+    ) -> SqlExpressionNode:
+        """Return the metric's value for an entity, including for an entity that the metric has no rows for.
+
+        e.g. the number of tags is 0 for an order without tags. It's still NULL in a row without an order, as the metric
+        isn't about any entity then.
+        """
+        value_without_rows = self._metric_lookup.get_value_without_rows(metric_reference)
+        if value_without_rows is None:
+            return metric_expr
+        return SqlAggregateFunctionExpression.create(
+            sql_function=SqlFunction.COALESCE,
+            sql_function_args=[
+                metric_expr,
+                SqlCaseExpression.create(
+                    when_to_then_exprs={SqlIsNullExpression.create(entity_expr): SqlNullExpression.create()},
+                    else_expr=SqlIntegerExpression.create(value_without_rows),
+                ),
+            ],
+        )
+
+    @staticmethod
+    def _coalesce_equal_columns(
+        column_to_equal_columns: Mapping[SqlColumnReference, Sequence[SqlExpressionNode]],
+    ) -> SqlColumnReplacements:
+        """Replace each column with the first of its equal columns that has a value."""
+        return SqlColumnReplacements(
+            {
+                column: SqlAggregateFunctionExpression.create(
+                    sql_function=SqlFunction.COALESCE, sql_function_args=equal_columns
+                )
+                for column, equal_columns in column_to_equal_columns.items()
+            }
         )
 
     def visit_aggregate_simple_metric_inputs_node(self, node: AggregateSimpleMetricInputsNode) -> SqlDataSet:
@@ -1151,7 +1380,8 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 input_column_alias_to_intermediate_column_alias[select_col.column_alias] = select_col.column_alias
                 used_intermediate_aliases[select_col.column_alias] = select_col.column_alias
 
-        if self._avoid_nullable_scalar_case_aggregation and len(node.group_by_specs.linkable_specs) == 0:
+        # Keep the filter in a subquery, since `CASE WHEN ... END` makes the column nullable, and the SUM of no rows NULL.
+        if not self._engine_features.empty_sum_is_null and len(node.group_by_specs.linkable_specs) == 0:
             return self._visit_scalar_conditional_metrics_via_cross_join(
                 node=node,
                 input_dataset=input_dataset,
@@ -1350,30 +1580,6 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             ),
         )
 
-    def visit_write_to_result_table_node(self, node: WriteToResultTableNode) -> SqlDataSet:  # noqa: D102
-        input_data_set: SqlDataSet = self.get_output_data_set(node.parent_node)
-        input_data_set_alias = self._next_unique_table_alias()
-
-        transform_result = input_data_set.instance_set.transform(
-            CreateSelectColumnsForInstances(
-                table_alias=input_data_set_alias,
-                column_resolver=self._column_association_resolver,
-            )
-        )
-
-        return SqlDataSet(
-            instance_set=input_data_set.instance_set,
-            sql_node=SqlCreateTableAsNode.create(
-                sql_table=node.output_sql_table,
-                parent_node=SqlSelectStatementNode.create(
-                    description=node.description,
-                    select_columns=transform_result.get_columns(self._output_column_orderer),
-                    from_source=input_data_set.checked_sql_select_node,
-                    from_source_alias=input_data_set_alias,
-                ),
-            ),
-        )
-
     def visit_selector_node(self, node: SelectorNode) -> SqlDataSet:
         """Generates the query that realizes the behavior of SelectorNode."""
         from_data_set: SqlDataSet = self.get_output_data_set(node.parent_node)
@@ -1419,9 +1625,11 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             description="Constrain Output with WHERE",
             inner_query_alias=inner_query_alias,
         )
+        row_filters, exists_filters = self._split_filters(node.filter_specs)
         outer_select_node = outer_select_node.with_where_clause(
-            self._render_where_constraint_expr(node.filter_specs, inner_query_alias)
+            self._render_where_constraint_expr(row_filters, inner_query_alias)
         )
+        outer_select_node = self._apply_exists_filters(outer_select_node, exists_filters)
         return SqlDataSet(
             instance_set=output_instance_set,
             sql_select_node=column_alias_renamer.rename(
@@ -1430,12 +1638,79 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             ),
         )
 
+    @staticmethod
+    def _split_filters(
+        filter_specs: Sequence[WhereFilterSpec],
+    ) -> Tuple[Sequence[WhereFilterSpec], Sequence[WhereFilterSpec]]:
+        """Split into filters that only need the columns of a row, and filters with an `EXISTS`."""
+        return (
+            tuple(filter_spec for filter_spec in filter_specs if len(filter_spec.exists_matches) == 0),
+            tuple(filter_spec for filter_spec in filter_specs if len(filter_spec.exists_matches) > 0),
+        )
+
+    def _get_exists_dimensions(self, instance_set: InstanceSet) -> Mapping[DimensionSpec, ExistsDimension]:
+        """Return the definitions of the dimensions with an `EXISTS` in the `expr`."""
+        lookup = self._semantic_manifest_lookup.exists_dimension_lookup
+        return {
+            instance.spec: exists_dimension
+            for instance in instance_set.dimension_instances
+            for reference in instance.defined_from
+            if (exists_dimension := lookup.get(reference.semantic_model_reference, reference.element_name)) is not None
+        }
+
+    @staticmethod
+    def _get_exists_matches(filter_specs: Sequence[WhereFilterSpec]) -> Sequence[ExistsMatch]:
+        return tuple(dict.fromkeys(match for filter_spec in filter_specs for match in filter_spec.exists_matches))
+
+    def _add_match_columns(
+        self, select_node: SqlSelectStatementNode, exists_matches: Sequence[ExistsMatch]
+    ) -> SqlSelectStatementNode:
+        if len(exists_matches) == 0:
+            return select_node
+        return self._create_exists_match_sql_builder().add_match_columns(select_node, exists_matches)
+
+    def _create_exists_match_sql_builder(self) -> ExistsMatchSqlBuilder:
+        return ExistsMatchSqlBuilder(
+            column_association_resolver=self._column_association_resolver,
+            semantic_manifest_lookup=self._semantic_manifest_lookup,
+            data_set_converter=SemanticModelToDataSetConverter(
+                self._column_association_resolver, self._semantic_manifest_lookup
+            ),
+        )
+
+    def _apply_exists_filters(
+        self, select_node: SqlSelectStatementNode, filter_specs: Sequence[WhereFilterSpec]
+    ) -> SqlSelectStatementNode:
+        """Apply filters with an `EXISTS`. See `ExistsMatchSqlBuilder` for an example."""
+        exists_matches = self._get_exists_matches(filter_specs)
+        if len(exists_matches) == 0:
+            return select_node
+
+        source_node = self._add_match_columns(select_node, exists_matches)
+        source_alias = self._next_unique_table_alias()
+        return SqlSelectStatementNode.create(
+            description="Constrain Output with EXISTS",
+            select_columns=tuple(
+                SqlSelectColumn(expr=column.reference_from(source_alias), column_alias=column.column_alias)
+                for column in select_node.select_columns
+            ),
+            from_source=source_node,
+            from_source_alias=source_alias,
+            where=self._render_where_constraint_expr(
+                filter_specs, exists_column_names=tuple(match.column_name for match in exists_matches)
+            ),
+        )
+
     def _render_where_constraint_expr(
-        self, filter_specs: Sequence[WhereFilterSpec], source_alias: Optional[str] = None
+        self,
+        filter_specs: Sequence[WhereFilterSpec],
+        source_alias: Optional[str] = None,
+        exists_column_names: Sequence[str] = (),
     ) -> Optional[SqlExpressionNode]:
         """Build SqlStringExpression from WhereFilterSpec.
 
         `source_alias` is the source with all of the columns in the filters, or `None` if there are several sources.
+        If a filter has an `EXISTS`, the source of the query needs the column for it. See `ExistsMatchSqlBuilder`.
         """
         filter_key_to_string_expression: dict[tuple[str, tuple[tuple[str, object], ...]], SqlStringExpression] = {}
         for filter_spec in filter_specs:
@@ -1445,6 +1720,11 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
 
             if filter_key in filter_key_to_string_expression:
                 continue
+
+            filter_exists_column_names = tuple(match.column_name for match in filter_spec.exists_matches)
+            assert set(filter_exists_column_names).issubset(
+                exists_column_names
+            ), "The source has no column for an EXISTS"
 
             instance_spec_set = filter_spec.instance_spec_set
             column_associations_in_where_sql = CreateColumnAssociations(
@@ -1458,7 +1738,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             columns_are_known = source_alias is not None and set(split_sql[1::2]) == set(sql_name_to_column)
             filter_key_to_string_expression[filter_key] = SqlStringExpression.create(
                 sql_expr=filter_spec.where_sql,
-                used_columns=used_columns,
+                used_columns=used_columns + filter_exists_column_names,
                 text_around_columns=split_sql[::2] if columns_are_known else (),
                 columns=tuple(
                     SqlColumnReferenceExpression.create(
@@ -2104,6 +2384,32 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             ),
         )
 
+    def visit_join_to_each_node(self, node: JoinToEachNode) -> SqlDataSet:
+        """Joins the groups of an `EACH(...)`. See `ExistsMatchSqlBuilder.add_each_columns` for an example."""
+        parent_data_set = self.get_output_data_set(node.parent_node)
+        name_to_field = {field.name: field for field in node.each.rows.fields}
+        each_instances = tuple(
+            DimensionInstance(
+                associated_columns=(self._column_association_resolver.resolve_spec(spec),),
+                defined_from=(
+                    SemanticModelElementReference(
+                        semantic_model_name=name_to_field[field_name].model_reference.semantic_model_name,
+                        element_name=name_to_field[field_name].element_name,
+                    ),
+                ),
+                spec=spec,
+            )
+            for spec, field_name in zip(node.each.specs, node.each.field_names, strict=True)
+        )
+        return SqlDataSet(
+            instance_set=InstanceSet.merge(
+                [parent_data_set.instance_set, InstanceSet(dimension_instances=each_instances)]
+            ),
+            sql_select_node=self._create_exists_match_sql_builder().add_each_columns(
+                parent_data_set.checked_sql_select_node, node.each
+            ),
+        )
+
     def visit_min_max_node(self, node: MinMaxNode) -> SqlDataSet:  # noqa: D102
         parent_data_set = self.get_output_data_set(node.parent_node)
         parent_table_alias = self._next_unique_table_alias()
@@ -2437,31 +2743,20 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         )
 
         resolver = self._intermediate_column_resolver(output_instance_set)
-        # Can't include window function in a group by, so we use a subquery and apply group by in the outer query.
-        subquery_select_columns = output_instance_set.transform(
+        select_columns = output_instance_set.transform(
             SelectElementsTransform(exclude_specs=InstanceSpecSet(metric_specs=(metric_instance.spec,)))
         ).transform(CreateSelectColumnsForInstances(parent_data_set_alias, resolver)).get_columns() + (
             metric_select_column,
         )
-        subquery = SqlSelectStatementNode.create(
-            description="Window Function for Metric Re-aggregation",
-            select_columns=subquery_select_columns,
-            from_source=from_data_set.checked_sql_select_node,
-            from_source_alias=parent_data_set_alias,
-        )
-        subquery_alias = self._next_unique_table_alias()
-
-        outer_query_select_columns = output_instance_set.transform(
-            CreateSelectColumnsForInstances(subquery_alias, resolver)
-        ).get_columns()
         return SqlDataSet(
             instance_set=output_instance_set,
             sql_select_node=SqlSelectStatementNode.create(
-                description="Re-aggregate Metric via Group By",
-                select_columns=outer_query_select_columns,
-                from_source=subquery,
-                from_source_alias=subquery_alias,
-                group_bys=outer_query_select_columns,
+                description="Window Function for Metric Re-aggregation",
+                select_columns=select_columns,
+                from_source=from_data_set.checked_sql_select_node,
+                from_source_alias=parent_data_set_alias,
+                # Each row of a period has the same value.
+                distinct=True,
             ),
         )
 

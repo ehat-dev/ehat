@@ -135,16 +135,12 @@ class SqlPlanJoinBuilder:
         )
 
     @staticmethod
-    def make_base_output_join_description(
+    def find_equal_columns(
         left_data_set: AnnotatedSqlDataSet,
         right_data_set: AnnotatedSqlDataSet,
         join_description: JoinDescription,
-    ) -> SqlJoinDescription:
-        """Make a join description to link two base output DataSets by matching entities.
-
-        In addition to the entity equality condition, this will ensure datasets are joined on all partition
-        columns and account for validity windows, if those are defined in one of the datasets.
-        """
+    ) -> Sequence[ColumnEqualityDescription]:
+        """Return the columns of the entity and the partitions that two base output DataSets are joined on."""
         join_on_entity = join_description.join_on_entity
 
         column_equality_descriptions = []
@@ -202,6 +198,19 @@ class SqlPlanJoinBuilder:
                 )
             )
 
+        return column_equality_descriptions
+
+    @staticmethod
+    def make_base_output_join_description(
+        left_data_set: AnnotatedSqlDataSet,
+        right_data_set: AnnotatedSqlDataSet,
+        join_description: JoinDescription,
+    ) -> SqlJoinDescription:
+        """Make a join description to link two base output DataSets by matching entities.
+
+        In addition to the entity equality condition, this will ensure datasets are joined on all partition
+        columns and account for validity windows, if those are defined in one of the datasets.
+        """
         validity_conditions = SqlPlanJoinBuilder._make_validity_window_on_conditions(
             left_data_set=left_data_set, right_data_set=right_data_set, join_description=join_description
         )
@@ -210,7 +219,9 @@ class SqlPlanJoinBuilder:
             right_source_node=right_data_set.data_set.checked_sql_select_node,
             left_source_alias=left_data_set.alias,
             right_source_alias=right_data_set.alias,
-            column_equality_descriptions=column_equality_descriptions,
+            column_equality_descriptions=SqlPlanJoinBuilder.find_equal_columns(
+                left_data_set=left_data_set, right_data_set=right_data_set, join_description=join_description
+            ),
             join_type=join_description.join_type,
             additional_on_conditions=validity_conditions,
         )
@@ -537,6 +548,40 @@ class SqlPlanJoinBuilder:
             right_source_alias=metric_data_set.alias,
             on_condition=cumulative_join_condition,
             join_type=SqlJoinType.INNER,
+        )
+
+    @staticmethod
+    def make_join_to_current_row(
+        join_to_earlier_rows: SqlJoinDescription,
+        right_source: SqlSelectStatementNode,
+        next_time_column_name: str,
+        time_spine_data_set: AnnotatedSqlDataSet,
+    ) -> SqlJoinDescription:
+        """Change a join to all earlier rows into a join to the last one of them, i.e. the next one is later."""
+        next_time = SqlColumnReferenceExpression.from_column_reference(
+            table_alias=join_to_earlier_rows.right_source_alias, column_name=next_time_column_name
+        )
+        time_spine_time = SqlColumnReferenceExpression.from_column_reference(
+            table_alias=time_spine_data_set.alias, column_name=time_spine_data_set.metric_time_column_name
+        )
+        assert join_to_earlier_rows.on_condition is not None
+        return SqlJoinDescription(
+            right_source=right_source,
+            right_source_alias=join_to_earlier_rows.right_source_alias,
+            join_type=join_to_earlier_rows.join_type,
+            on_condition=SqlLogicalExpression.create(
+                operator=SqlLogicalOperator.AND,
+                args=(
+                    join_to_earlier_rows.on_condition,
+                    SqlLogicalExpression.create(
+                        operator=SqlLogicalOperator.OR,
+                        args=(
+                            SqlComparisonExpression.create(next_time, SqlComparison.GREATER_THAN, time_spine_time),
+                            SqlIsNullExpression.create(next_time),
+                        ),
+                    ),
+                ),
+            ),
         )
 
     @staticmethod

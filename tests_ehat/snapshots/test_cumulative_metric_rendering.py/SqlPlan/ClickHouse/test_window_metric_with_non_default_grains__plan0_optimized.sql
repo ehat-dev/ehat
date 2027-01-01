@@ -65,27 +65,15 @@ WITH fct_bookings_rows AS (
     )
 )
 
-, every_two_days_bookers_fill_nulls_with_0_by_week_and_more AS (
-  SELECT
-    metric_time__week
-    , booking__ds__month
-    , FIRST_VALUE(COALESCE(__bookers_fill_nulls_with_0_join_to_timespine, 0)) OVER (
-      PARTITION BY
-        metric_time__week
-        , booking__ds__month
-      ORDER BY metric_time__day
-      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-    ) AS every_two_days_bookers_fill_nulls_with_0
-  FROM bookers_fill_nulls_with_0_join_to_timespine_by_day_and_mor
-)
-
-SELECT
+SELECT DISTINCT
   metric_time__week
   , booking__ds__month
-  , every_two_days_bookers_fill_nulls_with_0
-FROM every_two_days_bookers_fill_nulls_with_0_by_week_and_more
-GROUP BY
-  metric_time__week
-  , booking__ds__month
-  , every_two_days_bookers_fill_nulls_with_0
+  , FIRST_VALUE(COALESCE(__bookers_fill_nulls_with_0_join_to_timespine, 0)) OVER (
+    PARTITION BY
+      metric_time__week
+      , booking__ds__month
+    ORDER BY metric_time__day
+    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+  ) AS every_two_days_bookers_fill_nulls_with_0
+FROM bookers_fill_nulls_with_0_join_to_timespine_by_day_and_mor
 SETTINGS join_use_nulls = 1
