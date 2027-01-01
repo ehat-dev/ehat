@@ -123,7 +123,13 @@ _TWO_CONDITIONS = "EACH(listing__views.source WHERE a = 1); EACH(listing__views.
         ("EXISTS(listing__views)", None, "In a group-by, write EACH(listing__views"),
         ("EACH(listing__views.source)", "EACH(listing__views)", "Can't read EACH(listing__views)"),
         ("EACH(listing__views.source); EACH(listing__views.country)", "EACH(listing__views.country)", None),
-        (_TWO_CONDITIONS, "EACH(listing__views.source WHERE a=2)", None),
+        (_TWO_CONDITIONS, "EACH(listing__views.source WHERE a = 2)", None),
+        (_TWO_CONDITIONS, "EACH(listing__views.source WHERE a=2)", "only differ in spaces, or in upper and lower case"),
+        (
+            "EACH(listing__views.source WHERE a = 1); EACH(listing__views.country WHERE A = 1); EACH(listing__views.id)",
+            "EACH(listing__views.source WHERE a = 1)",
+            "only differ in spaces, or in upper and lower case",
+        ),
         (_TWO_CONDITIONS, "EACH(listing__views.source)", "in the order-by isn't clear. Write one of: EACH(listing"),
     ),
 )

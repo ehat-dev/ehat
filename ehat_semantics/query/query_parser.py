@@ -263,9 +263,7 @@ class EhatQueryParser:
                                 spec_pattern=self._where_filter_pattern_factory.create_for_dimension_call_parameter_set(
                                     DimensionCallParameterSet(
                                         entity_path=(),
-                                        dimension_reference=DimensionReference(
-                                            each_column_names[group_by_each_call.comparison_key]
-                                        ),
+                                        dimension_reference=DimensionReference(each_column_names[group_by_each_call]),
                                     )
                                 ),
                                 each_call=each_call,
@@ -610,16 +608,19 @@ class EhatQueryParser:
             manifest_lookup=self._manifest_lookup, where_filter_pattern_factory=self._where_filter_pattern_factory
         )
 
+        group_by_each_calls = tuple(
+            group_by_input.each_call
+            for group_by_input in resolver_inputs_for_group_by_items
+            if group_by_input.each_call is not None
+        )
+        try:
+            EachCallParameterSet.check_conditions(group_by_each_calls)
+        except InvalidExistsException as e:
+            raise InvalidQueryException(str(e)) from e
+
         resolver_inputs_for_order_by: List[ResolverInputForOrderByItem] = []
         resolver_inputs_for_order_by.extend(
-            self._parse_order_by_names(
-                order_by_names=order_by_names,
-                group_by_each_calls=tuple(
-                    group_by_input.each_call
-                    for group_by_input in resolver_inputs_for_group_by_items
-                    if group_by_input.each_call is not None
-                ),
-            )
+            self._parse_order_by_names(order_by_names=order_by_names, group_by_each_calls=group_by_each_calls)
         )
         resolver_inputs_for_order_by.extend(self._parse_order_by(order_by=order_by))
 

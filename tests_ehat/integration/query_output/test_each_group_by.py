@@ -321,10 +321,10 @@ def _create_manifest_yaml() -> str:
                 *((None, 1, 160), (None, None, 80)),
             ),
         ),
-        # The same condition, as the name of a type can have upper or lower case.
+        # The same condition
         (
             ("revenue",),
-            ("EACH(order__tags.tag_name WHERE weight::INT > 0)", "EACH(order__tags.weight WHERE weight::int > 0)"),
+            ("EACH(order__tags.tag_name WHERE weight::INT > 0)", "EACH(order__tags.weight WHERE weight::INT > 0)"),
             (),
             (
                 *(("gift", 1, 30), ("gift", 3, 10), ("gift", 5, 10), ("sale", 1, 40), ("sale", 5, 20)),
@@ -343,7 +343,7 @@ def _create_manifest_yaml() -> str:
             ("revenue",),
             (
                 "EACH(order__tags.weight WHERE weight = 3 OR weight = 5)",
-                "each(order__tags.tag_name where Weight=3 or weight=5)",
+                "each(order__tags.tag_name where weight = 3 OR weight = 5)",
             ),
             (),
             ((3, "gift", 10), (5, "gift", 10), (5, "sale", 20), (None, None, 280)),
@@ -655,7 +655,7 @@ def test_filled_dates(engine: EhatEngine, it_helpers: IntegrationTestHelpers) ->
         # The condition is optional if it's clear.
         ((_HEAVY_TAG,), (f"-{_TAG}",), 1, (("sale", 20),)),
         ((_HEAVY_TAG,), (f"-{_HEAVY_TAG}",), 1, (("sale", 20),)),
-        ((_HEAVY_TAG,), ("-EACH(order__tags.tag_name where Weight>2)",), 1, (("sale", 20),)),
+        ((_HEAVY_TAG,), ("-each( Order__Tags.tag_name where weight > 2 )",), 1, (("sale", 20),)),
         ((_HEAVY_TAG, _CATEGORY), (f"-{_TAG}", _CATEGORY), 2, (("sale", "office", 20), ("sale", "toys", 20))),
         ((_TAG, _WEIGHT), (f"-{_WEIGHT}", _TAG), 2, (("gift", 5, 10), ("sale", 5, 20))),
         # The same field with two conditions. Without a condition, it's the one that has none.
@@ -748,7 +748,29 @@ _ONE_FORM = "Write EACH\\(order__tags.tag_name\\)"
         (("revenue",), ("EXISTS(order__tags WHERE weight > 2)",), "In a group-by, write EACH\\(order__tags"),
         # As for other group-bys that are listed twice.
         (("revenue",), (_TAG, _TAG), "duplicate output column(.|\n)*each_order__tags__tag_name"),
-        (("revenue",), (_HEAVY_TAG, "EACH(order__tags.tag_name WHERE Weight>2)"), "duplicate output column"),
+        (("revenue",), (_HEAVY_TAG, _HEAVY_TAG), "duplicate output column"),
+        # It isn't clear if both are about the same tag.
+        *(
+            (
+                ("revenue",),
+                (f"EACH(order__tags.tag_name WHERE {condition})", f"EACH(order__tags.weight WHERE {other_condition})"),
+                "only differ in spaces, or in upper and lower case",
+            )
+            for condition, other_condition in (
+                ("weight::INT > 0", "weight::int > 0"),
+                ("weight > 1.E-3", "weight > 1.e-3"),
+                ("weight > 0. AND weight < 6", "weight > 0. and weight < 6"),
+                ("NET.HOST(tag_name) = 'x'", "net.host(tag_name) = 'x'"),
+            )
+        ),
+        (
+            ("tag_count",),
+            (
+                "EACH(tag__order__customer__visits.page WHERE page <> 'x')",
+                "EACH(order__customer__visits.device WHERE page<>'x')",
+            ),
+            "only differ in spaces, or in upper and lower case",
+        ),
         # Each of them is checked.
         (
             ("revenue",),
@@ -815,6 +837,18 @@ def test_unclear_order_by(engine: EhatEngine) -> None:
         engine.explain(
             EhatQueryRequest.create(
                 metric_names=("revenue",), group_by_names=(_HEAVY_TAG, light_tag), order_by_names=(f"-{_TAG}",)
+            )
+        )
+
+
+def test_almost_the_same_condition_in_order_by(engine: EhatEngine) -> None:
+    """The message has both, so it's clear what to write."""
+    order_by_name = "EACH(order__tags.tag_name WHERE Weight>2)"
+    message = re.escape(f"The conditions in {_HEAVY_TAG} and {order_by_name} only differ in spaces")
+    with pytest.raises(InvalidQueryException, match=message):
+        engine.explain(
+            EhatQueryRequest.create(
+                metric_names=("revenue",), group_by_names=(_HEAVY_TAG,), order_by_names=(f"-{order_by_name}",)
             )
         )
 

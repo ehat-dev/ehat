@@ -5,6 +5,7 @@ import traceback
 from dataclasses import dataclass
 from typing import Generic, List, Optional, Sequence, Set
 
+from ehat_semantic_interfaces.call_parameter_sets import EachCallParameterSet
 from ehat_semantic_interfaces.naming.keywords import METRIC_TIME_ELEMENT_NAME
 from ehat_semantic_interfaces.parsing.text_input.ti_description import (
     ObjectBuilderItemDescription,
@@ -54,11 +55,15 @@ class SavedQueryRule(SemanticManifestValidationRule[SemanticManifestT], Generic[
         valid_group_by_element_names: Set[str], saved_query: SavedQuery, custom_granularity_names: Sequence[str]
     ) -> Sequence[ValidationIssue]:
         issues: List[ValidationIssue] = []
+        each_calls: List[EachCallParameterSet] = []
 
         for group_by_item in saved_query.query_params.group_by:
             try:
                 # e.g. `EACH(order__tags.tag_name)`. The names in it are checked when the query is parsed for a manifest.
-                if parse_each(group_by_item) is not None:
+                each_call = parse_each(group_by_item)
+                if each_call is not None:
+                    EachCallParameterSet.check_conditions((*each_calls, each_call))
+                    each_calls.append(each_call)
                     continue
                 parameter_sets = JinjaObjectParser.parse_call_parameter_sets(
                     where_sql_template="{{" + group_by_item + "}}",

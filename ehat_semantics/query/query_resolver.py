@@ -301,7 +301,7 @@ class EhatQueryResolver:
             if each_call is not None:
                 each_resolution = EachResolver(self._manifest_lookup, resolution_dag).resolve(
                     call=each_call,
-                    column_name=each_column_names[each_call.comparison_key],
+                    column_name=each_column_names[each_call],
                     entity_pattern=group_by_item_input.spec_pattern,
                 )
                 if each_resolution.issue_set.has_issues:
@@ -317,7 +317,7 @@ class EhatQueryResolver:
                         rows.row_entity,
                         rows.model_reference,
                         rows.entity_reference,
-                        each_call.rows.condition_key,
+                        each_call.rows.condition,
                     )
                     each_with_same_rows = rows_key_to_each.get(rows_key)
                     rows_key_to_each[rows_key] = (
