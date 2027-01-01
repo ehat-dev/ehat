@@ -81,19 +81,17 @@ def offset_input_constraint(
     join = recipe.before_aggregation_time_spine_join_description or fill_join
     if join is None:
         return None
-    if join.offset_to_grain is not None:
+    window = join.standard_offset_window
+    grain = TimeGranularity(window.granularity) if window else join.offset_to_grain
+    if grain is None or grain < TimeGranularity.DAY or (window and window.count <= 0):
+        return None
+    if window is None:
         return TimeRangeConstraint(
-            start_time=time_period_adjuster.adjust_to_start_of_period(
-                join.offset_to_grain, output_constraint.start_time
-            ),
+            start_time=time_period_adjuster.adjust_to_start_of_period(grain, output_constraint.start_time),
             end_time=output_constraint.end_time,
         )
-    window = join.standard_offset_window
-    if window is None or window.count <= 0:
+    shifted = time_period_adjuster.shift_time_constraint_back(output_constraint, grain, window.count)
+    if shifted is None:
         return None
-    unit = TimeGranularity(window.granularity)
-    shifted = time_period_adjuster.shift_time_constraint_back(output_constraint, unit, window.count)
-    if shifted is not None and unit > TimeGranularity.WEEK:
-        # Months have unequal lengths: a February lag needs all 31 January days.
-        return time_period_adjuster.expand_time_constraint_to_fill_granularity(shifted, TimeGranularity.MONTH)
-    return shifted
+    # Months have unequal lengths: a February lag needs all 31 January days.
+    return time_period_adjuster.expand_time_constraint_to_fill_granularity(shifted, min(grain, TimeGranularity.MONTH))

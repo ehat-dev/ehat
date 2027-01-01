@@ -213,7 +213,7 @@ FROM (
                     WHERE subq_6.ds BETWEEN '2019-12-17' AND '2019-12-31'
                   ) subq_5
                   INNER JOIN (
-                    -- Constrain Time Range to [2019-12-15T00:00:00, 2019-12-31T00:00:00]
+                    -- Constrain Time Range to [2019-12-15T00:00:00, 2019-12-31T23:59:59]
                     SELECT
                       subq_3.ds__day
                       , subq_3.ds__week

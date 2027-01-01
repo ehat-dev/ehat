@@ -8,6 +8,7 @@ from collections.abc import Iterator, Sequence
 from typing import Optional
 
 import pytest
+from ehat_semantics.filters.time_constraint import TimeRangeConstraint
 from ehat_semantics.test_helpers.config_helpers import EhatTestConfiguration
 
 from ehat.engine.ehat_engine import EhatEngine, EhatQueryRequest
@@ -69,6 +70,8 @@ metric:
 
 _SHIFTS = {
     "a_week_ago": "offset_window: 7 days",
+    "a_calendar_week_ago": "offset_window: 1 week",
+    "a_day_ago": "offset_window: 86400000 milliseconds",
     "a_month_ago": "offset_window: 1 month",
     "a_year_ago": "offset_window: 1 year",
     "at_start_of_month": "offset_to_grain: month",
@@ -168,6 +171,7 @@ def test_same_values_as_without_a_limit(engine: EhatEngine, input_metric: str, s
         ("revenue_at_start_of_month", "2020-02-01", "2020-02-29"),
         # These add up the 7 days until each day.
         ("weekly_revenue_a_week_ago", "2020-01-27", "2020-02-22"),
+        ("revenue_a_calendar_week_ago", "2020-02-03", "2020-02-23"),
     ],
 )
 def test_limit_on_the_table(engine: EhatEngine, metric_name: str, first_date: str, last_date: str) -> None:
@@ -176,6 +180,14 @@ def test_limit_on_the_table(engine: EhatEngine, metric_name: str, first_date: st
     _, sql = _query(engine, metric_name, "day", bounds)
     if f"BETWEEN '{first_date}' AND '{last_date}'" not in sql:
         pytest.fail(f"Expected a limit from {first_date} until {last_date} in:\n{sql}")
+
+
+def test_last_week_of_the_supported_dates(engine: EhatEngine) -> None:
+    """The last supported date is a Monday. The week before it still has seven days."""
+    last_date = TimeRangeConstraint.ALL_TIME_END()
+    _, sql = _query(engine, "revenue_a_calendar_week_ago", "week", (last_date, last_date))
+    if "BETWEEN '2040-12-24' AND '2040-12-30'" not in sql:
+        pytest.fail(f"Expected a limit to the week from 2040-12-24 in:\n{sql}")
 
 
 @pytest.mark.parametrize(

@@ -91,7 +91,7 @@ FROM (
                 subq_4.metric_time__day
                 , subq_4.__bookings
               FROM (
-                -- Constrain Time Range to [2019-12-14T00:00:00, 2019-12-28T00:00:00]
+                -- Constrain Time Range to [2019-12-14T00:00:00, 2019-12-28T23:59:59]
                 SELECT
                   subq_3.ds__day
                   , subq_3.ds__week
