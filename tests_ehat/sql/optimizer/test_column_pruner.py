@@ -27,6 +27,7 @@ from ehat_semantics.sql.sql_table import SqlTable
 from ehat_semantics.test_helpers.config_helpers import EhatTestConfiguration
 from ehat_semantics.toolkit.ehat_logging.lazy_formattable import LazyFormat
 
+from ehat.protocols.sql_client import SqlEngine
 from ehat.sql.optimizer.column_pruning.column_pruner import (
     SqlColumnPrunerOptimizer,
     SqlColumnPrunerVisitor,
@@ -1247,7 +1248,7 @@ def test_prune_opaque_string_aggregate_preserves_cardinality(
                 assert conn.execute(original_sql).fetchall() == [(expected,)]
                 optimized: SqlPlanNode = outer_plan
                 for optimizer in SqlGenerationOptionSet.options_for_level(
-                    SqlOptimizationLevel.O5, use_column_alias_in_group_by=False
+                    SqlOptimizationLevel.O5, SqlEngine.DUCKDB.features
                 ).optimizers:
                     optimized = optimizer.optimize(optimized)
                     sql = sql_plan_renderer.render_sql_plan(SqlPlan(optimized)).sql
@@ -1359,7 +1360,7 @@ def test_prune_nested_aggregate_and_window(column_pruner: SqlColumnPrunerOptimiz
             assert ("AS value" in sql) == aggregated
             optimized: SqlPlanNode = outer
             for optimizer in SqlGenerationOptionSet.options_for_level(
-                SqlOptimizationLevel.O5, use_column_alias_in_group_by=False
+                SqlOptimizationLevel.O5, SqlEngine.DUCKDB.features
             ).optimizers:
                 optimized = optimizer.optimize(optimized)
             optimized_sql = renderer.render_sql_plan(SqlPlan(optimized)).sql

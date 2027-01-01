@@ -169,7 +169,8 @@ class EhatQueryRequest:
     min_max_only: bool
     apply_group_by: bool
     sql_optimization_level: SqlOptimizationLevel
-    dataflow_plan_optimizations: frozenset[DataflowPlanOptimization]
+    # If None, the default ones for the SQL engine are used.
+    dataflow_plan_optimizations: Optional[frozenset[DataflowPlanOptimization]]
     query_type: EhatQueryType
     output_column_order_mode: OutputColumnOrderMode
 
@@ -212,7 +213,7 @@ class EhatQueryRequest:
             else SqlOptimizationLevel.default_level(),
             dataflow_plan_optimizations=frozenset(dataflow_plan_optimizations)
             if dataflow_plan_optimizations is not None
-            else DataflowPlanOptimization.all_optimizations(),
+            else None,
             query_type=query_type,
             min_max_only=min_max_only,
             apply_group_by=apply_group_by,
@@ -602,27 +603,28 @@ class EhatEngine(AbstractEhatEngine):
                 dimension_specs=query_spec.dimension_specs,
                 time_dimension_specs=query_spec.time_dimension_specs,
             )
-        if query_spec.metric_specs:
-            logger.info(
-                LazyFormat(
-                    "Building dataflow plan", dataflow_plan_optimizations=ehat_query_request.dataflow_plan_optimizations
-                )
+        dataflow_plan_optimizations = ehat_query_request.dataflow_plan_optimizations
+        if dataflow_plan_optimizations is None:
+            dataflow_plan_optimizations = DataflowPlanOptimization.default_optimizations(
+                self._sql_client.sql_engine_type.features
             )
+        if query_spec.metric_specs:
+            logger.info(LazyFormat("Building dataflow plan", dataflow_plan_optimizations=dataflow_plan_optimizations))
             dataflow_plan = self._dataflow_plan_builder.build_plan(
                 query_spec=query_spec,
                 output_selection_specs=output_selection_specs,
-                optimizations=ehat_query_request.dataflow_plan_optimizations,
+                optimizations=dataflow_plan_optimizations,
             )
         else:
             logger.info(
                 LazyFormat(
                     "Building dataflow plan for distinct values",
-                    dataflow_plan_optimizations=ehat_query_request.dataflow_plan_optimizations,
+                    dataflow_plan_optimizations=dataflow_plan_optimizations,
                 )
             )
 
             dataflow_plan = self._dataflow_plan_builder.build_plan_for_distinct_values(
-                query_spec=query_spec, optimizations=ehat_query_request.dataflow_plan_optimizations
+                query_spec=query_spec, optimizations=dataflow_plan_optimizations
             )
 
         if len(dataflow_plan.sink_nodes) > 1:
