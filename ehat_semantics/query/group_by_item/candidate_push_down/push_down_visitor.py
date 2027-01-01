@@ -206,6 +206,10 @@ class _PushDownGroupByItemCandidatesVisitor(GroupByItemResolutionNodeVisitor[Pus
                 if patterns_to_apply is None
                 else group_by_item_set.filter_by_spec_patterns(patterns_to_apply)
             )
+            # Each metric uses its own path for the name, and they are combined by the name that was asked for.
+            for spec_pattern in self._source_spec_patterns:
+                if spec_pattern.name_elements:
+                    matching_items = matching_items.with_name(spec_pattern.name_elements)
             logger.debug(
                 LazyFormat(
                     "Output after applying patterns", patterns_to_apply=patterns_to_apply, matching_items=matching_items
@@ -315,19 +319,6 @@ class _PushDownGroupByItemCandidatesVisitor(GroupByItemResolutionNodeVisitor[Pus
         )
         return tuple(spec for spec in candidate_specs if len(spec.entity_links) == ambiguous_path_length)
 
-    def _candidate_specs_for_different_paths(
-        self, candidate_sets: Sequence[GroupByItemCandidateSet]
-    ) -> Sequence[LinkableInstanceSpec]:
-        """If the input has a different entity path in each candidate set, return the items that work for the whole query."""
-        # The element is a part of the path as well, e.g. `buyer` and `seller` for `user`.
-        common_entity_paths = set.intersection(
-            *(
-                {(spec.entity_links, spec.element_name) for spec in candidate_set.specs}
-                for candidate_set in candidate_sets
-            )
-        )
-        return () if common_entity_paths else self._candidate_specs()
-
     def _merge_push_down_results_from_parents(
         self,
         push_down_results_from_parents: Dict[GroupByItemResolutionNode, PushDownResult],
@@ -382,7 +373,6 @@ class _PushDownGroupByItemCandidatesVisitor(GroupByItemResolutionNodeVisitor[Pus
                             for parent_node, push_down_result in push_down_results_from_parents.items()
                         },
                         parent_issues=(),
-                        candidate_specs=self._candidate_specs_for_different_paths(parent_candidate_sets),
                     )
                 ),
                 max_metric_default_time_granularity=max_metric_default_time_granularity,

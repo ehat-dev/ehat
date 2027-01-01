@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import itertools
 import logging
 from collections import defaultdict
 from typing import Dict, Generic, Iterable, List, Mapping, Sequence, Set, Tuple
@@ -16,6 +17,7 @@ from ehat_semantic_interfaces.validations.validator_helpers import (
     SemanticModelContext,
     ValidationError,
     ValidationIssue,
+    ValidationWarning,
     validate_safely,
 )
 
@@ -61,7 +63,7 @@ class _DefaultPathChecker:
             *self._find_invalid_metric_paths(),
         )
         # If a decision is missing or wrong, the paths that need it don't work either.
-        return issues or tuple(self._find_defaults_without_path())
+        return issues or tuple(self._find_defaults_without_path()) or tuple(self._find_inputs_with_different_paths())
 
     def _find_places(self, model_names: Iterable[str]) -> Sequence[JoinPlace]:
         """Return the places with up to one join. After two joins, there is nothing left to decide."""
@@ -229,6 +231,69 @@ class _DefaultPathChecker:
                             f"`default_path_to`, or use `no_default_path_to` here.",
                         )
 
+    def _find_inputs_with_different_paths(self) -> Iterable[ValidationIssue]:
+        """Warn if a metric combines two metrics that both have the same paths to an entity, but not the same default.
+
+        e.g. a difference between events by the customer of the order, and refunds by the customer of the subscription.
+        """
+        name_to_metric = {metric.name: metric for metric in self._metrics}
+        for metric in self._metrics:
+            path_to_targets: Dict[Tuple[str, str, str, str], Set[str]] = defaultdict(set)
+            for (name, metric_input), (other_name, other_input) in itertools.combinations(
+                self._find_simple_inputs(metric, name_to_metric).items(), 2
+            ):
+                place, other_place = self._get_place(metric_input), self._get_place(other_input)
+                steps, other_steps = self._lookup.find_steps(place), self._lookup.find_steps(other_place)
+                for target in steps.keys() & other_steps.keys():
+                    path = self._lookup.find_path(place, target, metric_input.default_paths)
+                    other_path = self._lookup.find_path(other_place, target, other_input.default_paths)
+                    if path is None or other_path is None:
+                        continue
+                    step, other_step = path.entity_names[0], other_path.entity_names[0]
+                    if step != other_step and {step, other_step} <= steps[target] & other_steps[target]:
+                        path_to_targets[(name, step, other_name, other_step)].add(target)
+            for (name, step, other_name, other_step), targets in sorted(path_to_targets.items()):
+                yield ValidationWarning(
+                    context=self._create_metric_context(metric),
+                    message=f"Metric `{metric.name}` combines metrics with different default paths to "
+                    f"{self._format(targets)}: `{name}` goes through `{step}`, and `{other_name}` through `{other_step}`. If "
+                    f"that isn't intended, use the same one, e.g. with `default_paths` of a metric.",
+                )
+
+    def _find_simple_inputs(self, metric: Metric, name_to_metric: Mapping[str, Metric]) -> Mapping[str, Metric]:
+        """Return the simple metrics that the metric is built from, by name. An invalid input is reported by other rules."""
+        simple_inputs: Dict[str, Metric] = {}
+        visited_names: Set[str] = set()
+        metrics_to_visit = [metric]
+        while metrics_to_visit:
+            current_metric = metrics_to_visit.pop()
+            if current_metric.name in visited_names:
+                continue
+            visited_names.add(current_metric.name)
+            aggregation_params = current_metric.type_params.metric_aggregation_params
+            if aggregation_params is not None and aggregation_params.semantic_model in self._models:
+                simple_inputs[current_metric.name] = current_metric
+            cumulative_params = current_metric.type_params.cumulative_type_params
+            conversion_params = current_metric.type_params.conversion_type_params
+            metric_inputs = (
+                *current_metric.input_metrics,
+                cumulative_params.metric if cumulative_params is not None else None,
+                # Group-by items come from the base metric.
+                conversion_params.base_metric if conversion_params is not None else None,
+            )
+            metrics_to_visit.extend(
+                name_to_metric[metric_input.name]
+                for metric_input in metric_inputs
+                if metric_input is not None and metric_input.name in name_to_metric
+            )
+        return dict(sorted(simple_inputs.items()))
+
+    @staticmethod
+    def _get_place(simple_metric: Metric) -> JoinPlace:
+        aggregation_params = simple_metric.type_params.metric_aggregation_params
+        assert aggregation_params is not None
+        return JoinPlace((aggregation_params.semantic_model,))
+
     @staticmethod
     def _format(names: Iterable[str]) -> str:
         return ", ".join(f"`{name}`" for name in sorted(names))
@@ -242,12 +307,13 @@ class _DefaultPathChecker:
             message=f"Semantic model `{model.name}` {problem}",
         )
 
+    @classmethod
+    def _create_metric_issue(cls, metric: Metric, problem: str) -> ValidationIssue:
+        return ValidationError(context=cls._create_metric_context(metric), message=f"Metric `{metric.name}` {problem}")
+
     @staticmethod
-    def _create_metric_issue(metric: Metric, problem: str) -> ValidationIssue:
-        return ValidationError(
-            context=MetricContext(
-                file_context=FileContext.from_metadata(metadata=metric.metadata),
-                metric=MetricModelReference(metric_name=metric.name),
-            ),
-            message=f"Metric `{metric.name}` {problem}",
+    def _create_metric_context(metric: Metric) -> MetricContext:
+        return MetricContext(
+            file_context=FileContext.from_metadata(metadata=metric.metadata),
+            metric=MetricModelReference(metric_name=metric.name),
         )

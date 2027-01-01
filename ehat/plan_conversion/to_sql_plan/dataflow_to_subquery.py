@@ -920,30 +920,41 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 group_by_metric_specs = right_instance_set_filtered.spec_set.group_by_metric_specs
                 exists_dimensions = self._get_exists_dimensions(right_data_set.instance_set)
                 for original_instance in right_instance_set_filtered.linkable_instances:
-                    new_instance = original_instance.with_entity_prefix(
+                    joined_instance = original_instance.with_entity_prefix(
                         join_on_entity, column_association_resolver=self._column_association_resolver
                     )
-                    # Build new select column using the old column name as the expr and the new column name as the alias.
-                    select_column = create_joined_column(
-                        right_data_set_alias,
-                        original_instance.associated_column.column_name,
-                        column_alias=new_instance.associated_column.column_name,
-                        exists_dimension=exists_dimensions.get(original_instance.spec),
-                    )
-                    if original_instance.spec in group_by_metric_specs:
-                        (left_entity_column,) = from_data_set.column_associations_for_entity(join_on_entity)
-                        select_column = replace(
-                            select_column,
-                            expr=self._fill_metric_without_rows(
-                                metric_expr=select_column.expr,
-                                metric_reference=MetricReference(original_instance.spec.element_name),
-                                entity_expr=SqlColumnReferenceExpression.from_column_reference(
-                                    table_alias=from_data_set_alias, column_name=left_entity_column.column_name
-                                ),
-                            ),
+                    for new_instance in (
+                        joined_instance,
+                        *(
+                            joined_instance.with_new_spec(
+                                new_spec=asked_name.output_spec,
+                                column_association_resolver=self._column_association_resolver,
+                            )
+                            for asked_name in join_description.asked_names
+                            if asked_name.input_spec == joined_instance.spec
+                        ),
+                    ):
+                        # Build new select column using the old column name as the expr and the new column name as the alias.
+                        select_column = create_joined_column(
+                            right_data_set_alias,
+                            original_instance.associated_column.column_name,
+                            column_alias=new_instance.associated_column.column_name,
+                            exists_dimension=exists_dimensions.get(original_instance.spec),
                         )
-                    new_instances += (new_instance,)
-                    select_columns += (select_column,)
+                        if original_instance.spec in group_by_metric_specs:
+                            (left_entity_column,) = from_data_set.column_associations_for_entity(join_on_entity)
+                            select_column = replace(
+                                select_column,
+                                expr=self._fill_metric_without_rows(
+                                    metric_expr=select_column.expr,
+                                    metric_reference=MetricReference(original_instance.spec.element_name),
+                                    entity_expr=SqlColumnReferenceExpression.from_column_reference(
+                                        table_alias=from_data_set_alias, column_name=left_entity_column.column_name
+                                    ),
+                                ),
+                            )
+                        new_instances += (new_instance,)
+                        select_columns += (select_column,)
                 right_instance_set_after_join = group_instances_by_type(new_instances)
             else:
                 right_instance_set_after_join = right_data_set.instance_set

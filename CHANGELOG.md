@@ -55,8 +55,12 @@ Column names in the generated SQL are the same as in MetricFlow, including `mf_i
 - `default_path_to` for an entity chooses the joins for a short name such as `customer__country` when there are several
   ways to get to `customer`. `no_default_path_to` for a semantic model says that there is no default, and `default_paths`
   for a simple metric replaces the one of its semantic model. The validation fails if such a name is in none of the lists
-- `other_paths` in the result of `EhatCompiler.compile`, `EhatEngine.query` and `EhatEngine.explain` has the other join
-  paths for the names in the query
+- Each metric in a query uses its own path for a short name. So events and orders can be grouped by `customer__country`
+  together, if events only have the customer of the order or the subscription. Lists of group-by items for several metrics
+  have such names as well. The validation warns if the inputs of a derived metric have the same paths, but different
+  defaults
+- `other_paths` in the result of `EhatCompiler.compile`, `EhatEngine.query` and `EhatEngine.explain` has the path for each
+  metric and the other join paths, for the names in the query
 - Errors about a name with several join paths list the full names to choose from, in the message and as
   `candidate_paths` of each issue in `InvalidQueryException.input_to_issue_set`. `EhatCompiler` has them as
   `competing_paths` of an `AMBIGUOUS_JOIN_PATH` error. If two semantic models give the same
@@ -99,6 +103,8 @@ Column names in the generated SQL are the same as in MetricFlow, including `mf_i
 - Write `INNER JOIN` instead of `LEFT OUTER JOIN` if a filter on the joined table removes the rows without a match anyway
 - Put joins, and short conditions, `CASE` expressions, window functions and `GROUP BY` lists, on one line, and only use
   parentheses around conditions that need them
+- A column for a short name has that name. e.g. bookings by `user__home_state` have the column `user__home_state`, and no
+  longer `listing__user__home_state`. Use the full name in the query to keep the old column name
 - Names with several join paths are never resolved by the shortest path, also in a query without metrics. They need a
   default path or the full name
 

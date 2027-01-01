@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import logging
+from collections import defaultdict
 from functools import cached_property
-from typing import Dict, Final, Iterable, Optional, Sequence, Tuple
+from typing import Dict, Final, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
 from ehat_semantics.errors.error_classes import (
     DuplicateMetricError,
@@ -21,7 +22,7 @@ from ehat_semantics.semantic_graph.attribute_resolution.group_by_item_set import
     GroupByItemSet,
 )
 from ehat_semantics.semantic_graph.lookups.manifest_object_lookup import ManifestObjectLookup
-from ehat_semantics.specs.instance_spec import InstanceSpec
+from ehat_semantics.specs.instance_spec import InstanceSpec, LinkableInstanceSpec
 from ehat_semantics.specs.patterns.full_name import FullNamePattern
 from ehat_semantics.specs.spec_set import group_specs_by_type
 from ehat_semantics.specs.time_dimension_spec import TimeDimensionSpec
@@ -33,6 +34,7 @@ from ehat_semantic_interfaces.enum_extension import assert_values_exhausted
 from ehat_semantic_interfaces.join_paths import JoinPathLookup
 from ehat_semantic_interfaces.naming.keywords import METRIC_TIME_ELEMENT_NAME
 from ehat_semantic_interfaces.protocols import MetricInput
+from ehat_semantic_interfaces.protocols.entity import Entity
 from ehat_semantic_interfaces.protocols.metric import Metric, MetricType
 from ehat_semantic_interfaces.protocols.semantic_manifest import SemanticManifest
 from ehat_semantic_interfaces.references import MetricReference, SemanticModelReference
@@ -163,6 +165,87 @@ class MetricLookup:
             element_name=name_elements[-1],
             default_paths=simple_metric.default_paths,
         )
+
+    def find_full_names(
+        self, metric_reference: MetricReference, name_elements: Tuple[str, ...]
+    ) -> Mapping[MetricReference, Optional[Tuple[str, ...]]]:
+        """Return the full name that each simple metric uses for a name in a query for the metric.
+
+        e.g. for events and orders by `customer__country`, that's `order__customer__country` and `customer__country`.
+        """
+        full_names: Dict[MetricReference, Optional[Tuple[str, ...]]] = {}
+        for simple_metric in self.get_simple_metrics(metric_reference):
+            simple_metric_reference = MetricReference(simple_metric.name)
+            items = self.get_common_group_by_items(metric_references=(simple_metric_reference,))
+            full_names[simple_metric_reference] = self.find_full_name(
+                simple_metric,
+                name_elements,
+                available_specs=(*items.specs, *(annotated_spec.spec for annotated_spec in items.ambiguous_specs)),
+            )
+        return full_names
+
+    def get_listed_group_by_items(
+        self, metric_references: Sequence[MetricReference], set_filter: GroupByItemSetFilter
+    ) -> BaseGroupByItemSet:
+        """Return the common items, and the short names that each metric uses its own path for.
+
+        e.g. for events and orders, `customer__country` is `order__customer__country` and `customer__country`.
+        """
+        common_items = self.get_common_group_by_items(metric_references, set_filter)
+        name_to_metric = {
+            simple_metric.name: simple_metric
+            for metric_reference in metric_references
+            for simple_metric in self.get_simple_metrics(metric_reference)
+        }
+        # A single metric has the full names.
+        if len(name_to_metric) <= 1:
+            return common_items
+
+        metrics_and_items = tuple(
+            (metric, self.get_common_group_by_items((MetricReference(name),), set_filter))
+            for name, metric in name_to_metric.items()
+        )
+        possible_names = set.intersection(
+            *(self._get_possible_names(items.specs) for _, items in metrics_and_items)
+        ).difference(self._get_full_names(common_items.specs))
+
+        for name in sorted(possible_names):
+            full_names = tuple(
+                self.find_full_name(metric, name, available_specs=items.specs) for metric, items in metrics_and_items
+            )
+            # If it's the same path in all metrics, the full name is one of the common items.
+            if None in full_names or len(set(full_names)) == 1:
+                continue
+            first_items, *other_items = (
+                items.filter_by_spec_patterns((FullNamePattern(full_name),)).with_name(name)
+                for (_, items), full_name in zip(metrics_and_items, full_names)
+                if full_name is not None
+            )
+            common_items = common_items.union(first_items.intersection(*other_items))
+        return common_items
+
+    @staticmethod
+    def _get_full_names(specs: Iterable[LinkableInstanceSpec]) -> Set[Tuple[str, ...]]:
+        return {
+            tuple(entity_link.element_name for entity_link in spec.entity_links) + (spec.element_name,)
+            for spec in specs
+        }
+
+    def _get_possible_names(self, specs: Iterable[LinkableInstanceSpec]) -> Set[Tuple[str, ...]]:
+        """Return the full names and the names that they could have without the start, or with an entity for its role."""
+        names = {full_name[index:] for full_name in self._get_full_names(specs) for index in range(len(full_name))}
+        return names.union(
+            (entity.name,) + name[1:] for name in names for entity in self._role_to_entities.get(name[0], ())
+        )
+
+    @cached_property
+    def _role_to_entities(self) -> Mapping[str, Sequence[Entity]]:
+        role_to_entities: Dict[str, List[Entity]] = defaultdict(list)
+        for semantic_model in self._manifest_object_lookup.semantic_models:
+            for entity in semantic_model.entities:
+                if entity.role is not None:
+                    role_to_entities[entity.role].append(entity)
+        return role_to_entities
 
     def is_join_path(self, simple_metric: Metric, full_name: Tuple[str, ...]) -> bool:
         """See `JoinPathLookup.is_join_path`."""

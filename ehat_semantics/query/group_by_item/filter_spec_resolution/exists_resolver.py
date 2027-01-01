@@ -62,16 +62,22 @@ class ExistsResolver:
         """Resolve the call, given the column for it and the group-by item of the entity that it starts with."""
         collection = self._find_each_collection(call, entity)
         field = self._find_each_field(call, collection)
-        row_entity = self._create_row_entity(entity)
-        # e.g. for a metric of the orders, `order__customer` is the same as `customer`, so both are about the same visits.
-        if GroupByItemProperty.LOCAL in entity.property_set and GroupByItemProperty.JOINED not in entity.property_set:
-            row_entity = EntitySpec.create_from_reference(row_entity.reference)
-        rows = self._create_match(call.text, "EACH", call.rows, row_entity, collection)
+        rows = self._create_match(call.text, "EACH", call.rows, self.get_each_entity(entity), collection)
         return EachGroupBy(
             specs=(DimensionSpec(element_name=column_name, entity_links=()),),
             field_names=(field.name,),
             rows=replace(rows, fields=tuple(dict.fromkeys((field, *rows.fields)))),
         )
+
+    def get_each_entity(self, entity: AnnotatedSpec) -> EntitySpec:
+        """Return the entity that the rows are for, which is the same for all names of a local entity.
+
+        e.g. for a metric of the orders, `order__customer` is the same as `customer`, so both are about the same visits.
+        """
+        row_entity = self._create_row_entity(entity)
+        if GroupByItemProperty.LOCAL in entity.property_set and GroupByItemProperty.JOINED not in entity.property_set:
+            return EntitySpec.create_from_reference(row_entity.reference)
+        return row_entity
 
     def _find_each_collection(self, call: EachCallParameterSet, entity: AnnotatedSpec) -> Collection:
         return self._find_collection("EACH", call.rows, self._collection_lookup.get_collections(entity))

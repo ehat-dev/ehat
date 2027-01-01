@@ -1,6 +1,7 @@
 """Tests semantic models that can get to `customer` in multiple ways, e.g. events that have an order and a subscription."""
 from __future__ import annotations
 
+import itertools
 import logging
 import textwrap
 from datetime import datetime
@@ -8,6 +9,7 @@ from typing import Mapping, Optional, Tuple
 
 import pytest
 from ehat_semantics.errors.error_classes import InvalidQueryException
+from ehat_semantics.query.other_paths import OtherPaths
 from ehat_semantics.test_helpers.config_helpers import EhatTestConfiguration
 
 from ehat.engine.ehat_engine import EhatEngine, EhatQueryRequest, OutputColumnOrderMode
@@ -605,9 +607,9 @@ def test_default_entity_path(engine_factory: _EngineFactory) -> None:
     engine = engine_factory.create(_by("events", "order"))
     metric = ("event_total",)
 
-    by_order = ("order__customer__country", "event_total")
-    _check_rows(engine, metric, ("customer__country",), by_order, _COUNTRY_BY_ORDER)
-    _check_rows(engine, metric, ("order__customer__country",), by_order, _COUNTRY_BY_ORDER)
+    # The column has the name from the query.
+    for name in ("customer__country", "order__customer__country"):
+        _check_rows(engine, metric, (name,), (name,) + metric, _COUNTRY_BY_ORDER)
     _check_rows(
         engine,
         metric,
@@ -619,11 +621,11 @@ def test_default_entity_path(engine_factory: _EngineFactory) -> None:
         engine,
         metric,
         ("customer__country", "subscription__customer__country"),
-        ("order__customer__country", "subscription__customer__country", "event_total"),
+        ("customer__country", "subscription__customer__country", "event_total"),
         (("US", "FR", 1), ("US", "DE", 2), ("FR", "FR", 4), ("DE", "US", 8)),
     )
     # The entity itself.
-    _check_rows(engine, metric, ("customer",), ("order__customer", "event_total"), (("c1", 3), ("c2", 4), ("c3", 8)))
+    _check_rows(engine, metric, ("customer",), ("customer", "event_total"), (("c1", 3), ("c2", 4), ("c3", 8)))
     # The amount for the French customer is 4 with the order, and 5 with the subscription.
     _check_rows(engine, metric, (), ("event_total",), ((4,),), ("{{ Dimension('customer__country') }} = 'FR'",))
     _check_rows(engine, metric, (), ("event_total",), ((4,),), ("{{ Entity('customer') }} = 'c2'",))
@@ -631,7 +633,7 @@ def test_default_entity_path(engine_factory: _EngineFactory) -> None:
         engine,
         metric,
         ("customer__country",),
-        by_order,
+        ("customer__country", "event_total"),
         (("US", 3), ("FR", 4), ("DE", 8)),
         order_by_names=("-customer__country",),
     )
@@ -640,7 +642,7 @@ def test_default_entity_path(engine_factory: _EngineFactory) -> None:
         engine,
         metric,
         ("subscription__customer__country", "customer__country"),
-        ("subscription__customer__country", "order__customer__country", "event_total"),
+        ("subscription__customer__country", "customer__country", "event_total"),
         (("DE", "US", 2), ("FR", "US", 1), ("FR", "FR", 4), ("US", "DE", 8)),
         order_by_names=("-customer__country", "subscription__customer__country"),
     )
@@ -716,6 +718,8 @@ def test_other_paths(
     )
     for other_paths in (engine.query(request).other_paths, engine.explain(request).other_paths):
         assert tuple((item.full_name, item.other_full_names) for item in other_paths) == expected_other_paths
+        for item in other_paths:
+            assert item.full_name.endswith(item.name)
 
 
 def test_other_paths_for_order_by(engine_factory: _EngineFactory) -> None:
@@ -730,6 +734,26 @@ def test_other_paths_for_order_by(engine_factory: _EngineFactory) -> None:
     assert other_paths.other_full_names == ("subscription__customer__country",)
 
 
+def test_order_by_with_other_grain(engine_factory: _EngineFactory) -> None:
+    """The short name is also in the query, but with another grain. All customers are from January."""
+    names = ("customer__ds__month", "order__customer__ds__day")
+    _check_rows(
+        engine_factory.create(_by("events", "order")),
+        ("event_total",),
+        names,
+        names + ("event_total",),
+        ((datetime(2020, 1, 1), datetime(2020, 1, 2), 4), (datetime(2020, 1, 1), datetime(2020, 1, 1), 11)),
+        order_by_names=("-customer__ds__day",),
+    )
+
+
+def test_lists_without_metrics(engine_factory: _EngineFactory) -> None:  # noqa: D103
+    engine = engine_factory.create({})
+    assert engine.simple_dimensions_for_metrics([]) == []
+    assert engine.entities_for_metrics([]) == []
+    assert engine.list_collections([]) == []
+
+
 def test_other_default_entity_path(engine_factory: _EngineFactory) -> None:
     """With the other path as the default, the same query has the other customers."""
     engine = engine_factory.create(_by("events", "subscription"))
@@ -737,7 +761,7 @@ def test_other_default_entity_path(engine_factory: _EngineFactory) -> None:
         engine,
         ("event_total",),
         ("customer__country",),
-        ("subscription__customer__country", "event_total"),
+        ("customer__country", "event_total"),
         _COUNTRY_BY_SUBSCRIPTION,
     )
 
@@ -833,15 +857,15 @@ def test_metric_with_other_default_path(engine_factory: _EngineFactory) -> None:
     """`default_paths` of a metric replaces the default for that metric, and only for the names that it has."""
     engine = engine_factory.create(_by("events", "order"), extra_yaml=_SUBSCRIPTION_EVENTS_YAML)
     metric = ("event_total_by_subscriber",)
-    path = "subscription__customer__country"
-    _check_rows(engine, metric, ("customer__country",), (path,) + metric, _COUNTRY_BY_SUBSCRIPTION)
-    _check_rows(engine, metric, ("customer",), ("subscription__customer",) + metric, (("c1", 8), ("c2", 5), ("c3", 2)))
+    country = ("customer__country",)
+    _check_rows(engine, metric, country, country + metric, _COUNTRY_BY_SUBSCRIPTION)
+    _check_rows(engine, metric, ("customer",), ("customer",) + metric, (("c1", 8), ("c2", 5), ("c3", 2)))
     _check_rows(engine, metric, (), metric, ((5,),), ("{{ Dimension('customer__country') }} = 'FR'",))
     _check_rows(
         engine,
         metric,
-        ("customer__country",),
-        (path,) + metric,
+        country,
+        country + metric,
         (("US", 8), ("FR", 5), ("DE", 2)),
         order_by_names=("-customer__country",),
     )
@@ -854,15 +878,40 @@ def test_metric_with_other_default_path(engine_factory: _EngineFactory) -> None:
         where_constraints=("{{ Metric('event_total_by_subscriber', group_by=['customer']) }} > 7",),
     )
     # The region is still the one of the order.
-    _check_rows(engine, metric, ("region",), ("order__customer__region",) + metric, (("west", 3), ("east", 12)))
+    _check_rows(engine, metric, ("region",), ("region",) + metric, (("west", 3), ("east", 12)))
 
     # The other metric has the same measure, and still uses the order.
-    _check_rows(
-        engine, ("event_total",), ("customer__country",), ("order__customer__country", "event_total"), _COUNTRY_BY_ORDER
-    )
+    _check_rows(engine, ("event_total",), country, country + ("event_total",), _COUNTRY_BY_ORDER)
     metrics = ("event_total",) + metric
-    assert _get_candidate_paths(engine, metrics, ("customer__country",)) == ("order__customer__country", path)
-    _check_rows(engine, metrics, (path,), (path,) + metrics, (("US", 8, 8), ("FR", 5, 5), ("DE", 2, 2)))
+    _check_rows(engine, metrics, country, country + metrics, (("US", 3, 8), ("FR", 4, 5), ("DE", 8, 2)))
+    # Both metrics need the same joins here, and only differ in what the short name is.
+    names = country + ("order__customer__country", "subscription__customer__country")
+    _check_rows(
+        engine,
+        metrics,
+        names,
+        names + metrics,
+        (
+            ("US", "US", "FR", 1, None),
+            ("US", "US", "DE", 2, None),
+            ("FR", "FR", "FR", 4, 4),
+            ("DE", "DE", "US", 8, None),
+            ("FR", "US", "FR", None, 1),
+            ("DE", "US", "DE", None, 2),
+            ("US", "DE", "US", None, 8),
+        ),
+    )
+    path = ("subscription__customer__country",)
+    _check_rows(engine, metrics, path, path + metrics, (("US", 8, 8), ("FR", 5, 5), ("DE", 2, 2)))
+    # The short name is for another customer in each metric, so it isn't the name of this column.
+    with pytest.raises(InvalidQueryException, match="order-by"):
+        engine.explain(
+            EhatQueryRequest.create(
+                metric_names=metrics,
+                group_by_names=("order__customer__country",),
+                order_by_names=country,
+            )
+        )
 
 
 def test_metric_for_the_same_measure(engine_factory: _EngineFactory) -> None:
@@ -873,7 +922,7 @@ def test_metric_for_the_same_measure(engine_factory: _EngineFactory) -> None:
         engine_factory.create(_by("events", "order"), extra_yaml=extra_yaml),
         metric,
         ("customer__country",),
-        ("order__customer__country",) + metric,
+        ("customer__country",) + metric,
         _COUNTRY_BY_ORDER,
     )
     assert _get_candidate_paths(engine_factory.create({}, extra_yaml=extra_yaml), metric, ("customer__country",)) == (
@@ -888,7 +937,7 @@ def test_only_the_start_of_a_name_is_optional(engine_factory: _EngineFactory) ->
     metric, full_name = ("event_total",), "order__customer__region"
     rows = (("west", 3), ("east", 12))
     for name in ("region", "customer__region", full_name):
-        _check_rows(engine, metric, (name,), (full_name,) + metric, rows)
+        _check_rows(engine, metric, (name,), (name,) + metric, rows)
     assert _get_candidate_paths(engine, metric, ("order__region",)) == ()
 
 
@@ -942,7 +991,11 @@ def test_other_metrics_do_not_choose_the_path(engine_factory: _EngineFactory) ->
     for metrics in (("event_total",), ("event_total", "refund_total"), ("refund_total", "event_total")):
         assert _get_candidate_paths(engine, metrics, ("customer__country",)) == names
     _check_rows(
-        engine, ("refund_total",), ("customer__country",), (names[1], "refund_total"), (("FR", 100), ("DE", 200))
+        engine,
+        ("refund_total",),
+        ("customer__country",),
+        ("customer__country", "refund_total"),
+        (("FR", 100), ("DE", 200)),
     )
 
 
@@ -954,7 +1007,7 @@ def test_missing_dimension_does_not_choose_the_path(engine_factory: _EngineFacto
         engine,
         metric,
         ("customer__country",),
-        ("order_version__customer__country",) + metric,
+        ("customer__country",) + metric,
         (("US", 2), ("FR", 1), ("DE", 1)),
     )
     assert _get_candidate_paths(engine, metric, ("customer__level",)) == (other_path,)
@@ -968,7 +1021,7 @@ def test_new_key_does_not_change_a_short_name(engine_factory: _EngineFactory) ->
     settings = _by("events", "order")
     path = "subscription__plan__price"
     engine = engine_factory.create(settings, extra_yaml=_SUBSCRIPTION_PLANS_YAML)
-    _check_rows(engine, metric, ("plan__price",), (path,) + metric, ((20, 13), (10, 2)))
+    _check_rows(engine, metric, ("plan__price",), ("plan__price",) + metric, ((20, 13), (10, 2)))
 
     extra_yaml = _SUBSCRIPTION_PLANS_YAML + _ORDER_PLANS_YAML
     with pytest.raises(
@@ -991,9 +1044,139 @@ def test_new_key_does_not_change_a_short_name(engine_factory: _EngineFactory) ->
         engine,
         metric,
         ("plan__price", "customer__country"),
-        (path, "order__customer__country") + metric,
+        ("plan__price", "customer__country") + metric,
         ((20, "US", 1), (10, "US", 2), (20, "FR", 4), (20, "DE", 8)),
     )
+
+
+_CONVERSION_YAML = """
+---
+metric:
+  name: event_count
+  type: simple
+  type_params: {metric_aggregation_params: {semantic_model: events, agg: count}, expr: event_id}
+---
+metric:
+  name: refund_count
+  type: simple
+  type_params: {metric_aggregation_params: {semantic_model: refunds, agg: count}, expr: refund_id}
+---
+metric:
+  name: refunded_events
+  type: conversion
+  type_params:
+    conversion_type_params:
+      base_metric: {name: event_count}
+      conversion_metric: {name: refund_count}
+      entity: order
+      calculation: conversions
+"""
+
+
+def test_metrics_of_each_type(engine_factory: _EngineFactory) -> None:
+    """A short name has the same rows as its full name, at each time grain and with filters."""
+    extra_yaml = _RUNNING_EVENTS_YAML + _CONVERSION_YAML + _NET_TOTAL_YAML
+    engine = engine_factory.create({**_by("events", "order"), **_by("refunds", "order")}, extra_yaml=extra_yaml)
+    for metric_name in ("event_total", "running_event_total", "refunded_events", "net_total"):
+        for group_by_names, where_constraint in (
+            (("metric_time__day", "$name__country"), None),
+            (("$name", "$name__ds__month"), None),
+            (("metric_time__month",), "{{ Dimension('$name__country') }} != 'US'"),
+            (("$name__region",), "{{ TimeDimension('$name__ds', 'day') }} = '2020-01-01'"),
+            (("$name__country", "subscription__customer"), "{{ Entity('$name') }} != 'c1'"),
+        ):
+            rows = []
+            for name, level in itertools.product(
+                ("customer", "order__customer"), (SqlOptimizationLevel.O0, SqlOptimizationLevel.O5)
+            ):
+                result = engine.query(
+                    EhatQueryRequest.create(
+                        metric_names=(metric_name,),
+                        group_by_names=tuple(item.replace("$name", name) for item in group_by_names),
+                        where_constraints=(
+                            None if where_constraint is None else (where_constraint.replace("$name", name),)
+                        ),
+                        sql_optimization_level=level,
+                        output_column_order_mode=OutputColumnOrderMode.INPUT_ORDER,
+                    )
+                ).result_df
+                assert result is not None and len(result.rows) > 0
+                rows.append(sorted(result.rows, key=str))
+            assert all(other_rows == rows[0] for other_rows in rows), (metric_name, group_by_names)
+
+
+def test_metrics_with_and_without_own_key(engine_factory: _EngineFactory) -> None:
+    """Orders have a customer, and events only have the one of the order. So these had no common name for a customer."""
+    metrics = ("event_total", "order_count")
+    country = ("customer__country",)
+    engine = engine_factory.create(_by("events", "subscription"))
+    _check_rows(engine, metrics, country, country + metrics, (("US", 8, 1), ("FR", 5, 1), ("DE", 2, 1)))
+    _check_rows(engine, metrics, (), metrics, ((5, 1),), ("{{ Dimension('customer__country') }} = 'FR'",))
+
+    result = engine.explain(EhatQueryRequest.create(metric_names=metrics, group_by_names=country))
+    assert result.other_paths == (
+        OtherPaths(
+            name="customer__country",
+            metric_names=("event_total",),
+            full_name="subscription__customer__country",
+            other_full_names=("order__customer__country",),
+        ),
+    )
+    listed_names = {item.default_search_and_sort_attribute for item in engine.list_group_bys(list(metrics))}
+    assert "customer__country" in listed_names
+    # For events, `customer` is the one of the subscription.
+    collection_names = {collection.dunder_name for collection in engine.list_collections(list(metrics))}
+    assert {"customer__calls", "order__customer__calls"}.issubset(collection_names)
+    # Without a default for events, the name isn't clear. Orders don't have the full names of events.
+    engine = engine_factory.create({})
+    assert "customer__country" not in {
+        item.default_search_and_sort_attribute for item in engine.list_group_bys(list(metrics))
+    }
+    assert _get_candidate_paths(engine, metrics, country) == ()
+
+
+def test_rows_of_another_semantic_model_with_different_paths(engine_factory: _EngineFactory) -> None:
+    """`EXISTS` and `EACH` use the customer of each metric as well. Only c3 has calls."""
+    metrics, each_call, exists = (
+        ("event_total", "refund_total"),
+        "EACH(customer__calls.call)",
+        "EXISTS(customer__calls)",
+    )
+    engine = engine_factory.create({**_by("events", "order"), **_by("refunds", "subscription")})
+    _check_rows(engine, metrics, (), metrics, ((8, 200),), (exists,))
+    rows = (("p1", 8, 200), ("p2", 8, 200))
+    _check_rows(engine, metrics, (each_call,), ("each_customer__calls__call",) + metrics, rows, (exists,))
+    # For an event, both are about the same calls. For a refund, they aren't, so there is no meaning that fits both metrics.
+    each_order = "EACH(order__customer__calls.order)"
+    columns = ("each_customer__calls__call", "each_order__customer__calls__order", "event_total")
+    _check_rows(
+        engine, ("event_total",), (each_call, each_order), columns, (("p1", "o1", 8), ("p2", "o2", 8)), (exists,)
+    )
+    with pytest.raises(InvalidQueryException, match="are for the same rows in some of the metrics, but not in all"):
+        engine.explain(EhatQueryRequest.create(metric_names=metrics, group_by_names=(each_call, each_order)))
+
+    # The `customer` is the seller.
+    sale_count = ("sale_count",)
+    engine = engine_factory.create(_by("sales", "seller"), extra_yaml=_TICKETS_YAML)
+    _check_rows(engine, sale_count, (), sale_count, ((1,),), (exists,))
+    _check_rows(
+        engine,
+        sale_count,
+        (each_call,),
+        ("each_customer__calls__call",) + sale_count,
+        (("p1", 1), ("p2", 1)),
+        (exists,),
+    )
+    # The `customer` is the buyer. A gift would count under each of the gifts of its buyer.
+    gifts_yaml = _GIFTS_YAML.replace("expr: buyer_id", "expr: buyer_id, default_path_to: [customer]")
+    engine = engine_factory.create({}, extra_yaml=gifts_yaml)
+    with pytest.raises(InvalidQueryException, match="already has one of `customer__gifts` for each row"):
+        engine.explain(
+            EhatQueryRequest.create(metric_names=("gift_count",), group_by_names=("EACH(customer__gifts.gift)",))
+        )
+    for metric_names, is_listed in ((["customer_count"], True), (["customer_count", "gift_count"], False)):
+        names = {item.default_search_and_sort_attribute for item in engine.list_group_bys(metric_names)}
+        assert ("EACH(customer__gifts.gift)" in names) == is_listed
 
 
 def test_grain_in_filter(engine_factory: _EngineFactory) -> None:
@@ -1020,12 +1203,14 @@ def test_grain_in_filter(engine_factory: _EngineFactory) -> None:
 
 
 def test_metrics_with_different_default_paths(engine_factory: _EngineFactory) -> None:
-    """A path isn't chosen if the metrics in a query have different defaults."""
+    """Each metric uses its own path for a short name, and a full name is the same path for all of them."""
     metrics = ("event_total", "refund_total")
 
     engine = engine_factory.create({**_by("events", "order"), **_by("refunds", "subscription")})
     candidate_paths = ("order__customer__country", "subscription__customer__country")
-    assert _get_candidate_paths(engine, metrics, ("customer__country",)) == candidate_paths
+    country = ("customer__country",)
+    _check_rows(engine, metrics, country, country + metrics, (("US", 3, None), ("FR", 4, 100), ("DE", 8, 200)))
+    _check_rows(engine, metrics, (), metrics, ((4, 100),), ("{{ Dimension('customer__country') }} = 'FR'",))
     rows_for_name = {
         "order__customer__country": (("US", 3, 100), ("FR", 4, None), ("DE", 8, 200)),
         "subscription__customer__country": (("US", 8, None), ("FR", 5, 100), ("DE", 2, 200)),
@@ -1035,7 +1220,14 @@ def test_metrics_with_different_default_paths(engine_factory: _EngineFactory) ->
 
     # The entity itself.
     entity_candidate_paths = ("order__customer", "subscription__customer")
-    assert _get_candidate_paths(engine, metrics, ("customer",)) == entity_candidate_paths
+    _check_rows(
+        engine,
+        metrics,
+        ("customer",),
+        ("customer",) + metrics,
+        (("c3", 8, 200), ("c2", 4, 100), ("c1", 3, None)),
+        order_by_names=("-customer",),
+    )
     entity_rows_for_name = {
         "order__customer": (("c1", 3, 100), ("c2", 4, None), ("c3", 8, 200)),
         "subscription__customer": (("c1", 8, None), ("c2", 5, 100), ("c3", 2, 200)),
@@ -1043,7 +1235,7 @@ def test_metrics_with_different_default_paths(engine_factory: _EngineFactory) ->
     for name in entity_candidate_paths:
         _check_rows(engine, metrics, (name,), (name,) + metrics, entity_rows_for_name[name])
 
-    # The name in `order_by` could be either item in the query.
+    # The name in `order_by` is for neither item in the query, as those have one path for both metrics.
     for short_name, names in (("customer__country", candidate_paths), ("customer", entity_candidate_paths)):
         assert _get_candidate_paths(engine, metrics, names, order_by_names=(short_name,)) == names
     # Another item with a shorter path, such as `customer__region`, doesn't change that.
@@ -1065,7 +1257,7 @@ def test_metrics_with_different_default_paths(engine_factory: _EngineFactory) ->
         engine,
         metrics,
         ("customer__country",),
-        ("order__customer__country",) + metrics,
+        ("customer__country",) + metrics,
         rows_for_name["order__customer__country"],
     )
 
@@ -1214,12 +1406,12 @@ def test_with_roles(engine_factory: _EngineFactory) -> None:
 
     settings = {"tickets": "no_default_path_to: [customer, region]", "tickets.sale": "default_path_to: [buyer]"}
     engine = engine_factory.create(settings, extra_yaml=_TICKETS_YAML)
-    _check_rows(engine, hours, ("buyer__country",), ("sale__buyer__country",) + hours, (("US", 5), ("FR", 2)))
-    _check_rows(engine, hours, ("buyer",), ("sale__buyer",) + hours, (("c1", 5), ("c2", 2)))
+    _check_rows(engine, hours, ("buyer__country",), ("buyer__country",) + hours, (("US", 5), ("FR", 2)))
+    _check_rows(engine, hours, ("buyer",), ("buyer",) + hours, (("c1", 5), ("c2", 2)))
     _check_rows(engine, hours, ("visit__buyer__country",), ("visit__buyer__country",) + hours, (("DE", 3), ("FR", 4)))
 
     # There is only one way to get to a seller, so that doesn't need a setting.
-    _check_rows(engine, hours, ("seller",), ("sale__seller",) + hours, (("c2", 5), ("c3", 2)))
+    _check_rows(engine, hours, ("seller",), ("seller",) + hours, (("c2", 5), ("c3", 2)))
     _check_rows(engine, sale_count, ("seller__country",), ("seller__country",) + sale_count, (("FR", 1), ("DE", 1)))
     _check_rows(
         engine,
@@ -1277,18 +1469,18 @@ def test_two_roles_for_the_same_entity(engine_factory: _EngineFactory) -> None:
             settings = {**other_settings, **_by("sales", role, target_names)}
             engine = engine_factory.create(settings, extra_yaml=extra_yaml)
             name = f"{role}__country"
-            _check_rows(engine, metric, country, (name,) + metric, rows_for_name[name])
-            _check_rows(engine, metric, ("customer",), (role,) + metric, customer_rows)
+            _check_rows(engine, metric, country, country + metric, rows_for_name[name])
+            _check_rows(engine, metric, ("customer",), ("customer",) + metric, customer_rows)
             _check_rows(engine, metric, (), metric, filtered_rows, where_constraints=country_filter)
             _check_rows(engine, metric, (role,), (role,) + metric, customer_rows, where_constraints=metric_filter)
             _check_rows(
-                engine, metric, country, (name,) + metric, tuple(sorted(rows_for_name[name])), order_by_names=country
+                engine, metric, country, country + metric, tuple(sorted(rows_for_name[name])), order_by_names=country
             )
 
     engine = engine_factory.create(
         {**_by("tickets", "sale", "buyer, customer, region"), **_by("sales", "buyer")}, _TICKETS_YAML
     )
-    _check_rows(engine, ("ticket_hours",), country, ("sale__buyer__country", "ticket_hours"), (("US", 5), ("FR", 2)))
+    _check_rows(engine, ("ticket_hours",), country, country + ("ticket_hours",), (("US", 5), ("FR", 2)))
 
     # A single role isn't used for the customer either, as the name doesn't say that it's the buyer.
     engine = engine_factory.create({}, extra_yaml=_GIFTS_YAML)
@@ -1315,12 +1507,11 @@ def test_entity_with_and_without_role(engine_factory: _EngineFactory) -> None:
     )
     for name, rows in rows_for_name.items():
         _check_rows(engine, metric, (name,), (name,) + metric, rows)
-    full_name = "ticket__sale__customer"
     _check_rows(
         engine,
         metric,
         short_name,
-        (full_name,) + metric,
+        short_name + metric,
         (("c1", 2), ("c3", 5)),
         order_by_names=short_name,
     )
@@ -1385,9 +1576,26 @@ def test_metrics_with_different_default_roles(engine_factory: _EngineFactory) ->
         "seller__customer": seller_rows,
     }
     candidate_paths = tuple(rows_for_name)
-    assert _get_candidate_paths(engine, metrics, ("customer",)) == candidate_paths
-    assert _get_candidate_paths(engine, metrics, (), ("{{ Entity('customer') }} = 'c1'",)) == candidate_paths
-    assert _get_candidate_paths(engine, metrics, candidate_paths, order_by_names=("customer",)) == candidate_paths
+    customer, country = ("customer",), ("customer__country",)
+    _check_rows(engine, metrics, customer, customer + metrics, (("c1", 1, None), ("c2", 1, 10), ("c3", None, 10)))
+    _check_rows(engine, metrics, country, country + metrics, (("US", 1, None), ("FR", 1, 10), ("DE", None, 10)))
+    _check_rows(engine, metrics, (), metrics, ((None, 10),), ("{{ Entity('customer') }} = 'c3'",))
+    # The full name of the same customer can be in the query as well.
+    _check_rows(
+        engine,
+        ("sale_count",),
+        ("buyer", "customer", "customer__country"),
+        ("buyer", "customer", "customer__country", "sale_count"),
+        (("c1", "c1", "US", 1), ("c2", "c2", "FR", 1)),
+    )
+    _check_rows(
+        engine,
+        ("sale_and_delivery_count",),
+        customer,
+        ("customer", "sale_and_delivery_count"),
+        (("c1", None), ("c2", 11), ("c3", None)),
+    )
+    assert _get_candidate_paths(engine, metrics, candidate_paths, order_by_names=customer) == candidate_paths
     metric_filter = ("{{ Metric('sale_and_delivery_count', group_by=['customer']) }} > 0",)
     assert _get_candidate_paths(engine, metrics, (), metric_filter) == ("buyer", "seller")
     for name, rows in rows_for_name.items():
@@ -1399,5 +1607,5 @@ def test_role_in_another_semantic_model(engine_factory: _EngineFactory) -> None:
     country = ("customer__country",)
     for extra_yaml in (_TICKETS_YAML, _SAME_ROLE_YAML):
         engine = engine_factory.create(_by("events", "order"), extra_yaml=extra_yaml)
-        _check_rows(engine, ("event_total",), country, ("order__customer__country", "event_total"), _COUNTRY_BY_ORDER)
+        _check_rows(engine, ("event_total",), country, country + ("event_total",), _COUNTRY_BY_ORDER)
     _check_rows(engine, ("purchase_count",), country, country + ("purchase_count",), (("US", 1), ("FR", 1)))

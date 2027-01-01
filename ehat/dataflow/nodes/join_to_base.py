@@ -18,6 +18,7 @@ from ehat.dataflow.builder.partitions import (
 )
 from ehat.dataflow.dataflow_plan import DataflowPlanNode
 from ehat.dataflow.dataflow_plan_visitor import DataflowPlanNodeVisitor
+from ehat.dataflow.nodes.alias_specs import SpecToAlias
 from ehat_semantic_interfaces.references import EntityReference, SemanticModelReference
 
 logger = logging.getLogger(__name__)
@@ -45,6 +46,9 @@ class JoinDescription:
     validity_window: Optional[ValidityWindowJoinDescription] = None
     # The name of `join_on_entity` in `join_node`, if it's a different one. e.g. `user` when joining on `buyer`.
     join_node_entity: Optional[EntityReference] = None
+    # Names in the query for elements of `join_node` after the join. e.g. `customer__country` for `order__customer__country`. The
+    # output has both names.
+    asked_names: Tuple[SpecToAlias, ...] = ()
     # An existence join filters the left rows without projecting right-hand columns.
     existence_filters: Tuple[WhereFilterSpec, ...] = field(default=(), repr=False)
     # Whether this is the value of a metric for each entity, e.g. for a filter by the number of tags of an order.
@@ -126,6 +130,7 @@ class JoinOnEntitiesNode(DataflowPlanNode):
                 != other_node.join_targets[i].join_on_partition_time_dimensions
                 or self.join_targets[i].validity_window != other_node.join_targets[i].validity_window
                 or self.join_targets[i].is_metric != other_node.join_targets[i].is_metric
+                or self.join_targets[i].asked_names != other_node.join_targets[i].asked_names
             ):
                 return False
         return True

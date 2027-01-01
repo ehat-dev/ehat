@@ -92,6 +92,14 @@ class BaseGroupByItemSet(SemanticModelDerivation, ABC):
         raise NotImplementedError()
 
     @abstractmethod
+    def with_name(self, name_elements: Tuple[str, ...]) -> Self:
+        """Rename the items. They are for the same element, at different time grains.
+
+        e.g. with `(customer, ds)`, `order__customer__ds__day` becomes `customer__ds__day`.
+        """
+        raise NotImplementedError
+
+    @abstractmethod
     def intersection(self, *others: Self) -> Self:
         """Intersect this set with the other set to determine possible group-by items."""
         raise NotImplementedError

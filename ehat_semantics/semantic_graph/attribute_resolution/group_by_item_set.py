@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import logging
 from collections.abc import Sequence
 from functools import cached_property
@@ -168,6 +169,18 @@ class GroupByItemSet(BaseGroupByItemSet, SerializableDataclass):
                 return GroupByItemSet(ambiguous_specs=ambiguous_specs)
 
         return GroupByItemSet(annotated_specs=matching_specs)
+
+    @override
+    def with_name(self, name_elements: Tuple[str, ...]) -> GroupByItemSet:
+        return dataclasses.replace(
+            self,
+            annotated_specs=tuple(
+                dataclasses.replace(
+                    annotated_spec, element_name=name_elements[-1], entity_link_names=name_elements[:-1]
+                )
+                for annotated_spec in self.annotated_specs
+            ),
+        )
 
     @staticmethod
     def _match_all(

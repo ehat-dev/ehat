@@ -34,6 +34,8 @@ from ehat_semantics.query.other_paths import OtherPaths
 from ehat_semantics.query.query_parser import EhatQueryParser
 from ehat_semantics.specs.column_assoc import ColumnAssociationResolver
 from ehat_semantics.specs.dunder_column_association_resolver import DunderColumnAssociationResolver
+from ehat_semantics.specs.instance_spec import LinkableInstanceSpec
+from ehat_semantics.specs.patterns.full_name import FullNamePattern
 from ehat_semantics.specs.query_param_implementations import SavedQueryParameter
 from ehat_semantics.specs.query_spec import EhatQuerySpec
 from ehat_semantics.specs.spec_set import InstanceSpecSet
@@ -710,7 +712,7 @@ class EhatEngine(AbstractEhatEngine):
     ) -> list[Dimension]:
         self._check_metric_names(metric_names)
 
-        group_by_item_set = self._semantic_manifest_lookup.metric_lookup.get_common_group_by_items(
+        group_by_item_set = self._semantic_manifest_lookup.metric_lookup.get_listed_group_by_items(
             metric_references=tuple(MetricReference(element_name=mname) for mname in metric_names),
             set_filter=GroupByItemSetFilter.create(
                 any_properties_denylist=without_any_property,
@@ -811,7 +813,7 @@ class EhatEngine(AbstractEhatEngine):
         return sorted(set(dimensions), key=sort_dimensions)
 
     def entities_for_metrics(self, metric_names: list[str]) -> list[Entity]:  # noqa: D102
-        group_by_item_set = self._semantic_manifest_lookup.metric_lookup.get_common_group_by_items(
+        group_by_item_set = self._semantic_manifest_lookup.metric_lookup.get_listed_group_by_items(
             metric_references=tuple(MetricReference(element_name=mname) for mname in metric_names),
             set_filter=GroupByItemSetFilter.create(
                 any_properties_allowlist=ENTITY_WITH_ANY_PROPERTIES,
@@ -833,7 +835,7 @@ class EhatEngine(AbstractEhatEngine):
 
     def _find_collections(self, metric_names: Sequence[str]) -> Sequence[tuple[str, AnnotatedSpec, EntityCollection]]:
         """Return the names of the collections that all of the metrics have, with the entity that each of them is for."""
-        group_by_item_set = self._semantic_manifest_lookup.metric_lookup.get_common_group_by_items(
+        group_by_item_set = self._semantic_manifest_lookup.metric_lookup.get_listed_group_by_items(
             metric_references=tuple(MetricReference(element_name=mname) for mname in metric_names),
             set_filter=GroupByItemSetFilter.create(
                 any_properties_allowlist=ENTITY_WITH_ANY_PROPERTIES,
@@ -844,10 +846,11 @@ class EhatEngine(AbstractEhatEngine):
         }
         name_to_matches: dict[str, list[tuple[AnnotatedSpec, EntityCollection]]] = defaultdict(list)
         for entity in group_by_item_set.annotated_specs:
-            # e.g. for a metric of the orders, `order__customer` is the same as `customer`. Together with a metric of the tags,
-            # only `order__customer` can be used.
+            # e.g. for a metric of the orders, `order__customer` is the same as `customer`. Together with a metric of the events,
+            # `customer` can be another one.
             if (
                 GroupByItemProperty.LOCAL in entity.property_set
+                and GroupByItemProperty.JOINED not in entity.property_set
                 and len(entity.spec.entity_links) > 0
                 and entity.element_name in short_names
             ):
@@ -861,13 +864,36 @@ class EhatEngine(AbstractEhatEngine):
             if len(matches) == 1 and matches[0][1].unsupported_reason is None
         )
 
+    def _has_one_row(
+        self, metric_names: Sequence[str], entity_spec: LinkableInstanceSpec, collection: EntityCollection
+    ) -> bool:
+        """Whether one of the metrics already has one row of the collection for each of its rows.
+
+        The name of the entity can be for another one in each metric, e.g. `customer` for the `buyer` of a gift.
+        """
+        metric_lookup = self._semantic_manifest_lookup.metric_lookup
+        entity_name = tuple(link.element_name for link in entity_spec.entity_links) + (entity_spec.element_name,)
+        return any(
+            self._semantic_manifest_lookup.collection_lookup.has_one_row(collection, entity)
+            for metric_name in metric_names
+            for simple_metric, full_name in metric_lookup.find_full_names(
+                MetricReference(metric_name), entity_name
+            ).items()
+            if full_name is not None
+            for entity in metric_lookup.get_common_group_by_items((simple_metric,))
+            .filter_by_spec_patterns((FullNamePattern(full_name),))
+            .annotated_specs
+        )
+
     def _create_each_dimensions(self, metric_names: Sequence[str]) -> Sequence[Dimension]:
         """Return the `EACH(...)` that can be used in a group-by of these metrics."""
         collection_lookup = self._semantic_manifest_lookup.collection_lookup
         dimensions: list[Dimension] = []
         for name, entity, collection in self._find_collections(metric_names):
             # A metric of the tags has one value for each row, so those are normal group-bys.
-            if collection_lookup.has_one_row(collection, entity):
+            if collection.model_reference in entity.origin_semantic_model_references and self._has_one_row(
+                metric_names, entity.spec, collection
+            ):
                 continue
             for field in collection_lookup.get_each_fields(collection):
                 semantic_model = self._semantic_manifest_lookup.semantic_model_lookup.get_by_reference(
@@ -1019,7 +1045,7 @@ class EhatEngine(AbstractEhatEngine):
             without_any_of = SIMPLE_DIMENSIONS_WITHOUT_ANY_PROPERTIES - ENTITY_WITH_ANY_PROPERTIES
             if include_derived_time_granularities:
                 without_any_of = without_any_of - {GroupByItemProperty.DERIVED_TIME_GRANULARITY}
-            group_by_item_set = self._semantic_manifest_lookup.metric_lookup.get_common_group_by_items(
+            group_by_item_set = self._semantic_manifest_lookup.metric_lookup.get_listed_group_by_items(
                 metric_references=tuple(MetricReference(element_name=mname) for mname in metric_names),
                 set_filter=GroupByItemSetFilter.create(
                     any_properties_denylist=without_any_of,

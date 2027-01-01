@@ -642,8 +642,16 @@ class CumulativePreAggregationOptimizer(
                         ):
                             continue
                         linked_spec = spec.with_entity_prefix(target.join_on_entity)
-                        if linked_spec in outer_spec_set and (
-                            source_spec_set is None or linked_spec not in source_spec_set
+                        output_specs = {
+                            linked_spec,
+                            *(
+                                asked_name.output_spec
+                                for asked_name in target.asked_names
+                                if asked_name.input_spec == linked_spec
+                            ),
+                        }
+                        if not output_specs.isdisjoint(
+                            outer_spec_set if source_spec_set is None else outer_spec_set - source_spec_set
                         ):
                             contributed_to_outer = True
                             break

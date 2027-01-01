@@ -36,6 +36,7 @@ from ehat.dataflow.builder.partitions import (
     PartitionTimeDimensionJoinDescription,
 )
 from ehat.dataflow.dataflow_plan import DataflowPlanNode
+from ehat.dataflow.nodes.alias_specs import SpecToAlias
 from ehat.dataflow.nodes.filter_elements import SelectorNode
 from ehat.dataflow.nodes.join_to_base import JoinDescription, ValidityWindowJoinDescription
 from ehat.dataflow.nodes.metric_time_transform import MetricTimeDimensionTransformNode
@@ -79,6 +80,8 @@ class JoinLinkableInstancesRecipe:
     validity_window: Optional[ValidityWindowJoinDescription] = None
     # The name of `join_on_entity` in `node_to_join`, if it's a different one. e.g. `user` when joining on `buyer`.
     join_node_entity: Optional[EntityReference] = None
+    # See `JoinDescription.asked_names`.
+    asked_names: Tuple[SpecToAlias, ...] = ()
 
     def __post_init__(self) -> None:  # noqa: D105
         if self.join_on_entity is None and self.join_type != SqlJoinType.CROSS_JOIN:
@@ -142,6 +145,7 @@ class JoinLinkableInstancesRecipe:
             join_type=self.join_type,
             join_node_entity=self.join_node_entity,
             is_metric=len(self.node_to_join.aggregated_to_elements) > 0,
+            asked_names=self.asked_names,
         )
 
 

@@ -133,26 +133,25 @@ def test_non_resolvable_ambiguous_entity_path_due_to_multiple_matches(
     )
 
 
-def test_non_resolvable_ambiguous_entity_path_due_to_mismatch(
+def test_different_entity_path_for_each_metric(
     request: FixtureRequest,
     ehat_test_configuration: EhatTestConfiguration,
     multi_hop_query_parser: EhatQueryParser,
 ) -> None:
-    """Tests an input with an ambiguous entity-path that can't be resolved due to a mismatch between metrics.
+    """Tests that each metric uses its own path, and that the spec has the name from the query.
 
-    'entity_0__country' matches ['entity_1__entity_0__country', 'entity_0__country']
+    'entity_0__country' is 'entity_0__country' for one metric, and 'entity_1__entity_0__country' for the other one.
     """
-    with pytest.raises(InvalidQueryException) as e:
-        multi_hop_query_parser.parse_and_validate_query(
-            metric_names=["entity_0_metric", "entity_1_metric"],
-            group_by_names=["entity_0__country"],
-        ).query_spec
+    query_spec = multi_hop_query_parser.parse_and_validate_query(
+        metric_names=["entity_0_metric", "entity_1_metric"],
+        group_by_names=["entity_0__country"],
+    ).query_spec
 
-    assert_str_snapshot_equal(
+    assert_object_snapshot_equal(
         request=request,
         snapshot_configuration=ehat_test_configuration,
-        snapshot_id="result_0",
-        snapshot_str=str(e.value),
+        obj_id="result_0",
+        obj=query_spec,
     )
 
 

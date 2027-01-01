@@ -194,8 +194,12 @@ def test_default_path(shop_manifest: PydanticSemanticManifest) -> None:
     compiler = EhatCompiler(manifest, "duckdb")
 
     result = compiler.compile(["revenue"], ["region__region_name"])
-    assert result.output_columns == ("buyer__region__region_name", "revenue")
-    assert result.other_paths == (OtherPaths("buyer__region__region_name", ("seller__region__region_name",)),)
+    assert result.output_columns == ("region__region_name", "revenue")
+    assert result.other_paths == (
+        OtherPaths("region__region_name", ("revenue",), "buyer__region__region_name", ("seller__region__region_name",)),
+    )
+    (reachable,) = compiler.inspect_graph(["REVENUE"], ["region__region_name"]).reachable
+    assert reachable.entity_path == ("buyer", "region")
     assert compiler.compile(["revenue"], ["seller__region__region_name"]).other_paths == ()
 
     with pytest.raises(EhatQueryError) as exception_info:
@@ -238,10 +242,11 @@ def test_default_path_for_metric_item(shop_manifest: PydanticSemanticManifest) -
     result = compiler.compile(metrics, [short_item])
     assert result.sql == expected_sql
     # `order__buyer` and `buyer__user` are the same as `buyer`, so those aren't other paths.
-    assert result.other_paths == (OtherPaths("seller", ("buyer",)),)
+    expected_other_paths = (OtherPaths("user", ("order_count",), "seller", ("buyer",)),)
+    assert result.other_paths == expected_other_paths
     assert compiler.compile(metrics, [full_item]).other_paths == ()
     parse_result = compiler._planner.query_parser.parse(metrics, [full_item], order_by=[short_item])
-    assert parse_result.other_paths == (OtherPaths("seller", ("buyer",)),)
+    assert parse_result.other_paths == expected_other_paths
 
     # Visits have their own `user`, and no `seller`.
     with pytest.raises(EhatQueryError) as exception_info:
@@ -269,7 +274,7 @@ def test_default_path_with_measure() -> None:
     ).semantic_manifest
     compiler = EhatCompiler(manifest, "duckdb")
     result = compiler.compile(["sale_count"], ["region__region_name"])
-    assert result.output_columns == ("store__region__region_name", "sale_count")
+    assert result.output_columns == ("region__region_name", "sale_count")
 
 
 def test_private_metrics(shop_compiler: EhatCompiler) -> None:
