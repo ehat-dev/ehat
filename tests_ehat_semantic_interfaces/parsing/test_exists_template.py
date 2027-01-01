@@ -36,10 +36,24 @@ logger = logging.getLogger(__name__)
             (("order__tags", "c = '{{'"),),
             "{{ Dimension('order__status') }} = 'open' OR x0",
         ),
+        # Comments
+        (
+            "-- don't use EXISTS(a__b) (\nEXISTS(c__d) /* ( ' */ {# EXISTS(a__b) #}",
+            (("c__d", None),),
+            "-- don't use EXISTS(a__b) (\nx0 /* ( ' */ {# EXISTS(a__b) #}",
+        ),
+        (
+            "EXISTS(a__b)OR EXISTS(a__b WHERE c = '\\\\')AND y",
+            (("a__b", None), ("a__b", "c = '\\\\'")),
+            "x0 OR x1 AND y",
+        ),
         # SQL for the warehouse
         ("EXISTS (SELECT 1 FROM a__b WHERE c = 1)", (), None),
         ("EXISTS(WITH t AS (SELECT 1) SELECT * FROM t) OR EXISTS((SELECT 1))", (), None),
         ("exists(tags, tag -> tag = 'gift')", (), None),
+        ("EXISTS(ARRAY[1, 2], x -> x = 1) OR EXISTS(tags::INT[], x -> x = 1)", (), None),
+        ("EXISTS(CASE WHEN a THEN b ELSE c END, x -> x = 1)", (), None),
+        ("EXISTS(SELECT 1 FROM t WHERE c = 2 -- (\n) AND EXISTS(a__b)", (("a__b", None),), None),
         ("EXISTS(SELECT 1 FROM t WHERE EXISTS(SELECT 2)) AND EXISTS(a__b)", (("a__b", None),), None),
         ("not_exists(a__b) = 'it", (), None),
     ),

@@ -125,7 +125,8 @@ class CollectionLookup:
                 continue
             for linked_model in self._semantic_models:
                 if (
-                    linked_model.reference != model.reference
+                    # With a role, a link to the same model is to another row, e.g. to the manager of an employee.
+                    (linked_model.reference != model.reference or link.role is not None)
                     and not linked_model.has_validity_dimensions
                     and self._join_evaluator.is_valid_semantic_model_join(
                         left_semantic_model_reference=model.reference,
