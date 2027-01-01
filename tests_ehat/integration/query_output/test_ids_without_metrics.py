@@ -71,8 +71,8 @@ CREATE TABLE $schema.ids_sizes AS SELECT * FROM (VALUES
     ('c', 4, TIMESTAMP '2020-01-02')
 ) AS t (page_id, size, ds);
 CREATE TABLE $schema.ids_links AS SELECT * FROM (VALUES
-    (1, 'd')
-) AS t (link_id, page_id);
+    (1, 'd', 'a')
+) AS t (link_id, page_id, from_page_id);
 """
 
 _MANIFEST_YAML = """
@@ -129,7 +129,17 @@ semantic_model:
 semantic_model:
   name: links
   node_relation: {schema_name: $schema, alias: ids_links}
-  entities: [{name: link, type: primary, expr: link_id}, {name: page, type: foreign, expr: page_id}]
+  entities:
+    - {name: link, type: primary, expr: link_id}
+    - {name: page, type: foreign, expr: page_id}
+    - {name: from_page, type: foreign, expr: from_page_id}
+---
+# The same table as `titles`, for the page that has the link.
+semantic_model:
+  name: from_pages
+  node_relation: {schema_name: $schema, alias: ids_titles}
+  entities: [{name: from_page, type: primary, expr: page_id}]
+  dimensions: [{name: ds, type: time, is_partition: true, type_params: {time_granularity: day}}]
 ---
 semantic_model:
   name: titles
@@ -335,6 +345,12 @@ def _check_rows(
             ("{{ Metric('size_count', ['page']) }} = 1",),
             ((None, "b", "b"), (None, "c", "c")),
         ),
+        # The first joined table has dates too, but for another ID. So it doesn't matter for the join with the titles.
+        (
+            ("from_page__ds__day", "from_page__ds__month", "link", "page", "page__title"),
+            ("{{ Metric('size_count', ['page']) }} = 1",),
+            ((None, None, None, "b", "b"), (None, None, None, "c", "c")),
+        ),
     ),
     ids=(
         "id",
@@ -346,6 +362,7 @@ def _check_rows(
         "partitions_not_in_first_table",
         "partitions_not_in_first_table_without_id",
         "metric_filter_with_partitions",
+        "partitions_for_different_ids",
     ),
 )
 def test_row_in_joined_table_only(  # noqa: D103
