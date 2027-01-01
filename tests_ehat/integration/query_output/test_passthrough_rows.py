@@ -8,7 +8,11 @@ from collections.abc import Mapping, Sequence
 
 import pytest
 from ehat_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
+from typing_extensions import override
 
+from ehat.dataflow.dataflow_plan import DataflowPlanNode
+from ehat.dataflow.dataflow_plan_visitor import DataflowPlanNodeVisitorWithDefaultHandler
+from ehat.dataflow.nodes.compute_metrics import ComputeMetricsNode
 from ehat.dataflow.optimizer.dataflow_optimizer_factory import DataflowPlanOptimization
 from ehat.engine.ehat_engine import EhatEngine, EhatQueryRequest
 from ehat_semantic_interfaces.implementations.metric import PydanticMetric
@@ -52,6 +56,18 @@ _DERIVED_METRICS: Mapping[str, tuple[str, Sequence[Mapping[str, str]]]] = {
         [{"name": "twice_filled_bookings", "alias": "renamed"}],
     ),
 }
+
+
+class _PassthroughMetricVisitor(DataflowPlanNodeVisitorWithDefaultHandler[Sequence[str]]):
+    """Returns the names of the metrics that a node passes through."""
+
+    @override
+    def _default_handler(self, node: DataflowPlanNode) -> Sequence[str]:
+        return ()
+
+    @override
+    def visit_compute_metrics_node(self, node: ComputeMetricsNode) -> Sequence[str]:
+        return tuple(metric_spec.element_name for metric_spec in node.passthrough_metric_specs)
 
 
 @pytest.mark.duckdb_only
@@ -106,3 +122,69 @@ def test_shared_query_keeps_missing_values(
     if not any(None in row for row in separate.rows):
         pytest.fail("The test data needs a row where a metric has no value")
     assert_data_tables_equal(actual=shared, expected=separate)
+
+
+@pytest.mark.parametrize(
+    "metric_names",
+    [
+        # One input is `bookings` with a filter for luxury listings.
+        ("bookings", "lux_booking_value_rate_expr"),
+        # The filtered input is a derived metric.
+        ("average_booking_value", "instant_booking_fraction_of_max_value"),
+        # One input is `booking_value` with a time offset.
+        ("booking_value", "booking_fees_last_week_per_booker_this_week"),
+    ],
+    ids=["filter", "filter_on_derived", "offset"],
+)
+def test_shared_query_keeps_metric_variants_apart(
+    it_helpers: IntegrationTestHelpers, metric_names: tuple[str, ...]
+) -> None:
+    """A metric must not take the values of the same metric with a filter or a time offset."""
+    separate, shared = (
+        it_helpers.ehat_engine.query(
+            EhatQueryRequest.create(
+                metric_names=metric_names,
+                group_by_names=("metric_time__month",),
+                order_by_names=("metric_time__month",),
+                dataflow_plan_optimizations=optimizations,
+            )
+        ).result_df
+        for optimizations in (frozenset(), DataflowPlanOptimization.all_optimizations())
+    )
+    if separate is None or shared is None:
+        pytest.fail("Expected results from both queries")
+    assert_data_tables_equal(actual=shared, expected=separate)
+
+
+def test_shared_metric_is_passed_through_once(
+    it_helpers: IntegrationTestHelpers, simple_semantic_manifest: PydanticSemanticManifest
+) -> None:
+    """Two metrics computed from the same inputs must not both return a shared input, e.g. `bookings`.
+
+    Some engines, e.g. PostgreSQL, reject a reference to a column name that a subquery returns twice. DuckDB doesn't, so
+    this checks the plan as well.
+    """
+    manifest = simple_semantic_manifest.copy(deep=True)
+    derived_metric_names = ("bookings_minus_views", "views_minus_bookings")
+    for name in derived_metric_names:
+        expr, input_metrics = _DERIVED_METRICS[name]
+        manifest.metrics.append(
+            PydanticMetric.parse_obj(
+                {"name": name, "type": "derived", "type_params": {"expr": expr, "metrics": list(input_metrics)}}
+            )
+        )
+    engine = EhatEngine(semantic_manifest_lookup=SemanticManifestLookup(manifest), sql_client=it_helpers.sql_client)
+    result = engine.query(
+        EhatQueryRequest.create(
+            metric_names=(*derived_metric_names, "bookings", "listings"), group_by_names=("metric_time__day",)
+        )
+    )
+
+    passthrough_visitor = _PassthroughMetricVisitor()
+    passthrough_metric_names: list[str] = []
+    nodes_to_check: list[DataflowPlanNode] = [result.dataflow_plan.sink_node]
+    while nodes_to_check:
+        node = nodes_to_check.pop()
+        passthrough_metric_names.extend(node.accept(passthrough_visitor))
+        nodes_to_check.extend(node.parent_nodes)
+    assert passthrough_metric_names == ["bookings"]

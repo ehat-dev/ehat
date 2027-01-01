@@ -12,6 +12,8 @@ MetricFlow 0.214.0. The first section lists what changed in the fork. The sectio
   execution plans
 - The Trino, Vertica and Athena engines
 - Support for Python versions before 3.15
+- `DataflowPlanOptimization.enabled_optimizations()`. Use `all_optimizations()`
+- `OutputColumnOrderMode.LEGACY_TYPE_GROUPED`. Use `TYPE_GROUPED` or `INPUT_ORDER`
 
 ### Renamed
 
@@ -39,6 +41,7 @@ Names in the generated SQL are the same as in MetricFlow, including `mf_internal
 
 ### Fixed
 
+- Keep a metric apart from the same metric with a filter or a time offset when metrics share a query. One could take the other's values, or PostgreSQL could reject the query
 - Keep all snapshot dates when grouping a semi-additive metric by multiple time dimensions in any order, and keep rows whose window grouping is NULL. The source is now read once
 - Include the full final day in calendar ranges on subdaily data, down to the last fractional second supported by the source (with [@akuttig-block](https://github.com/akuttig-block))
 - Prevent double counting when a time spine fills missing values for overlapping time groups, such as weeks that span two months

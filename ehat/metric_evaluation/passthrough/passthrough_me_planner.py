@@ -17,6 +17,7 @@ from ehat_semantics.toolkit.ehat_graph.formatting.pretty_graph_formatter import 
 from ehat_semantics.toolkit.ehat_logging.lazy_formattable import LazyFormat
 from typing_extensions import override
 
+from ehat.metric_evaluation.dfs_me_planner import DepthFirstSearchMetricEvaluationPlanner
 from ehat.metric_evaluation.me_plan_table_formatter import MetricEvaluationPlanTableFormatter
 from ehat.metric_evaluation.metric_query_planner import MetricEvaluationPlanner
 from ehat.metric_evaluation.passthrough.base_metric_query_node_builder import (
@@ -115,6 +116,12 @@ class PassThroughMetricEvaluationPlanner(MetricEvaluationPlanner):
         )
 
         self._level_resolver: MetricEvaluationLevelResolver = MetricEvaluationLevelResolver(manifest_object_lookup)
+        # Used when sharing queries would give ambiguous columns.
+        self._separate_query_planner = DepthFirstSearchMetricEvaluationPlanner(
+            manifest_object_lookup=manifest_object_lookup,
+            metric_lookup=metric_lookup,
+            column_association_resolver=column_association_resolver,
+        )
 
     @override
     def build_plan(
@@ -306,7 +313,33 @@ class PassThroughMetricEvaluationPlanner(MetricEvaluationPlanner):
         )
 
         logger.debug(LazyFormat("Generated pruned evaluation plan", pruned_evaluation_plan=pruned_evaluation_plan))
+
+        if self._has_ambiguous_input_columns(pruned_evaluation_plan):
+            logger.debug(LazyFormat("Computing metrics separately as sharing queries gives ambiguous columns"))
+            return self._separate_query_planner.build_plan(
+                metric_specs=metric_specs,
+                group_by_item_specs=group_by_item_specs,
+                predicate_pushdown_state=predicate_pushdown_state,
+                filter_spec_factory=filter_spec_factory,
+            )
+
         return pruned_evaluation_plan
+
+    def _has_ambiguous_input_columns(self, evaluation_plan: MetricEvaluationPlan) -> bool:
+        """Return whether the inputs of any node have more than one metric column with the same name.
+
+        The column name doesn't include the filter or the time offset, so e.g. `bookings` and `bookings` with a filter
+        for luxury listings have the same name. If both are inputs, a reference to `bookings` could read either one.
+        """
+        for node in evaluation_plan.nodes:
+            column_names = tuple(
+                self._column_association_resolver.resolve_spec(metric_spec).column_name
+                for source_node in evaluation_plan.source_nodes(node)
+                for metric_spec in source_node.output_metric_specs
+            )
+            if len(set(column_names)) != len(column_names):
+                return True
+        return False
 
     def _prune_plan(
         self,

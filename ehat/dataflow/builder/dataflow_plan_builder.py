@@ -3123,15 +3123,18 @@ class DataflowPlanBuilder:
         @override
         def visit_derived_metrics_query_node(self, node: DerivedMetricsQueryNode) -> DataflowPlanNode:
             derived_metric_nodes = []
+            # The nodes are combined, so pass through each metric once to avoid columns with the same name.
+            passthrough_metric_specs: OrderedSet[MetricSpec] = node.passthrough_metric_specs
             for computed_metric_spec in node.computed_metric_specs:
                 result_for_one_computed_spec = self._dataflow_plan_builder._build_derived_metric_output_node(
                     metric_spec=computed_metric_spec,
-                    passthrough_metric_specs=node.passthrough_metric_specs,
+                    passthrough_metric_specs=passthrough_metric_specs,
                     query_properties=node.query_properties,
                     option_set=self._option_set,
                     input_dataflow_plan_nodes=self._input_dataflow_plan_nodes,
                 )
                 derived_metric_nodes.append(result_for_one_computed_spec)
+                passthrough_metric_specs = FrozenOrderedSet()
 
             derived_metric_node_count = len(derived_metric_nodes)
             if derived_metric_node_count == 0:
