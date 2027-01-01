@@ -58,6 +58,7 @@ class SqlEngine(Enum):
             return SqlEngineFeatures(
                 has_tested_optimizers=True,
                 use_column_alias_in_group_by=True,
+                truncates_in_one_time_zone=True,
                 # It can't partition by a FLOAT64.
                 can_partition_by_any_type=False,
             )
@@ -67,8 +68,11 @@ class SqlEngine(Enum):
             )
         elif self is SqlEngine.DATABRICKS:
             # Tested on open-source Spark.
-            return SqlEngineFeatures(has_tested_optimizers=True)
-        elif self is SqlEngine.DUCKDB or self is SqlEngine.POSTGRES or self is SqlEngine.SNOWFLAKE:
+            return SqlEngineFeatures(has_tested_optimizers=True, truncates_in_one_time_zone=True)
+        elif self is SqlEngine.DUCKDB or self is SqlEngine.POSTGRES:
+            return SqlEngineFeatures(has_tested_optimizers=True, truncates_in_one_time_zone=True)
+        elif self is SqlEngine.SNOWFLAKE:
+            # A TIMESTAMP_TZ value has its own time zone.
             return SqlEngineFeatures(has_tested_optimizers=True)
         elif self is SqlEngine.REDSHIFT:
             return SqlEngineFeatures()

@@ -29,3 +29,7 @@ class SqlEngineFeatures:
 
     # Whether window functions can partition by every type of column. The types of the columns aren't known.
     can_partition_by_any_type: bool = True
+
+    # Whether `DATE_TRUNC` uses the same time zone for every column. If not, the start of a month can be different for two
+    # columns with the same time.
+    truncates_in_one_time_zone: bool = False

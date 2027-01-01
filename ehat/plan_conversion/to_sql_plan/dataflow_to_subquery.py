@@ -564,7 +564,10 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 ),
             )
         join_desc = SqlPlanJoinBuilder.make_cumulative_metric_time_range_join_description(
-            node=node, metric_data_set=range_joined_data_set, time_spine_data_set=annotated_time_spine
+            node=node,
+            metric_data_set=range_joined_data_set,
+            time_spine_data_set=annotated_time_spine,
+            engine_features=self._engine_features,
         )
         if node.accumulate_first and self._engine_features.can_partition_by_any_type:
             running_totals, next_time_column_name = self._accumulate_simple_metric_inputs(

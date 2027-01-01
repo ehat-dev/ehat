@@ -30,6 +30,7 @@ from ehat.dataflow.nodes.join_to_time_spine import JoinToTimeSpineNode
 from ehat.dataset.dataset_classes import DataSet
 from ehat.dataset.sql_dataset import AnnotatedSqlDataSet
 from ehat.plan_conversion.sql_expression_builders import make_coalesced_expr
+from ehat.protocols.sql_engine_features import SqlEngineFeatures
 from ehat.sql.sql_plan import SqlExpressionNode
 from ehat.sql.sql_select_node import SqlJoinDescription, SqlSelectStatementNode
 from ehat_semantic_interfaces.type_enums.time_granularity import TimeGranularity
@@ -438,12 +439,14 @@ class SqlPlanJoinBuilder:
         time_comparison_dataset: AnnotatedSqlDataSet,
         window: Optional[TimeWindow] = None,
         grain_to_date: Optional[TimeGranularity] = None,
+        engine_features: SqlEngineFeatures = SqlEngineFeatures(),
     ) -> SqlLogicalExpression:
         """Helper to generate a renderable SqlExpression for expressing a time range window join condition.
 
         The output will render the following expression:
 
             a.ds <= b.ds AND a.ds > b.ds - <window>
+            With a grain to date -> "a.ds <= b.ds AND DATE_TRUNC('month', a.ds) = DATE_TRUNC('month', b.ds)"
             If no window is present we join across all time -> "a.ds <= b.ds"
         """
         if window or grain_to_date:
@@ -484,14 +487,27 @@ class SqlPlanJoinBuilder:
             )
             comparison_expressions.append(start_of_range_comparison_expr)
         elif grain_to_date:
-            start_of_range_comparison_expr = SqlComparisonExpression.create(
-                left_expr=base_column_expr,
-                comparison=SqlComparison.GREATER_THAN_OR_EQUALS,
-                right_expr=SqlDateTruncExpression.create(
-                    arg=time_comparison_column_expr, time_granularity=grain_to_date
-                ),
+            start_of_period_expr = SqlDateTruncExpression.create(
+                arg=time_comparison_column_expr, time_granularity=grain_to_date
             )
-            comparison_expressions.append(start_of_range_comparison_expr)
+            # Databases can use a hash join for an equality, but not for `a.ds >= DATE_TRUNC('month', b.ds)`.
+            # Some engines can't truncate `a.ds` to a grain that is finer than its own, e.g. an hour to a second.
+            can_compare_periods = engine_features.truncates_in_one_time_zone and not grain_to_date.is_smaller_than(
+                TimeGranularity.DAY
+            )
+            comparison_expressions.append(
+                SqlComparisonExpression.create(
+                    left_expr=SqlDateTruncExpression.create(arg=base_column_expr, time_granularity=grain_to_date),
+                    comparison=SqlComparison.EQUALS,
+                    right_expr=start_of_period_expr,
+                )
+                if can_compare_periods
+                else SqlComparisonExpression.create(
+                    left_expr=base_column_expr,
+                    comparison=SqlComparison.GREATER_THAN_OR_EQUALS,
+                    right_expr=start_of_period_expr,
+                )
+            )
 
         return SqlLogicalExpression.create(
             operator=SqlLogicalOperator.AND,
@@ -530,6 +546,7 @@ class SqlPlanJoinBuilder:
         node: JoinOverTimeRangeNode,
         metric_data_set: AnnotatedSqlDataSet,
         time_spine_data_set: AnnotatedSqlDataSet,
+        engine_features: SqlEngineFeatures,
     ) -> SqlJoinDescription:
         """Make a join description to connect a cumulative metric input to a time spine dataset.
 
@@ -541,6 +558,7 @@ class SqlPlanJoinBuilder:
             time_comparison_dataset=time_spine_data_set,
             window=node.window,
             grain_to_date=node.grain_to_date,
+            engine_features=engine_features,
         )
 
         return SqlJoinDescription(
