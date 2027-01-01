@@ -63,7 +63,7 @@ class _PlainCteInlinerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
                 self._cte_alias_to_query[cte.cte_alias] = query
             else:
                 cte_sources.append(cte.with_new_select(query))
-        return SqlSelectStatementNode.create(
+        new_node = SqlSelectStatementNode.create(
             description=node.description,
             select_columns=node.select_columns,
             from_source=node.from_source.accept(self),
@@ -76,6 +76,10 @@ class _PlainCteInlinerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
             limit=node.limit,
             distinct=node.distinct,
         )
+        if node.cte_sources:
+            # Outside of this SELECT, the same name is another table.
+            self._cte_alias_to_query = {}
+        return new_node
 
     @override
     def visit_table_node(self, node: SqlTableNode) -> SqlPlanNode:

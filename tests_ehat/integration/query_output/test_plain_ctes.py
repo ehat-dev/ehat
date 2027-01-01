@@ -201,3 +201,30 @@ def test_copies_have_different_columns() -> None:
     select = optimized.as_select_node
     if select is None or select.from_source is select.join_descs[0].right_source:
         pytest.fail("Expected two nodes")
+
+
+def test_table_next_to_subquery_with_cte() -> None:
+    """Next to a subquery with the CTE `x`, a table `x` is still that table."""
+    table = SqlTableNode.create(SqlTable(None, "x"))
+    column = SqlSelectColumn(SqlColumnReferenceExpression.from_column_reference("a", "value"), "value")
+
+    def select_from(source: SqlPlanNode, *ctes: SqlCteNode, joins: tuple[SqlJoinDescription, ...] = ()) -> SqlPlanNode:
+        return SqlSelectStatementNode.create(
+            description="Select",
+            select_columns=(column,),
+            from_source=source,
+            from_source_alias="a",
+            cte_sources=ctes,
+            join_descs=joins,
+        )
+
+    rows = select_from(SqlTableNode.create(SqlTable("demo", "listings")))
+    subquery = select_from(table, SqlCteNode.create(rows, "x"))
+    optimized = SqlPlainCteInliner().optimize(
+        select_from(subquery, joins=(SqlJoinDescription(table, "b", SqlJoinType.CROSS_JOIN),))
+    )
+    select = optimized.as_select_node
+    if select is None or select.from_source.parent_nodes[0] is table:
+        pytest.fail("Expected that the subquery reads `demo.listings`")
+    if select.join_descs[0].right_source is not table:
+        pytest.fail("Expected that the join still reads the table `x`")
