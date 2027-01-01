@@ -17,7 +17,11 @@ FROM (
   -- Select: ['__active_listings', 'metric_time__day', 'listing__bookings']
   SELECT
     subq_24.metric_time__day AS metric_time__day
-    , subq_31.listing__bookings AS listing__bookings
+    , COALESCE(subq_31.listing__bookings, CASE
+      WHEN subq_24.listing IS NULL
+        THEN NULL
+      ELSE 0
+    END) AS listing__bookings
     , subq_24.__active_listings AS active_listings
   FROM (
     -- Read Elements From Semantic Model 'listings_latest'

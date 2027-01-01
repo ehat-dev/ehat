@@ -25,8 +25,16 @@ FROM (
   -- Join Standard Outputs
   -- Select: ['__listings', 'listing__bookings', 'listing__bookers']
   SELECT
-    subq_45.listing__bookings AS listing__bookings
-    , subq_51.listing__bookers AS listing__bookers
+    COALESCE(subq_45.listing__bookings, CASE
+      WHEN subq_38.listing IS NULL
+        THEN NULL
+      ELSE 0
+    END) AS listing__bookings
+    , COALESCE(subq_51.listing__bookers, CASE
+      WHEN subq_38.listing IS NULL
+        THEN NULL
+      ELSE 0
+    END) AS listing__bookers
     , subq_38.__listings AS listings
   FROM (
     -- Read Elements From Semantic Model 'listings_latest'

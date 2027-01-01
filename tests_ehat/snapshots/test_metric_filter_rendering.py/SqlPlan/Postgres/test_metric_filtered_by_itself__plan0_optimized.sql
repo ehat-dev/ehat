@@ -24,7 +24,11 @@ FROM (
   -- Join Standard Outputs
   -- Select: ['__bookers', 'listing__bookers']
   SELECT
-    subq_29.listing__bookers AS listing__bookers
+    COALESCE(subq_29.listing__bookers, CASE
+      WHEN subq_23.listing IS NULL
+        THEN NULL
+      ELSE 0
+    END) AS listing__bookers
     , subq_23.__bookers AS bookers
   FROM (
     -- Read From CTE For node_id=sma_28009

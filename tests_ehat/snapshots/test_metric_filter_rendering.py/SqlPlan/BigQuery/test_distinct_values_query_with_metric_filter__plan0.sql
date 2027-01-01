@@ -24,7 +24,11 @@ FROM (
       FROM (
         -- Join Standard Outputs
         SELECT
-          subq_11.listing__bookings AS listing__bookings
+          COALESCE(subq_11.listing__bookings, CASE
+            WHEN subq_4.listing IS NULL
+              THEN NULL
+            ELSE 0
+          END) AS listing__bookings
           , subq_4.listing AS listing
           , subq_4.lux_listing AS lux_listing
           , subq_4.listing__lux_listing AS listing__lux_listing

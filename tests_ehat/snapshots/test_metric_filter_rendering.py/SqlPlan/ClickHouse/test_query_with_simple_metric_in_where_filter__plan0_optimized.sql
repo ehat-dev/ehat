@@ -11,7 +11,11 @@ FROM (
     listings AS __listings
   FROM (
     SELECT
-      subq_31.listing__bookings AS listing__bookings
+      COALESCE(subq_31.listing__bookings, CASE
+        WHEN subq_24.listing IS NULL
+          THEN NULL
+        ELSE 0
+      END) AS listing__bookings
       , subq_24.__listings AS listings
     FROM (
       SELECT

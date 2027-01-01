@@ -84,6 +84,7 @@ Names in the generated SQL are the same as in MetricFlow, including `mf_internal
 - Apply a query's column filters to the latest value instead of letting them change which value is the latest
 - Match each conversion with its latest event before applying the query's column filters
 - Quote column names that are reserved words, such as `order`, and `user` where the engine reads it as the logged-in user
+- Count missing rows as 0 when filtering by a metric. `{{ Metric('tag_count', ['order']) }} < 3` left out orders without tags. In a filter, a count or sum with nothing to add up is now 0, or the metric's `fill_nulls_with`, so use `= 0` instead of `IS NULL` to find them. Averages, minimums, maximums, percentiles, ratios and derived metrics still have no value there
 
 ### From MetricFlow after 0.214.0
 

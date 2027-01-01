@@ -17,7 +17,11 @@ FROM (
   -- Join Standard Outputs
   -- Select: ['__listings', 'user__revenue_all_time']
   SELECT
-    subq_35.user__revenue_all_time AS user__revenue_all_time
+    COALESCE(subq_35.user__revenue_all_time, CASE
+      WHEN subq_27.user IS NULL
+        THEN NULL
+      ELSE 0
+    END) AS user__revenue_all_time
     , subq_27.__listings AS listings
   FROM (
     -- Read Elements From Semantic Model 'listings_latest'

@@ -50,6 +50,7 @@ from ehat_semantics.sql.sql_exprs import (
     SqlFunctionExpression,
     SqlGenerateUuidExpression,
     SqlIntegerExpression,
+    SqlIsNullExpression,
     SqlLogicalExpression,
     SqlLogicalOperator,
     SqlNullExpression,
@@ -534,18 +535,26 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 # required to reach the spec. If the "country" dimension was joined and "user_id" is the join_on_entity,
                 # then the joined data set should have the "user__country" dimension.
                 new_instances: Tuple[MdoInstance, ...] = ()
+                group_by_metric_specs = right_instance_set_filtered.spec_set.group_by_metric_specs
                 for original_instance in right_instance_set_filtered.linkable_instances:
                     new_instance = original_instance.with_entity_prefix(
                         join_on_entity, column_association_resolver=self._column_association_resolver
                     )
                     # Build new select column using the old column name as the expr and the new column name as the alias.
-                    select_column = SqlSelectColumn(
-                        expr=SqlColumnReferenceExpression.from_column_reference(
-                            table_alias=right_data_set_alias,
-                            column_name=original_instance.associated_column.column_name,
-                        ),
-                        column_alias=new_instance.associated_column.column_name,
+                    expr: SqlExpressionNode = SqlColumnReferenceExpression.from_column_reference(
+                        table_alias=right_data_set_alias,
+                        column_name=original_instance.associated_column.column_name,
                     )
+                    if original_instance.spec in group_by_metric_specs:
+                        (left_entity_column,) = from_data_set.column_associations_for_entity(join_on_entity)
+                        expr = self._fill_metric_without_rows(
+                            metric_expr=expr,
+                            metric_reference=MetricReference(original_instance.spec.element_name),
+                            entity_expr=SqlColumnReferenceExpression.from_column_reference(
+                                table_alias=from_data_set_alias, column_name=left_entity_column.column_name
+                            ),
+                        )
+                    select_column = SqlSelectColumn(expr=expr, column_alias=new_instance.associated_column.column_name)
                     new_instances += (new_instance,)
                     select_columns += (select_column,)
                 right_instance_set_after_join = group_instances_by_type(new_instances)
@@ -580,6 +589,28 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 from_source_alias=from_data_set_alias,
                 join_descs=tuple(sql_join_descs),
             ),
+        )
+
+    def _fill_metric_without_rows(
+        self, metric_expr: SqlExpressionNode, metric_reference: MetricReference, entity_expr: SqlExpressionNode
+    ) -> SqlExpressionNode:
+        """Return the metric's value for an entity, including for an entity that the metric has no rows for.
+
+        e.g. the number of tags is 0 for an order without tags. It's still NULL in a row without an order, as the metric
+        isn't about any entity then.
+        """
+        value_without_rows = self._metric_lookup.get_value_without_rows(metric_reference)
+        if value_without_rows is None:
+            return metric_expr
+        return SqlAggregateFunctionExpression.create(
+            sql_function=SqlFunction.COALESCE,
+            sql_function_args=[
+                metric_expr,
+                SqlCaseExpression.create(
+                    when_to_then_exprs={SqlIsNullExpression.create(entity_expr): SqlNullExpression.create()},
+                    else_expr=SqlIntegerExpression.create(value_without_rows),
+                ),
+            ],
         )
 
     def visit_aggregate_simple_metric_inputs_node(self, node: AggregateSimpleMetricInputsNode) -> SqlDataSet:

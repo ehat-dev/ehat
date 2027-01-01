@@ -11,7 +11,11 @@ FROM (
     third_hop_count AS __third_hop_count
   FROM (
     SELECT
-      subq_59.account_id__customer_id__customer_third_hop_id__txn_count AS customer_third_hop_id__account_id__customer_id__customer_third_hop_id__txn_count
+      COALESCE(subq_59.account_id__customer_id__customer_third_hop_id__txn_count, CASE
+        WHEN third_hop_table_src_22000.customer_third_hop_id IS NULL
+          THEN NULL
+        ELSE 0
+      END) AS customer_third_hop_id__account_id__customer_id__customer_third_hop_id__txn_count
       , third_hop_table_src_22000.customer_third_hop_id AS third_hop_count
     FROM ***************************.third_hop_table third_hop_table_src_22000
     LEFT OUTER JOIN (

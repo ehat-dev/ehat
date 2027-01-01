@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from functools import cached_property
-from typing import Dict, Final, Iterable, Sequence
+from typing import Dict, Final, Iterable, Optional, Sequence
 
 from ehat_semantics.errors.error_classes import (
     DuplicateMetricError,
@@ -33,6 +33,7 @@ from ehat_semantic_interfaces.protocols import MetricInput
 from ehat_semantic_interfaces.protocols.metric import Metric, MetricType
 from ehat_semantic_interfaces.protocols.semantic_manifest import SemanticManifest
 from ehat_semantic_interfaces.references import MetricReference, SemanticModelReference
+from ehat_semantic_interfaces.type_enums import AggregationType, ConversionCalculationType
 from ehat_semantic_interfaces.type_enums.time_granularity import TimeGranularity
 from ehat_semantic_interfaces.validations.metrics import RatioMetricRule
 
@@ -173,6 +174,59 @@ class MetricLookup:
         if metric is None:
             raise MetricNotFoundError(LazyFormat("The given metric is not known", metric_reference=metric_reference))
         return metric
+
+    def get_value_without_rows(self, metric_reference: MetricReference) -> Optional[int]:
+        """Return the value of the metric for a group without any rows, or None if there is no value.
+
+        A count or a sum of nothing is 0, e.g. the number of tags for an order without tags. There is no average, maximum
+        or ratio of nothing. `fill_nulls_with` takes precedence, as it's the value that the user chose.
+
+        This doesn't distinguish counts from other sums since a `count` or `sum_boolean` is a `sum` in the manifest used
+        for queries.
+        """
+        metric = self.get_metric(metric_reference)
+        metric_type = metric.type
+
+        if metric_type is MetricType.SIMPLE:
+            if metric.type_params.fill_nulls_with is not None:
+                return metric.type_params.fill_nulls_with
+            metric_aggregation_params = metric.type_params.metric_aggregation_params
+            if metric_aggregation_params is None:
+                raise EhatInternalError(LazyFormat("Expected `metric_aggregation_params` to be set", metric=metric))
+            aggregation_type = metric_aggregation_params.agg
+            if (
+                aggregation_type is AggregationType.COUNT
+                or aggregation_type is AggregationType.COUNT_DISTINCT
+                or aggregation_type is AggregationType.SUM
+                or aggregation_type is AggregationType.SUM_BOOLEAN
+            ):
+                return 0
+            elif (
+                aggregation_type is AggregationType.AVERAGE
+                or aggregation_type is AggregationType.MIN
+                or aggregation_type is AggregationType.MAX
+                or aggregation_type is AggregationType.MEDIAN
+                or aggregation_type is AggregationType.PERCENTILE
+            ):
+                return None
+            else:
+                assert_values_exhausted(aggregation_type)
+        elif metric_type is MetricType.CUMULATIVE:
+            (metric_input,) = self.metric_inputs(metric, include_conversion_metric_input=False)
+            return self.get_value_without_rows(metric_input.as_reference)
+        elif metric_type is MetricType.CONVERSION:
+            conversion_type_params = metric.type_params.conversion_type_params
+            if (
+                conversion_type_params is None
+                or conversion_type_params.calculation is ConversionCalculationType.CONVERSION_RATE
+            ):
+                return None
+            _, conversion_metric_input = self.metric_inputs(metric, include_conversion_metric_input=True)
+            return self.get_value_without_rows(conversion_metric_input.as_reference)
+        elif metric_type is MetricType.RATIO or metric_type is MetricType.DERIVED:
+            return None
+        else:
+            assert_values_exhausted(metric_type)
 
     @staticmethod
     def metric_inputs(metric: Metric, include_conversion_metric_input: bool) -> Sequence[MetricInput]:

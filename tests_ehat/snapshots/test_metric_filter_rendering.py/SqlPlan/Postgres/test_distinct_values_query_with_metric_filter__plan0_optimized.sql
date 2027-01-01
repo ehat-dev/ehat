@@ -14,7 +14,11 @@ FROM (
   -- Select: ['listing', 'listing__bookings']
   SELECT
     lux_listing_mapping_src_28000.listing_id AS listing
-    , subq_27.listing__bookings AS listing__bookings
+    , COALESCE(subq_27.listing__bookings, CASE
+      WHEN lux_listing_mapping_src_28000.listing_id IS NULL
+        THEN NULL
+      ELSE 0
+    END) AS listing__bookings
   FROM ***************************.dim_lux_listing_id_mapping lux_listing_mapping_src_28000
   FULL OUTER JOIN (
     -- Aggregate Inputs for Simple Metrics
