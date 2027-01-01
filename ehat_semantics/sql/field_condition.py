@@ -24,6 +24,8 @@ _DATE_WORDS = frozenset(
         *(grain.value for grain in TimeGranularity),
         *(date_part.value for date_part in DatePart),
         *("epoch", "isoweek", "isoyear", "isodow", "dayofweek", "dayofyear", "weekday"),
+        # BigQuery has e.g. `DATE_TRUNC(created_at, WEEK(MONDAY))`.
+        *("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"),
     )
     for suffix in ("", "s")
 )
@@ -105,7 +107,17 @@ def parse_field_condition(condition_sql: str, field_names: Collection[str]) -> F
             sql_parts.extend((condition_sql[sql_part_start : token.start], mark_name_in_filter(name)))
             sql_part_start = token.end + 1
         # e.g. `day` is fine in `DATEDIFF(day, created_at, closed_at)`, but not in `day = 1`.
-        elif not (is_date_word and is_argument):
+        elif is_date_word and is_argument:
+            continue
+        # A word that's a part of the SQL, e.g. `AT` and `ZONE` in `tagged_at AT TIME ZONE 'UTC'`.
+        elif (
+            column_starts is not None
+            and token.start not in column_starts
+            and token.token_type is TokenType.VAR
+            and not is_argument
+        ):
+            continue
+        else:
             unknown_names[condition_sql[token.start : token.end + 1]] = None
 
     if unknown_names:
@@ -149,4 +161,10 @@ def _find_column_starts(condition_sql: str) -> Optional[Collection[int]]:
             "The condition is about one row, so it can't have an aggregation. To count rows, define a metric for the "
             "count and use it in the filter, such as {{ Metric('tag_count', ['order']) }} >= 3."
         )
-    return frozenset(column.this.meta.get("start") for column in expression.find_all(exp.Column))
+    # With the names before a dot, e.g. `tags` in `tags.tag_name`.
+    return frozenset(
+        part.meta["start"]
+        for column in expression.find_all(exp.Column)
+        for part in column.parts
+        if "start" in part.meta
+    )

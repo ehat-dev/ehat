@@ -390,7 +390,6 @@ class _ResolveWhereFilterSpecVisitor(GroupByItemResolutionNodeVisitor[FilterSpec
                     filter_call_parameter_sets = where_filter.call_parameter_sets(
                         custom_granularity_names=self._manifest_lookup.semantic_model_lookup.custom_granularity_names
                     )
-                    self._exists_resolver.check_sql(where_filter.where_sql_template)
                 except InvalidExistsException as e:
                     non_parsable_resolutions.append(
                         self._create_invalid_exists_resolution(e, (where_filter,), resolution_path)

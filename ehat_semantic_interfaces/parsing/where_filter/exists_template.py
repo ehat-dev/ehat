@@ -20,7 +20,7 @@ _EXISTS_START = re.compile(rf"\bEXISTS\s*\({_EXISTS_BODY_START}", re.IGNORECASE)
 # count, e.g. in `EXISTS(order__tags WHERE tag_name = ':)')`.
 _TOKEN = re.compile(
     r"""
-    (?P<text>'(?:[^']|'')*')
+    (?P<text>'(?:[^']|'')*'|\$\$.*?\$\$)
     | (?P<name>"[^"]*"|`[^`]*`)
     | (?P<comment>--[^\n]*|/\*.*?\*/|\{\#.*?\#\})
     | (?P<braces_open>\{[{%])

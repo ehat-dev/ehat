@@ -38,6 +38,10 @@ _FIELD_NAMES = ("tag_name", "weight", "type", "date", "order", "end", "month", "
         ("tag_name ~ '^g' AND weight > DATE '2020-01-01' - INTERVAL '1 day'", None, ("tag_name", "weight")),
         ("tag_name:key::text = 'x' AND weight::int = 1", None, ("tag_name", "weight")),
         ("my_schema.my_function(tag_name) AND true -- nope", None, ("tag_name",)),
+        # Words that are only a part of the SQL
+        ("date AT TIME ZONE 'UTC' > DATE '2020-01-01'", None, ("date",)),
+        ("TRIM(BOTH ' ' FROM tag_name) = 'x'", None, ("tag_name",)),
+        ("DATE_TRUNC(date, WEEK(MONDAY)) = '2020-01-06'", None, ("date",)),
         ("1 = 1", None, ()),
     ),
 )
@@ -59,6 +63,7 @@ def test_fields(condition_sql: str, expected_sql: str | None, expected_field_nam
         # The name of a date part is only fine without quotes, as in `DATEDIFF(day, ...)`.
         ('"day" = 1', '"day" can\'t be used here'),
         ("tags.tag_name = 'gift'", "tags can't be used here"),
+        ("DATEDIFF(day, date, closed_at) > 1", "closed_at can't be used here"),
         ("user = 'x'", "user can't be used here"),
         ("weight = (SELECT 1)", "can't have a SELECT"),
         ("weight = 1; DROP TABLE x", "can't have a SELECT or a semicolon"),
