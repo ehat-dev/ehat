@@ -3,7 +3,6 @@ test_filename: test_granularity_date_part_rendering.py
 sql_engine: Snowflake
 ---
 -- Read Elements From Semantic Model 'users_ds_source'
--- Metric Time Dimension 'created_at'
 SELECT
   DATE_TRUNC('hour', archived_at) AS user__archived_at__hour
   , SUM(1) AS new_users

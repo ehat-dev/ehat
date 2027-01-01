@@ -6,7 +6,6 @@ sql_engine: BigQuery
 ---
 WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     guest_id AS guest
     , booking_value AS __booking_value

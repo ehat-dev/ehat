@@ -4,7 +4,6 @@ sql_engine: DuckDB
 ---
 WITH dim_listings_latest_rows AS (
   -- Read Elements From Semantic Model 'listings_latest'
-  -- Metric Time Dimension 'ds'
   SELECT
     listing_id AS listing
     , capacity AS capacity_latest
@@ -13,7 +12,6 @@ WITH dim_listings_latest_rows AS (
 
 , fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , listing_id AS listing
@@ -23,7 +21,7 @@ WITH dim_listings_latest_rows AS (
 
 , bookings_by_day_and_capacity_latest AS (
   SELECT
-    fct_bookings_rows.metric_time__day AS metric_time__day
+    fct_bookings_rows.metric_time__day
     , dim_listings_latest_rows.capacity_latest AS listing__capacity_latest
     , SUM(fct_bookings_rows.__bookings) AS bookings
   FROM fct_bookings_rows
@@ -38,7 +36,6 @@ WITH dim_listings_latest_rows AS (
 
 , fct_views_rows AS (
   -- Read Elements From Semantic Model 'views_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , listing_id AS listing
@@ -48,7 +45,7 @@ WITH dim_listings_latest_rows AS (
 
 , views_by_day_and_capacity_latest AS (
   SELECT
-    fct_views_rows.metric_time__day AS metric_time__day
+    fct_views_rows.metric_time__day
     , dim_listings_latest_rows.capacity_latest AS listing__capacity_latest
     , SUM(fct_views_rows.__views) AS views
   FROM fct_views_rows

@@ -86,7 +86,7 @@ Query for a simple metric and a derived metric that time-offsets the same simple
 
     , bookings_by_day_2 AS (
       SELECT
-        mf_time_spine_rows.metric_time__day AS metric_time__day
+        mf_time_spine_rows.metric_time__day
         , bookings_by_day.__bookings AS bookings
       FROM mf_time_spine_rows
       INNER JOIN
@@ -104,8 +104,8 @@ Query for a simple metric and a derived metric that time-offsets the same simple
 
     , bookings_offset_once_by_day_2 AS (
       SELECT
-        mf_time_spine_rows.metric_time__day AS metric_time__day
-        , bookings_offset_once_by_day.bookings_offset_once AS bookings_offset_once
+        mf_time_spine_rows.metric_time__day
+        , bookings_offset_once_by_day.bookings_offset_once
       FROM mf_time_spine_rows
       INNER JOIN
         bookings_offset_once_by_day

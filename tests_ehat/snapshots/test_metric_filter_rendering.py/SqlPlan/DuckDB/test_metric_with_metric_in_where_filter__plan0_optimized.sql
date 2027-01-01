@@ -6,7 +6,6 @@ sql_engine: DuckDB
 ---
 WITH dim_listings_latest_rows AS (
   -- Read Elements From Semantic Model 'listings_latest'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', created_at) AS metric_time__day
     , listing_id AS listing
@@ -16,7 +15,6 @@ WITH dim_listings_latest_rows AS (
 
 , bookings_by_listing AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     listing_id AS listing
     , SUM(1) AS listing__bookings
@@ -26,7 +24,7 @@ WITH dim_listings_latest_rows AS (
 )
 
 SELECT
-  dim_listings_latest_rows.metric_time__day AS metric_time__day
+  dim_listings_latest_rows.metric_time__day
   , SUM(dim_listings_latest_rows.__active_listings) AS active_listings
 FROM dim_listings_latest_rows
 LEFT OUTER JOIN

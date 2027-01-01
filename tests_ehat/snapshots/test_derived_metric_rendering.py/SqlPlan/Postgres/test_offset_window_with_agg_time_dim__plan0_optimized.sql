@@ -4,7 +4,6 @@ sql_engine: Postgres
 ---
 WITH bookings_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS booking__ds__day
     , SUM(1) AS __bookings
@@ -14,7 +13,6 @@ WITH bookings_by_day AS (
 )
 
 , bookings_2_weeks_ago_by_day AS (
-  -- Join to Time Spine Dataset
   SELECT
     mf_time_spine.ds AS booking__ds__day
     , bookings_by_day.__bookings AS bookings_2_weeks_ago
@@ -26,7 +24,6 @@ WITH bookings_by_day AS (
 )
 
 , bookings_and_more_by_day AS (
-  -- Combine Aggregated Outputs
   SELECT
     COALESCE(bookings_by_day.booking__ds__day, bookings_2_weeks_ago_by_day.booking__ds__day) AS booking__ds__day
     , MAX(bookings_by_day.__bookings) AS bookings

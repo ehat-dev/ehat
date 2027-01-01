@@ -5,7 +5,6 @@ docstring:
 sql_engine: BigQuery
 ---
 -- Read Elements From Semantic Model 'listings_latest'
--- Join to Custom Granularity Dataset
 SELECT
   TIMESTAMP_TRUNC(dim_listings_latest.created_at, day) AS listing__ds__day
 FROM ***************************.dim_listings_latest

@@ -3,7 +3,6 @@ test_filename: test_granularity_date_part_rendering.py
 sql_engine: BigQuery
 ---
 WITH filtered_mf_time_spine_hour AS (
-  -- Read From Time Spine 'mf_time_spine_hour'
   SELECT
     ts AS metric_time__hour
   FROM ***************************.mf_time_spine_hour
@@ -12,7 +11,6 @@ WITH filtered_mf_time_spine_hour AS (
 
 , subdaily_join_to_time_spine_metric_by_hour AS (
   -- Read Elements From Semantic Model 'users_ds_source'
-  -- Metric Time Dimension 'archived_at'
   SELECT
     TIMESTAMP_TRUNC(archived_at, hour) AS metric_time__hour
     , SUM(1) AS __subdaily_join_to_time_spine_metric

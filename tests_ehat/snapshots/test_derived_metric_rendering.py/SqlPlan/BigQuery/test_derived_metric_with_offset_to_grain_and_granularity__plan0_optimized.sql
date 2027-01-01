@@ -4,7 +4,6 @@ sql_engine: BigQuery
 ---
 WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , TIMESTAMP_TRUNC(ds, isoweek) AS metric_time__week
@@ -22,7 +21,6 @@ WITH fct_bookings_rows AS (
 )
 
 , bookings_at_start_of_month_by_week AS (
-  -- Join to Time Spine Dataset
   SELECT
     TIMESTAMP_TRUNC(mf_time_spine.ds, isoweek) AS metric_time__week
     , SUM(fct_bookings_rows.__bookings) AS bookings_at_start_of_month
@@ -37,7 +35,6 @@ WITH fct_bookings_rows AS (
 )
 
 , bookings_and_more_by_week AS (
-  -- Combine Aggregated Outputs
   SELECT
     COALESCE(bookings_by_week.metric_time__week, bookings_at_start_of_month_by_week.metric_time__week) AS metric_time__week
     , MAX(bookings_by_week.bookings) AS bookings

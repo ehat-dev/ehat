@@ -6,7 +6,6 @@ docstring:
   This should produce a SQL query that applies the filter outside of the time spine join.
 sql_engine: BigQuery
 ---
--- Join to Time Spine Dataset
 SELECT
   mf_time_spine.ds AS metric_time__day
   , bookings_join_to_time_spine_by_day_and_more.booking__is_instant AS booking__is_instant
@@ -14,7 +13,6 @@ SELECT
 FROM ***************************.mf_time_spine
 LEFT OUTER JOIN (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , is_instant AS booking__is_instant

@@ -7,7 +7,6 @@ SELECT
   , COALESCE(__bookings_fill_nulls_with_0, 0) AS bookings_fill_nulls_with_0
 FROM (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(paid_at, day) AS booking__paid_at__day
     , SUM(1) AS __bookings_fill_nulls_with_0

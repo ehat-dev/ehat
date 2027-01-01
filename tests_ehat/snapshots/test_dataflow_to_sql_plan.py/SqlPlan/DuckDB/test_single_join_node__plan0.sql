@@ -6,8 +6,8 @@ sql_engine: DuckDB
 ---
 -- Join Standard Outputs
 SELECT
-  subq_1.listing AS listing
-  , subq_1.__bookings AS __bookings
+  subq_1.listing
+  , subq_1.__bookings
 FROM (
   -- Select: ['__bookings', 'listing']
   SELECT

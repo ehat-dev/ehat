@@ -166,8 +166,8 @@ FROM (
                   ORDER BY subq_7.metric_time__day DESC
                   ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                 ) AS "user"
-                , subq_10.mf_internal_uuid AS mf_internal_uuid
-                , subq_10.__buys_month AS __buys_month
+                , subq_10.mf_internal_uuid
+                , subq_10.__buys_month
               FROM (
                 -- Select: ['__visits', 'metric_time__month', 'metric_time__day', 'user']
                 SELECT

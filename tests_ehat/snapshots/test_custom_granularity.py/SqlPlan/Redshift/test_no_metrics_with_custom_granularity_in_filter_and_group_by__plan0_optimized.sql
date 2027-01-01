@@ -5,7 +5,6 @@ docstring:
 sql_engine: Redshift
 ---
 -- Read Elements From Semantic Model 'listings_latest'
--- Join to Custom Granularity Dataset
 SELECT
   mf_time_spine.alien_day AS listing__ds__alien_day
 FROM ***************************.dim_listings_latest

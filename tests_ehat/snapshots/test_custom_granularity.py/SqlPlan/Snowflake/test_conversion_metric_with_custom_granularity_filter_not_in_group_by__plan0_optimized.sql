@@ -12,12 +12,10 @@ WITH fct_visits_rows AS (
 )
 
 , fct_visits_with_mf_time_spine AS (
-  -- Metric Time Dimension 'ds'
-  -- Join to Custom Granularity Dataset
   SELECT
     fct_visits_rows.ds__day AS metric_time__day
-    , fct_visits_rows.user AS user
-    , fct_visits_rows.__visits AS __visits
+    , fct_visits_rows.user
+    , fct_visits_rows.__visits
     , mf_time_spine.alien_day AS metric_time__alien_day
   FROM fct_visits_rows
   LEFT OUTER JOIN
@@ -68,13 +66,11 @@ WITH fct_visits_rows AS (
       ORDER BY fct_visits_with_mf_time_spine.metric_time__day DESC
       ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
     ) AS user
-    , fct_buys_rows.mf_internal_uuid AS mf_internal_uuid
-    , fct_buys_rows.__buys AS __buys
+    , fct_buys_rows.mf_internal_uuid
+    , fct_buys_rows.__buys
   FROM fct_visits_with_mf_time_spine
   INNER JOIN (
     -- Read Elements From Semantic Model 'buys_source'
-    -- Metric Time Dimension 'ds'
-    -- Add column with generated UUID
     SELECT
       DATE_TRUNC('day', ds) AS metric_time__day
       , user_id AS user

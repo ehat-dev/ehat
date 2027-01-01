@@ -9,7 +9,6 @@ SELECT
 FROM ***************************.mf_time_spine_hour
 INNER JOIN (
   -- Read Elements From Semantic Model 'users_ds_source'
-  -- Metric Time Dimension 'archived_at'
   SELECT
     TIMESTAMP_TRUNC(archived_at, hour) AS metric_time__hour
     , SUM(1) AS __simple_subdaily_metric_default_day

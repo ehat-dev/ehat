@@ -34,43 +34,43 @@ FROM (
             SELECT
               subq_14.customer_id__customer_third_hop_id AS customer_third_hop_id__customer_id__customer_third_hop_id
               , subq_14.customer_id__customer_third_hop_id__paraguayan_customers AS customer_third_hop_id__customer_id__customer_third_hop_id__paraguayan_customers
-              , subq_6.third_hop_ds__day AS third_hop_ds__day
-              , subq_6.third_hop_ds__week AS third_hop_ds__week
-              , subq_6.third_hop_ds__month AS third_hop_ds__month
-              , subq_6.third_hop_ds__quarter AS third_hop_ds__quarter
-              , subq_6.third_hop_ds__year AS third_hop_ds__year
-              , subq_6.third_hop_ds__extract_year AS third_hop_ds__extract_year
-              , subq_6.third_hop_ds__extract_quarter AS third_hop_ds__extract_quarter
-              , subq_6.third_hop_ds__extract_month AS third_hop_ds__extract_month
-              , subq_6.third_hop_ds__extract_day AS third_hop_ds__extract_day
-              , subq_6.third_hop_ds__extract_dow AS third_hop_ds__extract_dow
-              , subq_6.third_hop_ds__extract_doy AS third_hop_ds__extract_doy
-              , subq_6.customer_third_hop_id__third_hop_ds__day AS customer_third_hop_id__third_hop_ds__day
-              , subq_6.customer_third_hop_id__third_hop_ds__week AS customer_third_hop_id__third_hop_ds__week
-              , subq_6.customer_third_hop_id__third_hop_ds__month AS customer_third_hop_id__third_hop_ds__month
-              , subq_6.customer_third_hop_id__third_hop_ds__quarter AS customer_third_hop_id__third_hop_ds__quarter
-              , subq_6.customer_third_hop_id__third_hop_ds__year AS customer_third_hop_id__third_hop_ds__year
-              , subq_6.customer_third_hop_id__third_hop_ds__extract_year AS customer_third_hop_id__third_hop_ds__extract_year
-              , subq_6.customer_third_hop_id__third_hop_ds__extract_quarter AS customer_third_hop_id__third_hop_ds__extract_quarter
-              , subq_6.customer_third_hop_id__third_hop_ds__extract_month AS customer_third_hop_id__third_hop_ds__extract_month
-              , subq_6.customer_third_hop_id__third_hop_ds__extract_day AS customer_third_hop_id__third_hop_ds__extract_day
-              , subq_6.customer_third_hop_id__third_hop_ds__extract_dow AS customer_third_hop_id__third_hop_ds__extract_dow
-              , subq_6.customer_third_hop_id__third_hop_ds__extract_doy AS customer_third_hop_id__third_hop_ds__extract_doy
-              , subq_6.metric_time__day AS metric_time__day
-              , subq_6.metric_time__week AS metric_time__week
-              , subq_6.metric_time__month AS metric_time__month
-              , subq_6.metric_time__quarter AS metric_time__quarter
-              , subq_6.metric_time__year AS metric_time__year
-              , subq_6.metric_time__extract_year AS metric_time__extract_year
-              , subq_6.metric_time__extract_quarter AS metric_time__extract_quarter
-              , subq_6.metric_time__extract_month AS metric_time__extract_month
-              , subq_6.metric_time__extract_day AS metric_time__extract_day
-              , subq_6.metric_time__extract_dow AS metric_time__extract_dow
-              , subq_6.metric_time__extract_doy AS metric_time__extract_doy
-              , subq_6.customer_third_hop_id AS customer_third_hop_id
-              , subq_6.value AS value
-              , subq_6.customer_third_hop_id__value AS customer_third_hop_id__value
-              , subq_6.__third_hop_count AS __third_hop_count
+              , subq_6.third_hop_ds__day
+              , subq_6.third_hop_ds__week
+              , subq_6.third_hop_ds__month
+              , subq_6.third_hop_ds__quarter
+              , subq_6.third_hop_ds__year
+              , subq_6.third_hop_ds__extract_year
+              , subq_6.third_hop_ds__extract_quarter
+              , subq_6.third_hop_ds__extract_month
+              , subq_6.third_hop_ds__extract_day
+              , subq_6.third_hop_ds__extract_dow
+              , subq_6.third_hop_ds__extract_doy
+              , subq_6.customer_third_hop_id__third_hop_ds__day
+              , subq_6.customer_third_hop_id__third_hop_ds__week
+              , subq_6.customer_third_hop_id__third_hop_ds__month
+              , subq_6.customer_third_hop_id__third_hop_ds__quarter
+              , subq_6.customer_third_hop_id__third_hop_ds__year
+              , subq_6.customer_third_hop_id__third_hop_ds__extract_year
+              , subq_6.customer_third_hop_id__third_hop_ds__extract_quarter
+              , subq_6.customer_third_hop_id__third_hop_ds__extract_month
+              , subq_6.customer_third_hop_id__third_hop_ds__extract_day
+              , subq_6.customer_third_hop_id__third_hop_ds__extract_dow
+              , subq_6.customer_third_hop_id__third_hop_ds__extract_doy
+              , subq_6.metric_time__day
+              , subq_6.metric_time__week
+              , subq_6.metric_time__month
+              , subq_6.metric_time__quarter
+              , subq_6.metric_time__year
+              , subq_6.metric_time__extract_year
+              , subq_6.metric_time__extract_quarter
+              , subq_6.metric_time__extract_month
+              , subq_6.metric_time__extract_day
+              , subq_6.metric_time__extract_dow
+              , subq_6.metric_time__extract_doy
+              , subq_6.customer_third_hop_id
+              , subq_6.value
+              , subq_6.customer_third_hop_id__value
+              , subq_6.__third_hop_count
             FROM (
               -- Metric Time Dimension 'third_hop_ds'
               SELECT

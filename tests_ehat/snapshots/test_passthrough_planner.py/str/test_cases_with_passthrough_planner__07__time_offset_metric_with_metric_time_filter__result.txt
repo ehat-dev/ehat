@@ -137,7 +137,7 @@ Query for a time offset metric with a `metric_time` filter
 
     , bookings_by_day_2 AS (
       SELECT
-        filtered_mf_time_spine.metric_time__day AS metric_time__day
+        filtered_mf_time_spine.metric_time__day
         , bookings_by_day.__bookings AS bookings
       FROM filtered_mf_time_spine
       INNER JOIN

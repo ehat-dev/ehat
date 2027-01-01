@@ -3,7 +3,6 @@ test_filename: test_custom_granularity.py
 sql_engine: BigQuery
 ---
 WITH mf_time_spine_rows AS (
-  -- Read From Time Spine 'mf_time_spine'
   -- Get Custom Granularity Bounds
   SELECT
     ds AS ds__day
@@ -66,7 +65,6 @@ WITH mf_time_spine_rows AS (
 
 , fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , 1 AS __bookings
@@ -74,7 +72,6 @@ WITH mf_time_spine_rows AS (
 )
 
 , bookings_by_day AS (
-  -- Join to Time Spine Dataset
   SELECT
     mf_time_spine_with_distinct_alien_day_and_lead.ds__day__lead AS metric_time__day
     , SUM(fct_bookings_rows.__bookings) AS bookings

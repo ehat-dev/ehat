@@ -8,7 +8,6 @@ sql_engine: BigQuery
 ---
 WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , guest_id AS __bookers_fill_nulls_with_0_join_to_timespine
@@ -50,7 +49,6 @@ WITH fct_bookings_rows AS (
 )
 
 , bookers_fill_nulls_with_0_join_to_timespine_by_day_and_mor AS (
-  -- Join to Time Spine Dataset
   SELECT
     mf_time_spine.ds AS metric_time__day
     , TIMESTAMP_TRUNC(mf_time_spine.ds, isoweek) AS metric_time__week
@@ -70,7 +68,6 @@ WITH fct_bookings_rows AS (
 )
 
 , every_two_days_bookers_fill_nulls_with_0_by_week_and_more AS (
-  -- Window Function for Metric Re-aggregation
   SELECT
     metric_time__week
     , booking__ds__month

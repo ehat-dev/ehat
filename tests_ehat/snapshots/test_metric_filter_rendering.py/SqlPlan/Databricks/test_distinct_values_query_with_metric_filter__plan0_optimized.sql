@@ -9,7 +9,6 @@ SELECT
 FROM ***************************.dim_lux_listing_id_mapping
 FULL OUTER JOIN (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     listing_id AS listing
     , SUM(1) AS listing__bookings

@@ -8,7 +8,6 @@ sql_engine: BigQuery
 ---
 WITH revenue_by_day_week_and_quarter AS (
   -- Read Elements From Semantic Model 'revenue'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(created_at, day) AS metric_time__day
     , TIMESTAMP_TRUNC(created_at, isoweek) AS metric_time__week
@@ -42,7 +41,6 @@ WITH revenue_by_day_week_and_quarter AS (
 )
 
 , revenue_all_time_by_week_and_quarter AS (
-  -- Window Function for Metric Re-aggregation
   SELECT
     metric_time__week
     , metric_time__quarter

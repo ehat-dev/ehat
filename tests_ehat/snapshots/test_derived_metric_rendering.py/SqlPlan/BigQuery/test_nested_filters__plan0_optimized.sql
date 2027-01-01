@@ -6,7 +6,6 @@ sql_engine: BigQuery
 ---
 WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     listing_id AS listing
     , is_instant AS booking__is_instant
@@ -40,7 +39,6 @@ WITH fct_bookings_rows AS (
 )
 
 , overall_fct_bookings_and_booking_value AS (
-  -- Combine Aggregated Outputs
   SELECT
     MAX(overall_fct_bookings.average_booking_value) AS average_booking_value
     , MAX(overall_fct_bookings.bookings) AS bookings

@@ -6,7 +6,6 @@ sql_engine: Snowflake
 ---
 WITH revenue_by_day_and_week AS (
   -- Read Elements From Semantic Model 'revenue'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', created_at) AS metric_time__day
     , DATE_TRUNC('week', created_at) AS metric_time__week
@@ -36,7 +35,6 @@ WITH revenue_by_day_and_week AS (
 )
 
 , revenue_all_time_by_week AS (
-  -- Window Function for Metric Re-aggregation
   SELECT
     metric_time__week
     , LAST_VALUE(revenue_all_time) OVER (

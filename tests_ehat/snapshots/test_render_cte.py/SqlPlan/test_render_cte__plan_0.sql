@@ -17,8 +17,8 @@ WITH cte_0 AS (
 )
 
 SELECT
-  cte_0.col_0 AS col_0
-  , cte_1.col_1 AS col_1
+  cte_0.col_0
+  , cte_1.col_1
 FROM cte_0
 LEFT OUTER JOIN
   cte_1

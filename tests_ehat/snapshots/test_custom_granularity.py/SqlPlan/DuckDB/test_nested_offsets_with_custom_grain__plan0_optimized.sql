@@ -7,7 +7,6 @@ docstring:
 sql_engine: DuckDB
 ---
 WITH mf_time_spine_rows AS (
-  -- Read From Time Spine 'mf_time_spine'
   SELECT
     ds AS metric_time__day
   FROM ***************************.mf_time_spine
@@ -21,7 +20,6 @@ WITH mf_time_spine_rows AS (
 
 , fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , 1 AS __bookings
@@ -29,10 +27,9 @@ WITH mf_time_spine_rows AS (
 )
 
 , fct_bookings_with_mf_time_spine AS (
-  -- Join to Time Spine Dataset
   SELECT
-    mf_time_spine_rows.metric_time__day AS metric_time__day
-    , fct_bookings_rows.__bookings AS __bookings
+    mf_time_spine_rows.metric_time__day
+    , fct_bookings_rows.__bookings
   FROM mf_time_spine_rows
   INNER JOIN
     fct_bookings_rows
@@ -41,8 +38,6 @@ WITH mf_time_spine_rows AS (
 )
 
 , bookings_by_alien_day AS (
-  -- Join to Time Spine Dataset
-  -- Join to Custom Granularity Dataset
   SELECT
     mf_time_spine.alien_day AS metric_time__alien_day
     , SUM(fct_bookings_with_mf_time_spine.__bookings) AS bookings

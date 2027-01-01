@@ -6,7 +6,6 @@ sql_engine: DuckDB
 ---
 WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , listing_id AS listing
@@ -32,7 +31,7 @@ WITH fct_bookings_rows AS (
 
 , booking_value_by_day AS (
   SELECT
-    fct_bookings_rows.metric_time__day AS metric_time__day
+    fct_bookings_rows.metric_time__day
     , SUM(fct_bookings_rows.__booking_value) AS booking_value
   FROM fct_bookings_rows
   LEFT OUTER JOIN

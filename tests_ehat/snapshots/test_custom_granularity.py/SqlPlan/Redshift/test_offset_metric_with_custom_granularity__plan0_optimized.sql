@@ -4,7 +4,6 @@ sql_engine: Redshift
 ---
 WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS booking__ds__day
     , 1 AS __bookings
@@ -12,8 +11,6 @@ WITH fct_bookings_rows AS (
 )
 
 , bookings_5_days_ago_by_alien_day AS (
-  -- Join to Time Spine Dataset
-  -- Join to Custom Granularity Dataset
   SELECT
     mf_time_spine_2.alien_day AS booking__ds__alien_day
     , SUM(fct_bookings_rows.__bookings) AS bookings_5_days_ago

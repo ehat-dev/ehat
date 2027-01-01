@@ -6,7 +6,6 @@ sql_engine: Snowflake
 ---
 WITH fct_visits_rows AS (
   -- Read Elements From Semantic Model 'visits_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , DATE_TRUNC('month', ds) AS metric_time__month
@@ -56,13 +55,11 @@ WITH fct_visits_rows AS (
       ORDER BY fct_visits_rows.metric_time__day DESC
       ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
     ) AS user
-    , fct_buys_rows.mf_internal_uuid AS mf_internal_uuid
-    , fct_buys_rows.__buys_month AS __buys_month
+    , fct_buys_rows.mf_internal_uuid
+    , fct_buys_rows.__buys_month
   FROM fct_visits_rows
   INNER JOIN (
     -- Read Elements From Semantic Model 'buys_source'
-    -- Metric Time Dimension 'ds_month'
-    -- Add column with generated UUID
     SELECT
       DATE_TRUNC('month', ds_month) AS metric_time__month
       , user_id AS user

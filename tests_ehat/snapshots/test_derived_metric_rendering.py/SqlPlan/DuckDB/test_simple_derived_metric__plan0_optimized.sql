@@ -6,7 +6,6 @@ SELECT
   alias_1 + alias_2 + alias_3 + alias_4 AS test_simple_derived_metric
 FROM (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     SUM(1) AS alias_1
     , SUM(CASE WHEN referrer_id IS NOT NULL THEN 1 ELSE 0 END) AS alias_2

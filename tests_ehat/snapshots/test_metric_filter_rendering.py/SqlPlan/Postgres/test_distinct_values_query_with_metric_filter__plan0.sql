@@ -24,10 +24,10 @@ FROM (
       FROM (
         -- Join Standard Outputs
         SELECT
-          subq_11.listing__bookings AS listing__bookings
-          , subq_4.listing AS listing
-          , subq_4.lux_listing AS lux_listing
-          , subq_4.listing__lux_listing AS listing__lux_listing
+          subq_11.listing__bookings
+          , subq_4.listing
+          , subq_4.lux_listing
+          , subq_4.listing__lux_listing
         FROM (
           -- Read Elements From Semantic Model 'lux_listing_mapping'
           SELECT

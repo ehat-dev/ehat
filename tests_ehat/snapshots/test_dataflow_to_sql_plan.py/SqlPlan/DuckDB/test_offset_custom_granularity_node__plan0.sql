@@ -22,7 +22,7 @@ WITH cte_0 AS (
 )
 
 SELECT
-  cte_0.ds__day AS ds__day
+  cte_0.ds__day
   , subq_0.ds__alien_day__lead AS metric_time__alien_day
 FROM cte_0
 INNER JOIN (

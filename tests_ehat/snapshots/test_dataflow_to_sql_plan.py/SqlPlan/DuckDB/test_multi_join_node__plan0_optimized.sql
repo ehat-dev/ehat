@@ -35,8 +35,8 @@ WITH dim_listings_latest_rows AS (
 
 SELECT
   dim_listings_latest_rows_2.country_latest AS listing__country_latest
-  , fct_bookings_rows.listing AS listing
-  , fct_bookings_rows.__bookings AS __bookings
+  , fct_bookings_rows.listing
+  , fct_bookings_rows.__bookings
 FROM fct_bookings_rows
 LEFT OUTER JOIN
   dim_listings_latest_rows_2

@@ -4,7 +4,6 @@ sql_engine: Snowflake
 ---
 WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , 1 AS __bookings
@@ -41,7 +40,6 @@ WITH fct_bookings_rows AS (
 )
 
 , fct_bookings_and_non_referred_by_day AS (
-  -- Combine Aggregated Outputs
   SELECT
     COALESCE(fct_bookings_by_day.metric_time__day, non_referred_by_day.metric_time__day) AS metric_time__day
     , MAX(fct_bookings_by_day.bookings) AS bookings

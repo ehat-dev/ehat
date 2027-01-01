@@ -4,7 +4,6 @@ sql_engine: Databricks
 ---
 WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , EXTRACT(DAYOFWEEK_ISO FROM ds) AS metric_time__extract_dow
@@ -22,7 +21,6 @@ WITH fct_bookings_rows AS (
 )
 
 , bookings_2_weeks_ago_by_extract_dow AS (
-  -- Join to Time Spine Dataset
   SELECT
     EXTRACT(DAYOFWEEK_ISO FROM mf_time_spine.ds) AS metric_time__extract_dow
     , SUM(fct_bookings_rows.__bookings) AS bookings_2_weeks_ago
@@ -36,7 +34,6 @@ WITH fct_bookings_rows AS (
 )
 
 , bookings_and_more_by_extract_dow AS (
-  -- Combine Aggregated Outputs
   SELECT
     COALESCE(bookings_by_extract_dow.metric_time__extract_dow, bookings_2_weeks_ago_by_extract_dow.metric_time__extract_dow) AS metric_time__extract_dow
     , MAX(bookings_by_extract_dow.bookings) AS bookings

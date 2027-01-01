@@ -4,7 +4,6 @@ sql_engine: Postgres
 ---
 WITH archived_users_by_hour AS (
   -- Read Elements From Semantic Model 'users_ds_source'
-  -- Metric Time Dimension 'archived_at'
   SELECT
     DATE_TRUNC('hour', archived_at) AS metric_time__hour
     , SUM(1) AS __archived_users
@@ -14,7 +13,6 @@ WITH archived_users_by_hour AS (
 )
 
 , archived_users_by_hour_2 AS (
-  -- Join to Time Spine Dataset
   SELECT
     mf_time_spine_hour.ts AS metric_time__hour
     , archived_users_by_hour.__archived_users AS archived_users

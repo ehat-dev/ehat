@@ -10,7 +10,6 @@ expectation_description:
 ---
 WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , 1 AS bookings
@@ -28,7 +27,6 @@ WITH fct_bookings_rows AS (
 )
 
 , bookings_by_day_2 AS (
-  -- Join to Time Spine Dataset
   SELECT
     mf_time_spine.ds AS metric_time__day
     , bookings_by_day.__bookings AS bookings

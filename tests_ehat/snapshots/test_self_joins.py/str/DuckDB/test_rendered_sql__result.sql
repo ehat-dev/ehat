@@ -6,7 +6,6 @@ sql_engine: DuckDB
 ---
 WITH self_join_employees_rows AS (
   -- Read Elements From Semantic Model 'employees'
-  -- Metric Time Dimension 'hired'
   SELECT
     employee_id AS employee
     , manager_id AS manager
@@ -30,7 +29,7 @@ WITH self_join_employees_rows AS (
 
 , self_join_employees_with_self_join_employees AS (
   SELECT
-    self_join_employees_rows_2.employee AS employee
+    self_join_employees_rows_2.employee
     , self_join_employees_rows_3.full_name AS manager__full_name
   FROM self_join_employees_rows_2
   LEFT OUTER JOIN

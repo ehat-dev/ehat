@@ -6,7 +6,6 @@ sql_engine: DuckDB
 ---
 WITH revenue_by_day_and_month AS (
   -- Read Elements From Semantic Model 'revenue'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', created_at) AS metric_time__day
     , DATE_TRUNC('month', created_at) AS metric_time__month
@@ -38,7 +37,6 @@ WITH revenue_by_day_and_month AS (
 )
 
 , revenue_mtd_by_month AS (
-  -- Window Function for Metric Re-aggregation
   SELECT
     metric_time__month
     , FIRST_VALUE(revenue_mtd) OVER (

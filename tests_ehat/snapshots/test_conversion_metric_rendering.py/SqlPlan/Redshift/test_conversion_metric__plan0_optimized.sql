@@ -6,7 +6,6 @@ sql_engine: Redshift
 ---
 WITH fct_visits_rows AS (
   -- Read Elements From Semantic Model 'visits_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , user_id AS "user"
@@ -51,13 +50,11 @@ WITH fct_visits_rows AS (
       ORDER BY fct_visits_rows.metric_time__day DESC
       ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
     ) AS "user"
-    , fct_buys_rows.mf_internal_uuid AS mf_internal_uuid
-    , fct_buys_rows.__buys AS __buys
+    , fct_buys_rows.mf_internal_uuid
+    , fct_buys_rows.__buys
   FROM fct_visits_rows
   INNER JOIN (
     -- Read Elements From Semantic Model 'buys_source'
-    -- Metric Time Dimension 'ds'
-    -- Add column with generated UUID
     SELECT
       DATE_TRUNC('day', ds) AS metric_time__day
       , user_id AS "user"
@@ -87,7 +84,6 @@ WITH fct_visits_rows AS (
 )
 
 , visits_and_more_by_day AS (
-  -- Combine Aggregated Outputs
   SELECT
     COALESCE(visits_by_day.metric_time__day, fct_buys_with_fct_visits_by_day.metric_time__day) AS metric_time__day
     , MAX(visits_by_day.__visits) AS __visits

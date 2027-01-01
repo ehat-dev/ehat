@@ -6,7 +6,6 @@ sql_engine: BigQuery
 ---
 WITH fct_visits_rows AS (
   -- Read Elements From Semantic Model 'visits_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , TIMESTAMP_TRUNC(ds, month) AS metric_time__month
@@ -61,8 +60,6 @@ WITH fct_visits_rows AS (
   FROM fct_visits_rows
   INNER JOIN (
     -- Read Elements From Semantic Model 'buys_source'
-    -- Metric Time Dimension 'ds_month'
-    -- Add column with generated UUID
     SELECT
       TIMESTAMP_TRUNC(ds_month, month) AS metric_time__month
       , user_id AS user

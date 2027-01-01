@@ -185,8 +185,8 @@ FROM (
                     , subq_7.visit__referrer_id
                   ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                 ) AS user
-                , subq_10.mf_internal_uuid AS mf_internal_uuid
-                , subq_10.__buys AS __buys
+                , subq_10.mf_internal_uuid
+                , subq_10.__buys
               FROM (
                 -- Select: ['__visits', 'visit__referrer_id', 'metric_time__day', 'user']
                 SELECT

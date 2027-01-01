@@ -15,7 +15,6 @@ WITH fct_bookings_rows AS (
 )
 
 , bookings_by_day AS (
-  -- Metric Time Dimension 'ds'
   SELECT
     ds__day AS metric_time__day
     , SUM(__bookings) AS bookings
@@ -25,7 +24,6 @@ WITH fct_bookings_rows AS (
 )
 
 , booking_payments_by_day AS (
-  -- Metric Time Dimension 'paid_at'
   SELECT
     paid_at__day AS metric_time__day
     , SUM(__booking_payments) AS booking_payments

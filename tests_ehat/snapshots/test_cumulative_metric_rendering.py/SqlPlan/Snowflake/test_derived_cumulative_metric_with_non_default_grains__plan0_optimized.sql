@@ -6,7 +6,6 @@ sql_engine: Snowflake
 ---
 WITH revenue_by_day_and_week AS (
   -- Read Elements From Semantic Model 'revenue'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', created_at) AS metric_time__day
     , DATE_TRUNC('week', created_at) AS metric_time__week
@@ -38,7 +37,6 @@ WITH revenue_by_day_and_week AS (
 )
 
 , t2mr_by_week AS (
-  -- Window Function for Metric Re-aggregation
   SELECT
     metric_time__week
     , AVG(__revenue) OVER (PARTITION BY metric_time__week) AS t2mr
@@ -46,7 +44,6 @@ WITH revenue_by_day_and_week AS (
 )
 
 , distinct_t2mr_by_week AS (
-  -- Re-aggregate Metric via Group By
   SELECT
     metric_time__week
     , t2mr

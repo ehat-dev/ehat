@@ -12,7 +12,6 @@ SELECT
   , SUM(fct_bookings_rows.__bookings) AS bookings
 FROM (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , listing_id AS listing

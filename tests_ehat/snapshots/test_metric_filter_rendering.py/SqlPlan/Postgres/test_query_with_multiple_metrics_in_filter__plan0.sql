@@ -34,77 +34,77 @@ FROM (
           FROM (
             -- Join Standard Outputs
             SELECT
-              subq_16.listing__bookings AS listing__bookings
-              , subq_22.listing__bookers AS listing__bookers
-              , subq_9.ds__day AS ds__day
-              , subq_9.ds__week AS ds__week
-              , subq_9.ds__month AS ds__month
-              , subq_9.ds__quarter AS ds__quarter
-              , subq_9.ds__year AS ds__year
-              , subq_9.ds__extract_year AS ds__extract_year
-              , subq_9.ds__extract_quarter AS ds__extract_quarter
-              , subq_9.ds__extract_month AS ds__extract_month
-              , subq_9.ds__extract_day AS ds__extract_day
-              , subq_9.ds__extract_dow AS ds__extract_dow
-              , subq_9.ds__extract_doy AS ds__extract_doy
-              , subq_9.created_at__day AS created_at__day
-              , subq_9.created_at__week AS created_at__week
-              , subq_9.created_at__month AS created_at__month
-              , subq_9.created_at__quarter AS created_at__quarter
-              , subq_9.created_at__year AS created_at__year
-              , subq_9.created_at__extract_year AS created_at__extract_year
-              , subq_9.created_at__extract_quarter AS created_at__extract_quarter
-              , subq_9.created_at__extract_month AS created_at__extract_month
-              , subq_9.created_at__extract_day AS created_at__extract_day
-              , subq_9.created_at__extract_dow AS created_at__extract_dow
-              , subq_9.created_at__extract_doy AS created_at__extract_doy
-              , subq_9.listing__ds__day AS listing__ds__day
-              , subq_9.listing__ds__week AS listing__ds__week
-              , subq_9.listing__ds__month AS listing__ds__month
-              , subq_9.listing__ds__quarter AS listing__ds__quarter
-              , subq_9.listing__ds__year AS listing__ds__year
-              , subq_9.listing__ds__extract_year AS listing__ds__extract_year
-              , subq_9.listing__ds__extract_quarter AS listing__ds__extract_quarter
-              , subq_9.listing__ds__extract_month AS listing__ds__extract_month
-              , subq_9.listing__ds__extract_day AS listing__ds__extract_day
-              , subq_9.listing__ds__extract_dow AS listing__ds__extract_dow
-              , subq_9.listing__ds__extract_doy AS listing__ds__extract_doy
-              , subq_9.listing__created_at__day AS listing__created_at__day
-              , subq_9.listing__created_at__week AS listing__created_at__week
-              , subq_9.listing__created_at__month AS listing__created_at__month
-              , subq_9.listing__created_at__quarter AS listing__created_at__quarter
-              , subq_9.listing__created_at__year AS listing__created_at__year
-              , subq_9.listing__created_at__extract_year AS listing__created_at__extract_year
-              , subq_9.listing__created_at__extract_quarter AS listing__created_at__extract_quarter
-              , subq_9.listing__created_at__extract_month AS listing__created_at__extract_month
-              , subq_9.listing__created_at__extract_day AS listing__created_at__extract_day
-              , subq_9.listing__created_at__extract_dow AS listing__created_at__extract_dow
-              , subq_9.listing__created_at__extract_doy AS listing__created_at__extract_doy
-              , subq_9.metric_time__day AS metric_time__day
-              , subq_9.metric_time__week AS metric_time__week
-              , subq_9.metric_time__month AS metric_time__month
-              , subq_9.metric_time__quarter AS metric_time__quarter
-              , subq_9.metric_time__year AS metric_time__year
-              , subq_9.metric_time__extract_year AS metric_time__extract_year
-              , subq_9.metric_time__extract_quarter AS metric_time__extract_quarter
-              , subq_9.metric_time__extract_month AS metric_time__extract_month
-              , subq_9.metric_time__extract_day AS metric_time__extract_day
-              , subq_9.metric_time__extract_dow AS metric_time__extract_dow
-              , subq_9.metric_time__extract_doy AS metric_time__extract_doy
-              , subq_9.listing AS listing
-              , subq_9."user" AS "user"
-              , subq_9.listing__user AS listing__user
-              , subq_9.country_latest AS country_latest
-              , subq_9.is_lux_latest AS is_lux_latest
-              , subq_9.capacity_latest AS capacity_latest
-              , subq_9.listing__country_latest AS listing__country_latest
-              , subq_9.listing__is_lux_latest AS listing__is_lux_latest
-              , subq_9.listing__capacity_latest AS listing__capacity_latest
-              , subq_9.__listings AS __listings
-              , subq_9.__lux_listings AS __lux_listings
-              , subq_9.__smallest_listing AS __smallest_listing
-              , subq_9.__largest_listing AS __largest_listing
-              , subq_9.__active_listings AS __active_listings
+              subq_16.listing__bookings
+              , subq_22.listing__bookers
+              , subq_9.ds__day
+              , subq_9.ds__week
+              , subq_9.ds__month
+              , subq_9.ds__quarter
+              , subq_9.ds__year
+              , subq_9.ds__extract_year
+              , subq_9.ds__extract_quarter
+              , subq_9.ds__extract_month
+              , subq_9.ds__extract_day
+              , subq_9.ds__extract_dow
+              , subq_9.ds__extract_doy
+              , subq_9.created_at__day
+              , subq_9.created_at__week
+              , subq_9.created_at__month
+              , subq_9.created_at__quarter
+              , subq_9.created_at__year
+              , subq_9.created_at__extract_year
+              , subq_9.created_at__extract_quarter
+              , subq_9.created_at__extract_month
+              , subq_9.created_at__extract_day
+              , subq_9.created_at__extract_dow
+              , subq_9.created_at__extract_doy
+              , subq_9.listing__ds__day
+              , subq_9.listing__ds__week
+              , subq_9.listing__ds__month
+              , subq_9.listing__ds__quarter
+              , subq_9.listing__ds__year
+              , subq_9.listing__ds__extract_year
+              , subq_9.listing__ds__extract_quarter
+              , subq_9.listing__ds__extract_month
+              , subq_9.listing__ds__extract_day
+              , subq_9.listing__ds__extract_dow
+              , subq_9.listing__ds__extract_doy
+              , subq_9.listing__created_at__day
+              , subq_9.listing__created_at__week
+              , subq_9.listing__created_at__month
+              , subq_9.listing__created_at__quarter
+              , subq_9.listing__created_at__year
+              , subq_9.listing__created_at__extract_year
+              , subq_9.listing__created_at__extract_quarter
+              , subq_9.listing__created_at__extract_month
+              , subq_9.listing__created_at__extract_day
+              , subq_9.listing__created_at__extract_dow
+              , subq_9.listing__created_at__extract_doy
+              , subq_9.metric_time__day
+              , subq_9.metric_time__week
+              , subq_9.metric_time__month
+              , subq_9.metric_time__quarter
+              , subq_9.metric_time__year
+              , subq_9.metric_time__extract_year
+              , subq_9.metric_time__extract_quarter
+              , subq_9.metric_time__extract_month
+              , subq_9.metric_time__extract_day
+              , subq_9.metric_time__extract_dow
+              , subq_9.metric_time__extract_doy
+              , subq_9.listing
+              , subq_9."user"
+              , subq_9.listing__user
+              , subq_9.country_latest
+              , subq_9.is_lux_latest
+              , subq_9.capacity_latest
+              , subq_9.listing__country_latest
+              , subq_9.listing__is_lux_latest
+              , subq_9.listing__capacity_latest
+              , subq_9.__listings
+              , subq_9.__lux_listings
+              , subq_9.__smallest_listing
+              , subq_9.__largest_listing
+              , subq_9.__active_listings
             FROM (
               -- Metric Time Dimension 'ds'
               SELECT

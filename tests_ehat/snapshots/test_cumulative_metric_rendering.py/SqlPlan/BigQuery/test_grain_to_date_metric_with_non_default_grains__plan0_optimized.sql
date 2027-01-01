@@ -8,7 +8,6 @@ sql_engine: BigQuery
 ---
 WITH revenue_by_quarter_year_and_day AS (
   -- Read Elements From Semantic Model 'revenue'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(created_at, quarter) AS revenue_instance__ds__quarter
     , TIMESTAMP_TRUNC(created_at, year) AS revenue_instance__ds__year
@@ -44,7 +43,6 @@ WITH revenue_by_quarter_year_and_day AS (
 )
 
 , revenue_mtd_by_quarter_and_year AS (
-  -- Window Function for Metric Re-aggregation
   SELECT
     revenue_instance__ds__quarter
     , revenue_instance__ds__year

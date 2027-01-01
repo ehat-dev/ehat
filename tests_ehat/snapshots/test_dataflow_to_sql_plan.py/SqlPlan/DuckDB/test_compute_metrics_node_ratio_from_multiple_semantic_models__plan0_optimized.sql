@@ -6,7 +6,6 @@ sql_engine: DuckDB
 ---
 WITH dim_listings_latest_rows AS (
   -- Read Elements From Semantic Model 'listings_latest'
-  -- Metric Time Dimension 'ds'
   SELECT
     listing_id AS listing
     , country AS country_latest
@@ -15,7 +14,6 @@ WITH dim_listings_latest_rows AS (
 
 , fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS ds__day
     , listing_id AS listing
@@ -25,7 +23,7 @@ WITH dim_listings_latest_rows AS (
 
 , bookings_by_day_and_country_latest AS (
   SELECT
-    fct_bookings_rows.ds__day AS ds__day
+    fct_bookings_rows.ds__day
     , dim_listings_latest_rows.country_latest AS listing__country_latest
     , SUM(fct_bookings_rows.__bookings) AS bookings
   FROM fct_bookings_rows
@@ -40,7 +38,6 @@ WITH dim_listings_latest_rows AS (
 
 , fct_views_rows AS (
   -- Read Elements From Semantic Model 'views_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS ds__day
     , listing_id AS listing
@@ -50,7 +47,7 @@ WITH dim_listings_latest_rows AS (
 
 , views_by_day_and_country_latest AS (
   SELECT
-    fct_views_rows.ds__day AS ds__day
+    fct_views_rows.ds__day
     , dim_listings_latest_rows.country_latest AS listing__country_latest
     , SUM(fct_views_rows.__views) AS views
   FROM fct_views_rows
@@ -64,7 +61,6 @@ WITH dim_listings_latest_rows AS (
 )
 
 , bookings_and_views_by_day_and_country_latest AS (
-  -- Combine Aggregated Outputs
   SELECT
     COALESCE(bookings_by_day_and_country_latest.ds__day, views_by_day_and_country_latest.ds__day) AS ds__day
     , COALESCE(bookings_by_day_and_country_latest.listing__country_latest, views_by_day_and_country_latest.listing__country_latest) AS listing__country_latest

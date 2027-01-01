@@ -4,7 +4,6 @@ sql_engine: Postgres
 ---
 WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , guest_id AS __bookers_fill_nulls_with_0_join_to_timespine
@@ -42,10 +41,9 @@ WITH fct_bookings_rows AS (
 )
 
 , bookers_fill_nulls_with_0_join_to_timespine_by_day_2 AS (
-  -- Join to Time Spine Dataset
   SELECT
     mf_time_spine.ds AS metric_time__day
-    , bookers_fill_nulls_with_0_join_to_timespine_by_day.__bookers_fill_nulls_with_0_join_to_timespine AS __bookers_fill_nulls_with_0_join_to_timespine
+    , bookers_fill_nulls_with_0_join_to_timespine_by_day.__bookers_fill_nulls_with_0_join_to_timespine
   FROM ***************************.mf_time_spine
   LEFT OUTER JOIN
     bookers_fill_nulls_with_0_join_to_timespine_by_day

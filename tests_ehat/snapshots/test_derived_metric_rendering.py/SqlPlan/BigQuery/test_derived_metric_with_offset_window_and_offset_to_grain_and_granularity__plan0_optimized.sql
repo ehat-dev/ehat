@@ -4,7 +4,6 @@ sql_engine: BigQuery
 ---
 WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , 1 AS __bookings
@@ -12,7 +11,6 @@ WITH fct_bookings_rows AS (
 )
 
 , mf_time_spine_rows AS (
-  -- Read From Time Spine 'mf_time_spine'
   SELECT
     ds AS metric_time__day
     , TIMESTAMP_TRUNC(ds, year) AS metric_time__year
@@ -20,7 +18,6 @@ WITH fct_bookings_rows AS (
 )
 
 , month_start_bookings_by_year AS (
-  -- Join to Time Spine Dataset
   SELECT
     mf_time_spine_rows.metric_time__year AS metric_time__year
     , SUM(fct_bookings_rows.__bookings) AS month_start_bookings
@@ -35,7 +32,6 @@ WITH fct_bookings_rows AS (
 )
 
 , bookings_1_month_ago_by_year AS (
-  -- Join to Time Spine Dataset
   SELECT
     mf_time_spine_rows.metric_time__year AS metric_time__year
     , SUM(fct_bookings_rows.__bookings) AS bookings_1_month_ago
@@ -49,7 +45,6 @@ WITH fct_bookings_rows AS (
 )
 
 , month_start_bookings_and_more_by_year AS (
-  -- Combine Aggregated Outputs
   SELECT
     COALESCE(month_start_bookings_by_year.metric_time__year, bookings_1_month_ago_by_year.metric_time__year) AS metric_time__year
     , MAX(month_start_bookings_by_year.month_start_bookings) AS month_start_bookings

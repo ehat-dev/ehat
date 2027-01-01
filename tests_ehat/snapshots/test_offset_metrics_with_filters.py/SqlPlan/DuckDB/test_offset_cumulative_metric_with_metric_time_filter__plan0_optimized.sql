@@ -9,7 +9,6 @@ expectation_description:
   rather than inside the pre-offset cumulative input.
 ---
 WITH filtered_mf_time_spine AS (
-  -- Read From Time Spine 'mf_time_spine'
   SELECT
     ds AS metric_time__day
   FROM ***************************.mf_time_spine
@@ -18,7 +17,6 @@ WITH filtered_mf_time_spine AS (
 
 , bookings_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , SUM(1) AS __bookings
@@ -46,9 +44,8 @@ WITH filtered_mf_time_spine AS (
 )
 
 , trailing_7_days_bookings_1_week_ago_by_day AS (
-  -- Join to Time Spine Dataset
   SELECT
-    filtered_mf_time_spine.metric_time__day AS metric_time__day
+    filtered_mf_time_spine.metric_time__day
     , bookings_by_day_2.__bookings AS trailing_7_days_bookings_1_week_ago
   FROM filtered_mf_time_spine
   INNER JOIN

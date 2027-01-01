@@ -4,7 +4,6 @@ sql_engine: Redshift
 ---
 WITH filtered_fct_bookings AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , guest_id AS __bookers
@@ -13,7 +12,6 @@ WITH filtered_fct_bookings AS (
 )
 
 , filtered_mf_time_spine AS (
-  -- Read From Time Spine 'mf_time_spine'
   SELECT
     ds AS metric_time__day
   FROM ***************************.mf_time_spine
@@ -21,7 +19,6 @@ WITH filtered_fct_bookings AS (
 )
 
 , filtered_mf_time_spine_2 AS (
-  -- Read From Time Spine 'mf_time_spine'
   SELECT
     ds AS metric_time__day
   FROM ***************************.mf_time_spine
@@ -39,7 +36,7 @@ WITH filtered_fct_bookings AS (
 , bookers_by_day AS (
   -- Join Self Over Time Range
   SELECT
-    filtered_mf_time_spine_2.metric_time__day AS metric_time__day
+    filtered_mf_time_spine_2.metric_time__day
     , COUNT(DISTINCT filtered_fct_bookings.__bookers) AS __bookers
   FROM filtered_mf_time_spine_2
   INNER JOIN
@@ -59,9 +56,8 @@ WITH filtered_fct_bookings AS (
 )
 
 , every_2_days_bookers_2_days_ago_by_day AS (
-  -- Join to Time Spine Dataset
   SELECT
-    filtered_mf_time_spine.metric_time__day AS metric_time__day
+    filtered_mf_time_spine.metric_time__day
     , bookers_by_day.__bookers AS every_2_days_bookers_2_days_ago
   FROM filtered_mf_time_spine
   INNER JOIN

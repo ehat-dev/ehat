@@ -4,7 +4,6 @@ sql_engine: Redshift
 ---
 WITH bookings_by_day AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , SUM(1) AS __bookings
@@ -14,7 +13,6 @@ WITH bookings_by_day AS (
 )
 
 , bookings_at_start_of_month_by_day AS (
-  -- Join to Time Spine Dataset
   SELECT
     mf_time_spine.ds AS metric_time__day
     , bookings_by_day.__bookings AS bookings_at_start_of_month
@@ -26,7 +24,6 @@ WITH bookings_by_day AS (
 )
 
 , bookings_and_more_by_day AS (
-  -- Combine Aggregated Outputs
   SELECT
     COALESCE(bookings_by_day.metric_time__day, bookings_at_start_of_month_by_day.metric_time__day) AS metric_time__day
     , MAX(bookings_by_day.__bookings) AS bookings

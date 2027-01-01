@@ -159,7 +159,7 @@ Query for a nested time offset metric filtered by listing, grouped only by metri
 
     , bookings_by_day_2 AS (
       SELECT
-        mf_time_spine_rows.metric_time__day AS metric_time__day
+        mf_time_spine_rows.metric_time__day
         , bookings_by_day.__bookings AS bookings
       FROM mf_time_spine_rows
       INNER JOIN
@@ -177,8 +177,8 @@ Query for a nested time offset metric filtered by listing, grouped only by metri
 
     , bookings_offset_once_by_day_2 AS (
       SELECT
-        mf_time_spine_rows.metric_time__day AS metric_time__day
-        , bookings_offset_once_by_day.bookings_offset_once AS bookings_offset_once
+        mf_time_spine_rows.metric_time__day
+        , bookings_offset_once_by_day.bookings_offset_once
       FROM mf_time_spine_rows
       INNER JOIN
         bookings_offset_once_by_day

@@ -3,7 +3,6 @@ test_filename: test_custom_granularity.py
 sql_engine: BigQuery
 ---
 WITH mf_time_spine_rows AS (
-  -- Read From Time Spine 'mf_time_spine'
   SELECT
     ds AS ds__day
     , alien_day AS ds__alien_day
@@ -36,7 +35,6 @@ WITH mf_time_spine_rows AS (
 
 , fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , 1 AS __bookings
@@ -44,7 +42,6 @@ WITH mf_time_spine_rows AS (
 )
 
 , bookings_by_alien_day AS (
-  -- Join to Time Spine Dataset
   SELECT
     mf_time_spine_by_day.metric_time__alien_day AS metric_time__alien_day
     , mf_time_spine_by_day.booking__ds__alien_day AS booking__ds__alien_day

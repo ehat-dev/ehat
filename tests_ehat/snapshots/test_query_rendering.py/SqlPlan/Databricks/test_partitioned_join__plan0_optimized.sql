@@ -9,7 +9,6 @@ SELECT
   , SUM(fct_id_verifications_rows.__identity_verifications) AS identity_verifications
 FROM (
   -- Read Elements From Semantic Model 'id_verifications'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds_partitioned) AS ds_partitioned__day
     , user_id AS user

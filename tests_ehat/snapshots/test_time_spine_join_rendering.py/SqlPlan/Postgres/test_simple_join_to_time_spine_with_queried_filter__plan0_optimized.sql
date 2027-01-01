@@ -6,7 +6,6 @@ sql_engine: Postgres
 ---
 WITH bookings_fill_nulls_with_0_by_day_and_more AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , is_instant AS booking__is_instant
@@ -19,10 +18,9 @@ WITH bookings_fill_nulls_with_0_by_day_and_more AS (
 )
 
 , bookings_fill_nulls_with_0_by_is_instant_and_more AS (
-  -- Join to Time Spine Dataset
   SELECT
-    bookings_fill_nulls_with_0_by_day_and_more.__bookings_fill_nulls_with_0 AS __bookings_fill_nulls_with_0
-    , bookings_fill_nulls_with_0_by_day_and_more.booking__is_instant AS booking__is_instant
+    bookings_fill_nulls_with_0_by_day_and_more.__bookings_fill_nulls_with_0
+    , bookings_fill_nulls_with_0_by_day_and_more.booking__is_instant
     , mf_time_spine.ds AS metric_time__day
   FROM ***************************.mf_time_spine
   LEFT OUTER JOIN

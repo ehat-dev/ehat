@@ -6,7 +6,6 @@ sql_engine: BigQuery
 ---
 WITH fct_visits_rows AS (
   -- Read Elements From Semantic Model 'visits_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     TIMESTAMP_TRUNC(ds, day) AS metric_time__day
     , user_id AS user
@@ -15,7 +14,6 @@ WITH fct_visits_rows AS (
 )
 
 , mf_time_spine_rows AS (
-  -- Read From Time Spine 'mf_time_spine'
   SELECT
     ds AS ds__day
   FROM ***************************.mf_time_spine
@@ -31,7 +29,6 @@ WITH fct_visits_rows AS (
 )
 
 , visits_fill_nulls_with_0_join_to_timespine_by_day_2 AS (
-  -- Join to Time Spine Dataset
   SELECT
     mf_time_spine_rows.ds__day AS metric_time__day
     , visits_fill_nulls_with_0_join_to_timespine_by_day.__visits_fill_nulls_with_0_join_to_timespine AS __visits_fill_nulls_with_0_join_to_timespine
@@ -74,8 +71,6 @@ WITH fct_visits_rows AS (
   FROM fct_visits_rows
   INNER JOIN (
     -- Read Elements From Semantic Model 'buys_source'
-    -- Metric Time Dimension 'ds'
-    -- Add column with generated UUID
     SELECT
       TIMESTAMP_TRUNC(ds, day) AS metric_time__day
       , user_id AS user
@@ -106,7 +101,6 @@ WITH fct_visits_rows AS (
 )
 
 , buys_null_filled_by_day AS (
-  -- Join to Time Spine Dataset
   SELECT
     mf_time_spine_rows.ds__day AS metric_time__day
     , fct_buys_with_fct_visits_by_day.__buys_null_filled AS __buys_null_filled
@@ -118,7 +112,6 @@ WITH fct_visits_rows AS (
 )
 
 , visits_fill_nulls_with_0_join_to_timespine_and_more_by_day AS (
-  -- Combine Aggregated Outputs
   SELECT
     COALESCE(visits_fill_nulls_with_0_join_to_timespine_by_day_2.metric_time__day, buys_null_filled_by_day.metric_time__day) AS metric_time__day
     , COALESCE(MAX(visits_fill_nulls_with_0_join_to_timespine_by_day_2.__visits_fill_nulls_with_0_join_to_timespine), 0) AS __visits_fill_nulls_with_0_join_to_timespine

@@ -7,7 +7,6 @@ SELECT
   , COALESCE(__bookings_fill_nulls_with_0, 0) AS bookings_fill_nulls_with_0
 FROM (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     is_instant AS booking__is_instant
     , SUM(1) AS __bookings_fill_nulls_with_0

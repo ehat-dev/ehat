@@ -4,7 +4,6 @@ sql_engine: DuckDB
 ---
 WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , 1 AS __bookings
@@ -22,7 +21,6 @@ WITH fct_bookings_rows AS (
 )
 
 , filtered_mf_time_spine AS (
-  -- Read From Time Spine 'mf_time_spine'
   SELECT
     ds AS metric_time__day
   FROM ***************************.mf_time_spine
@@ -39,9 +37,8 @@ WITH fct_bookings_rows AS (
 )
 
 , bookings_2_weeks_ago_by_day AS (
-  -- Join to Time Spine Dataset
   SELECT
-    filtered_mf_time_spine.metric_time__day AS metric_time__day
+    filtered_mf_time_spine.metric_time__day
     , bookings_by_day_2.__bookings AS bookings_2_weeks_ago
   FROM filtered_mf_time_spine
   INNER JOIN
@@ -51,7 +48,6 @@ WITH fct_bookings_rows AS (
 )
 
 , bookings_and_more_by_day AS (
-  -- Combine Aggregated Outputs
   SELECT
     COALESCE(bookings_by_day.metric_time__day, bookings_2_weeks_ago_by_day.metric_time__day) AS metric_time__day
     , MAX(bookings_by_day.bookings) AS bookings

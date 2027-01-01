@@ -4,7 +4,6 @@ sql_engine: Databricks
 ---
 WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , 1 AS __bookings
@@ -13,7 +12,6 @@ WITH fct_bookings_rows AS (
 )
 
 , mf_time_spine_rows AS (
-  -- Read From Time Spine 'mf_time_spine'
   SELECT
     ds AS metric_time__day
   FROM ***************************.mf_time_spine
@@ -29,10 +27,9 @@ WITH fct_bookings_rows AS (
 )
 
 , bookings_fill_nulls_with_0_by_day_2 AS (
-  -- Join to Time Spine Dataset
   SELECT
-    mf_time_spine_rows.metric_time__day AS metric_time__day
-    , bookings_fill_nulls_with_0_by_day.__bookings_fill_nulls_with_0 AS __bookings_fill_nulls_with_0
+    mf_time_spine_rows.metric_time__day
+    , bookings_fill_nulls_with_0_by_day.__bookings_fill_nulls_with_0
   FROM mf_time_spine_rows
   LEFT OUTER JOIN
     bookings_fill_nulls_with_0_by_day
@@ -57,9 +54,8 @@ WITH fct_bookings_rows AS (
 )
 
 , bookings_2_weeks_ago_by_day AS (
-  -- Join to Time Spine Dataset
   SELECT
-    mf_time_spine_rows.metric_time__day AS metric_time__day
+    mf_time_spine_rows.metric_time__day
     , bookings_by_day.__bookings AS bookings_2_weeks_ago
   FROM mf_time_spine_rows
   INNER JOIN
@@ -69,7 +65,6 @@ WITH fct_bookings_rows AS (
 )
 
 , bookings_fill_nulls_with_0_and_more_by_day AS (
-  -- Combine Aggregated Outputs
   SELECT
     COALESCE(bookings_fill_nulls_with_0_by_day_3.metric_time__day, bookings_2_weeks_ago_by_day.metric_time__day) AS metric_time__day
     , COALESCE(MAX(bookings_fill_nulls_with_0_by_day_3.bookings_fill_nulls_with_0), 0) AS bookings_fill_nulls_with_0
