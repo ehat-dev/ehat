@@ -17,6 +17,7 @@ from ehat.sql.render.big_query import BigQuerySqlExpressionRenderer
 from ehat.sql.render.clickhouse import ClickHouseSqlExpressionRenderer
 from ehat.sql.render.databricks import DatabricksSqlExpressionRenderer
 from ehat.sql.render.expr_renderer import DefaultSqlExpressionRenderer, SqlExpressionRenderer
+from ehat.sql.render.redshift import RedshiftSqlExpressionRenderer
 from ehat.sql.render.snowflake import SnowflakeSqlExpressionRenderer
 from ehat_semantic_interfaces.type_enums.time_granularity import TimeGranularity
 
@@ -62,12 +63,13 @@ def test_range_selects_same_rows_as_truncated_column(
         pytest.fail(f"Expected {expect_truncation=} in: {condition}")
 
     def select_count_and_limits(where: str) -> tuple[tuple[object, ...], ...]:
-        # One value every 30 minutes from 2019 to 2021, and NULL.
+        # One value every 30 minutes from 2019 to 2021, the last moment of the last day, and NULL.
         return sql_client.query(
             f"""
             SELECT COUNT(*), MIN(happened_at), MAX(happened_at) FROM (
               SELECT CAST(x AS {column_type}) AS happened_at
               FROM generate_series(TIMESTAMP '2018-12-25', TIMESTAMP '2021-01-10', INTERVAL 30 MINUTE) AS s(x)
+              UNION ALL SELECT CAST(TIMESTAMP '2020-02-29 23:59:59.999999' AS {column_type})
               UNION ALL SELECT NULL
             ) events
             WHERE {where}
@@ -106,6 +108,11 @@ def test_range_on_calculated_date() -> None:
         (
             ClickHouseSqlExpressionRenderer(),
             "toStartOfDay(events.happened_at) BETWEEN '2020-01-01' AND '2020-01-02'",
+        ),
+        # Redshift truncates a TIMESTAMPTZ to a TIMESTAMP, maybe in another time zone than the one of the session.
+        (
+            RedshiftSqlExpressionRenderer(),
+            "DATE_TRUNC('day', events.happened_at) BETWEEN '2020-01-01' AND '2020-01-02'",
         ),
         # Snowflake compares TIMESTAMP_TZ values by instant, but truncates them by their own offset.
         (

@@ -1853,7 +1853,7 @@ class SqlBetweenExpression(SqlExpressionNode):
 
     @property
     def requires_parenthesis(self) -> bool:  # noqa: D102
-        return False
+        return True
 
     def accept(self, visitor: SqlExpressionNodeVisitor[VisitorOutputT]) -> VisitorOutputT:  # noqa: D102
         return visitor.visit_between_expr(self)

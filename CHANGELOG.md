@@ -51,8 +51,8 @@ Column names in the generated SQL are the same as in MetricFlow, including `mf_i
   about internal steps. The SQL for a query no longer depends on earlier queries, so warehouses can reuse its results
 - Write queries with several subqueries as a `WITH` list, with one step after the other
 - Compare a query's date range with the date column itself, e.g. `ds >= '2020-01-01' AND ds < '2020-02-01'`, instead of
-  with `DATE_TRUNC('day', ds)`, so that warehouses can skip partitions and use indexes. Snowflake and ClickHouse keep the
-  truncation
+  with `DATE_TRUNC('day', ds)`, so that warehouses can skip partitions and use indexes. Snowflake, Redshift and
+  ClickHouse keep the truncation
 
 ### Fixed
 
