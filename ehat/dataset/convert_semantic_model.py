@@ -28,12 +28,24 @@ from ehat_semantics.specs.simple_metric_input_spec import SimpleMetricInputSpec
 from ehat_semantics.specs.time_dimension_spec import DEFAULT_TIME_GRANULARITY, TimeDimensionSpec
 from ehat_semantics.sql.reserved_words import RESERVED_WORDS_AND_USER
 from ehat_semantics.sql.sql_exprs import (
+    SqlAggregateFunctionExpression,
+    SqlCaseExpression,
     SqlColumnReference,
     SqlColumnReferenceExpression,
+    SqlComparison,
+    SqlComparisonExpression,
     SqlDateTruncExpression,
     SqlExpressionNode,
     SqlExtractExpression,
+    SqlFunction,
+    SqlIntegerExpression,
+    SqlIsNullExpression,
+    SqlLogicalExpression,
+    SqlLogicalOperator,
     SqlStringExpression,
+    SqlWindowFunction,
+    SqlWindowFunctionExpression,
+    SqlWindowOrderByArgument,
 )
 from ehat_semantics.sql.sql_table import SqlTable
 from ehat_semantics.time.granularity import ExpandedTimeGranularity
@@ -48,7 +60,8 @@ from ehat.sql.sql_plan import (
 )
 from ehat.sql.sql_select_node import SqlJoinDescription, SqlSelectStatementNode
 from ehat.sql.sql_table_node import SqlTableNode
-from ehat_semantic_interfaces.protocols.dimension import Dimension, DimensionType
+from ehat_semantic_interfaces.aggregated_dimensions import find_foreign_entity, find_row_key
+from ehat_semantic_interfaces.protocols.dimension import Dimension, DimensionAggregation, DimensionType
 from ehat_semantic_interfaces.protocols.entity import Entity
 from ehat_semantic_interfaces.protocols.semantic_model import SemanticModel
 from ehat_semantic_interfaces.references import (
@@ -57,10 +70,33 @@ from ehat_semantic_interfaces.references import (
     SemanticModelReference,
 )
 from ehat_semantic_interfaces.transformations.convert_count import ConvertCountMetricToSumRule
+from ehat_semantic_interfaces.type_enums import DimensionAggregationType
 from ehat_semantic_interfaces.type_enums.date_part import DatePart
 from ehat_semantic_interfaces.type_enums.time_granularity import TimeGranularity
 
 logger = logging.getLogger(__name__)
+
+
+# Columns in the SQL for dimensions that are calculated from many rows.
+_KEY_COLUMN_NAME = "ehat__key"
+_ROW_NUMBER_COLUMN_NAME = "ehat__row_number"
+
+_AGGREGATION_TO_SQL_FUNCTION = {
+    DimensionAggregationType.ANY: SqlFunction.MAX,
+    DimensionAggregationType.COUNT: SqlFunction.COUNT,
+    DimensionAggregationType.COUNT_DISTINCT: SqlFunction.COUNT_DISTINCT,
+    DimensionAggregationType.SUM: SqlFunction.SUM,
+    DimensionAggregationType.MIN: SqlFunction.MIN,
+    DimensionAggregationType.MAX: SqlFunction.MAX,
+}
+
+
+def _get_value_column_name(dimension: Dimension) -> str:
+    return f"ehat__value_{dimension.name}"
+
+
+def _next_source_alias(name: str) -> str:
+    return SequentialIdGenerator.create_next_id(DynamicIdPrefix(prefix=f"{name}_src")).str_value
 
 
 @dataclass(frozen=True)
@@ -477,6 +513,153 @@ class SemanticModelToDataSetConverter:
             for match in matches
         )
 
+    def select_value_for_each_entity(
+        self, semantic_model: SemanticModel, dimension: Dimension
+    ) -> SqlSelectStatementNode:
+        """Calculate a dimension with an `aggregation`, given the semantic model with the rows.
+
+        The result has a row for each entity that has rows, with the columns `ehat__key` and `ehat__value_<name>`. e.g. for
+        `is_gift` with `{per: order, agg: any}` in `tags`:
+
+            SELECT
+              tags_src.order_id AS ehat__key
+              , MAX(CASE WHEN tag_name = 'gift' THEN 1 ELSE 0 END) AS ehat__value_is_gift
+            FROM tags tags_src
+            GROUP BY tags_src.order_id
+
+        This reads the table and not the data set of the semantic model, so the SQL in the definition can use all columns.
+        """
+        aggregation = dimension.aggregation
+        assert aggregation is not None, "Only for dimensions that are calculated from many rows"
+        entity = find_foreign_entity(semantic_model, aggregation.per)
+        assert entity is not None, "Checked in the validation"
+        if aggregation.agg.uses_one_row:
+            return self._select_first_rows(semantic_model, entity, dimension, aggregation)
+        return self._select_aggregated_rows(semantic_model, entity, dimension, aggregation)
+
+    def _select_aggregated_rows(
+        self, semantic_model: SemanticModel, entity: Entity, dimension: Dimension, aggregation: DimensionAggregation
+    ) -> SqlSelectStatementNode:
+        """See `select_value_for_each_entity`."""
+        alias = _next_source_alias(semantic_model.name)
+        row_expr = self._make_element_sql_expr(alias, dimension.name, dimension.expr)
+        if aggregation.agg is DimensionAggregationType.ANY:
+            # Some engines have no `MAX` for a boolean.
+            row_expr = SqlCaseExpression.create(
+                {row_expr: SqlIntegerExpression.create(1)}, else_expr=SqlIntegerExpression.create(0)
+            )
+        elif aggregation.agg is DimensionAggregationType.COUNT:
+            row_expr = SqlStringExpression.create("*", requires_parenthesis=False, used_columns=())
+        key_column = SqlSelectColumn(self._make_element_sql_expr(alias, entity.name, entity.expr), _KEY_COLUMN_NAME)
+        return SqlSelectStatementNode.create(
+            description=f"Calculate '{dimension.name}' From the Rows of '{semantic_model.name}'",
+            select_columns=(
+                key_column,
+                SqlSelectColumn(
+                    SqlAggregateFunctionExpression.create(_AGGREGATION_TO_SQL_FUNCTION[aggregation.agg], (row_expr,)),
+                    _get_value_column_name(dimension),
+                ),
+            ),
+            from_source=SqlTableNode.create(SqlTable.from_string(semantic_model.node_relation.relation_name)),
+            from_source_alias=alias,
+            where=(
+                SqlStringExpression.create(aggregation.where, is_row_level=True)
+                if aggregation.where is not None
+                else None
+            ),
+            group_bys=(key_column,),
+        )
+
+    def _select_first_rows(
+        self, semantic_model: SemanticModel, entity: Entity, dimension: Dimension, aggregation: DimensionAggregation
+    ) -> SqlSelectStatementNode:
+        """Similar to `_select_aggregated_rows`, with the value of one row.
+
+        e.g. for `status` with `{per: order, agg: max_by, order_by: shipped_at}` in `shipments`:
+
+            SELECT subq_1.ehat__key, subq_1.ehat__value_latest_status
+            FROM (
+              SELECT
+                shipments_src.order_id AS ehat__key
+                , shipments_src.status AS ehat__value_latest_status
+                , ROW_NUMBER() OVER (
+                    PARTITION BY shipments_src.order_id
+                    ORDER BY
+                      CASE WHEN shipments_src.shipped_at IS NULL THEN 1 ELSE 0 END ASC
+                      , shipments_src.shipped_at DESC
+                      , shipments_src.shipment_id DESC
+                  ) AS ehat__row_number
+              FROM shipments shipments_src
+              WHERE shipments_src.order_id IS NOT NULL
+            ) subq_1
+            WHERE subq_1.ehat__row_number = 1
+
+        The `MAX_BY` of a warehouse isn't used, as some skip rows where the value is NULL, and ties can have any result.
+        """
+        row_key = find_row_key(semantic_model)
+        assert aggregation.order_by is not None and row_key is not None, "Checked in the validation"
+        alias = _next_source_alias(semantic_model.name)
+        value_column_name = _get_value_column_name(dimension)
+        key_expr = self._make_element_sql_expr(alias, entity.name, entity.expr)
+        order_expr = self._make_element_sql_expr(alias, aggregation.order_by, aggregation.order_by)
+        descending = aggregation.agg is DimensionAggregationType.MAX_BY
+        row_number_expr = SqlWindowFunctionExpression.create(
+            sql_function=SqlWindowFunction.ROW_NUMBER,
+            partition_by_args=(key_expr,),
+            order_by_args=(
+                # BigQuery doesn't document `NULLS LAST` for window functions, and the default differs between engines.
+                SqlWindowOrderByArgument(
+                    SqlCaseExpression.create(
+                        {SqlIsNullExpression.create(order_expr): SqlIntegerExpression.create(1)},
+                        else_expr=SqlIntegerExpression.create(0),
+                    ),
+                    # The default direction is a setting in DuckDB.
+                    descending=False,
+                ),
+                SqlWindowOrderByArgument(order_expr, descending=descending),
+                SqlWindowOrderByArgument(
+                    self._make_element_sql_expr(alias, row_key.name, row_key.expr), descending=descending
+                ),
+            ),
+        )
+        # Rows without an entity aren't used, and sorting all of them as one group can be too much for a warehouse.
+        where: SqlExpressionNode = SqlStringExpression.create(
+            f"{entity.expr or entity.name} IS NOT NULL", text_around_columns=("", " IS NOT NULL"), columns=(key_expr,)
+        )
+        if aggregation.where is not None:
+            where = SqlLogicalExpression.create(
+                SqlLogicalOperator.AND, (where, SqlStringExpression.create(aggregation.where, is_row_level=True))
+            )
+        numbered_node = SqlSelectStatementNode.create(
+            description=f"Number the Rows of '{semantic_model.name}'",
+            select_columns=(
+                SqlSelectColumn(key_expr, _KEY_COLUMN_NAME),
+                SqlSelectColumn(
+                    self._make_element_sql_expr(alias, dimension.name, dimension.expr),
+                    value_column_name,
+                ),
+                SqlSelectColumn(row_number_expr, _ROW_NUMBER_COLUMN_NAME),
+            ),
+            from_source=SqlTableNode.create(SqlTable.from_string(semantic_model.node_relation.relation_name)),
+            from_source_alias=alias,
+            where=where,
+        )
+        numbered_alias = SequentialIdGenerator.create_next_id(StaticIdPrefix.SUB_QUERY).str_value
+        return SqlSelectStatementNode.create(
+            description=f"Use One Row for '{dimension.name}'",
+            select_columns=tuple(
+                SqlSelectColumn(SqlColumnReferenceExpression.from_column_reference(numbered_alias, name), name)
+                for name in (_KEY_COLUMN_NAME, value_column_name)
+            ),
+            from_source=numbered_node,
+            from_source_alias=numbered_alias,
+            where=SqlComparisonExpression.create(
+                left_expr=SqlColumnReferenceExpression.from_column_reference(numbered_alias, _ROW_NUMBER_COLUMN_NAME),
+                comparison=SqlComparison.EQUALS,
+                right_expr=SqlIntegerExpression.create(1),
+            ),
+        )
+
     def create_sql_source_data_set(
         self, model_reference: SemanticModelReference, exists_dimension_names: Optional[Collection[str]] = None
     ) -> SemanticModelDataSet:
@@ -492,7 +675,7 @@ class SemanticModelToDataSetConverter:
 
         all_select_columns: List[SqlSelectColumn] = []
         model_name = model_reference.semantic_model_name
-        from_source_alias = SequentialIdGenerator.create_next_id(DynamicIdPrefix(prefix=f"{model_name}_src")).str_value
+        from_source_alias = _next_source_alias(model_name)
         # Handle simple metrics
         model_lookup = self._manifest_object_lookup.model_id_to_simple_metric_model_lookup.get(
             SemanticModelId.get_instance(model_reference.semantic_model_name)
