@@ -18,6 +18,7 @@ from ehat_semantics.specs.patterns.spec_pattern import SpecPattern
 from ehat_semantics.specs.time_dimension_spec import TimeDimensionSpec
 from ehat_semantics.time.granularity import ExpandedTimeGranularity
 
+from ehat_semantic_interfaces.aggregated_dimensions import find_reason_for_many_versions
 from ehat_semantic_interfaces.dataclass_serialization import SerializableDataclass
 from ehat_semantic_interfaces.naming.keywords import DUNDER
 from ehat_semantic_interfaces.protocols import SemanticModel
@@ -94,19 +95,10 @@ class CollectionLookup:
                             model_reference=model.reference,
                             entity_reference=entity.reference,
                             fields=tuple(self._create_fields(model, entity.reference)),
-                            unsupported_reason=self._find_unsupported_reason(model),
+                            unsupported_reason=find_reason_for_many_versions(model),
                         )
                     )
         return joined_entity_to_collections
-
-    @staticmethod
-    def _find_unsupported_reason(model: SemanticModel) -> Optional[str]:
-        """With those, the rows to consider depend on a date or a partition, and not only on the entity."""
-        if model.has_validity_dimensions:
-            return "has rows that are only valid for a period"
-        if any(dimension.is_partition for dimension in model.dimensions):
-            return "has partitions"
-        return None
 
     def _create_fields(self, model: SemanticModel, entity_reference: EntityReference) -> Iterable[CollectionField]:
         element_references = (
@@ -128,7 +120,7 @@ class CollectionLookup:
                 if (
                     # With a role, a link to the same model is to another row, e.g. to the manager of an employee.
                     (linked_model.reference != model.reference or link.role is not None)
-                    and self._find_unsupported_reason(linked_model) is None
+                    and find_reason_for_many_versions(linked_model) is None
                     and self._join_evaluator.is_valid_semantic_model_join(
                         left_semantic_model_reference=model.reference,
                         right_semantic_model_reference=linked_model.reference,

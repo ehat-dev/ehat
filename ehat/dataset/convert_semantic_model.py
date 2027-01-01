@@ -9,6 +9,7 @@ from typing import List, Optional, Sequence, Tuple
 from ehat_semantics.aggregation_properties import AggregationState
 from ehat_semantics.dag.id_prefix import DynamicIdPrefix, StaticIdPrefix
 from ehat_semantics.dag.sequential_id import SequentialIdGenerator
+from ehat_semantics.errors.error_classes import SemanticManifestConfigurationError
 from ehat_semantics.instances import (
     DimensionInstance,
     EntityInstance,
@@ -517,6 +518,14 @@ class SemanticModelToDataSetConverter:
             )
         for entity_link in SemanticModelHelper.entity_links_for_local_elements(semantic_model):
             possible_entity_links.append((entity_link,))
+
+        for dimension in semantic_model.dimensions:
+            # A query would get the value of a single row.
+            if dimension.aggregation is not None:
+                raise SemanticManifestConfigurationError(
+                    f"Dimension `{dimension.name}` in semantic model `{model_name}` has an `aggregation`, which can't be used "
+                    f"in queries yet."
+                )
 
         # Handle dimensions
         dimensions = tuple(

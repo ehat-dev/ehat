@@ -14,7 +14,12 @@ from ehat_semantic_interfaces.references import (
     DimensionReference,
     TimeDimensionReference,
 )
-from ehat_semantic_interfaces.type_enums import DataType, DimensionType, TimeGranularity
+from ehat_semantic_interfaces.type_enums import (
+    DataType,
+    DimensionAggregationType,
+    DimensionType,
+    TimeGranularity,
+)
 
 ISO8601_FMT = "YYYY-MM-DD"
 
@@ -40,6 +45,15 @@ class PydanticDimensionTypeParams(HashableBaseModel):
     validity_params: Optional[PydanticDimensionValidityParams] = None
 
 
+class PydanticDimensionAggregation(HashableBaseModel):
+    """Calculates a dimension of an entity from the many rows that belong to it. See `DimensionAggregation`."""
+
+    per: str
+    agg: DimensionAggregationType
+    order_by: Optional[str] = None
+    where: Optional[str] = None
+
+
 class PydanticDimension(HashableBaseModel, ModelWithMetadataParsing):
     """Describes a dimension."""
 
@@ -50,6 +64,7 @@ class PydanticDimension(HashableBaseModel, ModelWithMetadataParsing):
     is_partition: bool = False
     type_params: Optional[PydanticDimensionTypeParams]
     expr: Optional[str] = None
+    aggregation: Optional[PydanticDimensionAggregation] = None
     metadata: Optional[PydanticMetadata]
     label: Optional[str] = None
     config: Optional[PydanticSemanticLayerElementConfig]

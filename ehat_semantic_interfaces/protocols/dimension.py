@@ -9,7 +9,12 @@ from ehat_semantic_interfaces.references import (
     DimensionReference,
     TimeDimensionReference,
 )
-from ehat_semantic_interfaces.type_enums import DataType, DimensionType, TimeGranularity
+from ehat_semantic_interfaces.type_enums import (
+    DataType,
+    DimensionAggregationType,
+    DimensionType,
+    TimeGranularity,
+)
 
 
 class DimensionValidityParams(Protocol):
@@ -44,6 +49,39 @@ class DimensionTypeParams(Protocol):
     @property
     @abstractmethod
     def validity_params(self) -> Optional[DimensionValidityParams]:  # noqa: D102
+        pass
+
+
+class DimensionAggregation(Protocol):
+    """Calculates a dimension of an entity from the many rows that belong to it.
+
+    e.g. in the semantic model `tags`, `{per: order, agg: any}` with the `expr` `tag_name = 'gift'` says whether an order has a
+    gift tag.
+
+    `expr`, `order_by` and `where` are SQL on the columns of the table with the rows, e.g. `tags`.
+    """
+
+    @property
+    @abstractmethod
+    def per(self) -> str:
+        """The foreign entity in the semantic model with the rows, or its role."""
+        pass
+
+    @property
+    @abstractmethod
+    def agg(self) -> DimensionAggregationType:  # noqa: D102
+        pass
+
+    @property
+    @abstractmethod
+    def order_by(self) -> Optional[str]:
+        """Chooses the row for `min_by` and `max_by`. NULL is the last choice."""
+        pass
+
+    @property
+    @abstractmethod
+    def where(self) -> Optional[str]:
+        """If set, only the rows that meet this condition are used."""
         pass
 
 
@@ -88,6 +126,12 @@ class Dimension(Protocol):
     @property
     @abstractmethod
     def expr(self) -> Optional[str]:  # noqa: D102
+        pass
+
+    @property
+    @abstractmethod
+    def aggregation(self) -> Optional[DimensionAggregation]:
+        """If set, the value is calculated from many rows, and `expr` is the value in each of them."""
         pass
 
     @property
