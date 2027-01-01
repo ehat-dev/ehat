@@ -278,7 +278,7 @@ def check_metric_evaluation_plan_test_case(
         sql_engine_type=sql_client.sql_engine_type,
         dataflow_plan_node=engine_test_fixture.dataflow_plan_builder.build_plan(
             query_spec=query_spec,
-            optimizations=DataflowPlanOptimization.enabled_optimizations(),
+            optimizations=DataflowPlanOptimization.all_optimizations(),
             me_plan_override=me_plan,
         ).sink_node,
         optimization_level=SqlOptimizationLevel.default_level(),

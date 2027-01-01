@@ -184,10 +184,14 @@ class DataflowPlanBuilder:
         query_spec: EhatQuerySpec,
         output_sql_table: Optional[SqlTable] = None,
         output_selection_specs: Optional[InstanceSpecSet] = None,
-        optimizations: FrozenSet[DataflowPlanOptimization] = frozenset(),
+        optimizations: FrozenSet[DataflowPlanOptimization] = DataflowPlanOptimization.all_optimizations(),
         me_plan_override: Optional[MetricEvaluationPlan] = None,
     ) -> DataflowPlan:
-        """Generate a plan for reading the results of a query with the given spec into a data_table or table."""
+        """Generate a plan for reading the results of a query with the given spec into a data_table or table.
+
+        All optimizations are applied by default. Pass an empty set to get the plan as built, e.g. to trace which source
+        rows feed an output row.
+        """
         option_set = DataflowPlanOptionSet(
             optimizations=frozenset(optimizations),
             output_group_by_metric_instances=False,
@@ -1004,7 +1008,9 @@ class DataflowPlanBuilder:
 
     @ehat_log_duration()
     def build_plan_for_distinct_values(
-        self, query_spec: EhatQuerySpec, optimizations: FrozenSet[DataflowPlanOptimization] = frozenset()
+        self,
+        query_spec: EhatQuerySpec,
+        optimizations: FrozenSet[DataflowPlanOptimization] = DataflowPlanOptimization.all_optimizations(),
     ) -> DataflowPlan:
         """Generate a plan that would get the distinct values of a linkable instance.
 

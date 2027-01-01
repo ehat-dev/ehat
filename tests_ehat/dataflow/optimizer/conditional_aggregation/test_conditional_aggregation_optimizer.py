@@ -163,7 +163,6 @@ def test_registration_and_ratio_metric_collapses_full_outer_join(
 ) -> None:
     """`CONDITIONAL_AGGREGATION` is on by default and collapses `instant_booking_value_ratio` into one pass."""
     assert DataflowPlanOptimization.CONDITIONAL_AGGREGATION in DataflowPlanOptimization.all_optimizations()
-    assert DataflowPlanOptimization.CONDITIONAL_AGGREGATION in DataflowPlanOptimization.enabled_optimizations()
 
     fixture = ehat_engine_test_fixture_mapping[SemanticManifestSetup.SIMPLE_MANIFEST]
     base_opts = frozenset((DataflowPlanOptimization.SOURCE_SCAN,))

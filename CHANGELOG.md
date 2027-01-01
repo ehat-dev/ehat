@@ -33,7 +33,7 @@ Names in the generated SQL are the same as in MetricFlow, including `mf_internal
 
 ### Changed
 
-- Turn on all dataflow plan optimizers by default. Pass `dataflow_plan_optimizations` to choose them for a query
+- Turn on all dataflow plan optimizers by default, including for callers that build a dataflow plan directly
 - Return columns in the requested order within each type by default (dates, entities, dimensions, then metrics), instead
   of an order that depends on how the SQL was generated
 

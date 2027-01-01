@@ -17,7 +17,8 @@ def test_source_semantic_models_accessor(
     dataflow_plan = dataflow_plan_builder.build_plan(
         EhatQuerySpec(
             metric_specs=(MetricSpec.create(element_name="bookings"),),
-        )
+        ),
+        optimizations=frozenset(),
     )
 
     assert dataflow_plan.source_semantic_models == frozenset(
@@ -41,7 +42,8 @@ def test_multi_hop_joined_source_semantic_models_accessor(
                     ),
                 ),
             ),
-        )
+        ),
+        optimizations=frozenset(),
     )
 
     assert dataflow_plan.source_semantic_models == frozenset(

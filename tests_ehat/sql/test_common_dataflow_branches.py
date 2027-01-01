@@ -33,7 +33,7 @@ def test_shared_metric_query(
         metric_names=("bookings", "bookings_per_booker"),
         group_by_names=("metric_time",),
     )
-    dataflow_plan = dataflow_plan_builder.build_plan(parse_result.query_spec)
+    dataflow_plan = dataflow_plan_builder.build_plan(parse_result.query_spec, optimizations=frozenset())
 
     obj_dict = {
         "dataflow_plan": dataflow_plan.structure_text(),

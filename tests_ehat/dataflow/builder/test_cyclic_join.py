@@ -42,7 +42,8 @@ def test_cyclic_join(
                     entity_links=(EntityReference(element_name="cyclic_entity"),),
                 ),
             ),
-        )
+        ),
+        optimizations=frozenset(),
     )
 
     assert_plan_snapshot_text_equal(

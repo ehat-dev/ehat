@@ -884,7 +884,6 @@ def test_idempotency_and_registration(
 ) -> None:
     """Running `CommonSubgraphDeduplicationOptimizer` twice is idempotent and the optimization is on by default."""
     assert DataflowPlanOptimization.COMMON_SUBGRAPH_DEDUPLICATION in DataflowPlanOptimization.all_optimizations()
-    assert DataflowPlanOptimization.COMMON_SUBGRAPH_DEDUPLICATION in DataflowPlanOptimization.enabled_optimizations()
 
     fixture = ehat_engine_test_fixture_mapping[SemanticManifestSetup.SIMPLE_MANIFEST]
     query_spec = fixture.query_parser.parse_and_validate_query(

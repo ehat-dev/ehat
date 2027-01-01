@@ -30,7 +30,7 @@ def test_dimensions_requiring_join(
         DimensionSpec(element_name="is_lux_latest", entity_links=(EntityReference(element_name="listing"),)),
     )
     dataflow_plan = dataflow_plan_builder.build_plan_for_distinct_values(
-        query_spec=EhatQuerySpec(dimension_specs=dimension_specs)
+        query_spec=EhatQuerySpec(dimension_specs=dimension_specs), optimizations=frozenset()
     )
 
     convert_and_check(
@@ -61,7 +61,7 @@ def test_dimension_values_with_a_join_and_a_filter(
             )
         ],
     ).query_spec
-    dataflow_plan = dataflow_plan_builder.build_plan_for_distinct_values(query_spec)
+    dataflow_plan = dataflow_plan_builder.build_plan_for_distinct_values(query_spec, optimizations=frozenset())
 
     convert_and_check(
         request=request,

@@ -62,7 +62,6 @@ from ehat.plan_conversion.to_sql_plan.dataflow_to_subquery import (
 )
 from ehat.plan_conversion.to_sql_plan.output_column_orderer import (
     InputOrderPreservingOrderer,
-    LegacyTypeGroupedOrderer,
     OutputColumnOrderer,
     TypeGroupedOrderer,
 )
@@ -122,9 +121,6 @@ class OutputColumnOrderMode(Enum):
     See associated `OutputColumnOrderer` classes.
     """
 
-    # Columns are grouped by the spec type, but columns in each group are in an arbitrary order that depends on
-    # how ehat generates the SQL.
-    LEGACY_TYPE_GROUPED = "legacy"
     # Columns are grouped by the spec type (e.g. time dimensions, entities, ...), but columns in each group are in
     # the same order as the inputs.
     TYPE_GROUPED = "type_grouped"
@@ -212,7 +208,7 @@ class EhatQueryRequest:
             else SqlOptimizationLevel.default_level(),
             dataflow_plan_optimizations=frozenset(dataflow_plan_optimizations)
             if dataflow_plan_optimizations is not None
-            else DataflowPlanOptimization.enabled_optimizations(),
+            else DataflowPlanOptimization.all_optimizations(),
             query_type=query_type,
             min_max_only=min_max_only,
             apply_group_by=apply_group_by,
@@ -600,8 +596,6 @@ class EhatEngine(AbstractEhatEngine):
             output_column_orderer: OutputColumnOrderer = InputOrderPreservingOrderer(query_spec.input_spec_order)
         elif output_column_order_mode is OutputColumnOrderMode.TYPE_GROUPED:
             output_column_orderer = TypeGroupedOrderer(query_spec.input_spec_order)
-        elif output_column_order_mode is OutputColumnOrderMode.LEGACY_TYPE_GROUPED:
-            output_column_orderer = LegacyTypeGroupedOrderer()
         else:
             assert_values_exhausted(output_column_order_mode)
 
