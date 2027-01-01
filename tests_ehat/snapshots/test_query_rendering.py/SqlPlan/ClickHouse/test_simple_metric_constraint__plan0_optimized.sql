@@ -17,10 +17,10 @@ SELECT
   , average_booking_value * bookings / NULLIF(booking_value, 0) AS lux_booking_value_rate_expr
 FROM (
   SELECT
-    COALESCE(subq_37.metric_time__day, subq_42.metric_time__day) AS metric_time__day
-    , MAX(subq_37.average_booking_value) AS average_booking_value
-    , MAX(subq_37.bookings) AS bookings
-    , MAX(subq_42.booking_value) AS booking_value
+    COALESCE(subq_40.metric_time__day, subq_45.metric_time__day) AS metric_time__day
+    , MAX(subq_40.average_booking_value) AS average_booking_value
+    , MAX(subq_40.bookings) AS bookings
+    , MAX(subq_45.booking_value) AS booking_value
   FROM (
     SELECT
       metric_time__day
@@ -42,12 +42,12 @@ FROM (
           ***************************.dim_listings_latest listings_latest_src_28000
         ON
           sma_28009_cte.listing = listings_latest_src_28000.listing_id
-      ) subq_33
+      ) subq_36
       WHERE listing__is_lux_latest
-    ) subq_34
+    ) subq_37
     GROUP BY
       metric_time__day
-  ) subq_37
+  ) subq_40
   FULL OUTER JOIN (
     SELECT
       metric_time__day
@@ -55,10 +55,10 @@ FROM (
     FROM sma_28009_cte
     GROUP BY
       metric_time__day
-  ) subq_42
+  ) subq_45
   ON
-    subq_37.metric_time__day = subq_42.metric_time__day
+    subq_40.metric_time__day = subq_45.metric_time__day
   GROUP BY
-    COALESCE(subq_37.metric_time__day, subq_42.metric_time__day)
-) subq_43
+    COALESCE(subq_40.metric_time__day, subq_45.metric_time__day)
+) subq_46
 SETTINGS join_use_nulls = 1

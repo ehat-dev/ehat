@@ -1031,6 +1031,7 @@ def test_compute_metrics_node_ratio_from_multiple_semantic_models(
             dimension_specs=(dimension_spec,),
             time_dimension_specs=(time_dimension_spec,),
         ),
+        optimizations=frozenset(),
     )
 
     convert_and_check(
@@ -1122,7 +1123,7 @@ def test_dimensions_requiring_join(
         DimensionSpec(element_name="is_lux_latest", entity_links=(EntityReference(element_name="listing"),)),
     )
     dataflow_plan = dataflow_plan_builder.build_plan_for_distinct_values(
-        query_spec=EhatQuerySpec(dimension_specs=dimension_specs)
+        query_spec=EhatQuerySpec(dimension_specs=dimension_specs), optimizations=frozenset()
     )
 
     convert_and_check(
@@ -1150,7 +1151,7 @@ def test_dimension_with_joined_where_constraint(
         group_by_names=("user__home_state_latest",),
         where_constraint_strs=["{{ Dimension('listing__country_latest') }} = 'us'"],
     ).query_spec
-    dataflow_plan = dataflow_plan_builder.build_plan_for_distinct_values(query_spec)
+    dataflow_plan = dataflow_plan_builder.build_plan_for_distinct_values(query_spec, optimizations=frozenset())
 
     convert_and_check(
         request=request,

@@ -17,25 +17,33 @@ FROM (
       , AVG(__revenue) OVER (PARTITION BY metric_time__week) AS t2mr
     FROM (
       SELECT
-        subq_16.ds AS metric_time__day
-        , toStartOfWeek(subq_16.ds, 1) AS metric_time__week
-        , SUM(revenue_src_28000.revenue) AS __revenue
-      FROM ***************************.mf_time_spine subq_16
-      INNER JOIN
-        ***************************.fct_revenue revenue_src_28000
+        subq_18.ds AS metric_time__day
+        , toStartOfWeek(subq_18.ds, 1) AS metric_time__week
+        , SUM(subq_16.__revenue) AS __revenue
+      FROM ***************************.mf_time_spine subq_18
+      INNER JOIN (
+        SELECT
+          toStartOfDay(created_at) AS metric_time__day
+          , toStartOfWeek(created_at, 1) AS metric_time__week
+          , SUM(revenue) AS __revenue
+        FROM ***************************.fct_revenue revenue_src_28000
+        GROUP BY
+          toStartOfDay(created_at)
+          , toStartOfWeek(created_at, 1)
+      ) subq_16
       ON
         (
-          toStartOfDay(revenue_src_28000.created_at) <= subq_16.ds
+          subq_16.metric_time__day <= subq_18.ds
         ) AND (
-          toStartOfDay(revenue_src_28000.created_at) > addMonths(subq_16.ds, -2)
+          subq_16.metric_time__day > addMonths(subq_18.ds, -2)
         )
       GROUP BY
-        subq_16.ds
-        , toStartOfWeek(subq_16.ds, 1)
-    ) subq_20
-  ) subq_23
+        subq_18.ds
+        , toStartOfWeek(subq_18.ds, 1)
+    ) subq_21
+  ) subq_24
   GROUP BY
     metric_time__week
     , t2mr
-) subq_24
+) subq_25
 SETTINGS join_use_nulls = 1

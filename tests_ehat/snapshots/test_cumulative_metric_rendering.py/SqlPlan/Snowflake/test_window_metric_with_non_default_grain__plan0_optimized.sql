@@ -19,26 +19,37 @@ FROM (
   FROM (
     -- Join Self Over Time Range
     -- Select: ['__revenue', 'metric_time__year', 'metric_time__day']
-    -- Select: ['__revenue', 'metric_time__year', 'metric_time__day']
     -- Aggregate Inputs for Simple Metrics
     SELECT
-      subq_15.ds AS metric_time__day
-      , DATE_TRUNC('year', subq_15.ds) AS metric_time__year
-      , SUM(revenue_src_28000.revenue) AS __revenue
-    FROM ***************************.mf_time_spine subq_15
-    INNER JOIN
-      ***************************.fct_revenue revenue_src_28000
+      subq_17.ds AS metric_time__day
+      , DATE_TRUNC('year', subq_17.ds) AS metric_time__year
+      , SUM(subq_15.__revenue) AS __revenue
+    FROM ***************************.mf_time_spine subq_17
+    INNER JOIN (
+      -- Read Elements From Semantic Model 'revenue'
+      -- Metric Time Dimension 'ds'
+      -- Select: ['__revenue', 'metric_time__year', 'metric_time__day']
+      -- Aggregate Inputs for Simple Metrics
+      SELECT
+        DATE_TRUNC('day', created_at) AS metric_time__day
+        , DATE_TRUNC('year', created_at) AS metric_time__year
+        , SUM(revenue) AS __revenue
+      FROM ***************************.fct_revenue revenue_src_28000
+      GROUP BY
+        DATE_TRUNC('day', created_at)
+        , DATE_TRUNC('year', created_at)
+    ) subq_15
     ON
       (
-        DATE_TRUNC('day', revenue_src_28000.created_at) <= subq_15.ds
+        subq_15.metric_time__day <= subq_17.ds
       ) AND (
-        DATE_TRUNC('day', revenue_src_28000.created_at) > DATEADD(month, -2, subq_15.ds)
+        subq_15.metric_time__day > DATEADD(month, -2, subq_17.ds)
       )
     GROUP BY
-      subq_15.ds
-      , DATE_TRUNC('year', subq_15.ds)
-  ) subq_19
-) subq_22
+      subq_17.ds
+      , DATE_TRUNC('year', subq_17.ds)
+  ) subq_20
+) subq_23
 GROUP BY
   metric_time__year
   , trailing_2_months_revenue

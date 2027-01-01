@@ -550,12 +550,11 @@ def test_entity_linked_agg_time_dim_with_time_constraint_preserves_constraint_sp
     _assert_sql_converts_cleanly(caplog, fixture.dataflow_to_sql_converter, opt_plan.sink_node)
 
 
-def test_all_optimizations_includes_cumulative_pre_aggregation(
+def test_plan_builder_applies_cumulative_pre_aggregation_by_default(
     ehat_engine_test_fixture_mapping: Mapping[SemanticManifestSetup, EhatEngineTestFixture],
 ) -> None:
-    """`all_optimizations()` runs cleanly with PASSTHROUGH_METRIC_EVALUATION + SOURCE_SCAN + CUMULATIVE_PRE_AGGREGATION."""
+    """`build_plan()` aggregates before the range join unless the caller passes an empty set of optimizations."""
     assert DataflowPlanOptimization.CUMULATIVE_PRE_AGGREGATION in DataflowPlanOptimization.all_optimizations()
-    assert DataflowPlanOptimization.CUMULATIVE_PRE_AGGREGATION not in DataflowPlanOptimization.enabled_optimizations()
 
     fixture = ehat_engine_test_fixture_mapping[SemanticManifestSetup.SIMPLE_MANIFEST]
     query_spec = fixture.query_parser.parse_and_validate_query(
@@ -565,13 +564,13 @@ def test_all_optimizations_includes_cumulative_pre_aggregation(
         time_constraint_end=as_datetime("2020-06-01"),
     ).query_spec
 
-    plan = fixture.dataflow_plan_builder.build_plan(
-        query_spec=query_spec,
-        optimizations=DataflowPlanOptimization.all_optimizations(),
-    )
-    opt_nodes = collect_subgraph(plan.sink_node)
-    assert len(opt_nodes.join_over_time_nodes) == 1
-    assert len(collect_subgraph(opt_nodes.join_over_time_nodes[0].parent_node).aggregate_nodes) == 1
+    default_plan = fixture.dataflow_plan_builder.build_plan(query_spec)
+    plan_without_optimizations = fixture.dataflow_plan_builder.build_plan(query_spec, optimizations=frozenset())
+    for plan, expected_aggregate_node_count in ((default_plan, 1), (plan_without_optimizations, 0)):
+        nodes = collect_subgraph(plan.sink_node)
+        assert len(nodes.join_over_time_nodes) == 1
+        aggregate_nodes = collect_subgraph(nodes.join_over_time_nodes[0].parent_node).aggregate_nodes
+        assert len(aggregate_nodes) == expected_aggregate_node_count
 
 
 def test_selector_distinct_and_metadata_specs_fall_back_untouched(

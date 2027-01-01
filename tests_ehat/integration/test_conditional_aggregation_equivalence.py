@@ -134,7 +134,7 @@ def test_conditional_aggregation_equivalence(
 ) -> None:
     """Verify exact ordered row-for-row SQL equivalence and `FULL OUTER JOIN` elimination."""
     fixture = ehat_engine_test_fixture_mapping[SemanticManifestSetup.SIMPLE_MANIFEST]
-    base_opts = DataflowPlanOptimization.enabled_optimizations()
+    base_opts = frozenset((DataflowPlanOptimization.SOURCE_SCAN,))
     opt_opts = base_opts | frozenset((DataflowPlanOptimization.CONDITIONAL_AGGREGATION,))
     order_by = group_by_names
 

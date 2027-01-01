@@ -1,6 +1,8 @@
-# ehat (Residual)
+<img src="assets/icon.svg" alt="ehat icon" width="96">
 
-**ehat (Residual) is a package aimed at bringing residual denormalization to 0.**
+# ehat
+
+**ehat is a package aimed at bringing residual denormalization to 0.**
 
 It is a trimmed fork of [MetricFlow](https://github.com/dbt-labs/metricflow) that writes better, faster and more accurate
 SQL, designed for dynamic querying from agents.

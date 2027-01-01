@@ -4,19 +4,32 @@ sql_engine: Databricks
 ---
 -- Compute Metrics via Expressions
 -- Write to DataTable
-WITH sma_28009_cte AS (
-  -- Read Elements From Semantic Model 'bookings_source'
-  -- Metric Time Dimension 'ds'
+WITH am_2_cte AS (
+  -- Aggregate Inputs for Simple Metrics
   SELECT
-    DATE_TRUNC('day', ds) AS metric_time__day
-    , 1 AS __bookings
-  FROM ***************************.fct_bookings bookings_source_src_28000
+    metric_time__day
+    , SUM(__bookings) AS __bookings
+  FROM (
+    -- Read Elements From Semantic Model 'bookings_source'
+    -- Metric Time Dimension 'ds'
+    -- Select: ['__bookings', 'metric_time__day']
+    -- Select: ['__bookings', 'metric_time__day']
+    SELECT
+      DATE_TRUNC('day', ds) AS metric_time__day
+      , 1 AS __bookings
+    FROM ***************************.fct_bookings bookings_source_src_28000
+  ) subq_26
+  GROUP BY
+    metric_time__day
 )
 
-, rss_28018_cte AS (
+, pfe_11_cte AS (
   -- Read From Time Spine 'mf_time_spine'
+  -- Change Column Aliases
+  -- Select: ['metric_time__day']
+  -- Select: ['metric_time__day']
   SELECT
-    ds AS ds__day
+    ds AS metric_time__day
   FROM ***************************.mf_time_spine time_spine_src_28006
 )
 
@@ -26,55 +39,35 @@ SELECT
 FROM (
   -- Combine Aggregated Outputs
   SELECT
-    COALESCE(subq_33.metric_time__day, subq_43.metric_time__day) AS metric_time__day
+    COALESCE(subq_33.metric_time__day, subq_37.metric_time__day) AS metric_time__day
     , MAX(subq_33.month_start_bookings) AS month_start_bookings
-    , MAX(subq_43.bookings_1_month_ago) AS bookings_1_month_ago
+    , MAX(subq_37.bookings_1_month_ago) AS bookings_1_month_ago
   FROM (
     -- Join to Time Spine Dataset
     -- Compute Metrics via Expressions
     SELECT
-      rss_28018_cte.ds__day AS metric_time__day
-      , subq_27.__bookings AS month_start_bookings
-    FROM rss_28018_cte
-    INNER JOIN (
-      -- Read From CTE For node_id=sma_28009
-      -- Select: ['__bookings', 'metric_time__day']
-      -- Select: ['__bookings', 'metric_time__day']
-      -- Aggregate Inputs for Simple Metrics
-      SELECT
-        metric_time__day
-        , SUM(__bookings) AS __bookings
-      FROM sma_28009_cte
-      GROUP BY
-        metric_time__day
-    ) subq_27
+      pfe_11_cte.metric_time__day AS metric_time__day
+      , am_2_cte.__bookings AS month_start_bookings
+    FROM pfe_11_cte
+    INNER JOIN
+      am_2_cte
     ON
-      DATE_TRUNC('month', rss_28018_cte.ds__day) = subq_27.metric_time__day
+      DATE_TRUNC('month', pfe_11_cte.metric_time__day) = am_2_cte.metric_time__day
   ) subq_33
   FULL OUTER JOIN (
     -- Join to Time Spine Dataset
     -- Compute Metrics via Expressions
     SELECT
-      rss_28018_cte.ds__day AS metric_time__day
-      , subq_37.__bookings AS bookings_1_month_ago
-    FROM rss_28018_cte
-    INNER JOIN (
-      -- Read From CTE For node_id=sma_28009
-      -- Select: ['__bookings', 'metric_time__day']
-      -- Select: ['__bookings', 'metric_time__day']
-      -- Aggregate Inputs for Simple Metrics
-      SELECT
-        metric_time__day
-        , SUM(__bookings) AS __bookings
-      FROM sma_28009_cte
-      GROUP BY
-        metric_time__day
-    ) subq_37
+      pfe_11_cte.metric_time__day AS metric_time__day
+      , am_2_cte.__bookings AS bookings_1_month_ago
+    FROM pfe_11_cte
+    INNER JOIN
+      am_2_cte
     ON
-      DATEADD(month, -1, rss_28018_cte.ds__day) = subq_37.metric_time__day
-  ) subq_43
+      DATEADD(month, -1, pfe_11_cte.metric_time__day) = am_2_cte.metric_time__day
+  ) subq_37
   ON
-    subq_33.metric_time__day = subq_43.metric_time__day
+    subq_33.metric_time__day = subq_37.metric_time__day
   GROUP BY
-    COALESCE(subq_33.metric_time__day, subq_43.metric_time__day)
-) subq_44
+    COALESCE(subq_33.metric_time__day, subq_37.metric_time__day)
+) subq_38

@@ -5,9 +5,10 @@ sql_engine: DuckDB
 -- Combine Aggregated Outputs
 -- Order By ['bookings', 'views', 'listing__capacity_latest', 'metric_time__day'] Limit 5
 -- Write to DataTable
-WITH sma_28014_cte AS (
+WITH pfe_6_cte AS (
   -- Read Elements From Semantic Model 'listings_latest'
   -- Metric Time Dimension 'ds'
+  -- Select: ['capacity_latest', 'listing']
   SELECT
     listing_id AS listing
     , capacity AS capacity_latest
@@ -15,10 +16,10 @@ WITH sma_28014_cte AS (
 )
 
 SELECT
-  COALESCE(subq_30.metric_time__day, subq_39.metric_time__day) AS metric_time__day
-  , COALESCE(subq_30.listing__capacity_latest, subq_39.listing__capacity_latest) AS listing__capacity_latest
-  , MAX(subq_30.bookings) AS bookings
-  , MAX(subq_39.views) AS views
+  COALESCE(subq_35.metric_time__day, subq_43.metric_time__day) AS metric_time__day
+  , COALESCE(subq_35.listing__capacity_latest, subq_43.listing__capacity_latest) AS listing__capacity_latest
+  , MAX(subq_35.bookings) AS bookings
+  , MAX(subq_43.views) AS views
 FROM (
   -- Join Standard Outputs
   -- Select: ['__bookings', 'listing__capacity_latest', 'metric_time__day']
@@ -26,9 +27,9 @@ FROM (
   -- Aggregate Inputs for Simple Metrics
   -- Compute Metrics via Expressions
   SELECT
-    subq_22.metric_time__day AS metric_time__day
-    , sma_28014_cte.capacity_latest AS listing__capacity_latest
-    , SUM(subq_22.__bookings) AS bookings
+    subq_27.metric_time__day AS metric_time__day
+    , pfe_6_cte.capacity_latest AS listing__capacity_latest
+    , SUM(subq_27.__bookings) AS bookings
   FROM (
     -- Read Elements From Semantic Model 'bookings_source'
     -- Metric Time Dimension 'ds'
@@ -37,15 +38,15 @@ FROM (
       , listing_id AS listing
       , 1 AS __bookings
     FROM ***************************.fct_bookings bookings_source_src_28000
-  ) subq_22
+  ) subq_27
   LEFT OUTER JOIN
-    sma_28014_cte
+    pfe_6_cte
   ON
-    subq_22.listing = sma_28014_cte.listing
+    subq_27.listing = pfe_6_cte.listing
   GROUP BY
-    subq_22.metric_time__day
-    , sma_28014_cte.capacity_latest
-) subq_30
+    subq_27.metric_time__day
+    , pfe_6_cte.capacity_latest
+) subq_35
 FULL OUTER JOIN (
   -- Join Standard Outputs
   -- Select: ['__views', 'listing__capacity_latest', 'metric_time__day']
@@ -53,9 +54,9 @@ FULL OUTER JOIN (
   -- Aggregate Inputs for Simple Metrics
   -- Compute Metrics via Expressions
   SELECT
-    subq_32.metric_time__day AS metric_time__day
-    , sma_28014_cte.capacity_latest AS listing__capacity_latest
-    , SUM(subq_32.__views) AS views
+    subq_37.metric_time__day AS metric_time__day
+    , pfe_6_cte.capacity_latest AS listing__capacity_latest
+    , SUM(subq_37.__views) AS views
   FROM (
     -- Read Elements From Semantic Model 'views_source'
     -- Metric Time Dimension 'ds'
@@ -64,23 +65,23 @@ FULL OUTER JOIN (
       , listing_id AS listing
       , 1 AS __views
     FROM ***************************.fct_views views_source_src_28000
-  ) subq_32
+  ) subq_37
   LEFT OUTER JOIN
-    sma_28014_cte
+    pfe_6_cte
   ON
-    subq_32.listing = sma_28014_cte.listing
+    subq_37.listing = pfe_6_cte.listing
   GROUP BY
-    subq_32.metric_time__day
-    , sma_28014_cte.capacity_latest
-) subq_39
+    subq_37.metric_time__day
+    , pfe_6_cte.capacity_latest
+) subq_43
 ON
   (
-    subq_30.listing__capacity_latest = subq_39.listing__capacity_latest
+    subq_35.listing__capacity_latest = subq_43.listing__capacity_latest
   ) AND (
-    subq_30.metric_time__day = subq_39.metric_time__day
+    subq_35.metric_time__day = subq_43.metric_time__day
   )
 GROUP BY
-  COALESCE(subq_30.metric_time__day, subq_39.metric_time__day)
-  , COALESCE(subq_30.listing__capacity_latest, subq_39.listing__capacity_latest)
+  COALESCE(subq_35.metric_time__day, subq_43.metric_time__day)
+  , COALESCE(subq_35.listing__capacity_latest, subq_43.listing__capacity_latest)
 ORDER BY bookings, views, listing__capacity_latest, metric_time__day
 LIMIT 5

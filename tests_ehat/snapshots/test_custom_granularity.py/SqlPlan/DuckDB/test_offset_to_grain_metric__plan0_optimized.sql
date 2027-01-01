@@ -6,13 +6,18 @@ sql_engine: DuckDB
 ---
 -- Compute Metrics via Expressions
 -- Write to DataTable
-WITH sma_28009_cte AS (
-  -- Read Elements From Semantic Model 'bookings_source'
+WITH jcg_2_cte AS (
   -- Metric Time Dimension 'ds'
+  -- Join to Custom Granularity Dataset
   SELECT
-    DATE_TRUNC('day', ds) AS metric_time__day
-    , booking_value AS __booking_value
+    DATE_TRUNC('day', bookings_source_src_28000.ds) AS metric_time__day
+    , bookings_source_src_28000.booking_value AS __booking_value
+    , subq_24.alien_day AS metric_time__alien_day
   FROM ***************************.fct_bookings bookings_source_src_28000
+  LEFT OUTER JOIN
+    ***************************.mf_time_spine subq_24
+  ON
+    DATE_TRUNC('day', bookings_source_src_28000.ds) = subq_24.ds
 )
 
 SELECT
@@ -21,15 +26,34 @@ SELECT
 FROM (
   -- Combine Aggregated Outputs
   SELECT
-    COALESCE(subq_36.metric_time__alien_day, subq_43.metric_time__alien_day) AS metric_time__alien_day
-    , MAX(subq_36.booking_fees_start_of_month) AS booking_fees_start_of_month
-    , MAX(subq_43.booking_fees) AS booking_fees
+    COALESCE(subq_30.metric_time__alien_day, subq_42.metric_time__alien_day) AS metric_time__alien_day
+    , MAX(subq_30.booking_fees) AS booking_fees
+    , MAX(subq_42.booking_fees_start_of_month) AS booking_fees_start_of_month
   FROM (
+    -- Compute Metrics via Expressions
+    SELECT
+      metric_time__alien_day
+      , booking_value * 0.05 AS booking_fees
+    FROM (
+      -- Read From CTE For node_id=jcg_2
+      -- Select: ['__booking_value', 'metric_time__alien_day']
+      -- Select: ['__booking_value', 'metric_time__alien_day']
+      -- Aggregate Inputs for Simple Metrics
+      -- Compute Metrics via Expressions
+      SELECT
+        metric_time__alien_day
+        , SUM(__booking_value) AS booking_value
+      FROM jcg_2_cte
+      GROUP BY
+        metric_time__alien_day
+    ) subq_29
+  ) subq_30
+  FULL OUTER JOIN (
     -- Join to Time Spine Dataset
     -- Select: ['metric_time__alien_day', 'booking_fees_start_of_month']
     SELECT
-      subq_34.metric_time__alien_day AS metric_time__alien_day
-      , subq_30.booking_fees_start_of_month AS booking_fees_start_of_month
+      subq_40.metric_time__alien_day AS metric_time__alien_day
+      , subq_36.booking_fees_start_of_month AS booking_fees_start_of_month
     FROM (
       -- Read From Time Spine 'mf_time_spine'
       -- Change Column Aliases
@@ -40,62 +64,33 @@ FROM (
       FROM ***************************.mf_time_spine time_spine_src_28006
       GROUP BY
         alien_day
-    ) subq_34
+    ) subq_40
     INNER JOIN (
       -- Compute Metrics via Expressions
       SELECT
         metric_time__alien_day
         , booking_value * 0.05 AS booking_fees_start_of_month
       FROM (
-        -- Read From CTE For node_id=sma_28009
-        -- Join to Custom Granularity Dataset
+        -- Read From CTE For node_id=jcg_2
         -- Select: ['__booking_value', 'metric_time__alien_day', 'metric_time__day']
         -- Select: ['__booking_value', 'metric_time__alien_day', 'metric_time__day']
         -- Aggregate Inputs for Simple Metrics
         -- Compute Metrics via Expressions
         SELECT
-          subq_24.alien_day AS metric_time__alien_day
-          , sma_28009_cte.metric_time__day AS metric_time__day
-          , SUM(sma_28009_cte.__booking_value) AS booking_value
-        FROM sma_28009_cte
-        LEFT OUTER JOIN
-          ***************************.mf_time_spine subq_24
-        ON
-          sma_28009_cte.metric_time__day = subq_24.ds
+          metric_time__alien_day
+          , metric_time__day
+          , SUM(__booking_value) AS booking_value
+        FROM jcg_2_cte
         GROUP BY
-          subq_24.alien_day
-          , sma_28009_cte.metric_time__day
-      ) subq_29
-    ) subq_30
+          metric_time__alien_day
+          , metric_time__day
+      ) subq_35
+    ) subq_36
     ON
-      DATE_TRUNC('month', subq_34.metric_time__alien_day) = subq_30.metric_time__alien_day
-  ) subq_36
-  FULL OUTER JOIN (
-    -- Compute Metrics via Expressions
-    SELECT
-      metric_time__alien_day
-      , booking_value * 0.05 AS booking_fees
-    FROM (
-      -- Read From CTE For node_id=sma_28009
-      -- Join to Custom Granularity Dataset
-      -- Select: ['__booking_value', 'metric_time__alien_day']
-      -- Select: ['__booking_value', 'metric_time__alien_day']
-      -- Aggregate Inputs for Simple Metrics
-      -- Compute Metrics via Expressions
-      SELECT
-        subq_37.alien_day AS metric_time__alien_day
-        , SUM(sma_28009_cte.__booking_value) AS booking_value
-      FROM sma_28009_cte
-      LEFT OUTER JOIN
-        ***************************.mf_time_spine subq_37
-      ON
-        sma_28009_cte.metric_time__day = subq_37.ds
-      GROUP BY
-        subq_37.alien_day
-    ) subq_42
-  ) subq_43
+      DATE_TRUNC('month', subq_40.metric_time__alien_day) = subq_36.metric_time__alien_day
+  ) subq_42
   ON
-    subq_36.metric_time__alien_day = subq_43.metric_time__alien_day
+    subq_30.metric_time__alien_day = subq_42.metric_time__alien_day
   GROUP BY
-    COALESCE(subq_36.metric_time__alien_day, subq_43.metric_time__alien_day)
-) subq_44
+    COALESCE(subq_30.metric_time__alien_day, subq_42.metric_time__alien_day)
+) subq_43

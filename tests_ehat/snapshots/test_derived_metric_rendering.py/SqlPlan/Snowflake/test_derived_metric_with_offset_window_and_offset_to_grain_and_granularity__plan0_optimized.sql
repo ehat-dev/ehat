@@ -13,11 +13,14 @@ WITH sma_28009_cte AS (
   FROM ***************************.fct_bookings bookings_source_src_28000
 )
 
-, rss_28018_cte AS (
+, pfe_9_cte AS (
   -- Read From Time Spine 'mf_time_spine'
+  -- Change Column Aliases
+  -- Select: ['metric_time__day', 'metric_time__year']
+  -- Select: ['metric_time__day', 'metric_time__year']
   SELECT
-    ds AS ds__day
-    , DATE_TRUNC('year', ds) AS ds__year
+    ds AS metric_time__day
+    , DATE_TRUNC('year', ds) AS metric_time__year
   FROM ***************************.mf_time_spine time_spine_src_28006
 )
 
@@ -27,9 +30,9 @@ SELECT
 FROM (
   -- Combine Aggregated Outputs
   SELECT
-    COALESCE(subq_33.metric_time__year, subq_43.metric_time__year) AS metric_time__year
-    , MAX(subq_33.month_start_bookings) AS month_start_bookings
-    , MAX(subq_43.bookings_1_month_ago) AS bookings_1_month_ago
+    COALESCE(subq_40.metric_time__year, subq_47.metric_time__year) AS metric_time__year
+    , MAX(subq_40.month_start_bookings) AS month_start_bookings
+    , MAX(subq_47.bookings_1_month_ago) AS bookings_1_month_ago
   FROM (
     -- Join to Time Spine Dataset
     -- Select: ['__bookings', 'metric_time__year']
@@ -37,17 +40,17 @@ FROM (
     -- Aggregate Inputs for Simple Metrics
     -- Compute Metrics via Expressions
     SELECT
-      rss_28018_cte.ds__year AS metric_time__year
+      pfe_9_cte.metric_time__year AS metric_time__year
       , SUM(sma_28009_cte.__bookings) AS month_start_bookings
-    FROM rss_28018_cte
+    FROM pfe_9_cte
     INNER JOIN
       sma_28009_cte
     ON
-      DATE_TRUNC('month', rss_28018_cte.ds__day) = sma_28009_cte.metric_time__day
-    WHERE rss_28018_cte.ds__year = rss_28018_cte.ds__day
+      DATE_TRUNC('month', pfe_9_cte.metric_time__day) = sma_28009_cte.metric_time__day
+    WHERE pfe_9_cte.metric_time__year = pfe_9_cte.metric_time__day
     GROUP BY
-      rss_28018_cte.ds__year
-  ) subq_33
+      pfe_9_cte.metric_time__year
+  ) subq_40
   FULL OUTER JOIN (
     -- Join to Time Spine Dataset
     -- Select: ['__bookings', 'metric_time__year']
@@ -55,18 +58,18 @@ FROM (
     -- Aggregate Inputs for Simple Metrics
     -- Compute Metrics via Expressions
     SELECT
-      rss_28018_cte.ds__year AS metric_time__year
+      pfe_9_cte.metric_time__year AS metric_time__year
       , SUM(sma_28009_cte.__bookings) AS bookings_1_month_ago
-    FROM rss_28018_cte
+    FROM pfe_9_cte
     INNER JOIN
       sma_28009_cte
     ON
-      rss_28018_cte.ds__day = DATEADD(month, 1, sma_28009_cte.metric_time__day)
+      pfe_9_cte.metric_time__day = DATEADD(month, 1, sma_28009_cte.metric_time__day)
     GROUP BY
-      rss_28018_cte.ds__year
-  ) subq_43
+      pfe_9_cte.metric_time__year
+  ) subq_47
   ON
-    subq_33.metric_time__year = subq_43.metric_time__year
+    subq_40.metric_time__year = subq_47.metric_time__year
   GROUP BY
-    COALESCE(subq_33.metric_time__year, subq_43.metric_time__year)
-) subq_44
+    COALESCE(subq_40.metric_time__year, subq_47.metric_time__year)
+) subq_48

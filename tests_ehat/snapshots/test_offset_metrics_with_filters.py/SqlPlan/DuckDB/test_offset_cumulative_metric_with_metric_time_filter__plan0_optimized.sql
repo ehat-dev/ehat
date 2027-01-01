@@ -18,8 +18,8 @@ FROM (
   -- Compute Metrics via Expressions
   -- Compute Metrics via Expressions
   SELECT
-    subq_29.metric_time__day AS metric_time__day
-    , subq_24.__bookings AS trailing_7_days_bookings_1_week_ago
+    subq_30.metric_time__day AS metric_time__day
+    , subq_25.__bookings AS trailing_7_days_bookings_1_week_ago
   FROM (
     -- Constrain Output with WHERE
     -- Select: ['metric_time__day']
@@ -32,35 +32,43 @@ FROM (
       SELECT
         ds AS metric_time__day
       FROM ***************************.mf_time_spine time_spine_src_28006
-    ) subq_27
+    ) subq_28
     WHERE metric_time__day = '2020-01-01'
-  ) subq_29
+  ) subq_30
   INNER JOIN (
     -- Join Self Over Time Range
     -- Select: ['__bookings', 'metric_time__day']
-    -- Select: ['__bookings', 'metric_time__day']
     -- Aggregate Inputs for Simple Metrics
     SELECT
-      subq_20.ds AS metric_time__day
-      , SUM(subq_18.__bookings) AS __bookings
-    FROM ***************************.mf_time_spine subq_20
+      subq_22.ds AS metric_time__day
+      , SUM(subq_20.__bookings) AS __bookings
+    FROM ***************************.mf_time_spine subq_22
     INNER JOIN (
-      -- Read Elements From Semantic Model 'bookings_source'
-      -- Metric Time Dimension 'ds'
+      -- Aggregate Inputs for Simple Metrics
       SELECT
-        DATE_TRUNC('day', ds) AS metric_time__day
-        , 1 AS __bookings
-      FROM ***************************.fct_bookings bookings_source_src_28000
-    ) subq_18
+        metric_time__day
+        , SUM(__bookings) AS __bookings
+      FROM (
+        -- Read Elements From Semantic Model 'bookings_source'
+        -- Metric Time Dimension 'ds'
+        -- Select: ['__bookings', 'metric_time__day']
+        SELECT
+          DATE_TRUNC('day', ds) AS metric_time__day
+          , 1 AS __bookings
+        FROM ***************************.fct_bookings bookings_source_src_28000
+      ) subq_19
+      GROUP BY
+        metric_time__day
+    ) subq_20
     ON
       (
-        subq_18.metric_time__day <= subq_20.ds
+        subq_20.metric_time__day <= subq_22.ds
       ) AND (
-        subq_18.metric_time__day > subq_20.ds - INTERVAL 7 day
+        subq_20.metric_time__day > subq_22.ds - INTERVAL 7 day
       )
     GROUP BY
-      subq_20.ds
-  ) subq_24
+      subq_22.ds
+  ) subq_25
   ON
-    subq_29.metric_time__day - INTERVAL 1 week = subq_24.metric_time__day
-) subq_32
+    subq_30.metric_time__day - INTERVAL 1 week = subq_25.metric_time__day
+) subq_33

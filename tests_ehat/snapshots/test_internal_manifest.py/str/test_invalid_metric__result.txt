@@ -3,7 +3,7 @@ test_filename: test_internal_manifest.py
 docstring:
   Test that an invalid metric is detected.
 ---
-query_481cf03d:
+query_c94572ff:
   status: EHAT_EXCEPTION
   ehat_exception:
     Got error(s) during query resolution.

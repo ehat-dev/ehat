@@ -174,7 +174,7 @@ def test_partial_day_on_daily_spine(
     client = it_helpers.sql_client
     plan = dataflow_to_sql_converter.convert_to_sql_plan(
         sql_engine_type=client.sql_engine_type,
-        dataflow_plan_node=dataflow_plan_builder.build_plan(query).sink_node,
+        dataflow_plan_node=dataflow_plan_builder.build_plan(query, optimizations=frozenset()).sink_node,
         optimization_level=level,
         output_column_orderer=TypeGroupedOrderer(query.input_spec_order),
     )
