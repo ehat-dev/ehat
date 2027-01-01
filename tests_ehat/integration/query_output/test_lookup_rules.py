@@ -6,6 +6,7 @@ The manifest and the tables are the ones in `test_exists_lookups.py`.
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Sequence
 
 import pytest
@@ -249,6 +250,41 @@ def test_shared_join(engine: EhatEngine) -> None:  # noqa: F811
         ).sql_statement.sql
         if sql.count(".fo_order_tags") != expected_count:
             pytest.fail(f"Expected to read the tags {expected_count} times in\n{sql}")
+
+
+@pytest.mark.parametrize(
+    "group_by_names, where, expected_join_types, expected_rows",
+    (
+        (("order__status",), (), (), (("open", 110), ("closed", 200))),
+        (("order__is_gift",), (), ("LEFT OUTER", "INNER"), ((True, 30), (False, 280))),
+        ((), ("{{ Dimension('order__is_gift') }}",), ("LEFT OUTER", "INNER"), ((30,),)),
+        ((), ("NOT {{ Dimension('order__is_gift') }}",), ("LEFT OUTER", "INNER"), ((280,),)),
+        (("order__tested",), (), ("LEFT OUTER",), (("gift", 30), ("sale", 40), (None, 240))),
+        ((), ("{{ Dimension('order__tested') }} IS NULL",), ("LEFT OUTER",), ((240,),)),
+        # Only orders with a tag can meet this condition.
+        ((), ("{{ Dimension('order__tested') }} = 'sale'",), ("INNER",), ((40,),)),
+    ),
+)
+def test_optimizers_keep_orders_without_match(
+    engine: EhatEngine,  # noqa: F811
+    it_helpers: IntegrationTestHelpers,
+    group_by_names: Sequence[str],
+    where: Sequence[str],
+    expected_join_types: Sequence[str],
+    expected_rows: Sequence[_Row],
+) -> None:
+    """An order without a tag needs a LEFT JOIN, and the condition on the tags has to stay in the joined subquery."""
+    lookup = "{name: first_sent_tag, rows: order__tags, field: tag_name, min_by: tagged_at, where: weight > 0}"
+    engine_with_dimension = _create_engine(
+        it_helpers, _add_dimensions(f"name: tested, lookups: [{lookup}], expr: first_sent_tag")
+    )
+    _check_rows(engine_with_dimension, it_helpers.sql_client, ("revenue",), where, expected_rows, group_by_names)
+    sql = engine_with_dimension.explain(
+        EhatQueryRequest.create(metric_names=("revenue",), group_by_names=group_by_names, where_constraints=where)
+    ).sql_statement.sql
+    join_types = tuple(re.findall(r"(\S+(?: OUTER)?) JOIN", sql))
+    if join_types != expected_join_types or sql.count(".fo_order_tags") != min(len(expected_join_types), 1):
+        pytest.fail(f"Expected {expected_join_types}, got {join_types} in\n{sql}")
 
 
 def test_text_with_name_of_lookup(engine: EhatEngine, it_helpers: IntegrationTestHelpers) -> None:  # noqa: F811
