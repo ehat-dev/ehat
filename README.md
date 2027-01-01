@@ -32,11 +32,100 @@ The packages have new names, so ehat and MetricFlow can be installed side by sid
 ehat needs Python 3.15 and isn't on PyPI yet. Install it from a commit:
 
 ```sh
-pip install "ehat @ git+https://github.com/nhandel/ehat.git@<commit>"
+pip install "ehat @ git+https://github.com/ehat-dev/ehat.git@<commit>"
 ```
 
-To see how a query is compiled, start with [`EhatEngine.explain`](ehat/engine/ehat_engine.py). It needs a
-[`SqlClient`](ehat/protocols/sql_client.py) to choose the SQL dialect. Only `EhatEngine.query` runs SQL.
+Compile a query to SQL. This doesn't need a connection to a warehouse:
+
+```python
+from pathlib import Path
+
+from ehat import EhatCompiler
+
+compiler = EhatCompiler.from_manifest_json(Path("target/semantic_manifest.json").read_text(), "duckdb")
+result = compiler.compile(["revenue"], group_by=["metric_time__month"], where=["{{ Dimension('user__country') }} = 'US'"])
+print(result.sql)
+```
+
+[`EhatCompiler`](ehat/compiler.py) also validates a manifest, lists its names and saved queries, and returns the tables
+that a query reads. To run the SQL too, use [`EhatEngine.query`](ehat/engine/ehat_engine.py) with a
+[`SqlClient`](ehat/protocols/sql_client.py) for your warehouse.
+
+## Filter by rows in another table
+
+An order can have many tags. Joining them would count an order once per tag, so `order__tag_name` can't be used like a
+normal field. Use `EXISTS` in a filter instead:
+
+```
+EXISTS(order__tags WHERE tag_name = 'gift')
+```
+
+This is true if the order has at least one tag that meets the whole condition. An order with three gift tags counts once.
+Everything else is normal SQL, so `NOT`, `AND`, `OR` and `CASE` work, also with other fields:
+
+| Orders that | Filter |
+| --- | --- |
+| have a gift tag | `EXISTS(order__tags WHERE tag_name = 'gift')` |
+| don't have a gift tag, or have no tags | `NOT EXISTS(order__tags WHERE tag_name = 'gift')` |
+| have a tag other than gift | `EXISTS(order__tags WHERE tag_name <> 'gift')` |
+| have only gift tags | `EXISTS(order__tags) AND NOT EXISTS(order__tags WHERE tag_name <> 'gift' OR tag_name IS NULL)` |
+| have no tags | `NOT EXISTS(order__tags)` |
+| have a tag that is both gift and heavy | `EXISTS(order__tags WHERE tag_name = 'gift' AND weight > 2)` |
+| have a gift tag and a sale tag | `EXISTS(order__tags WHERE tag_name = 'gift') AND EXISTS(order__tags WHERE tag_name = 'sale')` |
+| have a gift tag or are open | `EXISTS(order__tags WHERE tag_name = 'gift') OR {{ Dimension('order__status') }} = 'open'` |
+
+`order__tags` is the entity `order`, and the name of the rows that belong to it. A model with the foreign entity `order`
+has such rows. They're called by the name of the model, or by `related_name`:
+
+```yaml
+semantic_model:
+  name: order_tags
+  entities:
+    - {name: order, type: foreign, expr: order_id, related_name: tags}
+    - {name: product, type: foreign, expr: product_id}
+```
+
+A model can also link to itself. With `{name: employee, role: manager, type: foreign, related_name: reports}` in
+`employees`, `EXISTS(employee__reports)` is for managers with at least one report. If the table has employees who are their
+own manager, they count as their own report. Leave them out with `expr: NULLIF(manager_id, employee_id)`.
+
+If a model links to the same entity twice, such as the buyer and the seller of a sale, each link needs its own
+`related_name`.
+
+In the condition, write the fields of a tag by their name, without braces. Fields of a model that the tag links to work
+too, such as `product__category`. Other names are an error that lists the fields, so a condition can't compare a tag with a
+field of its order. The time range of a query is about the metric, and not about the tags.
+
+`EhatEngine.list_collections(metric_names)` returns the names and fields that can be used. Not available: models with
+validity windows or partitions, and an `EXISTS` in another one. `EXISTS (SELECT ...)` goes to the warehouse unchanged.
+
+To filter by a number of rows, use a metric: `{{ Metric('tag_count', ['order']) }} >= 3`.
+
+### Group by it
+
+To compare gift orders with the rest, define a dimension in the model of the orders. `EXISTS` means the same there as in a
+filter:
+
+```yaml
+semantic_model:
+  name: orders
+  dimensions:
+    - {name: is_gift, type: categorical, expr: "EXISTS(order__tags WHERE tag_name = 'gift')"}
+```
+
+`order__is_gift` is always true or false, so it works like any other field, in a group-by and in a filter, and the groups add
+up to the total. It's false for a row without an order, such as an item that was sold without one. That's the same as in a
+filter: `NOT order__is_gift` keeps that item, like `NOT EXISTS(...)`.
+
+`EXISTS` can also be a part of the `expr`, such as
+`CASE WHEN EXISTS(order__tags WHERE tag_name = 'gift') THEN 'gift' ELSE 'other' END`. Outside of the parentheses, the `expr`
+has the columns of the table, as always. If it depends on nothing but `EXISTS(...)`, it has a value without an order too,
+`other` in this case. If it uses anything else, such as `ELSE status`, it's empty without an order, like other fields of the
+order. "Nothing but `EXISTS(...)`" allows true, false, text in single quotes, numbers, minus, comparisons, `AND`, `OR`, `NOT`, and
+`CASE` with an `ELSE`. A function or a name isn't allowed.
+
+`EXISTS` has to start with an entity of the model. It can't be in the `expr` of entities, time dimensions, measures or
+metrics. For those, use the dimension in a filter. Mistakes are found when the engine is created.
 
 ## Work on it
 

@@ -652,10 +652,21 @@ class EhatQueryResolver:
                 for filter_spec_resolution in filter_spec_lookup.spec_resolutions
             )
         )
+        semantic_models_in_filters.update(
+            itertools.chain.from_iterable(
+                exists_resolution.match.model_references for exists_resolution in filter_spec_lookup.exists_resolutions
+            )
+        )
         simple_metric_semantic_models = self._get_models_for_simple_metrics(resolution_dag)
+        semantic_models_in_exists_dimensions = self._get_models_for_exists_dimensions(
+            resolve_group_by_item_result.linkable_element_set, filter_spec_lookup
+        )
 
         queried_semantic_models = set.union(
-            semantic_models_in_group_by_items, semantic_models_in_filters, simple_metric_semantic_models
+            semantic_models_in_group_by_items,
+            semantic_models_in_filters,
+            simple_metric_semantic_models,
+            semantic_models_in_exists_dimensions,
         )
         queried_semantic_models -= {SemanticModelDerivation.VIRTUAL_SEMANTIC_MODEL_REFERENCE}
 
@@ -697,6 +708,31 @@ class EhatQueryResolver:
             filter_spec_lookup=filter_spec_lookup,
             input_to_issue_set=issue_set_mapping,
             queried_semantic_models=tuple(sorted(queried_semantic_models)),
+        )
+
+    def _get_models_for_exists_dimensions(
+        self, group_by_item_set: BaseGroupByItemSet, filter_spec_lookup: FilterSpecResolutionLookUp
+    ) -> Set[SemanticModelReference]:
+        """Return the models that are read for the dimensions in the query that are defined with an `EXISTS`."""
+        elements = {
+            (model_reference, annotated_spec.element_name)
+            for item_set in (
+                group_by_item_set,
+                *(resolution.resolved_group_by_item_set for resolution in filter_spec_lookup.spec_resolutions),
+            )
+            for annotated_spec in item_set.annotated_specs
+            for model_reference in annotated_spec.origin_semantic_model_references
+        }
+        elements.update(
+            (field.model_reference, field.element_name)
+            for resolution in filter_spec_lookup.exists_resolutions
+            for field in resolution.match.fields
+        )
+        return set(
+            itertools.chain.from_iterable(
+                self._manifest_lookup.exists_dimension_lookup.get_read_models(model_reference, element_name)
+                for model_reference, element_name in elements
+            )
         )
 
     def _get_models_for_simple_metrics(self, resolution_dag: GroupByItemResolutionDag) -> Set[SemanticModelReference]:

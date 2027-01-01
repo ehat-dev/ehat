@@ -186,6 +186,27 @@ class Entity(SearchableElement):
 
 
 @dataclass(frozen=True)
+class Collection(SearchableElement):
+    """Rows that an entity can have many of, such as the tags of an order. They can only be used in a filter."""
+
+    # The name in a filter, e.g. `order__tags`.
+    dunder_name: str
+    # The names of the fields in the condition, e.g. `tag_name`, or `label__color` for a field that's one link further.
+    field_names: Tuple[str, ...]
+    semantic_model_reference: SemanticModelReference
+
+    @property
+    def filter_example(self) -> str:
+        """A filter to start from, e.g. `EXISTS(order__tags WHERE tag_name IS NOT NULL)`."""
+        condition = f" WHERE {self.field_names[0]} IS NOT NULL" if len(self.field_names) > 0 else ""
+        return f"EXISTS({self.dunder_name}{condition})"
+
+    @property
+    def default_search_and_sort_attribute(self) -> str:  # noqa: D102
+        return self.dunder_name
+
+
+@dataclass(frozen=True)
 class SavedQuery(SearchableElement):
     """Dataclass representation of a SavedQuery."""
 

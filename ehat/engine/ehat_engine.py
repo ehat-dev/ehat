@@ -3,6 +3,7 @@ from __future__ import annotations
 import datetime
 import logging
 from abc import ABC, abstractmethod
+from collections import defaultdict
 from collections.abc import Iterable, Sequence, Set
 from dataclasses import dataclass
 from enum import Enum
@@ -18,6 +19,7 @@ from ehat_semantics.filters.time_constraint import TimeRangeConstraint
 from ehat_semantics.model.linkable_element_property import GroupByItemProperty
 from ehat_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 from ehat_semantics.model.semantic_model_derivation import SemanticModelDerivation
+from ehat_semantics.model.semantics.collection_lookup import Collection as EntityCollection
 from ehat_semantics.model.semantics.element_filter import GroupByItemSetFilter
 from ehat_semantics.model.semantics.linkable_element import LinkableElementType
 from ehat_semantics.model.semantics.linkable_element_set_base import AnnotatedSpec, BaseGroupByItemSet
@@ -52,7 +54,7 @@ from ehat.dataflow.optimizer.dataflow_optimizer_factory import DataflowPlanOptim
 from ehat.dataset.convert_semantic_model import SemanticModelToDataSetConverter
 from ehat.dataset.dataset_classes import DataSet
 from ehat.dataset.semantic_model_adapter import SemanticModelDataSet
-from ehat.engine.models import Dimension, Entity, Metric, SavedQuery, SearchableElement
+from ehat.engine.models import Collection, Dimension, Entity, Metric, SavedQuery, SearchableElement
 from ehat.engine.time_source import ServerTimeSource
 from ehat.plan_conversion.convert_to_sql_plan import ConvertToSqlPlanResult
 from ehat.plan_conversion.to_sql_plan.dataflow_to_sql import DataflowToSqlPlanConverter
@@ -71,7 +73,7 @@ from ehat.sql.render.sql_plan_renderer import SqlPlanRenderResult
 from ehat_semantic_interfaces.enum_extension import assert_values_exhausted
 from ehat_semantic_interfaces.implementations.elements.dimension import PydanticDimensionTypeParams
 from ehat_semantic_interfaces.implementations.filters.where_filter import PydanticWhereFilter
-from ehat_semantic_interfaces.naming.keywords import METRIC_TIME_ELEMENT_NAME
+from ehat_semantic_interfaces.naming.keywords import DUNDER, METRIC_TIME_ELEMENT_NAME
 from ehat_semantic_interfaces.references import (
     DimensionReference,
     EntityReference,
@@ -383,6 +385,15 @@ class AbstractEhatEngine(ABC):
         pass
 
     @abstractmethod
+    def list_collections(self, metric_names: list[str]) -> list[Collection]:
+        """List what can be used with `EXISTS` in a filter of these metrics.
+
+        e.g. `order__tags` for `EXISTS(order__tags WHERE tag_name = 'gift')`. There can be many of those for each order, so
+        their fields can't be used in a group-by.
+        """
+        pass
+
+    @abstractmethod
     def list_saved_queries(self) -> list[SavedQuery]:
         """List all saved queries in the semantic manifest, with optional filters."""
         pass
@@ -486,7 +497,22 @@ class EhatEngine(AbstractEhatEngine):
         )
 
     def query(self, ehat_request: EhatQueryRequest) -> EhatQueryResult:  # noqa: D102
-        logger.info(LazyFormat("Starting query request", ehat_request=ehat_request))
+        # Filters and time constraints can contain sensitive values, so only log how many filters there are.
+        logger.info(
+            LazyFormat(
+                "Starting query request",
+                request_id=ehat_request.request_id,
+                metric_names=(
+                    *(ehat_request.metric_names or ()),
+                    *(metric.name for metric in ehat_request.metrics or ()),
+                ),
+                group_by_names=(
+                    *(ehat_request.group_by_names or ()),
+                    *(item.name for item in ehat_request.group_by or ()),
+                ),
+                filter_count=len(ehat_request.where_constraints or ()),
+            )
+        )
         explain_result = self._explain(ehat_request)
         sql_statement = explain_result.sql_statement
         result_df = self._sql_client.query(sql_statement.sql, sql_bind_parameter_set=sql_statement.bind_parameter_set)
@@ -770,6 +796,31 @@ class EhatEngine(AbstractEhatEngine):
 
         entities = self._filter_linkable_entities(group_by_item_set=group_by_item_set)
         return sorted(set(entities), key=lambda x: x.default_search_and_sort_attribute)
+
+    def list_collections(self, metric_names: list[str]) -> list[Collection]:  # noqa: D102
+        group_by_item_set = self._semantic_manifest_lookup.metric_lookup.get_common_group_by_items(
+            metric_references=tuple(MetricReference(element_name=mname) for mname in metric_names),
+            set_filter=GroupByItemSetFilter.create(
+                any_properties_allowlist=ENTITY_WITH_ANY_PROPERTIES,
+            ),
+        )
+        name_to_collections: dict[str, list[EntityCollection]] = defaultdict(list)
+        for entity in group_by_item_set.annotated_specs:
+            # e.g. for a metric of the orders, `order__customer` is the same as `customer`.
+            if GroupByItemProperty.LOCAL in entity.property_set and len(entity.spec.entity_links) > 0:
+                continue
+            for collection in self._semantic_manifest_lookup.collection_lookup.get_collections(entity):
+                name_to_collections[DUNDER.join((entity.spec.dunder_name, collection.name))].append(collection)
+        return [
+            Collection(
+                dunder_name=name,
+                field_names=collections[0].clear_field_names,
+                semantic_model_reference=collections[0].model_reference,
+            )
+            for name, collections in sorted(name_to_collections.items())
+            # The others would be an error in a filter.
+            if len(collections) == 1 and collections[0].unsupported_reason is None
+        ]
 
     def _filter_linkable_entities(self, group_by_item_set: BaseGroupByItemSet) -> list[Entity]:
         entities: list[Entity] = []

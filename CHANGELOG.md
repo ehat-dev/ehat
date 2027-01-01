@@ -10,6 +10,7 @@ MetricFlow 0.214.0. The first section lists what changed in the fork. The sectio
 
 - Everything except the compiler: the dbt command line, sidecar, OSI converters, telemetry, warehouse validation and
   execution plans
+- The plan nodes that wrote the result of a query to a table with `CREATE TABLE AS`, which no query used
 - The Trino, Vertica and Athena engines
 - Support for Python versions before 3.15
 - `DataflowPlanOptimization.enabled_optimizations()`. Use `all_optimizations()`
@@ -37,9 +38,22 @@ Column names in the generated SQL are the same as in MetricFlow, including `mf_i
   ignored
 - Join a semantic model to itself through an entity with a `role`, such as the `manager` of an `employee`. Use
   `manager__full_name` in queries, or `sales_rep__manager__full_name` from another table
+- Filters with `EXISTS(order__tags WHERE tag_name = 'gift')`, for models that have many rows for each row of the metric's
+  model. Each order still counts once. `EhatEngine.list_collections()` lists what can be used, and `related_name` of a
+  foreign entity sets the name. See the README
+- Categorical dimensions with `EXISTS(order__tags WHERE tag_name = 'gift')` in the `expr`, to group by it, such as gift orders
+  compared with the rest. The tags are only read for queries that use the dimension. A row without an order isn't a gift, as
+  in a filter. If the `expr` also uses something else, such as `ELSE status`, it's empty without an order
+- `ehat.EhatCompiler`, which compiles queries to SQL without a connection to a warehouse. It also validates a manifest,
+  resolves saved queries, lists which dimensions a metric can be grouped by, and returns the tables that a query reads
+  and the dates of a saved query that a change to a table affects. Errors have a code and names from the manifest, and
+  never contain values from a filter
 
 ### Changed
 
+- Log the metrics, group-by items and number of filters of a query at the INFO level, and no longer the text of the
+  filters, as those can contain personal data
+- Only start other processes in `SemanticManifestValidator` if `multi_process` is set
 - Turn on all dataflow plan optimizers by default, including for callers that build a dataflow plan directly
 - Return columns in the requested order within each type by default (dates, entities, dimensions, then metrics), instead
   of an order that depends on how the SQL was generated
@@ -53,6 +67,9 @@ Column names in the generated SQL are the same as in MetricFlow, including `mf_i
 
 ### Fixed
 
+- Use the grain in the name of a `Dimension()`, so that `Dimension('metric_time__month')` is by month in filters, group-by
+  items and saved queries, and the same for custom grains. Previously, the grain was ignored, so a filter on a month only
+  matched its first day. A different grain in `.grain()` is an error
 - Keep a metric apart from the same metric with a filter or a time offset when metrics share a query. One could take the other's values, or PostgreSQL could reject the query
 - Keep all snapshot dates when grouping a semi-additive metric by multiple time dimensions in any order, and keep rows whose window grouping is NULL. The source is now read once
 - Include the full final day in calendar ranges on subdaily data, down to the last fractional second supported by the source (with [@akuttig-block](https://github.com/akuttig-block))
@@ -94,6 +111,10 @@ Column names in the generated SQL are the same as in MetricFlow, including `mf_i
 - Match each conversion with its latest event before applying the query's column filters
 - Quote column names that are reserved words, such as `order`, and `user` where the engine reads it as the logged-in user
 - Count missing rows as 0 when filtering by a metric. `{{ Metric('tag_count', ['order']) }} < 3` left out orders without tags. In a filter, a count or sum with nothing to add up is now 0, or the metric's `fill_nulls_with`, so use `= 0` instead of `IS NULL` to find them. Averages, minimums, maximums, percentiles, ratios and derived metrics still have no value there. A sum that isn't a number, such as an `INTERVAL` in PostgreSQL, is now an error in a filter, so convert it in the `expr`, e.g. to seconds
+- Keep the ID of a row that's in only one of the joined tables in a query without metrics, such as `order` for an order
+  without notes when grouping by `note`, `order` and `order__status`. The ID was empty, filters on it and with `EXISTS`
+  were wrong, and with three tables such a row could be repeated. The ID now needs the same type in each of the tables,
+  as it already did for metrics from two models. If the types differ, add a cast to the `expr` of the entity
 
 ### From MetricFlow after 0.214.0
 

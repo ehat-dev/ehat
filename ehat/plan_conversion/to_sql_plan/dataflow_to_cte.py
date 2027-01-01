@@ -37,7 +37,6 @@ from ehat.dataflow.nodes.semi_additive_join import SemiAdditiveJoinNode
 from ehat.dataflow.nodes.where_filter import WhereFilterNode
 from ehat.dataflow.nodes.window_reaggregation_node import WindowReaggregationNode
 from ehat.dataflow.nodes.write_to_data_table import WriteToResultDataTableNode
-from ehat.dataflow.nodes.write_to_table import WriteToResultTableNode
 from ehat.dataset.sql_dataset import SqlDataSet
 from ehat.plan_conversion.instance_set_transforms.select_columns import CreateSelectColumnsForInstances
 from ehat.plan_conversion.to_sql_plan.dataflow_to_subquery import DataflowNodeToSqlSubqueryVisitor
@@ -227,14 +226,6 @@ class DataflowNodeToSqlCteVisitor(DataflowNodeToSqlSubqueryVisitor):
         return self._default_handler(
             node=node,
             node_to_select_subquery_function=super().visit_write_to_result_data_table_node,
-            use_column_orderer=True,
-        )
-
-    @override
-    def visit_write_to_result_table_node(self, node: WriteToResultTableNode) -> SqlDataSet:
-        return self._default_handler(
-            node=node,
-            node_to_select_subquery_function=super().visit_write_to_result_table_node,
             use_column_orderer=True,
         )
 
