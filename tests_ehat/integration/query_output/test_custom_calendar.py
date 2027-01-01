@@ -203,6 +203,7 @@ def calendar_engine(
         ("filled_period", "bookings_fill_nulls_with_0", 1, "alien_day"),
         ("filled_quarter", "bookings_fill_nulls_with_0", 1, "fiscal_quarter"),
         ("nested_period", "bookings_offset_one_alien_day", 2, "day"),
+        ("bookings_2_weeks_ago", "bookings", 2, "week"),
         ("moved_ratio", "bookings_per_booker", 1, "alien_day"),
         ("shifted_ratio", "moved_ratio", 2, "day"),
         ("monthly_ratio", "moved_ratio", 1, "month"),
@@ -494,3 +495,38 @@ def test_offset_past_last_period(calendar_engine: EhatEngine, level: SqlOptimiza
     }[group_by_name]
     if result is None or result.rows != expected:
         pytest.fail(f"Expected {expected}, got {result}")
+
+
+@pytest.mark.parametrize("second_grain", ("day", "week", "month", "quarter", "year"))
+@pytest.mark.parametrize(
+    ("metric_name", "interval"), (("bookings_2_weeks_ago", "14 days"), ("bookings_1_month_ago", "1 month"))
+)
+def test_shift_by_custom_and_standard_period(
+    it_helpers: IntegrationTestHelpers,
+    calendar_engine: EhatEngine,
+    level: SqlOptimizationLevel,
+    metric_name: str,
+    interval: str,
+    second_grain: str,
+) -> None:
+    """Each day is shifted on its own, as a month can have days of two fiscal quarters."""
+    result = calendar_engine.query(
+        EhatQueryRequest.create(
+            metric_names=(metric_name,),
+            group_by_names=("metric_time__fiscal_quarter", f"metric_time__{second_grain}"),
+            order_by_names=("metric_time__fiscal_quarter", f"metric_time__{second_grain}"),
+            sql_optimization_level=level,
+        )
+    ).result_df
+    expected = it_helpers.sql_client.query(
+        f"""
+        SELECT days.fiscal_quarter, DATE_TRUNC('{second_grain}', days.ds), COUNT(*)
+        FROM {it_helpers.source_schema}.mf_time_spine days
+        JOIN {it_helpers.source_schema}.fct_bookings bookings
+          ON DATE_TRUNC('day', bookings.ds) = days.ds - INTERVAL {interval}
+        GROUP BY 1, 2
+        ORDER BY 1, 2
+        """
+    )
+    if result is None or expected.row_count == 0 or result.rows != expected.rows:
+        pytest.fail(f"Expected {expected.rows}, got {result and result.rows}")
