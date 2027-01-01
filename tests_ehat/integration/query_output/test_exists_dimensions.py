@@ -331,6 +331,13 @@ def test_results(  # noqa: D103
             ((True, "east"), (True, None), (False, "west"), (False, "north"), (False, None)),
         ),
         ((), ("customer__region",), (f"NOT {_IS_GIFT}",), (("west",), ("north",), (None,))),
+        # With the ID of customer c9, who has no order.
+        (
+            (),
+            ("customer", "customer__region", "order__is_gift"),
+            ("{{ Dimension('customer__region') }} = 'north'",),
+            (("c9", "north", False),),
+        ),
         (
             (),
             ("item", "order__is_gift"),
