@@ -46,33 +46,31 @@ from tests_ehat.integration.conftest import IntegrationTestHelpers
 
 logger = logging.getLogger(__name__)
 
-pytestmark = pytest.mark.duckdb_only
-
 _Row = Tuple[object, ...]
 
 _TABLES_SQL = """
-CREATE OR REPLACE TABLE $schema.ids_orders AS SELECT * FROM (VALUES
+CREATE TABLE $schema.ids_orders AS SELECT * FROM (VALUES
     (1, 'c1', 'open'), (2, 'c1', 'open'), (3, 'c2', 'closed'), (4, 'c2', 'open'), (5, NULL, 'closed')
 ) AS t (order_id, customer_id, status);
-CREATE OR REPLACE TABLE $schema.ids_prices AS SELECT * FROM (VALUES
+CREATE TABLE $schema.ids_prices AS SELECT * FROM (VALUES
     (1, 10), (2, 20), (3, 20), (7, 70), (9, 90)
 ) AS t (order_id, price);
-CREATE OR REPLACE TABLE $schema.ids_notes AS SELECT * FROM (VALUES
+CREATE TABLE $schema.ids_notes AS SELECT * FROM (VALUES
     (1, 1), (2, 4), (3, 4), (4, NULL), (5, 8), (6, 9)
 ) AS t (note_id, order_id);
-CREATE OR REPLACE TABLE $schema.ids_tags AS SELECT * FROM (VALUES
+CREATE TABLE $schema.ids_tags AS SELECT * FROM (VALUES
     (1, 1, 'gift'), (2, 2, 'gift'), (3, 2, 'sale'), (4, 3, 'sale'), (5, 7, 'gift')
 ) AS t (tag_id, order_id, tag_name);
-CREATE OR REPLACE TABLE $schema.ids_customers AS SELECT * FROM (VALUES
+CREATE TABLE $schema.ids_customers AS SELECT * FROM (VALUES
     ('c1', 'east'), ('c2', 'west'), ('c4', 'east')
 ) AS t (customer_id, region);
-CREATE OR REPLACE TABLE $schema.ids_visits AS SELECT * FROM (VALUES
+CREATE TABLE $schema.ids_visits AS SELECT * FROM (VALUES
     (1, 'a', TIMESTAMP '2020-01-01')
 ) AS t (visit_id, page_id, ds);
-CREATE OR REPLACE TABLE $schema.ids_titles AS SELECT * FROM (VALUES
+CREATE TABLE $schema.ids_titles AS SELECT * FROM (VALUES
     ('a', 'old', TIMESTAMP '2020-01-01'), ('a', 'new', TIMESTAMP '2020-01-02'), ('b', 'b', TIMESTAMP '2020-01-01')
 ) AS t (page_id, title, ds);
-CREATE OR REPLACE TABLE $schema.ids_sizes AS SELECT * FROM (VALUES
+CREATE TABLE $schema.ids_sizes AS SELECT * FROM (VALUES
     ('a', 1, TIMESTAMP '2020-01-01'), ('a', 2, TIMESTAMP '2020-01-02'), ('b', 3, TIMESTAMP '2020-01-01')
 ) AS t (page_id, size, ds);
 """
@@ -199,6 +197,8 @@ def engine(
 ) -> EhatEngine:
     """An engine for the tables in the description of this file."""
     schema = ehat_test_configuration.ehat_source_schema
+    for table_name in ("orders", "prices", "notes", "tags", "customers", "visits", "titles", "sizes"):
+        sql_client.execute(f"DROP TABLE IF EXISTS {schema}.ids_{table_name}")
     for statement in Template(_TABLES_SQL).substitute(schema=schema).strip().split(";")[:-1]:
         sql_client.execute(statement)
     manifest = parse_yaml_files_to_validation_ready_semantic_manifest(
@@ -215,7 +215,7 @@ def engine(
 def _check_plan(
     sql_plan: SqlPlan, it_helpers: IntegrationTestHelpers, expected_rows: Sequence[_Row], description: str
 ) -> None:
-    """Run the SQL for DuckDB and the SQL for PostgreSQL, both in DuckDB."""
+    """Run the SQL for the tested engine and for PostgreSQL. DuckDB can run both."""
     for renderer in (it_helpers.sql_client.sql_plan_renderer, PostgresSQLSqlPlanRenderer()):
         sql = renderer.render_sql_plan(sql_plan).sql
         rows = it_helpers.sql_client.query(sql).rows
