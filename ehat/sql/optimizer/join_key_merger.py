@@ -4,6 +4,7 @@ import logging
 from collections.abc import Mapping
 
 from ehat_semantics.sql.sql_exprs import (
+    SqlColumnReference,
     SqlColumnReferenceExpression,
     SqlComparison,
     SqlComparisonExpression,
@@ -31,17 +32,15 @@ def _find_join_keys(node: SqlSelectStatementNode) -> Mapping[str, SqlExpressionN
 
     The result is empty unless all sources are combined with a FULL OUTER JOIN on columns that have the same names.
     """
-    if not node.join_descs:
+    if not node.join_descs or node.join_descs[0].on_condition is None:
         return {}
-    last_join = node.join_descs[-1]
     key_names = tuple(
-        dict.fromkeys(
-            ref.col_ref.column_name
-            for ref in (last_join.on_condition.lineage.column_reference_exprs if last_join.on_condition else ())
-        )
+        dict.fromkeys(ref.col_ref.column_name for ref in node.join_descs[0].on_condition.lineage.column_reference_exprs)
     )
     table_aliases = [node.from_source_alias]
     for join in node.join_descs:
+        if join.join_type is not SqlJoinType.FULL_OUTER or join.on_condition is None or not key_names:
+            return {}
         equalities = tuple(
             SqlComparisonExpression.create(
                 make_coalesced_expr(table_aliases, key_name),
@@ -50,8 +49,6 @@ def _find_join_keys(node: SqlSelectStatementNode) -> Mapping[str, SqlExpressionN
             )
             for key_name in key_names
         )
-        if join.join_type is not SqlJoinType.FULL_OUTER or not equalities or join.on_condition is None:
-            return {}
         expected_condition = (
             SqlLogicalExpression.create(SqlLogicalOperator.AND, equalities) if len(equalities) > 1 else equalities[0]
         )
@@ -61,6 +58,65 @@ def _find_join_keys(node: SqlSelectStatementNode) -> Mapping[str, SqlExpressionN
     return {key_name: make_coalesced_expr(table_aliases, key_name) for key_name in key_names}
 
 
+def _merge_join_keys(node: SqlSelectStatementNode) -> SqlSelectStatementNode:
+    """Return the query with USING, or the same node if USING isn't possible."""
+    join_keys = _find_join_keys(node)
+    if not join_keys or node.where:
+        return node
+
+    def replace(expr: SqlExpressionNode) -> SqlExpressionNode:
+        for key_name, key_expr in join_keys.items():
+            if expr.matches(key_expr):
+                return SqlColumnReferenceExpression.create(
+                    SqlColumnReference(node.from_source_alias, key_name), should_render_table_alias=False
+                )
+        return expr
+
+    select_columns = tuple(SqlSelectColumn(replace(x.expr), x.column_alias) for x in node.select_columns)
+    group_bys = tuple(SqlSelectColumn(replace(x.expr), x.column_alias) for x in node.group_bys)
+    order_bys = tuple(SqlOrderByDescription(replace(x.expr), x.desc) for x in node.order_bys)
+
+    exprs = (*(x.expr for x in select_columns), *(x.expr for x in group_bys), *(x.expr for x in order_bys))
+    # PostgreSQL doesn't see `DATE_TRUNC('month', COALESCE(a.day, b.day))` as a function of the grouped `day`.
+    is_key_used_in_other_way = any(
+        expr.lineage.contains_string_exprs
+        or any(
+            ref.should_render_table_alias and ref.col_ref.column_name in join_keys
+            for ref in expr.lineage.column_reference_exprs
+        )
+        for expr in exprs
+    )
+    # `ORDER BY day` sorts by the output column `day`, e.g. in `SELECT day AS my_day, MAX(a.trips) AS day`.
+    has_other_column_with_key_name = any(
+        column.column_alias.lower() == key_name.lower() and not column.expr.matches(key_expr)
+        for column in node.select_columns
+        for key_name, key_expr in join_keys.items()
+    )
+    if is_key_used_in_other_way or has_other_column_with_key_name:
+        return node
+
+    return SqlSelectStatementNode.create(
+        description=node.description,
+        select_columns=select_columns,
+        from_source=node.from_source,
+        from_source_alias=node.from_source_alias,
+        cte_sources=node.cte_sources,
+        join_descs=tuple(
+            SqlJoinDescription(
+                right_source=join.right_source,
+                right_source_alias=join.right_source_alias,
+                join_type=join.join_type,
+                using_column_names=tuple(join_keys),
+            )
+            for join in node.join_descs
+        ),
+        group_bys=group_bys,
+        order_bys=order_bys,
+        limit=node.limit,
+        distinct=node.distinct,
+    )
+
+
 class _JoinKeyMergerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
     @override
     def visit_cte_node(self, node: SqlCteNode) -> SqlPlanNode:
@@ -68,53 +124,16 @@ class _JoinKeyMergerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
 
     @override
     def visit_select_statement_node(self, node: SqlSelectStatementNode) -> SqlPlanNode:
-        join_keys = _find_join_keys(node)
-
-        def replace(expr: SqlExpressionNode) -> SqlExpressionNode:
-            for key_name, key_expr in join_keys.items():
-                if expr.matches(key_expr):
-                    return SqlColumnReferenceExpression.from_column_reference(node.from_source_alias, key_name).rewrite(
-                        should_render_table_alias=False
-                    )
-            return expr
-
-        select_columns = tuple(SqlSelectColumn(replace(x.expr), x.column_alias) for x in node.select_columns)
-        group_bys = tuple(SqlSelectColumn(replace(x.expr), x.column_alias) for x in node.group_bys)
-        order_bys = tuple(SqlOrderByDescription(replace(x.expr), x.desc) for x in node.order_bys)
-        lineages = tuple(x.expr.lineage for x in (*select_columns, *group_bys)) + tuple(
-            x.expr.lineage for x in order_bys
-        )
-        # PostgreSQL doesn't see `DATE_TRUNC('month', COALESCE(a.day, b.day))` as a function of the grouped `day`.
-        if node.where or any(
-            lineage.contains_string_exprs
-            or any(
-                ref.should_render_table_alias and ref.col_ref.column_name in join_keys
-                for ref in lineage.column_reference_exprs
-            )
-            for lineage in lineages
-        ):
-            join_keys = {}
-
-        joins = tuple(join.with_right_source(join.right_source.accept(self)) for join in node.join_descs)
+        node = _merge_join_keys(node)
         return SqlSelectStatementNode.create(
             description=node.description,
-            select_columns=select_columns if join_keys else node.select_columns,
+            select_columns=node.select_columns,
             from_source=node.from_source.accept(self),
             from_source_alias=node.from_source_alias,
             cte_sources=tuple(cte.with_new_select(cte.select_statement.accept(self)) for cte in node.cte_sources),
-            join_descs=tuple(
-                SqlJoinDescription(
-                    right_source=join.right_source,
-                    right_source_alias=join.right_source_alias,
-                    join_type=join.join_type,
-                    using_column_names=tuple(join_keys),
-                )
-                for join in joins
-            )
-            if join_keys
-            else joins,
-            group_bys=group_bys if join_keys else node.group_bys,
-            order_bys=order_bys if join_keys else node.order_bys,
+            join_descs=tuple(join.with_right_source(join.right_source.accept(self)) for join in node.join_descs),
+            group_bys=node.group_bys,
+            order_bys=node.order_bys,
             where=node.where,
             limit=node.limit,
             distinct=node.distinct,
@@ -152,6 +171,8 @@ class SqlJoinKeyMerger(SqlPlanOptimizer):
 
     The name of a key without a table has the value from the side that has the row. Only use this for databases where
     that is known to be so.
+
+    Run this last, because the other optimizers don't know about `using_column_names`.
     """
 
     @override

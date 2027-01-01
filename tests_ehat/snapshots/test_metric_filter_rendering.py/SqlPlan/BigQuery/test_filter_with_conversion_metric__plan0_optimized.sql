@@ -94,14 +94,13 @@ WITH fct_visits_rows AS (
 , visits_and_more_by_user AS (
   -- Combine Aggregated Outputs
   SELECT
-    COALESCE(visits_by_user.user, fct_buys_with_fct_visits_by_user.user) AS user
+    user
     , MAX(visits_by_user.__visits) AS __visits
     , MAX(fct_buys_with_fct_visits_by_user.__buys) AS __buys
   FROM visits_by_user
   FULL OUTER JOIN
     fct_buys_with_fct_visits_by_user
-  ON
-    visits_by_user.user = fct_buys_with_fct_visits_by_user.user
+  USING (user)
   GROUP BY
     user
 )

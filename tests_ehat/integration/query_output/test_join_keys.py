@@ -13,20 +13,26 @@ from ehat_semantics.sql.sql_exprs import (
     SqlComparisonExpression,
     SqlExpressionNode,
     SqlFunction,
+    SqlIsNullExpression,
+    SqlStringExpression,
     SqlStringLiteralExpression,
 )
 from ehat_semantics.sql.sql_join_type import SqlJoinType
 from ehat_semantics.sql.sql_table import SqlTable
 
 from ehat.engine.ehat_engine import EhatQueryRequest
+from ehat.protocols.sql_client import SqlEngine
 from ehat.sql.optimizer.join_key_merger import SqlJoinKeyMerger
 from ehat.sql.optimizer.optimization_levels import SqlOptimizationLevel
 from ehat.sql.sql_plan import SqlPlan, SqlSelectColumn
-from ehat.sql.sql_select_node import SqlJoinDescription, SqlSelectStatementNode
+from ehat.sql.sql_select_node import SqlJoinDescription, SqlOrderByDescription, SqlSelectStatementNode
 from ehat.sql.sql_table_node import SqlTableNode
 from tests_ehat.integration.conftest import IntegrationTestHelpers
 
 logger = logging.getLogger(__name__)
+
+# The other engines don't say which side the merged key comes from, so they keep `COALESCE`.
+_ENGINES_WITH_USING = (SqlEngine.BIGQUERY, SqlEngine.DATABRICKS, SqlEngine.DUCKDB, SqlEngine.POSTGRES)
 
 
 @pytest.mark.parametrize(
@@ -56,8 +62,9 @@ def test_metrics_of_different_tables(
         sql = it_helpers.ehat_engine.explain(request).sql_statement.sql
     if results[0] != results[1]:
         pytest.fail(f"Expected {results[0]}, got {results[1]} from:\n{sql}")
-    if sql.count("USING (") != len(metric_names) - 1 or "COALESCE" in sql:
-        pytest.fail(f"Expected only joins with USING in:\n{sql}")
+    has_using = it_helpers.sql_client.sql_engine_type in _ENGINES_WITH_USING
+    if sql.count("USING (") != (len(metric_names) - 1 if has_using else 0) or ("COALESCE" in sql) is has_using:
+        pytest.fail(f"Expected {has_using=} in:\n{sql}")
 
 
 def _column(table_alias: str, name: str) -> SqlColumnReferenceExpression:
@@ -79,10 +86,16 @@ def _coalesce(*args: SqlExpressionNode) -> SqlExpressionNode:
         # PostgreSQL wouldn't see this as a column of the GROUP BY.
         ("key_in_calculation", False),
         ("key_of_one_side", False),
+        ("where", False),
+        ("raw_sql", False),
+        # `ORDER BY listing_id` would sort by this column.
+        ("other_column_has_key_name", False),
     ),
 )
 def test_join_is_changed(it_helpers: IntegrationTestHelpers, case: str, is_merged: bool) -> None:
     """A join is only changed if each side has the key with the same name, and the merged key is the only use of it."""
+    if it_helpers.sql_client.sql_engine_type not in _ENGINES_WITH_USING:
+        pytest.skip("This engine doesn't have `USING`")
     right_name = "user_id" if case == "other_names" else "listing_id"
     join_type = SqlJoinType.LEFT_OUTER if case == "left_join" else SqlJoinType.FULL_OUTER
     first, second, third = _column("a", "listing_id"), _column("b", right_name), _column("c", "listing_id")
@@ -90,6 +103,7 @@ def test_join_is_changed(it_helpers: IntegrationTestHelpers, case: str, is_merge
     values = {
         "key_in_calculation": _coalesce(key, SqlStringLiteralExpression.create("none")),
         "key_of_one_side": SqlAggregateFunctionExpression.create(SqlFunction.MAX, (second,)),
+        "raw_sql": SqlStringExpression.create("MAX(a.capacity)"),
     }
     third_join_key = first if case == "first_table_only" else _coalesce(first, second)
     listings, views, bookings = (
@@ -99,10 +113,10 @@ def test_join_is_changed(it_helpers: IntegrationTestHelpers, case: str, is_merge
     node = SqlSelectStatementNode.create(
         description="Combine",
         select_columns=(
-            SqlSelectColumn(key, "listing_id"),
+            SqlSelectColumn(key, "key" if case == "other_column_has_key_name" else "listing_id"),
             SqlSelectColumn(
                 values.get(case, SqlAggregateFunctionExpression.create(SqlFunction.MAX, (_column("a", "capacity"),))),
-                "value",
+                "listing_id" if case == "other_column_has_key_name" else "value",
             ),
         ),
         from_source=listings,
@@ -116,6 +130,9 @@ def test_join_is_changed(it_helpers: IntegrationTestHelpers, case: str, is_merge
             ),
         ),
         group_bys=(SqlSelectColumn(key, "listing_id"),),
+        order_bys=(SqlOrderByDescription(key, desc=False),),
+        where=SqlIsNullExpression.create(second) if case == "where" else None,
+        limit=5,
     )
     render = it_helpers.sql_client.sql_plan_renderer.render_sql_plan
     sql = render(SqlPlan(SqlJoinKeyMerger().optimize(node))).sql
