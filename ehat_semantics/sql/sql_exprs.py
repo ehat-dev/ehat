@@ -405,8 +405,7 @@ class SqlStringExpression(SqlExpressionNode):
             and self.is_row_level == other.is_row_level
             and self.bind_parameter_set == other.bind_parameter_set
             and self.text_around_columns == other.text_around_columns
-            and len(self.parent_nodes) == len(other.parent_nodes)
-            and all(x.matches(y) for x, y in zip(self.parent_nodes, other.parent_nodes))
+            and self._parents_match(other)
         )
 
     @property

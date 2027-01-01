@@ -1191,7 +1191,7 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         where_expr = self._render_where_constraint_expr(node.shared_filter_specs, inner_query_alias)
         if all(cond_spec.filter_specs for cond_spec in node.conditional_metric_specs):
             filter_groups = {
-                tuple(self._filter_spec_dedup_key(fs) for fs in cond_spec.filter_specs): cond_spec.filter_specs
+                frozenset(self._filter_spec_dedup_key(fs) for fs in cond_spec.filter_specs): cond_spec.filter_specs
                 for cond_spec in node.conditional_metric_specs
             }
             any_metric_expr = SqlLogicalExpression.create(

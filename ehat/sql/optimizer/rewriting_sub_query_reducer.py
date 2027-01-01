@@ -570,7 +570,10 @@ class SqlRewritingSubQueryReducerVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
             node.where is None
             or source is None
             or source.where is None
+            or node.where.lineage.string_exprs
             or source.where.lineage.string_exprs
+            # A total has a row even if its WHERE is always false.
+            or not node.where.lineage.column_reference_exprs
             # A table in a join can have the same alias as the table in the subquery.
             or any(
                 reference.col_ref.table_alias != node.from_source_alias

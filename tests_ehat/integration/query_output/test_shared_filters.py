@@ -2,18 +2,22 @@
 
 from __future__ import annotations
 
+import datetime
 import logging
 from typing import Callable, FrozenSet, Optional, Tuple
 
 import pytest
 from ehat_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 from ehat_semantics.sql.sql_exprs import (
+    SqlAggregateFunctionExpression,
     SqlBetweenExpression,
     SqlColumnReference,
     SqlColumnReferenceExpression,
     SqlComparison,
     SqlComparisonExpression,
     SqlExpressionNode,
+    SqlFunction,
+    SqlIntegerExpression,
     SqlStringExpression,
     SqlStringLiteralExpression,
 )
@@ -194,3 +198,54 @@ def test_repeated_range_is_removed(
         pytest.fail(f"Expected {expected}, got {actual} from:\n{sql}")
     if sql.count(filter_text) != expected_count:
         pytest.fail(f"Expected {expected_count} times {filter_text} in:\n{sql}")
+
+
+def test_repeated_filter_without_columns_is_kept(it_helpers: IntegrationTestHelpers) -> None:
+    """The subquery has a row with a count of 0, which the second `1 = 0` removes."""
+    listings = SqlTableNode.create(SqlTable(it_helpers.source_schema, "dim_listings_latest"))
+    never = SqlComparisonExpression.create(
+        SqlIntegerExpression.create(1), SqlComparison.EQUALS, SqlIntegerExpression.create(0)
+    )
+    count = SqlAggregateFunctionExpression.create(SqlFunction.COUNT, (_column("t", "listing_id"),))
+    join = SqlSelectStatementNode.create(
+        description="Join",
+        select_columns=(SqlSelectColumn(_column("src", "listings"), "listings"),),
+        from_source=SqlSelectStatementNode.create(
+            description="Count",
+            select_columns=(SqlSelectColumn(count, "listings"),),
+            from_source=listings,
+            from_source_alias="t",
+            where=never,
+        ),
+        from_source_alias="src",
+        join_descs=(SqlJoinDescription(listings, "other_listings", SqlJoinType.CROSS_JOIN),),
+        where=never,
+    )
+    node = SqlSelectStatementNode.create(
+        description="Outer",
+        select_columns=(SqlSelectColumn(_column("join_src", "listings"), "listings"),),
+        from_source=join,
+        from_source_alias="join_src",
+    )
+    sql = it_helpers.sql_client.sql_plan_renderer.render_sql_plan(
+        SqlPlan(SqlRewritingSubQueryReducer().optimize(node))
+    ).sql
+    rows = it_helpers.sql_client.query(sql).rows
+    if rows:
+        pytest.fail(f"Expected no rows, got {rows} from:\n{sql}")
+
+
+@pytest.mark.parametrize("where", ("1 = 1", "CAST({{ Dimension('booking__is_instant') }} AS VARCHAR) <> '\\'"))
+def test_date_range_and_filter_without_known_columns(it_helpers: IntegrationTestHelpers, where: str) -> None:
+    """Columns in some filters can't be replaced. The optimizer has to leave those as they are instead of failing."""
+    request = EhatQueryRequest.create(
+        metric_names=("booking_value",),
+        group_by_names=("metric_time__day",),
+        where_constraints=(where,),
+        time_constraint_start=datetime.datetime(2020, 1, 1),
+        time_constraint_end=datetime.datetime(2020, 1, 5),
+    )
+    sql = it_helpers.ehat_engine.explain(request).sql_statement.sql
+    # If an optimizer fails, the SQL comes from a lower level, which has these names.
+    if "subq_" in sql:
+        pytest.fail(f"Expected optimized SQL, got:\n{sql}")
