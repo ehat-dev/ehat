@@ -34,7 +34,8 @@ def _selects_one_time_range(where_sql: str) -> bool:
     conditions = [sqlglot.parse_one(where_sql)]
     while conditions:
         condition = conditions.pop()
-        operands = tuple(condition.iter_expressions())
+        # `iter_expressions()` returns tuples in SQLGlot 20.
+        operands = tuple(node for node in condition.find_all(sqlglot.exp.Expression) if node.parent is condition)
         if condition.key in ("and", "paren"):
             conditions.extend(operands)
         elif (
