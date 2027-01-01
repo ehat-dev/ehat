@@ -2743,31 +2743,20 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         )
 
         resolver = self._intermediate_column_resolver(output_instance_set)
-        # Can't include window function in a group by, so we use a subquery and apply group by in the outer query.
-        subquery_select_columns = output_instance_set.transform(
+        select_columns = output_instance_set.transform(
             SelectElementsTransform(exclude_specs=InstanceSpecSet(metric_specs=(metric_instance.spec,)))
         ).transform(CreateSelectColumnsForInstances(parent_data_set_alias, resolver)).get_columns() + (
             metric_select_column,
         )
-        subquery = SqlSelectStatementNode.create(
-            description="Window Function for Metric Re-aggregation",
-            select_columns=subquery_select_columns,
-            from_source=from_data_set.checked_sql_select_node,
-            from_source_alias=parent_data_set_alias,
-        )
-        subquery_alias = self._next_unique_table_alias()
-
-        outer_query_select_columns = output_instance_set.transform(
-            CreateSelectColumnsForInstances(subquery_alias, resolver)
-        ).get_columns()
         return SqlDataSet(
             instance_set=output_instance_set,
             sql_select_node=SqlSelectStatementNode.create(
-                description="Re-aggregate Metric via Group By",
-                select_columns=outer_query_select_columns,
-                from_source=subquery,
-                from_source_alias=subquery_alias,
-                group_bys=outer_query_select_columns,
+                description="Window Function for Metric Re-aggregation",
+                select_columns=select_columns,
+                from_source=from_data_set.checked_sql_select_node,
+                from_source_alias=parent_data_set_alias,
+                # Each row of a period has the same value.
+                distinct=True,
             ),
         )
 
