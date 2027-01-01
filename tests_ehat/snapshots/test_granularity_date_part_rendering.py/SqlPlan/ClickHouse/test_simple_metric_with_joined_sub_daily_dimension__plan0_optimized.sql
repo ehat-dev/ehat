@@ -2,33 +2,38 @@ test_name: test_simple_metric_with_joined_sub_daily_dimension
 test_filename: test_granularity_date_part_rendering.py
 sql_engine: ClickHouse
 ---
-SELECT
-  subq_46.user__bio_added_ts__minute AS listing__user__bio_added_ts__minute
-  , SUM(subq_39.__bookings) AS bookings
-FROM (
+WITH fct_bookings_rows AS (
   SELECT
     toStartOfDay(ds_partitioned) AS ds_partitioned__day
     , listing_id AS listing
     , 1 AS __bookings
-  FROM ***************************.fct_bookings bookings_source_src_28000
-) subq_39
-LEFT OUTER JOIN (
+  FROM ***************************.fct_bookings
+)
+
+, dim_listings_latest_with_dim_users AS (
   SELECT
-    toStartOfDay(users_ds_source_src_28000.ds_partitioned) AS user__ds_partitioned__day
-    , toStartOfMinute(users_ds_source_src_28000.bio_added_ts) AS user__bio_added_ts__minute
-    , listings_latest_src_28000.listing_id AS listing
-  FROM ***************************.dim_listings_latest listings_latest_src_28000
+    toStartOfDay(dim_users.ds_partitioned) AS user__ds_partitioned__day
+    , toStartOfMinute(dim_users.bio_added_ts) AS user__bio_added_ts__minute
+    , dim_listings_latest.listing_id AS listing
+  FROM ***************************.dim_listings_latest
   LEFT OUTER JOIN
-    ***************************.dim_users users_ds_source_src_28000
+    ***************************.dim_users
   ON
-    listings_latest_src_28000.user_id = users_ds_source_src_28000.user_id
-) subq_46
+    dim_listings_latest.user_id = dim_users.user_id
+)
+
+SELECT
+  dim_listings_latest_with_dim_users.user__bio_added_ts__minute AS listing__user__bio_added_ts__minute
+  , SUM(fct_bookings_rows.__bookings) AS bookings
+FROM fct_bookings_rows
+LEFT OUTER JOIN
+  dim_listings_latest_with_dim_users
 ON
   (
-    subq_39.listing = subq_46.listing
+    fct_bookings_rows.listing = dim_listings_latest_with_dim_users.listing
   ) AND (
-    subq_39.ds_partitioned__day = subq_46.user__ds_partitioned__day
+    fct_bookings_rows.ds_partitioned__day = dim_listings_latest_with_dim_users.user__ds_partitioned__day
   )
 GROUP BY
-  subq_46.user__bio_added_ts__minute
+  dim_listings_latest_with_dim_users.user__bio_added_ts__minute
 SETTINGS join_use_nulls = 1

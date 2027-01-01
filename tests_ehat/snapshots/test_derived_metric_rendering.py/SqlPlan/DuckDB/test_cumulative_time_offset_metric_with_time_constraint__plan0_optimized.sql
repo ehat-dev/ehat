@@ -2,65 +2,76 @@ test_name: test_cumulative_time_offset_metric_with_time_constraint
 test_filename: test_derived_metric_rendering.py
 sql_engine: DuckDB
 ---
--- Compute Metrics via Expressions
--- Write to DataTable
+WITH filtered_fct_bookings AS (
+  -- Read Elements From Semantic Model 'bookings_source'
+  -- Metric Time Dimension 'ds'
+  SELECT
+    DATE_TRUNC('day', ds) AS metric_time__day
+    , guest_id AS __bookers
+  FROM ***************************.fct_bookings
+  WHERE DATE_TRUNC('day', ds) BETWEEN '2019-12-15' AND '2020-01-02'
+)
+
+, filtered_mf_time_spine AS (
+  -- Read From Time Spine 'mf_time_spine'
+  SELECT
+    ds AS metric_time__day
+  FROM ***************************.mf_time_spine
+  WHERE ds BETWEEN '2019-12-19' AND '2020-01-02'
+)
+
+, filtered_mf_time_spine_2 AS (
+  -- Read From Time Spine 'mf_time_spine'
+  SELECT
+    ds AS metric_time__day
+  FROM ***************************.mf_time_spine
+  WHERE ds BETWEEN '2019-12-17' AND '2020-01-02'
+)
+
+, distinct_day AS (
+  SELECT
+    metric_time__day
+  FROM filtered_fct_bookings
+  GROUP BY
+    metric_time__day
+)
+
+, bookers_by_day AS (
+  -- Join Self Over Time Range
+  SELECT
+    filtered_mf_time_spine_2.metric_time__day AS metric_time__day
+    , COUNT(DISTINCT filtered_fct_bookings.__bookers) AS __bookers
+  FROM filtered_mf_time_spine_2
+  INNER JOIN
+    distinct_day
+  ON
+    (
+      distinct_day.metric_time__day <= filtered_mf_time_spine_2.metric_time__day
+    ) AND (
+      distinct_day.metric_time__day > filtered_mf_time_spine_2.metric_time__day - INTERVAL 2 day
+    )
+  INNER JOIN
+    filtered_fct_bookings
+  ON
+    distinct_day.metric_time__day = filtered_fct_bookings.metric_time__day
+  GROUP BY
+    filtered_mf_time_spine_2.metric_time__day
+)
+
+, every_2_days_bookers_2_days_ago_by_day AS (
+  -- Join to Time Spine Dataset
+  SELECT
+    filtered_mf_time_spine.metric_time__day AS metric_time__day
+    , bookers_by_day.__bookers AS every_2_days_bookers_2_days_ago
+  FROM filtered_mf_time_spine
+  INNER JOIN
+    bookers_by_day
+  ON
+    filtered_mf_time_spine.metric_time__day - INTERVAL 2 day = bookers_by_day.metric_time__day
+  WHERE filtered_mf_time_spine.metric_time__day BETWEEN '2019-12-19' AND '2020-01-02'
+)
+
 SELECT
   metric_time__day
   , every_2_days_bookers_2_days_ago AS every_2_days_bookers_2_days_ago
-FROM (
-  -- Join to Time Spine Dataset
-  -- Constrain Time Range to [2019-12-19T00:00:00, 2020-01-02T00:00:00]
-  -- Compute Metrics via Expressions
-  -- Compute Metrics via Expressions
-  SELECT
-    subq_36.metric_time__day AS metric_time__day
-    , subq_31.__bookers AS every_2_days_bookers_2_days_ago
-  FROM (
-    -- Read From Time Spine 'mf_time_spine'
-    -- Change Column Aliases
-    -- Select: ['metric_time__day']
-    -- Constrain Time Range to [2019-12-19T00:00:00, 2020-01-02T00:00:00]
-    -- Select: ['metric_time__day']
-    SELECT
-      ds AS metric_time__day
-    FROM ***************************.mf_time_spine time_spine_src_28006
-    WHERE ds BETWEEN '2019-12-19' AND '2020-01-02'
-  ) subq_36
-  INNER JOIN (
-    -- Join Self Over Time Range
-    -- Select: ['__bookers', 'metric_time__day']
-    -- Select: ['__bookers', 'metric_time__day']
-    -- Aggregate Inputs for Simple Metrics
-    SELECT
-      subq_26.metric_time__day AS metric_time__day
-      , COUNT(DISTINCT subq_25.__bookers) AS __bookers
-    FROM (
-      -- Read From Time Spine 'mf_time_spine'
-      SELECT
-        ds AS metric_time__day
-      FROM ***************************.mf_time_spine subq_27
-      WHERE ds BETWEEN '2019-12-17' AND '2020-01-02'
-    ) subq_26
-    INNER JOIN (
-      -- Read Elements From Semantic Model 'bookings_source'
-      -- Metric Time Dimension 'ds'
-      -- Constrain Time Range to [2019-12-15T00:00:00, 2020-01-02T00:00:00]
-      SELECT
-        DATE_TRUNC('day', ds) AS metric_time__day
-        , guest_id AS __bookers
-      FROM ***************************.fct_bookings bookings_source_src_28000
-      WHERE DATE_TRUNC('day', ds) BETWEEN '2019-12-15' AND '2020-01-02'
-    ) subq_25
-    ON
-      (
-        subq_25.metric_time__day <= subq_26.metric_time__day
-      ) AND (
-        subq_25.metric_time__day > subq_26.metric_time__day - INTERVAL 2 day
-      )
-    GROUP BY
-      subq_26.metric_time__day
-  ) subq_31
-  ON
-    subq_36.metric_time__day - INTERVAL 2 day = subq_31.metric_time__day
-  WHERE subq_36.metric_time__day BETWEEN '2019-12-19' AND '2020-01-02'
-) subq_40
+FROM every_2_days_bookers_2_days_ago_by_day

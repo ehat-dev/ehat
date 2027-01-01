@@ -4,12 +4,38 @@ docstring:
   Tests rendering a query for a cumulative all-time metric queried with non-default grain.
 sql_engine: DuckDB
 ---
--- Re-aggregate Metric via Group By
--- Write to DataTable
-SELECT
-  metric_time__week
-  , revenue_all_time
-FROM (
+WITH revenue_by_day_and_week AS (
+  -- Read Elements From Semantic Model 'revenue'
+  -- Metric Time Dimension 'ds'
+  SELECT
+    DATE_TRUNC('day', created_at) AS metric_time__day
+    , DATE_TRUNC('week', created_at) AS metric_time__week
+    , SUM(revenue) AS __revenue
+  FROM ***************************.fct_revenue
+  GROUP BY
+    DATE_TRUNC('day', created_at)
+    , DATE_TRUNC('week', created_at)
+)
+
+, revenue_all_time_by_day_and_week AS (
+  -- Join Self Over Time Range
+  SELECT
+    mf_time_spine.ds AS metric_time__day
+    , DATE_TRUNC('week', mf_time_spine.ds) AS metric_time__week
+    , SUM(revenue_by_day_and_week.__revenue) AS revenue_all_time
+  FROM ***************************.mf_time_spine
+  INNER JOIN
+    revenue_by_day_and_week
+  ON
+    (
+      revenue_by_day_and_week.metric_time__day <= mf_time_spine.ds
+    )
+  GROUP BY
+    mf_time_spine.ds
+    , DATE_TRUNC('week', mf_time_spine.ds)
+)
+
+, revenue_all_time_by_week AS (
   -- Window Function for Metric Re-aggregation
   SELECT
     metric_time__week
@@ -18,38 +44,13 @@ FROM (
       ORDER BY metric_time__day
       ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
     ) AS revenue_all_time
-  FROM (
-    -- Join Self Over Time Range
-    -- Select: ['__revenue', 'metric_time__week', 'metric_time__day']
-    -- Aggregate Inputs for Simple Metrics
-    -- Compute Metrics via Expressions
-    -- Compute Metrics via Expressions
-    SELECT
-      subq_17.ds AS metric_time__day
-      , DATE_TRUNC('week', subq_17.ds) AS metric_time__week
-      , SUM(subq_15.__revenue) AS revenue_all_time
-    FROM ***************************.mf_time_spine subq_17
-    INNER JOIN (
-      -- Read Elements From Semantic Model 'revenue'
-      -- Metric Time Dimension 'ds'
-      -- Select: ['__revenue', 'metric_time__week', 'metric_time__day']
-      -- Aggregate Inputs for Simple Metrics
-      SELECT
-        DATE_TRUNC('day', created_at) AS metric_time__day
-        , DATE_TRUNC('week', created_at) AS metric_time__week
-        , SUM(revenue) AS __revenue
-      FROM ***************************.fct_revenue revenue_src_28000
-      GROUP BY
-        DATE_TRUNC('day', created_at)
-        , DATE_TRUNC('week', created_at)
-    ) subq_15
-    ON
-      (subq_15.metric_time__day <= subq_17.ds)
-    GROUP BY
-      subq_17.ds
-      , DATE_TRUNC('week', subq_17.ds)
-  ) subq_22
-) subq_23
+  FROM revenue_all_time_by_day_and_week
+)
+
+SELECT
+  metric_time__week
+  , revenue_all_time
+FROM revenue_all_time_by_week
 GROUP BY
   metric_time__week
   , revenue_all_time

@@ -8,30 +8,35 @@ docstring:
   automatically adjust it should render a query similar to this one.
 sql_engine: ClickHouse
 ---
-SELECT
-  subq_19.metric_time__day AS metric_time__day
-  , SUM(subq_18.__revenue) AS trailing_2_months_revenue
-FROM (
+WITH filtered_mf_time_spine AS (
   SELECT
     ds AS metric_time__day
-  FROM ***************************.mf_time_spine subq_20
+  FROM ***************************.mf_time_spine
   WHERE ds BETWEEN '2020-01-01' AND '2020-01-01'
-) subq_19
-INNER JOIN (
+)
+
+, revenue_by_day AS (
   SELECT
     toStartOfDay(created_at) AS metric_time__day
     , SUM(revenue) AS __revenue
-  FROM ***************************.fct_revenue revenue_src_28000
+  FROM ***************************.fct_revenue
   WHERE toStartOfDay(created_at) BETWEEN '2019-11-01' AND '2020-01-01'
   GROUP BY
     toStartOfDay(created_at)
-) subq_18
+)
+
+SELECT
+  filtered_mf_time_spine.metric_time__day AS metric_time__day
+  , SUM(revenue_by_day.__revenue) AS trailing_2_months_revenue
+FROM filtered_mf_time_spine
+INNER JOIN
+  revenue_by_day
 ON
   (
-    subq_18.metric_time__day <= subq_19.metric_time__day
+    revenue_by_day.metric_time__day <= filtered_mf_time_spine.metric_time__day
   ) AND (
-    subq_18.metric_time__day > addMonths(subq_19.metric_time__day, -2)
+    revenue_by_day.metric_time__day > addMonths(filtered_mf_time_spine.metric_time__day, -2)
   )
 GROUP BY
-  subq_19.metric_time__day
+  filtered_mf_time_spine.metric_time__day
 SETTINGS join_use_nulls = 1

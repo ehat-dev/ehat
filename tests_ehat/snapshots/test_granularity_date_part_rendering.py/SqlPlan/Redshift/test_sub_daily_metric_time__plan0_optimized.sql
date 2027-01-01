@@ -4,11 +4,8 @@ sql_engine: Redshift
 ---
 -- Read From Time Spine 'mf_time_spine_millisecond'
 -- Metric Time Dimension 'ts'
--- Select: ['metric_time__millisecond']
--- Select: ['metric_time__millisecond']
--- Write to DataTable
 SELECT
   ts AS metric_time__millisecond
-FROM ***************************.mf_time_spine_millisecond time_spine_src_28002
+FROM ***************************.mf_time_spine_millisecond
 GROUP BY
   ts

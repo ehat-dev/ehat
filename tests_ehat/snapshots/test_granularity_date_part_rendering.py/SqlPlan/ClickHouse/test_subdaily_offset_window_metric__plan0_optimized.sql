@@ -2,28 +2,28 @@ test_name: test_subdaily_offset_window_metric
 test_filename: test_granularity_date_part_rendering.py
 sql_engine: ClickHouse
 ---
+WITH archived_users_by_hour AS (
+  SELECT
+    toStartOfHour(archived_at) AS metric_time__hour
+    , SUM(1) AS __archived_users
+  FROM ***************************.dim_users
+  GROUP BY
+    toStartOfHour(archived_at)
+)
+
+, archived_users_by_hour_2 AS (
+  SELECT
+    mf_time_spine_hour.ts AS metric_time__hour
+    , archived_users_by_hour.__archived_users AS archived_users
+  FROM ***************************.mf_time_spine_hour
+  INNER JOIN
+    archived_users_by_hour
+  ON
+    addHours(mf_time_spine_hour.ts, -1) = archived_users_by_hour.metric_time__hour
+)
+
 SELECT
   metric_time__hour
   , archived_users AS subdaily_offset_window_metric
-FROM (
-  SELECT
-    time_spine_src_28005.ts AS metric_time__hour
-    , subq_16.__archived_users AS archived_users
-  FROM ***************************.mf_time_spine_hour time_spine_src_28005
-  INNER JOIN (
-    SELECT
-      metric_time__hour
-      , SUM(__archived_users) AS __archived_users
-    FROM (
-      SELECT
-        toStartOfHour(archived_at) AS metric_time__hour
-        , 1 AS __archived_users
-      FROM ***************************.dim_users users_ds_source_src_28000
-    ) subq_15
-    GROUP BY
-      metric_time__hour
-  ) subq_16
-  ON
-    addHours(time_spine_src_28005.ts, -1) = subq_16.metric_time__hour
-) subq_22
+FROM archived_users_by_hour_2
 SETTINGS join_use_nulls = 1

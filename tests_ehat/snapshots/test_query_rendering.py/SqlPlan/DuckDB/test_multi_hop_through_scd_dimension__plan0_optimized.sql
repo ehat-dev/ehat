@@ -4,53 +4,50 @@ docstring:
   Tests conversion of a plan using a dimension that is reached through an SCD table.
 sql_engine: DuckDB
 ---
--- Join Standard Outputs
--- Select: ['__bookings', 'listing__user__home_state_latest', 'metric_time__day']
--- Select: ['__bookings', 'listing__user__home_state_latest', 'metric_time__day']
--- Aggregate Inputs for Simple Metrics
--- Compute Metrics via Expressions
--- Write to DataTable
-SELECT
-  subq_25.metric_time__day AS metric_time__day
-  , subq_30.user__home_state_latest AS listing__user__home_state_latest
-  , SUM(subq_25.__bookings) AS bookings
-FROM (
+WITH fct_bookings_rows AS (
   -- Read Elements From Semantic Model 'bookings_source'
   -- Metric Time Dimension 'ds'
   SELECT
     DATE_TRUNC('day', ds) AS metric_time__day
     , listing_id AS listing
     , 1 AS __bookings
-  FROM ***************************.fct_bookings bookings_source_src_26000
-) subq_25
-LEFT OUTER JOIN (
-  -- Join Standard Outputs
-  -- Select: ['user__home_state_latest', 'window_start__day', 'window_end__day', 'listing']
+  FROM ***************************.fct_bookings
+)
+
+, dim_listings_with_dim_users_latest AS (
   SELECT
-    listings_src_26000.active_from AS window_start__day
-    , listings_src_26000.active_to AS window_end__day
-    , listings_src_26000.listing_id AS listing
-    , users_latest_src_26000.home_state_latest AS user__home_state_latest
-  FROM ***************************.dim_listings listings_src_26000
+    dim_listings.active_from AS window_start__day
+    , dim_listings.active_to AS window_end__day
+    , dim_listings.listing_id AS listing
+    , dim_users_latest.home_state_latest AS user__home_state_latest
+  FROM ***************************.dim_listings
   LEFT OUTER JOIN
-    ***************************.dim_users_latest users_latest_src_26000
+    ***************************.dim_users_latest
   ON
-    listings_src_26000.user_id = users_latest_src_26000.user_id
-) subq_30
+    dim_listings.user_id = dim_users_latest.user_id
+)
+
+SELECT
+  fct_bookings_rows.metric_time__day AS metric_time__day
+  , dim_listings_with_dim_users_latest.user__home_state_latest AS listing__user__home_state_latest
+  , SUM(fct_bookings_rows.__bookings) AS bookings
+FROM fct_bookings_rows
+LEFT OUTER JOIN
+  dim_listings_with_dim_users_latest
 ON
   (
-    subq_25.listing = subq_30.listing
+    fct_bookings_rows.listing = dim_listings_with_dim_users_latest.listing
   ) AND (
     (
-      subq_25.metric_time__day >= subq_30.window_start__day
+      fct_bookings_rows.metric_time__day >= dim_listings_with_dim_users_latest.window_start__day
     ) AND (
       (
-        subq_25.metric_time__day < subq_30.window_end__day
+        fct_bookings_rows.metric_time__day < dim_listings_with_dim_users_latest.window_end__day
       ) OR (
-        subq_30.window_end__day IS NULL
+        dim_listings_with_dim_users_latest.window_end__day IS NULL
       )
     )
   )
 GROUP BY
-  subq_25.metric_time__day
-  , subq_30.user__home_state_latest
+  fct_bookings_rows.metric_time__day
+  , dim_listings_with_dim_users_latest.user__home_state_latest

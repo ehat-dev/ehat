@@ -4,7 +4,7 @@ sql_engine: ClickHouse
 ---
 SELECT
   toYear(ds) AS metric_time__extract_year
-FROM ***************************.mf_time_spine time_spine_src_28006
+FROM ***************************.mf_time_spine
 GROUP BY
   toYear(ds)
 SETTINGS join_use_nulls = 1

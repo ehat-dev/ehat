@@ -7,15 +7,15 @@ SELECT
   , booking_value * 0.05 / bookers AS booking_fees_per_booker
 FROM (
   SELECT
-    subq_16.alien_day AS booking__ds__alien_day
-    , SUM(bookings_source_src_28000.booking_value) AS booking_value
-    , COUNT(DISTINCT bookings_source_src_28000.guest_id) AS bookers
-  FROM ***************************.fct_bookings bookings_source_src_28000
+    mf_time_spine.alien_day AS booking__ds__alien_day
+    , SUM(fct_bookings.booking_value) AS booking_value
+    , COUNT(DISTINCT fct_bookings.guest_id) AS bookers
+  FROM ***************************.fct_bookings
   LEFT OUTER JOIN
-    ***************************.mf_time_spine subq_16
+    ***************************.mf_time_spine
   ON
-    toStartOfDay(bookings_source_src_28000.ds) = subq_16.ds
+    toStartOfDay(fct_bookings.ds) = mf_time_spine.ds
   GROUP BY
-    subq_16.alien_day
-) subq_21
+    mf_time_spine.alien_day
+) fct_bookings_by_alien_day
 SETTINGS join_use_nulls = 1

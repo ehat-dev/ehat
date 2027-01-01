@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import logging
-from typing import List, Optional, Sequence
+import re
+from typing import List, Optional, Sequence, Tuple
 
 import jinja2
 from ehat_semantics.errors.error_classes import RenderSqlTemplateException
@@ -16,11 +17,14 @@ from ehat_semantics.semantic_graph.attribute_resolution.group_by_item_set import
 from ehat_semantics.specs.column_assoc import ColumnAssociationResolver
 from ehat_semantics.specs.rendered_spec_tracker import RenderedSpecTracker
 from ehat_semantics.specs.where_filter.exists_match import ExistsMatch
-from ehat_semantics.specs.where_filter.where_filter_dimension import WhereFilterDimensionFactory
-from ehat_semantics.specs.where_filter.where_filter_entity import WhereFilterEntityFactory
-from ehat_semantics.specs.where_filter.where_filter_metric import WhereFilterMetricFactory
+from ehat_semantics.specs.where_filter.where_filter_dimension import WhereFilterDimension, WhereFilterDimensionFactory
+from ehat_semantics.specs.where_filter.where_filter_entity import WhereFilterEntity, WhereFilterEntityFactory
+from ehat_semantics.specs.where_filter.where_filter_metric import WhereFilterMetric, WhereFilterMetricFactory
 from ehat_semantics.specs.where_filter.where_filter_spec import WhereFilterSpec
-from ehat_semantics.specs.where_filter.where_filter_time_dimension import WhereFilterTimeDimensionFactory
+from ehat_semantics.specs.where_filter.where_filter_time_dimension import (
+    WhereFilterTimeDimension,
+    WhereFilterTimeDimensionFactory,
+)
 from ehat_semantics.sql.sql_bind_parameters import SqlBindParameterSet
 from jinja2.sandbox import SandboxedEnvironment
 
@@ -29,6 +33,37 @@ from ehat_semantic_interfaces.parsing.where_filter.exists_template import Exists
 from ehat_semantic_interfaces.protocols import WhereFilter, WhereFilterIntersection
 
 logger = logging.getLogger(__name__)
+
+# Put on both sides of a column name while rendering a filter to know where the names are. SQL can't contain it.
+_COLUMN_MARK = "\0"
+
+# Matches text in quotes, e.g. 'O''Brien', "O'Brien" or `a`. A doubled quote is matched as two adjacent texts.
+_QUOTED_TEXT_RE = re.compile(r"'[^']*'|\"[^\"]*\"|`[^`]*`")
+
+# Outside quotes, these start a comment or another kind of quoted text, or are a quote without an end.
+_UNCLEAR_SQL_RE = re.compile(r"--|/\*|[#$'\"`]")
+
+
+def _mark_column(value: object) -> object:
+    """Mark the output of `{{ Dimension('a') }}`, but not of e.g. `{{ Dimension('a') | upper }}`, which is a string."""
+    if type(value) in (WhereFilterDimension, WhereFilterTimeDimension, WhereFilterEntity, WhereFilterMetric):
+        return f"{_COLUMN_MARK}{value}{_COLUMN_MARK}"
+    return value
+
+
+def _split_at_columns(marked_sql: str) -> Tuple[str, ...]:
+    """See `WhereFilterSpec.where_sql_split_at_columns`."""
+    # Engines disagree on what a backslash or three quotes do, so the end of the quoted text isn't certain.
+    if _COLUMN_MARK not in marked_sql or any(text in marked_sql for text in ("\\", "'''", '"""')):
+        return ()
+    unquoted_sql = _QUOTED_TEXT_RE.sub("", marked_sql)
+    if unquoted_sql.count(_COLUMN_MARK) != marked_sql.count(_COLUMN_MARK) or _UNCLEAR_SQL_RE.search(unquoted_sql):
+        return ()
+    split_sql = tuple(marked_sql.split(_COLUMN_MARK))
+    # A reserved word that was changed, e.g. `{{ Entity('order') | upper }}`. See `mark_name_in_filter()`.
+    if any('(("' in text for text in split_sql[::2]):
+        return ()
+    return split_sql
 
 
 class WhereFilterSpecFactory:
@@ -106,8 +141,8 @@ class WhereFilterSpecFactory:
                 # the filters during query resolution. `SandboxedEnvironment` is used here (rather than a plain
                 # `jinja2.Template`) as defense in depth against SSTI, since `where_sql_template` is
                 # caller/model-controlled -- see GHSA-g857-633q-gjj8.
-                where_sql = (
-                    SandboxedEnvironment(undefined=jinja2.StrictUndefined)
+                marked_sql = (
+                    SandboxedEnvironment(undefined=jinja2.StrictUndefined, finalize=_mark_column)
                     .from_string(exists_template.render(tuple(match.column_name for match in exists_matches)))
                     .render(
                         {
@@ -127,6 +162,7 @@ class WhereFilterSpecFactory:
                     f"Error while rendering Jinja template:\n{where_filter.where_sql_template}"
                 ) from e
 
+            where_sql = marked_sql.replace(_COLUMN_MARK, "")
             # A blank filter, e.g. `ehat query --where ""`, has no condition to put after `WHERE`.
             if not where_sql.strip():
                 continue
@@ -137,6 +173,7 @@ class WhereFilterSpecFactory:
                     bind_parameters=SqlBindParameterSet(),
                     element_set=GroupByItemSet.create(*rendered_spec_tracker.rendered_specs),
                     exists_matches=tuple(dict.fromkeys(exists_matches)),
+                    where_sql_split_at_columns=_split_at_columns(marked_sql) if len(exists_matches) == 0 else (),
                 )
             )
 

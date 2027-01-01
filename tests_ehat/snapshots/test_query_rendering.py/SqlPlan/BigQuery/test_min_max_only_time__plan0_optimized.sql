@@ -5,17 +5,14 @@ docstring:
 sql_engine: BigQuery
 ---
 -- Calculate min and max
--- Write to DataTable
 SELECT
   MIN(booking__paid_at__day) AS booking__paid_at__day__min
   , MAX(booking__paid_at__day) AS booking__paid_at__day__max
 FROM (
   -- Read Elements From Semantic Model 'bookings_source'
-  -- Select: ['booking__paid_at__day']
-  -- Select: ['booking__paid_at__day']
   SELECT
     TIMESTAMP_TRUNC(paid_at, day) AS booking__paid_at__day
-  FROM ***************************.fct_bookings bookings_source_src_28000
+  FROM ***************************.fct_bookings
   GROUP BY
     booking__paid_at__day
-) subq_6
+) distinct_day
