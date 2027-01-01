@@ -241,34 +241,16 @@ FROM (
                 , subq_16.__buys_null_filled
                 , subq_16.__visits_fill_nulls_with_0_join_to_timespine
               FROM (
-                -- Dedupe the fanout with mf_internal_uuid in the conversion data set
-                SELECT DISTINCT
-                  FIRST_VALUE(subq_12.__visits_fill_nulls_with_0_join_to_timespine) OVER (
-                    PARTITION BY
-                      subq_15."user"
-                      , subq_15.metric_time__day
-                      , subq_15.mf_internal_uuid
-                    ORDER BY subq_12.metric_time__day DESC
-                    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                  ) AS __visits_fill_nulls_with_0_join_to_timespine
-                  , FIRST_VALUE(subq_12.metric_time__day) OVER (
-                    PARTITION BY
-                      subq_15."user"
-                      , subq_15.metric_time__day
-                      , subq_15.mf_internal_uuid
-                    ORDER BY subq_12.metric_time__day DESC
-                    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                  ) AS metric_time__day
-                  , FIRST_VALUE(subq_12."user") OVER (
-                    PARTITION BY
-                      subq_15."user"
-                      , subq_15.metric_time__day
-                      , subq_15.mf_internal_uuid
-                    ORDER BY subq_12.metric_time__day DESC
-                    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                  ) AS "user"
-                  , subq_15.mf_internal_uuid AS mf_internal_uuid
+                -- Number the base events of each conversion, starting with the latest one
+                SELECT
+                  subq_12.metric_time__day AS metric_time__day
+                  , subq_12."user" AS "user"
+                  , subq_12.__visits_fill_nulls_with_0_join_to_timespine AS __visits_fill_nulls_with_0_join_to_timespine
                   , subq_15.__buys_null_filled AS __buys_null_filled
+                  , ROW_NUMBER() OVER (
+                    PARTITION BY subq_15.mf_internal_uuid
+                    ORDER BY subq_12.metric_time__day DESC
+                  ) AS mf_internal_uuid__row_number
                 FROM (
                   -- Select: ['__visits_fill_nulls_with_0_join_to_timespine', 'metric_time__day', 'user']
                   SELECT
@@ -534,6 +516,7 @@ FROM (
                     )
                   )
               ) subq_16
+              WHERE subq_16.mf_internal_uuid__row_number = 1
             ) subq_17
           ) subq_18
         ) subq_19

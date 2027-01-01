@@ -71,6 +71,7 @@ Column names in the generated SQL are the same as in MetricFlow, including `mf_i
 - Write queries with several subqueries as a `WITH` list, with one step after the other
 - Write a filter that all metrics share once in the `WHERE`, instead of also in a `CASE` for each metric, and don't repeat a
   date range that the calendar already has
+- Find the latest event before each conversion with one `ROW_NUMBER` instead of a `FIRST_VALUE` for every column
 
 ### Fixed
 

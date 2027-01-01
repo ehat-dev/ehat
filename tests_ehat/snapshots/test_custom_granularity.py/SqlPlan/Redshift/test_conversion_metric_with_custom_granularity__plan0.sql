@@ -147,42 +147,17 @@ FROM (
               , subq_13.__buys
               , subq_13.__visits
             FROM (
-              -- Dedupe the fanout with mf_internal_uuid in the conversion data set
-              SELECT DISTINCT
-                FIRST_VALUE(subq_9.__visits) OVER (
-                  PARTITION BY
-                    subq_12."user"
-                    , subq_12.metric_time__day
-                    , subq_12.mf_internal_uuid
-                  ORDER BY subq_9.metric_time__day DESC
-                  ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                ) AS __visits
-                , FIRST_VALUE(subq_9.metric_time__alien_day) OVER (
-                  PARTITION BY
-                    subq_12."user"
-                    , subq_12.metric_time__day
-                    , subq_12.mf_internal_uuid
-                  ORDER BY subq_9.metric_time__day DESC
-                  ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                ) AS metric_time__alien_day
-                , FIRST_VALUE(subq_9.metric_time__day) OVER (
-                  PARTITION BY
-                    subq_12."user"
-                    , subq_12.metric_time__day
-                    , subq_12.mf_internal_uuid
-                  ORDER BY subq_9.metric_time__day DESC
-                  ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                ) AS metric_time__day
-                , FIRST_VALUE(subq_9."user") OVER (
-                  PARTITION BY
-                    subq_12."user"
-                    , subq_12.metric_time__day
-                    , subq_12.mf_internal_uuid
-                  ORDER BY subq_9.metric_time__day DESC
-                  ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
-                ) AS "user"
-                , subq_12.mf_internal_uuid AS mf_internal_uuid
+              -- Number the base events of each conversion, starting with the latest one
+              SELECT
+                subq_9.metric_time__alien_day AS metric_time__alien_day
+                , subq_9.metric_time__day AS metric_time__day
+                , subq_9."user" AS "user"
+                , subq_9.__visits AS __visits
                 , subq_12.__buys AS __buys
+                , ROW_NUMBER() OVER (
+                  PARTITION BY subq_12.mf_internal_uuid
+                  ORDER BY subq_9.metric_time__day DESC
+                ) AS mf_internal_uuid__row_number
               FROM (
                 -- Select: ['__visits', 'metric_time__day', 'metric_time__alien_day', 'user']
                 SELECT
@@ -340,7 +315,7 @@ FROM (
                   , subq_11.__buys_null_filled
                   , subq_11.__buys
                   , subq_11.__buys_fill_nulls_with_0
-                  , CONCAT(CAST(RANDOM()*100000000 AS INT)::VARCHAR,CAST(RANDOM()*100000000 AS INT)::VARCHAR) AS mf_internal_uuid
+                  , CAST(RANDOM()*100000000 AS INT)::VARCHAR || '-' || CAST(RANDOM()*100000000 AS INT)::VARCHAR || '-' || CAST(RANDOM()*100000000 AS INT)::VARCHAR AS mf_internal_uuid
                 FROM (
                   -- Metric Time Dimension 'ds'
                   SELECT
@@ -456,6 +431,7 @@ FROM (
                   )
                 )
             ) subq_13
+            WHERE subq_13.mf_internal_uuid__row_number = 1
           ) subq_14
         ) subq_15
       ) subq_16

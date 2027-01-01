@@ -8,10 +8,10 @@ docstring:
         <!-- description = 'Write to DataTable' -->
         <!-- node_id = NodeId(id_str='ss_219') -->
         <!-- col0 =                                                                                                  -->
-        <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_210), column_alias='visit__referrer_id') -->
+        <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_195), column_alias='visit__referrer_id') -->
         <!-- col1 =                                                 -->
         <!--   SqlSelectColumn(                                     -->
-        <!--     expr=SqlColumnReferenceExpression(node_id=cr_209), -->
+        <!--     expr=SqlColumnReferenceExpression(node_id=cr_194), -->
         <!--     column_alias='visit_buy_conversion_rate',          -->
         <!--   )                                                    -->
         <!-- from_source = SqlSelectStatementNode(node_id=ss_218) -->
@@ -21,7 +21,7 @@ docstring:
             <!-- description = 'Compute Metrics via Expressions' -->
             <!-- node_id = NodeId(id_str='ss_218') -->
             <!-- col0 =                                                                                                  -->
-            <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_206), column_alias='visit__referrer_id') -->
+            <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_191), column_alias='visit__referrer_id') -->
             <!-- col1 =                                                -->
             <!--   SqlSelectColumn(                                    -->
             <!--     expr=SqlRatioComputationExpression(node_id=rc_0), -->
@@ -54,7 +54,7 @@ docstring:
                 <!--     right_source=SqlSelectStatementNode(node_id=ss_216), -->
                 <!--     right_source_alias='subq_15',                        -->
                 <!--     join_type=FULL_OUTER,                                -->
-                <!--     on_condition=SqlComparisonExpression(node_id=cmp_2), -->
+                <!--     on_condition=SqlComparisonExpression(node_id=cmp_3), -->
                 <!--   )                                                      -->
                 <!-- group_by0 =                                                                    -->
                 <!--   SqlSelectColumn(                                                             -->
@@ -495,7 +495,7 @@ docstring:
                     <!-- node_id = NodeId(id_str='ss_216') -->
                     <!-- col0 =                                                 -->
                     <!--   SqlSelectColumn(                                     -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_197), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_182), -->
                     <!--     column_alias='visit__referrer_id',                 -->
                     <!--   )                                                    -->
                     <!-- col1 =                                                                    -->
@@ -506,7 +506,7 @@ docstring:
                     <!-- from_source = SqlSelectStatementNode(node_id=ss_215) -->
                     <!-- group_by0 =                                            -->
                     <!--   SqlSelectColumn(                                     -->
-                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_198), -->
+                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_183), -->
                     <!--     column_alias='visit__referrer_id',                 -->
                     <!--   )                                                    -->
                     <!-- where = None -->
@@ -516,11 +516,11 @@ docstring:
                         <!-- node_id = NodeId(id_str='ss_215') -->
                         <!-- col0 =                                                 -->
                         <!--   SqlSelectColumn(                                     -->
-                        <!--     expr=SqlColumnReferenceExpression(node_id=cr_196), -->
+                        <!--     expr=SqlColumnReferenceExpression(node_id=cr_181), -->
                         <!--     column_alias='visit__referrer_id',                 -->
                         <!--   )                                                    -->
                         <!-- col1 =                                                                                      -->
-                        <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_195), column_alias='__buys') -->
+                        <!--   SqlSelectColumn(expr=SqlColumnReferenceExpression(node_id=cr_180), column_alias='__buys') -->
                         <!-- from_source = SqlSelectStatementNode(node_id=ss_214) -->
                         <!-- where = None -->
                         <!-- distinct = False -->
@@ -529,12 +529,12 @@ docstring:
                             <!-- node_id = NodeId(id_str='ss_214') -->
                             <!-- col0 =                                                 -->
                             <!--   SqlSelectColumn(                                     -->
-                            <!--     expr=SqlColumnReferenceExpression(node_id=cr_194), -->
+                            <!--     expr=SqlColumnReferenceExpression(node_id=cr_179), -->
                             <!--     column_alias='visit__referrer_id',                 -->
                             <!--   )                                                    -->
                             <!-- col1 =                                                 -->
                             <!--   SqlSelectColumn(                                     -->
-                            <!--     expr=SqlColumnReferenceExpression(node_id=cr_193), -->
+                            <!--     expr=SqlColumnReferenceExpression(node_id=cr_178), -->
                             <!--     column_alias='__buys',                             -->
                             <!--   )                                                    -->
                             <!-- from_source = SqlSelectStatementNode(node_id=ss_213) -->
@@ -545,66 +545,66 @@ docstring:
                                 <!-- node_id = NodeId(id_str='ss_213') -->
                                 <!-- col0 =                                                 -->
                                 <!--   SqlSelectColumn(                                     -->
-                                <!--     expr=SqlColumnReferenceExpression(node_id=cr_191), -->
+                                <!--     expr=SqlColumnReferenceExpression(node_id=cr_175), -->
                                 <!--     column_alias='metric_time__day',                   -->
                                 <!--   )                                                    -->
                                 <!-- col1 =                                                 -->
                                 <!--   SqlSelectColumn(                                     -->
-                                <!--     expr=SqlColumnReferenceExpression(node_id=cr_192), -->
+                                <!--     expr=SqlColumnReferenceExpression(node_id=cr_176), -->
                                 <!--     column_alias='user',                               -->
                                 <!--   )                                                    -->
                                 <!-- col2 =                                                 -->
                                 <!--   SqlSelectColumn(                                     -->
-                                <!--     expr=SqlColumnReferenceExpression(node_id=cr_190), -->
+                                <!--     expr=SqlColumnReferenceExpression(node_id=cr_174), -->
                                 <!--     column_alias='visit__referrer_id',                 -->
                                 <!--   )                                                    -->
                                 <!-- col3 =                                                 -->
                                 <!--   SqlSelectColumn(                                     -->
-                                <!--     expr=SqlColumnReferenceExpression(node_id=cr_188), -->
+                                <!--     expr=SqlColumnReferenceExpression(node_id=cr_172), -->
                                 <!--     column_alias='__buys',                             -->
                                 <!--   )                                                    -->
                                 <!-- col4 =                                                 -->
                                 <!--   SqlSelectColumn(                                     -->
-                                <!--     expr=SqlColumnReferenceExpression(node_id=cr_189), -->
+                                <!--     expr=SqlColumnReferenceExpression(node_id=cr_173), -->
                                 <!--     column_alias='__visits',                           -->
                                 <!--   )                                                    -->
                                 <!-- from_source = SqlSelectStatementNode(node_id=ss_212) -->
-                                <!-- where = None -->
+                                <!-- where = SqlComparisonExpression(node_id=cmp_2) -->
                                 <!-- distinct = False -->
                                 <SqlSelectStatementNode>
-                                    <!-- description =                                                          -->
-                                    <!--   'Dedupe the fanout with mf_internal_uuid in the conversion data set' -->
+                                    <!-- description =                                                               -->
+                                    <!--   'Number the base events of each conversion, starting with the latest one' -->
                                     <!-- node_id = NodeId(id_str='ss_212') -->
-                                    <!-- col0 =                                                                          -->
-                                    <!--   SqlSelectColumn(                                                              -->
-                                    <!--     expr=SqlWindowFunctionExpression(node_id=wfnc_0, sql_function=FIRST_VALUE), -->
-                                    <!--     column_alias='__visits',                                                    -->
-                                    <!--   )                                                                             -->
-                                    <!-- col1 =                                                                          -->
-                                    <!--   SqlSelectColumn(                                                              -->
-                                    <!--     expr=SqlWindowFunctionExpression(node_id=wfnc_1, sql_function=FIRST_VALUE), -->
-                                    <!--     column_alias='visit__referrer_id',                                          -->
-                                    <!--   )                                                                             -->
-                                    <!-- col2 =                                                                          -->
-                                    <!--   SqlSelectColumn(                                                              -->
-                                    <!--     expr=SqlWindowFunctionExpression(node_id=wfnc_2, sql_function=FIRST_VALUE), -->
-                                    <!--     column_alias='metric_time__day',                                            -->
-                                    <!--   )                                                                             -->
-                                    <!-- col3 =                                                                          -->
-                                    <!--   SqlSelectColumn(                                                              -->
-                                    <!--     expr=SqlWindowFunctionExpression(node_id=wfnc_3, sql_function=FIRST_VALUE), -->
-                                    <!--     column_alias='user',                                                        -->
-                                    <!--   )                                                                             -->
+                                    <!-- col0 =                                                 -->
+                                    <!--   SqlSelectColumn(                                     -->
+                                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_169), -->
+                                    <!--     column_alias='metric_time__day',                   -->
+                                    <!--   )                                                    -->
+                                    <!-- col1 =                                                 -->
+                                    <!--   SqlSelectColumn(                                     -->
+                                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_170), -->
+                                    <!--     column_alias='user',                               -->
+                                    <!--   )                                                    -->
+                                    <!-- col2 =                                                 -->
+                                    <!--   SqlSelectColumn(                                     -->
+                                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_168), -->
+                                    <!--     column_alias='visit__referrer_id',                 -->
+                                    <!--   )                                                    -->
+                                    <!-- col3 =                                                 -->
+                                    <!--   SqlSelectColumn(                                     -->
+                                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_167), -->
+                                    <!--     column_alias='__visits',                           -->
+                                    <!--   )                                                    -->
                                     <!-- col4 =                                                 -->
                                     <!--   SqlSelectColumn(                                     -->
-                                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_186), -->
-                                    <!--     column_alias='mf_internal_uuid',                   -->
-                                    <!--   )                                                    -->
-                                    <!-- col5 =                                                 -->
-                                    <!--   SqlSelectColumn(                                     -->
-                                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_187), -->
+                                    <!--     expr=SqlColumnReferenceExpression(node_id=cr_171), -->
                                     <!--     column_alias='__buys',                             -->
                                     <!--   )                                                    -->
+                                    <!-- col5 =                                                                         -->
+                                    <!--   SqlSelectColumn(                                                             -->
+                                    <!--     expr=SqlWindowFunctionExpression(node_id=wfnc_0, sql_function=ROW_NUMBER), -->
+                                    <!--     column_alias='mf_internal_uuid__row_number',                               -->
+                                    <!--   )                                                                            -->
                                     <!-- from_source = SqlSelectStatementNode(node_id=ss_208) -->
                                     <!-- join_0 =                                                 -->
                                     <!--   SqlJoinDescription(                                    -->
@@ -614,7 +614,7 @@ docstring:
                                     <!--     on_condition=SqlLogicalExpression(node_id=lo_1),     -->
                                     <!--   )                                                      -->
                                     <!-- where = None -->
-                                    <!-- distinct = True -->
+                                    <!-- distinct = False -->
                                     <SqlSelectStatementNode>
                                         <!-- description =                                                              -->
                                         <!--   "Select: ['__visits', 'visit__referrer_id', 'metric_time__day', 'user']" -->
