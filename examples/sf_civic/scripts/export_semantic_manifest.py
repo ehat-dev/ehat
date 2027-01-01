@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Write the semantic manifest that ehat's tests use, from the one that `dbt parse` generates.
 
-Drops empty fields and the database name, so the file is small and doesn't depend on a warehouse. With `--check`, fails if
-the file in the repository is out of date instead of writing it.
+Adds the join paths in `default_paths.yml`, which dbt doesn't know. Drops empty fields and the database name, so the file is
+small and doesn't depend on a warehouse. With `--check`, fails if the file in the repository is out of date instead of
+writing it.
 """
 
 from __future__ import annotations
@@ -13,8 +14,11 @@ from pathlib import Path
 import sys
 from typing import Any
 
+import yaml
+
 EXAMPLE_DIR = Path(__file__).resolve().parent.parent
 DBT_MANIFEST = EXAMPLE_DIR / "dbt_project" / "target" / "semantic_manifest.json"
+DEFAULT_PATHS = EXAMPLE_DIR / "default_paths.yml"
 TEST_MANIFEST = EXAMPLE_DIR.parent.parent / "tests_ehat" / "sf_civic" / "semantic_manifest.json"
 
 
@@ -26,6 +30,20 @@ def without_empty_fields(value: Any) -> Any:
     if isinstance(value, list):
         return [without_empty_fields(item) for item in value]
     return value
+
+
+def add_default_paths(manifest: dict[str, Any], decisions: dict[str, Any]) -> None:
+    """Add the fields for join paths to semantic models, their entities and metrics. Fails for a name that doesn't exist."""
+    semantic_models = {semantic_model["name"]: semantic_model for semantic_model in manifest["semantic_models"]}
+    for model_name, fields in decisions.get("semantic_models", {}).items():
+        semantic_model = semantic_models[model_name]
+        semantic_model["no_default_path_to"] = fields.get("no_default_path_to", [])
+        entities = {entity["name"]: entity for entity in semantic_model["entities"]}
+        for entity_name, targets in fields.get("default_path_to", {}).items():
+            entities[entity_name]["default_path_to"] = targets
+    metrics = {metric["name"]: metric for metric in manifest["metrics"]}
+    for metric_name, default_paths in decisions.get("metrics", {}).items():
+        metrics[metric_name]["default_paths"] = default_paths
 
 
 def render(manifest: dict[str, Any]) -> str:
@@ -55,7 +73,9 @@ def main() -> None:
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
 
-    rendered = render(json.loads(args.dbt_manifest.read_text()))
+    manifest = json.loads(args.dbt_manifest.read_text())
+    add_default_paths(manifest, yaml.safe_load(DEFAULT_PATHS.read_text()))
+    rendered = render(manifest)
     if not args.check:
         TEST_MANIFEST.write_text(rendered)
     elif not TEST_MANIFEST.exists() or TEST_MANIFEST.read_text() != rendered:

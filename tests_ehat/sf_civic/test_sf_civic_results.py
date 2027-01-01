@@ -6,7 +6,7 @@ from typing import Any, Optional, Tuple
 
 import pytest
 import yaml
-from ehat_semantics.errors.error_classes import UnsupportedEngineFeatureError
+from ehat_semantics.errors.error_classes import InvalidQueryException, UnsupportedEngineFeatureError
 
 from ehat.data_table.ehat_table import EhatDataTable
 from ehat.engine.ehat_engine import EhatEngine, EhatQueryRequest
@@ -88,3 +88,27 @@ def test_result(
         actual_table=actual,
         ignore_order=not case.rows_are_ordered,
     )
+
+
+def test_other_join_paths(sf_civic_engine: EhatEngine) -> None:
+    """The result says which path each metric used for a short name. Trips into the city have the station they end at."""
+    metric_names = ("bart_selected_pair_sf_to_outside_trips", "bart_selected_pair_outside_to_sf_trips")
+    result = sf_civic_engine.explain(
+        EhatQueryRequest.create(metric_names=metric_names, group_by_names=("neighborhood",))
+    )
+    assert {item.metric_names: item.full_name for item in result.other_paths} == {
+        metric_names[:1]: "origin_station__geo__neighborhood",
+        metric_names[1:]: "destination_station__geo__neighborhood",
+    }
+    for item in result.other_paths:
+        assert "geo__neighborhood" in item.other_full_names
+
+
+def test_name_without_default_join_path(sf_civic_engine: EhatEngine) -> None:
+    """All trips have two stations, so the error for `neighborhood` has the names to choose from, and those work."""
+    metric_names = ("bart_selected_pair_trips",)
+    with pytest.raises(InvalidQueryException) as exception_info:
+        sf_civic_engine.explain(EhatQueryRequest.create(metric_names=metric_names, group_by_names=("neighborhood",)))
+    for name in ("origin_station__geo__neighborhood", "destination_station__geo__neighborhood"):
+        assert name in str(exception_info.value)
+        sf_civic_engine.explain(EhatQueryRequest.create(metric_names=metric_names, group_by_names=(name,)))

@@ -86,6 +86,22 @@
   rows:
     - [2026-01-30 08:00:00, 2]
 
+- name: default_join_path
+  cause: v2_refuses
+  about: "v2 has no default join paths, so a query needs the full name."
+
+- name: default_join_path_filter
+  cause: v2_refuses
+  about: "As in default_join_path."
+
+- name: default_join_path_of_each_metric
+  cause: converter
+  about: "The converter leaves out a saved query that groups by the short name."
+
+- name: default_join_path_of_each_metric_filter
+  cause: v2_refuses
+  about: "As in default_join_path."
+
 - name: start_of_month
   cause: v2_refuses
   about: "v2 wants every dimension in the metric's window in the query's grouping."

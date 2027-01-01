@@ -1,0 +1,38 @@
+# BART trips between two stations. `geo_id` is the place of the origin, or of the destination if the origin is outside San
+# Francisco.
+table_snapshot:
+  table_name: fct_bart_od_hourly
+  column_definitions:
+    - name: od_hour_id
+      type: STRING
+    - name: exit_date
+      type: TIME
+    - name: exit_hour
+      type: INT
+    - name: service_date
+      type: TIME
+    - name: day_type
+      type: STRING
+    - name: time_period
+      type: STRING
+    - name: origin_station
+      type: STRING
+    - name: destination_station
+      type: STRING
+    - name: sf_flow
+      type: STRING
+    - name: downtown_direction
+      type: STRING
+    - name: is_sfo_airport_trip
+      type: INT
+    - name: geo_id
+      type: STRING
+    - name: tenant_id
+      type: STRING
+    - name: trip_count
+      type: INT
+  rows:
+    - ["od_1", "2026-01-30", "8", "2026-01-30", "weekday", "am_peak", "16TH", "SFIA", "sf_to_outside", "other", "1", "geo_mission", "tenant_south", "10"]
+    - ["od_2", "2026-01-30", "17", "2026-01-30", "weekday", "pm_peak", "GLEN", "SFIA", "sf_to_outside", "other", "1", "geo_castro", "tenant_central", "5"]
+    - ["od_3", "2026-01-31", "10", "2026-01-31", "saturday", "off_peak", "SFIA", "GLEN", "outside_to_sf", "other", "1", "geo_castro", "tenant_central", "3"]
+    - ["od_4", "2026-02-01", "12", "2026-02-01", "sunday", "off_peak", "16TH", "GLEN", "within_sf", "other", "0", "geo_mission", "tenant_south", "7"]

@@ -1,0 +1,139 @@
+# Which joins a short name such as `supervisor_district` uses when there are several ways to get there. See the section on
+# join paths in ehat's README. dbt doesn't know these fields, so `scripts/export_semantic_manifest.py` adds them.
+#
+# - Most records have their own location, `geo`. So "the district" is where the record is, not the district of its parcel,
+#   permit or nearest intersection, which can differ. Use the full name for those, e.g. `parcel__supervisor_district`.
+# - State and federal districts are drawn from voting precincts, so a place gets them from its voting precinct.
+# - There is no default if each answer is a different question, e.g. the district where a BART trip started or ended.
+
+semantic_models:
+  affordable_pipeline:
+    default_path_to:
+      geo:
+        [
+          assembly_district, block, board_of_equalization_district, congressional_district, election_precinct,
+          neighborhood, precinct, state_senate_district, supervisor_district
+        ]
+  bart_od_trips:
+    no_default_path_to: [block, election_precinct, neighborhood, precinct, supervisor_district]
+  bart_od_trips_hourly:
+    no_default_path_to: [block, election_precinct, neighborhood, precinct, supervisor_district]
+  bart_station_ridership:
+    default_path_to:
+      geo: [block, election_precinct, neighborhood, precinct, supervisor_district]
+  bart_station_ridership_hourly:
+    default_path_to:
+      geo: [block, election_precinct, neighborhood, precinct, supervisor_district]
+  building_permits:
+    default_path_to:
+      geo:
+        [
+          assembly_district, block, board_of_equalization_district, congressional_district, election_precinct,
+          neighborhood, precinct, state_senate_district, supervisor_district
+        ]
+  dbi_complaints:
+    default_path_to:
+      geo:
+        [
+          assembly_district, block, board_of_equalization_district, congressional_district, election_precinct,
+          neighborhood, precinct, state_senate_district, supervisor_district
+        ]
+  dbi_inspection_lines:
+    default_path_to:
+      geo:
+        [
+          assembly_district, block, board_of_equalization_district, congressional_district, election_precinct,
+          neighborhood, precinct, state_senate_district, supervisor_district
+        ]
+  dbi_violations:
+    default_path_to:
+      geo:
+        [
+          assembly_district, block, board_of_equalization_district, congressional_district, election_precinct,
+          neighborhood, precinct, state_senate_district, supervisor_district
+        ]
+  development_pipeline:
+    default_path_to:
+      geo:
+        [
+          assembly_district, block, board_of_equalization_district, congressional_district, election_precinct,
+          neighborhood, precinct, state_senate_district, supervisor_district
+        ]
+  geo_hierarchy:
+    default_path_to:
+      election_precinct:
+        [
+          assembly_district, board_of_equalization_district, congressional_district, state_senate_district
+        ]
+    no_default_path_to: [city_department]
+  housing_production:
+    default_path_to:
+      geo:
+        [
+          assembly_district, block, board_of_equalization_district, congressional_district, election_precinct,
+          neighborhood, precinct, state_senate_district, supervisor_district
+        ]
+      permit: [city_department]
+  parcels:
+    default_path_to:
+      election_precinct:
+        [
+          assembly_district, board_of_equalization_district, congressional_district, state_senate_district
+        ]
+      geo: [precinct]
+    no_default_path_to: [city_department]
+  parking_transactions:
+    default_path_to:
+      geo: [block, election_precinct, neighborhood, precinct, supervisor_district]
+  permit_filings_cov_ext:
+    default_path_to:
+      geo:
+        [
+          assembly_district, block, board_of_equalization_district, congressional_district, election_precinct,
+          neighborhood, precinct, state_senate_district, supervisor_district
+        ]
+  permit_inspection_funnel:
+    default_path_to:
+      geo:
+        [
+          assembly_district, block, board_of_equalization_district, congressional_district, election_precinct,
+          neighborhood, precinct, state_senate_district, supervisor_district
+        ]
+  permit_issuance_events:
+    default_path_to:
+      permit: [block, election_precinct, geo, neighborhood, precinct, supervisor_district]
+  permit_issuances_cov_ext:
+    default_path_to:
+      geo:
+        [
+          assembly_district, block, board_of_equalization_district, congressional_district, election_precinct,
+          neighborhood, precinct, state_senate_district, supervisor_district
+        ]
+  property_tax_rolls:
+    default_path_to:
+      geo:
+        [
+          assembly_district, block, board_of_equalization_district, congressional_district, election_precinct,
+          neighborhood, precinct, state_senate_district, supervisor_district
+        ]
+  sfpd_incidents:
+    default_path_to:
+      geo: [neighborhood, precinct, supervisor_district]
+  traffic_crashes:
+    default_path_to:
+      geo: [neighborhood, precinct, supervisor_district]
+
+metrics:
+  # These have one side in San Francisco, so that's the district.
+  bart_selected_pair_outside_to_sf_trips:
+    block: destination_station
+    election_precinct: destination_station
+    neighborhood: destination_station
+    precinct: destination_station
+    supervisor_district: destination_station
+  bart_selected_pair_sf_to_outside_trips:
+    block: origin_station
+    election_precinct: origin_station
+    neighborhood: origin_station
+    precinct: origin_station
+    supervisor_district: origin_station

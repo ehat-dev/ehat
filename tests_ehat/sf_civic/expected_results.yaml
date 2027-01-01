@@ -51,6 +51,45 @@
     - ["Castro", 1]
     - ["Mission", 1]
 
+- name: default_join_path
+  about: "The short name means the neighborhood of the place, and not the one of the intersection."
+  metrics: [traffic_crashes]
+  group_by: [neighborhood__neighborhood_name]
+  columns: [neighborhood__neighborhood_name, traffic_crashes]
+  rows:
+    - ["Castro", 1]
+    - ["Mission", 2]
+    - [null, 2]
+
+- name: default_join_path_filter
+  about: "No crash has a place in Marina, but two have an intersection there."
+  metrics: [traffic_crashes]
+  group_by: [intersection__neighborhood__neighborhood_name]
+  where:
+    - "{{ Dimension('neighborhood__neighborhood_name') }} = 'Mission'"
+  columns: [intersection__neighborhood__neighborhood_name, traffic_crashes]
+  rows:
+    - ["Marina", 1]
+    - ["Mission", 1]
+
+- name: default_join_path_of_each_metric
+  about: "The neighborhood where trips out of the city start, and where trips into the city end."
+  metrics: [bart_selected_pair_sf_to_outside_trips, bart_selected_pair_outside_to_sf_trips]
+  group_by: [neighborhood]
+  columns: [neighborhood, bart_selected_pair_sf_to_outside_trips, bart_selected_pair_outside_to_sf_trips]
+  rows:
+    - ["castro", 5, 3]
+    - ["mission", 10, null]
+    - [null, null, null]
+
+- name: default_join_path_of_each_metric_filter
+  metrics: [bart_selected_pair_sf_to_outside_trips, bart_selected_pair_outside_to_sf_trips]
+  where:
+    - "{{ Entity('neighborhood') }} = 'castro'"
+  columns: [bart_selected_pair_sf_to_outside_trips, bart_selected_pair_outside_to_sf_trips]
+  rows:
+    - [5, 3]
+
 - name: history_table_join
   about: "The risk tier on the day of the event. The change day belongs to the new tier."
   metrics: [edge_event_count, edge_amount_usd_total]

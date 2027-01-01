@@ -8,6 +8,7 @@ from ehat_semantics.errors.error_classes import UnsupportedEngineFeatureError
 from ehat_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 from sqlalchemy import create_engine
 
+from ehat.compiler import EhatCompiler
 from ehat.engine.ehat_engine import EhatEngine, EhatQueryRequest
 from ehat.protocols.sql_client import SqlEngine
 from ehat.sql.render.big_query import BigQuerySqlPlanRenderer
@@ -20,7 +21,7 @@ from ehat.sql.render.snowflake import SnowflakeSqlPlanRenderer
 from ehat.sql.render.sql_plan_renderer import SqlPlanRenderer
 from ehat_semantic_interfaces.implementations.semantic_manifest import PydanticSemanticManifest
 from tests_ehat.fixtures.sql_clients.sqlalchemy_client import SqlAlchemyBasedSqlClient
-from tests_ehat.sf_civic.conftest import refused_metrics
+from tests_ehat.sf_civic.conftest import SF_CIVIC_DIRECTORY, refused_metrics
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +34,14 @@ _RENDERERS: Mapping[SqlEngine, SqlPlanRenderer] = {
     SqlEngine.REDSHIFT: RedshiftSqlPlanRenderer(),
     SqlEngine.SNOWFLAKE: SnowflakeSqlPlanRenderer(),
 }
+
+
+@pytest.mark.duckdb_only
+def test_definitions_are_valid() -> None:
+    """For example, each name with several join paths has a decision in `examples/sf_civic/default_paths.yml`."""
+    manifest_json = (SF_CIVIC_DIRECTORY / "semantic_manifest.json").read_text()
+    result = EhatCompiler.from_manifest_json(manifest_json, SqlEngine.DUCKDB).validate()
+    assert [issue.message for issue in result.issues if issue.level == "ERROR"] == []
 
 
 @pytest.mark.parametrize("sql_engine", tuple(SqlEngine), ids=lambda sql_engine: sql_engine.value)
