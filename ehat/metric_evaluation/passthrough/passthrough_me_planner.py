@@ -572,7 +572,10 @@ class PassThroughMetricEvaluationPlanner(MetricEvaluationPlanner):
                 fulfilled_query_elements,
             ) in find_best_query_set_result.input_query_node_to_fulfilled_query_elements.items():
                 for input_metric_spec in input_query_node.output_metric_specs:
-                    if input_metric_spec in passthrough_metric_specs:
+                    # Several inputs can have the same metric. One of them is enough.
+                    if input_metric_spec in passthrough_metric_specs.difference(
+                        passthrough_metric_specs_with_edge_added
+                    ):
                         edges.add(
                             MetricQueryDependencyEdge.create(
                                 target_node=derived_metrics_node,
