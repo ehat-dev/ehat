@@ -100,6 +100,14 @@ def compile_cases() -> dict[str, dict[str, str]]:
         alias = item["node_relation"]["alias"]
         item["node_relation"] = {"alias": alias, "schema_name": SCHEMA, "relation_name": f"{SCHEMA}.{alias}"}
 
+    # MetricFlow v2 drops a model with a dimension such as `EXISTS(permit__dbi_inspection_lines)`.
+    for semantic_model in manifest["semantic_models"]:
+        semantic_model["dimensions"] = [
+            dimension
+            for dimension in semantic_model.get("dimensions", ())
+            if not (dimension.get("expr") or "").startswith("EXISTS(")
+        ]
+
     saved_queries = {query["name"]: query for query in manifest["saved_queries"]}
     # A saved query has no way to ask for only the first and last value.
     convertible_cases = [case for case in cases if not case.get("min_max_only")]

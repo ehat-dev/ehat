@@ -44,6 +44,33 @@
   "distinct_count": {
     "sql": "SELECT\n  \"metrics\".\"geo_precinct_precinct_name\" AS \"geo__precinct__precinct_name\",\n  \"metrics\".\"msr_sfpd_incident_count\" AS \"sfpd_incidents\"\nFROM (\n  SELECT\n    \"sfpd_incidents\".\"geo_precinct_precinct_name\",\n    \"sfpd_incidents\".\"msr_sfpd_incident_count\"\n  FROM (\n    SELECT\n      \"geo_precinct\".\"precinct_name\" AS \"geo_precinct_precinct_name\",\n      COUNT(DISTINCT \"sfpd_incidents\".\"incident_id\") AS \"msr_sfpd_incident_count\"\n    FROM \"sf_civic_source\".\"fct_sfpd_incidents\" AS \"sfpd_incidents\"\n    LEFT JOIN \"sf_civic_source\".\"dim_geo_hierarchy\" AS \"geo\"\n      ON \"geo\".\"geo_id\" = \"sfpd_incidents\".\"geo_id\"\n    LEFT JOIN \"sf_civic_source\".\"dim_police_precincts\" AS \"geo_precinct\"\n      ON \"geo_precinct\".\"precinct_id\" = \"geo\".\"precinct_id\"\n    GROUP BY\n      \"geo_precinct\".\"precinct_name\"\n  ) AS \"sfpd_incidents\"\n) AS \"metrics\""
   },
+  "each": {
+    "not_compiled": "its group by's `EACH` isn't a reference"
+  },
+  "each_in_order": {
+    "not_compiled": "its group by's `EACH` isn't a reference"
+  },
+  "each_of_two_fields": {
+    "not_compiled": "its group by's `EACH` isn't a reference"
+  },
+  "each_with_condition": {
+    "not_compiled": "its group by's `EACH(permit__dbi_inspection_lines.inspection_description WHERE is_site_visit = 1)` isn't a reference"
+  },
+  "exists": {
+    "not_compiled": "its filter `EXISTS(permit__dbi_inspection_lines WHERE inspection_result = 'PASSED')` doesn't parse: Expecting ). Line 1, Col: 41.\n  EXISTS(permit__dbi_inspection_lines \u001b[4mWHERE\u001b[0m inspection_result = 'PASSED')"
+  },
+  "exists_dimension": {
+    "not_compiled": "its `permit__was_inspected` isn't a dimension"
+  },
+  "exists_dimension_through_join": {
+    "not_compiled": "its `permit__was_inspected` isn't a dimension"
+  },
+  "exists_or_field": {
+    "not_compiled": "its filter `EXISTS(permit__dbi_inspection_lines WHERE inspection_result = 'FAILED') OR {{ Dimension('permit__permit_status') }} = 'filed'` doesn't parse: Expecting ). Line 1, Col: 41.\n  EXISTS(permit__dbi_inspection_lines \u001b[4mWHERE\u001b[0m inspection_result = 'FAILED') OR __legacy_0 = 'filed'"
+  },
+  "exists_two_visits": {
+    "not_compiled": "its filter `EXISTS(permit__dbi_inspection_lines WHERE is_site_visit = 1)` doesn't parse: Expecting ). Line 1, Col: 41.\n  EXISTS(permit__dbi_inspection_lines \u001b[4mWHERE\u001b[0m is_site_visit = 1)"
+  },
   "filter_inside_a_metric": {
     "sql": "SELECT\n  CAST(COALESCE(\"metrics\".\"rainy_day_bike_ride_share__numerator\", 0) AS DOUBLE) / NULLIF(NULLIF(CAST(COALESCE(\"metrics\".\"msr_bike_ride_count\", 0) AS DOUBLE), 0), 0) AS \"rainy_day_bike_ride_share\",\n  COALESCE(\"metrics\".\"msr_bike_ride_count\", 0) AS \"bike_rides\"\nFROM (\n  SELECT\n    \"bike_trips\".\"rainy_day_bike_ride_share__numerator\",\n    \"bike_trips\".\"msr_bike_ride_count\"\n  FROM (\n    SELECT\n      COUNT(\"bike_trips\".\"ride_id\") FILTER(WHERE\n        \"weather_day\".\"is_rainy_day\" = 1) AS \"rainy_day_bike_ride_share__numerator\",\n      COUNT(\"bike_trips\".\"ride_id\") AS \"msr_bike_ride_count\"\n    FROM \"sf_civic_source\".\"fct_bike_trips\" AS \"bike_trips\"\n    LEFT JOIN \"sf_civic_source\".\"dim_weather_daily\" AS \"weather_day\"\n      ON \"weather_day\".\"weather_date\" = \"bike_trips\".\"weather_date\"\n  ) AS \"bike_trips\"\n) AS \"metrics\""
   },
@@ -100,6 +127,9 @@
   },
   "multi_hop_join": {
     "sql": "SELECT\n  \"metrics\".\"geo_neighborhood_neighborhood_name\" AS \"geo__neighborhood__neighborhood_name\",\n  \"metrics\".\"msr_crash_count\" AS \"traffic_crashes\"\nFROM (\n  SELECT\n    \"traffic_crashes\".\"geo_neighborhood_neighborhood_name\",\n    \"traffic_crashes\".\"msr_crash_count\"\n  FROM (\n    SELECT\n      \"geo_neighborhood\".\"neighborhood_name\" AS \"geo_neighborhood_neighborhood_name\",\n      COUNT(\"traffic_crashes\".\"crash_id\") AS \"msr_crash_count\"\n    FROM \"sf_civic_source\".\"fct_traffic_crashes\" AS \"traffic_crashes\"\n    LEFT JOIN \"sf_civic_source\".\"dim_geo_hierarchy\" AS \"geo\"\n      ON \"geo\".\"geo_id\" = \"traffic_crashes\".\"geo_id\"\n    LEFT JOIN \"sf_civic_source\".\"dim_neighborhoods\" AS \"geo_neighborhood\"\n      ON \"geo_neighborhood\".\"neighborhood_id\" = \"geo\".\"neighborhood_id\"\n    GROUP BY\n      \"geo_neighborhood\".\"neighborhood_name\"\n  ) AS \"traffic_crashes\"\n) AS \"metrics\""
+  },
+  "not_exists": {
+    "not_compiled": "Column 'permit__dbi_inspection_lines' could not be resolved. Line: 1, Col: 155"
   },
   "opening_balance_by_place": {
     "sql": "SELECT\n  \"metrics\".\"metric_time__month\" AS \"metric_time__month\",\n  \"metrics\".\"msr_opening_311_cases_snapshot\" AS \"opening_open_311_backlog_by_geo\"\nFROM (\n  SELECT\n    \"open_311_backlog_mf_ext\".\"metric_time__month\",\n    \"open_311_backlog_mf_ext\".\"msr_opening_311_cases_snapshot\"\n  FROM (\n    SELECT\n      \"grouped\".\"metric_time__month\" AS \"metric_time__month\",\n      SUM(\"grouped\".\"msr_opening_311_cases_snapshot\") AS \"msr_opening_311_cases_snapshot\"\n    FROM (\n      SELECT\n        \"grouped\".\"metric_time__month\" AS \"metric_time__month\",\n        ARG_MIN(\"grouped\".\"msr_opening_311_cases_snapshot\", \"grouped\".\"_per_column_2\") AS \"msr_opening_311_cases_snapshot\"\n      FROM (\n        SELECT\n          DATE_TRUNC('MONTH', \"open_311_backlog_mf_ext\".\"snapshot_date\") AS \"metric_time__month\",\n          \"open_311_backlog_mf_ext\".\"geo_id\" AS \"_group_dimension_1\",\n          \"open_311_backlog_mf_ext\".\"snapshot_date\" AS \"_per_column_2\",\n          SUM(\"open_311_backlog_mf_ext\".\"open_case_backlog_count\") AS \"msr_opening_311_cases_snapshot\"\n        FROM \"sf_civic_source\".\"fct_311_open_backlog\" AS \"open_311_backlog_mf_ext\"\n        GROUP BY\n          DATE_TRUNC('MONTH', \"open_311_backlog_mf_ext\".\"snapshot_date\"),\n          \"open_311_backlog_mf_ext\".\"geo_id\",\n          \"open_311_backlog_mf_ext\".\"snapshot_date\"\n      ) AS \"grouped\"\n      GROUP BY\n        \"grouped\".\"metric_time__month\",\n        \"grouped\".\"_group_dimension_1\"\n    ) AS \"grouped\"\n    GROUP BY\n      \"grouped\".\"metric_time__month\"\n  ) AS \"open_311_backlog_mf_ext\"\n) AS \"metrics\""
