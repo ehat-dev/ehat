@@ -135,37 +135,78 @@ field of its order. The time range of a query is about the metric, and not about
 `EhatEngine.list_collections(metric_names)` returns the names and fields that can be used. Not available: models with
 validity windows or partitions, and an `EXISTS` in another one. `EXISTS (SELECT ...)` goes to the warehouse unchanged.
 
-To filter by a number of rows, use a metric: `{{ Metric('tag_count', ['order']) }} >= 3`.
+To filter by a number of rows, use a [dimension with `agg: count`](#calculate-one-value-for-each-order), or a metric:
+`{{ Metric('tag_count', ['order']) }} >= 3`.
 
 ## Group by rows in another table
 
 There are two ways. A dimension such as `is_gift` splits the orders into two groups that add up to the total, and `EACH` has a
 row for each tag, where an order can be in many of them.
 
-### Compare gift orders with the rest
+### Calculate one value for each order
 
-Define a dimension in the model of the orders. `EXISTS` means the same there as in a filter:
+Define a dimension in the model that has the rows, with an `aggregation`. `per` is the entity that gets the value:
 
 ```yaml
 semantic_model:
-  name: orders
+  name: order_tags
+  entities:
+    - {name: order_tag, type: primary, expr: id}
+    - {name: order, type: foreign, expr: order_id, related_name: tags}
   dimensions:
-    - {name: is_gift, type: categorical, expr: "EXISTS(order__tags WHERE tag_name = 'gift')"}
+    - {name: is_gift, type: categorical, expr: tag_name = 'gift', aggregation: {per: order, agg: any}}
+---
+semantic_model:
+  name: shipments
+  entities:
+    - {name: shipment, type: primary, expr: shipment_id}
+    - {name: order, type: foreign, expr: order_id}
+  dimensions:
+    - name: latest_status
+      type: categorical
+      expr: status
+      aggregation: {per: order, agg: max_by, order_by: shipped_at}
+---
+semantic_model:
+  name: orders
+  entities:
+    - {name: order, type: primary, expr: order_id}
+    - {name: customer, type: foreign, expr: customer_id}
+  dimensions:
+    - name: first_order_at
+      type: time
+      type_params: {time_granularity: day}
+      expr: ordered_at
+      aggregation: {per: customer, agg: min}
 ```
 
-`order__is_gift` is always true or false, so it works like any other field, in a group-by and in a filter, and the groups add
-up to the total. It's false for a row without an order, such as an item that was sold without one. That's the same as in a
-filter: `NOT order__is_gift` keeps that item, like `NOT EXISTS(...)`.
+Then `order__is_gift`, `order__latest_status` and `customer__first_order_at__month` work like any other field, in a group-by and in
+a filter. They're for everything that has the key of an order or customer, such as items with an `order_id`. This doesn't need
+a model of the orders, and it makes no difference if there is one.
 
-`EXISTS` can also be a part of the `expr`, such as
-`CASE WHEN EXISTS(order__tags WHERE tag_name = 'gift') THEN 'gift' ELSE 'other' END`. Outside of the parentheses, the `expr`
-has the columns of the table, as always. If it depends on nothing but `EXISTS(...)`, it has a value without an order too,
-`other` in this case. If it uses anything else, such as `ELSE status`, it's empty without an order, like other fields of the
-order. "Nothing but `EXISTS(...)`" allows true, false, text in single quotes, numbers, minus, comparisons, `AND`, `OR`, `NOT`, and
-`CASE` with an `ELSE`. A function or a name isn't allowed.
+| `agg` | Value for an order | Without any rows |
+| --- | --- | --- |
+| `any` | Whether `expr` is true for at least one row | false |
+| `count` | The number of rows. It has no `expr` | 0 |
+| `count_distinct` | The number of different values | 0 |
+| `sum` | The sum, or NULL if all values are NULL | 0 |
+| `min`, `max` | The lowest or highest value | NULL |
+| `min_by`, `max_by` | The value in the row with the lowest or highest `order_by`, also if it's NULL | NULL |
 
-`EXISTS` has to start with an entity of the model. It can't be in the `expr` of entities, time dimensions, measures or
-metrics. For those, use the dimension in a filter. Mistakes are found when the engine is created.
+- `expr`, `order_by` and the optional `where` are SQL for the columns of the table with the rows. `where` selects the rows to
+  use, such as `where: status <> 'cancelled'`.
+- For `min_by` and `max_by`, rows without an `order_by` come last. If several have the same one, the lowest or highest key of the
+  table decides.
+- Filters and time ranges of a query never change the value. The first order of a customer stays the same if the query is
+  about March.
+- In a row without an order, `any` is false and everything else is NULL. So `NOT order__is_gift` keeps an item that was sold
+  without an order, like `NOT EXISTS(...)`.
+- A query without a metric lists the orders of the model where `order` is the primary entity. If there is none or more than one,
+  that's an error, and the query needs a metric.
+- The name has one definition. If the model of the orders also has an `is_gift`, that's an error.
+
+Not available: models with validity windows or partitions, fields of other models in `expr`, and metrics that use such a
+dimension as their date. `EXISTS(order__tags ...)` is only for filters, and can't be in an `expr`.
 
 ### One row for each tag
 
