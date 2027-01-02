@@ -30,6 +30,7 @@ concurrency:
   group: warehouse-tests
 
 env:
+  TESTS: ${{ inputs.tests }}
   # Pytest reads its options from here. As an argument in a command, the text would be run by the shell.
   PYTEST_ADDOPTS: "-k '${{ inputs.tests }}'"
 
@@ -41,6 +42,10 @@ jobs:
     environment: warehouses
     timeout-minutes: 30
     steps:
+      # Anything else could add options for pytest, and some of those run commands that can read the keys.
+      - name: Check that the text to select tests only has letters, digits, underscores and spaces
+        run: '[[ "$TESTS" =~ ^[A-Za-z0-9_\ ]*$ ]]'
+
       - name: Check-out the repo
         uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # actions/checkout@v4
 
@@ -64,6 +69,10 @@ jobs:
     environment: warehouses
     timeout-minutes: 30
     steps:
+      # Anything else could add options for pytest, and some of those run commands that can read the keys.
+      - name: Check that the text to select tests only has letters, digits, underscores and spaces
+        run: '[[ "$TESTS" =~ ^[A-Za-z0-9_\ ]*$ ]]'
+
       - name: Check-out the repo
         uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # actions/checkout@v4
 
