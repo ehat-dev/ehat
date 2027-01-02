@@ -6,7 +6,7 @@ sql_engine: ClickHouse
 ---
 WITH overall_visits AS (
   SELECT
-    SUM(1) AS __visits
+    CASE WHEN COUNT(*) > 0 THEN SUM(1) END AS __visits
   FROM ***************************.fct_visits
 )
 
@@ -33,13 +33,13 @@ WITH overall_visits AS (
 
 , overall_buys_month AS (
   SELECT
-    SUM(__buys_month) AS __buys_month
+    CASE WHEN COUNT(*) > 0 THEN SUM(__buys_month) END AS __buys_month
   FROM fct_buys_with_fct_visits
   WHERE mf_internal_uuid__row_number = 1
 )
 
 SELECT
-  CAST(MAX(overall_buys_month.__buys_month) AS Nullable(Float64)) / CAST(NULLIF(MAX(overall_visits.__visits), 0) AS Nullable(Float64)) AS visit_buy_conversion_rate_with_monthly_conversion
+  CAST(CASE WHEN COUNT(*) > 0 THEN MAX(overall_buys_month.__buys_month) END AS Nullable(Float64)) / CAST(NULLIF(CASE WHEN COUNT(*) > 0 THEN MAX(overall_visits.__visits) END, 0) AS Nullable(Float64)) AS visit_buy_conversion_rate_with_monthly_conversion
 FROM overall_visits
 CROSS JOIN overall_buys_month
 SETTINGS join_use_nulls = 1

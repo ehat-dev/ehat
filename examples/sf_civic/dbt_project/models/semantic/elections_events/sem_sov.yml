@@ -1,0 +1,72 @@
+semantic_models:
+- name: sov_districts
+  description: Political districts by map year. Precincts join to it through the assembly, congressional, state senate and Board
+    of Equalization entities, on the 2022 maps only. Results join to it through sov_district.
+  model: ref('dim_sov_districts')
+  entities:
+  - name: sov_district
+    type: primary
+    expr: sov_district_id
+  - name: assembly_district
+    type: unique
+    expr: case when district_type = 'assembly' then sov_district_id end
+  - name: congressional_district
+    type: unique
+    expr: case when district_type = 'congressional' then sov_district_id end
+  - name: state_senate_district
+    type: unique
+    expr: case when district_type = 'state_senate' then sov_district_id end
+  - name: board_of_equalization_district
+    type: unique
+    expr: case when district_type = 'board_of_equalization' then sov_district_id end
+  dimensions:
+  - name: district_type
+    type: categorical
+  - name: district_num
+    type: categorical
+  - name: district_vintage
+    type: categorical
+  - name: district_label
+    type: categorical
+- name: sov_district_results
+  description: Certified state election results for the San Francisco part of each district. Every district type covers the whole
+    city, so each metric reads one type only.
+  model: ref('fct_sov_district_results')
+  defaults:
+    agg_time_dimension: election_date
+  entities:
+  - name: sov_district_result
+    type: primary
+    expr: result_id
+  - name: sov_district
+    type: foreign
+    expr: sov_district_id
+  - name: supervisor_district
+    type: foreign
+    expr: supervisor_district_num
+  - name: city_department
+    type: foreign
+    expr: department_code
+  - name: fiscal_day
+    type: foreign
+    expr: election_date
+  dimensions:
+  - name: election_date
+    type: time
+    type_params:
+      time_granularity: day
+  - name: district_type
+    type: categorical
+  - name: contest_code
+    type: categorical
+  - name: contest_type
+    type: categorical
+  - name: choice_code
+    type: categorical
+  measures:
+  - name: sov_vote_sum
+    agg: sum
+    expr: votes
+  - name: sov_yes_vote_sum
+    agg: sum
+    expr: yes_votes

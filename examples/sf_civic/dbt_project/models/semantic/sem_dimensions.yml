@@ -1,0 +1,424 @@
+semantic_models:
+  - name: tenants
+    description: "4 canonical San Francisco civic regional tenants for fact-level RLS & ClickHouse cache partitioning."
+    model: ref('dim_tenants')
+    entities:
+      - name: tenant
+        type: primary
+        expr: tenant_id
+    dimensions:
+      - name: tenant_id
+        type: categorical
+      - name: tenant_label
+        type: categorical
+
+  - name: fiscal_calendar
+    description: "San Francisco fiscal calendar (fiscal year starts July 1). Facts reach it through a foreign `fiscal_day` entity on their own date column."
+    model: ref('dim_time_spine')
+    entities:
+      - name: fiscal_day
+        type: primary
+        expr: date_day
+    dimensions:
+      - name: fiscal_year
+        type: categorical
+      - name: fiscal_quarter
+        type: categorical
+      - name: fiscal_month_num
+        type: categorical
+      - name: fiscal_year_start_date
+        type: categorical
+
+  - name: geo_hierarchy
+    description: "Conformed 4-grain San Francisco geographic hierarchy bridge (block / neighborhood / precinct / district) enabling 2-hop MetricFlow joins from all core facts."
+    model: ref('dim_geo_hierarchy')
+    entities:
+      - name: geo
+        type: primary
+        expr: geo_id
+      - name: block
+        type: foreign
+        expr: block_cnn
+      - name: neighborhood
+        type: foreign
+        expr: neighborhood_id
+      - name: precinct
+        type: foreign
+        expr: precinct_id
+      - name: supervisor_district
+        type: foreign
+        expr: supervisor_district_num
+      - name: election_precinct
+        type: foreign
+        expr: election_precinct_id
+    dimensions:
+      - name: geo_grain
+        type: categorical
+
+  - name: street_blocks
+    description: "Every street block between two intersections in San Francisco (keyed by block_cnn)."
+    model: ref('dim_street_blocks')
+    entities:
+      - name: block
+        type: primary
+        expr: block_cnn
+      - name: neighborhood
+        type: foreign
+        expr: neighborhood_id
+      - name: precinct
+        type: foreign
+        expr: precinct_id
+      - name: supervisor_district
+        type: foreign
+        expr: supervisor_district_num
+      - name: election_precinct
+        type: foreign
+        expr: election_precinct_id
+    dimensions:
+      - name: street_name
+        type: categorical
+      - name: block_label
+        type: categorical
+      - name: from_intersection_cnn
+        type: categorical
+      - name: to_intersection_cnn
+        type: categorical
+      - name: street_class_code
+        type: categorical
+      - name: oneway_code
+        type: categorical
+      - name: zip_code
+        type: categorical
+      - name: has_bike_lane
+        type: categorical
+      - name: has_protected_bike_lane
+        type: categorical
+      - name: has_buffered_bike_lane
+        type: categorical
+      - name: has_greenwave
+        type: categorical
+      - name: bike_facility_type
+        type: categorical
+
+  - name: intersections
+    description: "Every intersection in San Francisco (keyed by intersection_cnn) with SFMTA signal & APS attributes."
+    model: ref('dim_intersections')
+    entities:
+      - name: intersection
+        type: primary
+        expr: intersection_cnn
+      - name: neighborhood
+        type: foreign
+        expr: neighborhood_id
+      - name: precinct
+        type: foreign
+        expr: precinct_id
+      - name: supervisor_district
+        type: foreign
+        expr: supervisor_district_num
+    dimensions:
+      - name: intersection_name
+        type: categorical
+      - name: primary_street
+        type: categorical
+      - name: cross_street
+        type: categorical
+      - name: has_traffic_signal
+        type: categorical
+      - name: has_ped_signal
+        type: categorical
+      - name: has_accessible_ped_signal
+        type: categorical
+
+  - name: neighborhoods
+    description: "41 official SF Analysis Neighborhoods joined to primary supervisor district, police precinct & land area."
+    model: ref('dim_neighborhoods')
+    entities:
+      - name: neighborhood
+        type: primary
+        expr: neighborhood_id
+      - name: supervisor_district
+        type: foreign
+        expr: primary_supervisor_district_num
+      - name: precinct
+        type: foreign
+        expr: primary_precinct_id
+    dimensions:
+      - name: boundary_effective_date
+        type: time
+        type_params: { time_granularity: day }
+      - name: neighborhood_name
+        type: categorical
+      - name: area_sq_miles
+        type: categorical
+
+  - name: neighborhood_land_area
+    description: "Non-cyclic land-area semantic model over dim_neighborhoods linked via neighborhood-only neighborhood_geo_id (block/precinct/district all NULL) so mixed-grain density ratios (crashes_per_sq_mile) intersect cleanly on 2-hop geo__neighborhood__neighborhood_name without fabricating precinct/district denominators."
+    model: ref('dim_neighborhoods')
+    defaults:
+      agg_time_dimension: boundary_effective_date
+    entities:
+      - name: neighborhood_area_row
+        type: primary
+        expr: neighborhood_id
+      - name: geo
+        type: foreign
+        expr: neighborhood_geo_id
+    dimensions:
+      - name: boundary_effective_date
+        type: time
+        type_params: { time_granularity: day }
+    measures:
+      - name: neighborhood_area_sq_miles_base
+        agg: sum
+        expr: area_sq_miles
+
+  - name: supervisor_districts
+    description: "11 SF Supervisor Districts mapped to regional tenants."
+    model: ref('dim_supervisor_districts')
+    entities:
+      - name: supervisor_district
+        type: primary
+        expr: supervisor_district_num
+    dimensions:
+      - name: district_label
+        type: categorical
+      - name: tenant_id
+        type: categorical
+
+  - name: police_precincts
+    description: "10 SFPD Police Districts (precincts)."
+    model: ref('dim_police_precincts')
+    entities:
+      - name: precinct
+        type: primary
+        expr: precinct_id
+    dimensions:
+      - name: precinct_name
+        type: categorical
+      - name: company_code
+        type: categorical
+
+  - name: parking_meters
+    description: "SFMTA parking meters keyed by post_id and linked to block_cnn, neighborhood, precinct & district."
+    model: ref('dim_parking_meters')
+    entities:
+      - name: parking_meter
+        type: primary
+        expr: post_id
+      - name: block
+        type: foreign
+        expr: block_cnn
+      - name: neighborhood
+        type: foreign
+        expr: neighborhood_id
+      - name: precinct
+        type: foreign
+        expr: precinct_id
+      - name: supervisor_district
+        type: foreign
+        expr: supervisor_district_num
+      - name: city_department
+        type: foreign
+        expr: department_code
+    dimensions:
+      - name: cap_color
+        type: categorical
+      - name: meter_type
+        type: categorical
+      - name: on_offstreet_type
+        type: categorical
+      - name: active_meter_flag
+        type: categorical
+      - name: pm_district_id
+        type: categorical
+
+  - name: weather_daily
+    description: "Daily weather observed at SFO Airport, outside the city (rain, cloud cover, temperature, wind; days are midnight to midnight PST)."
+    model: ref('dim_weather_daily')
+    entities:
+      - name: weather_day
+        type: primary
+        expr: weather_date
+    dimensions:
+      - name: weather_regime
+        type: categorical
+      - name: is_rainy_day
+        type: categorical
+
+  - name: businesses_scd2
+    description: "Standalone registered SCD Type 2 dimension semantic model for SF Registered Business Locations with temporal validity window (valid_from_date..valid_to_date) and foreign links to geo_hierarchy & tenant (no core fact joins directly on business_location; catalog measures are exposed via companion model businesses_catalog)."
+    model: ref('dim_businesses_scd2')
+    primary_entity: business_location
+    entities:
+      - name: business_location
+        type: natural
+        expr: business_location_id
+      - name: geo
+        type: foreign
+        expr: geo_id
+      - name: tenant
+        type: foreign
+        expr: tenant_id
+    dimensions:
+      - name: valid_from_date
+        type: time
+        type_params:
+          time_granularity: day
+          validity_params:
+            is_start: true
+      - name: valid_to_date
+        type: time
+        type_params:
+          time_granularity: day
+          validity_params:
+            is_end: true
+      - name: naics_code
+        type: categorical
+      - name: zip_code
+        type: categorical
+      - name: is_currently_active
+        type: categorical
+      - name: has_parking_tax
+        type: categorical
+      - name: has_hotel_tax
+        type: categorical
+      - name: is_admin_closed
+        type: categorical
+
+  - name: businesses_catalog
+    description: "Measure-bearing companion semantic model over dim_businesses_scd2 (separated from businesses_scd2 because MetricFlow 0.214.0 forbids measures on validity_params models), aggregated by nullable source_start_date so missing-date rows stay in NULL and inverted-date rows never shift cohorts."
+    model: ref('dim_businesses_scd2')
+    defaults:
+      agg_time_dimension: source_start_date
+    entities:
+      - name: business_catalog_record
+        type: primary
+        expr: business_location_id
+      - name: geo
+        type: foreign
+        expr: geo_id
+      - name: tenant
+        type: foreign
+        expr: tenant_id
+    dimensions:
+      - name: source_start_date
+        type: time
+        expr: source_start_date
+        type_params: { time_granularity: day }
+      - name: valid_from_date
+        type: time
+        type_params: { time_granularity: day }
+      - name: valid_to_date
+        type: time
+        type_params: { time_granularity: day }
+      - name: naics_code
+        type: categorical
+      - name: zip_code
+        type: categorical
+      - name: has_missing_source_start_date
+        type: categorical
+      - name: has_inverted_source_dates
+        type: categorical
+      - name: is_currently_active
+        type: categorical
+      - name: has_parking_tax
+        type: categorical
+      - name: has_hotel_tax
+        type: categorical
+      - name: is_admin_closed
+        type: categorical
+    measures:
+      - name: registered_businesses_count
+        agg: count
+        expr: business_location_id
+      - name: active_businesses_count
+        agg: sum
+        expr: is_currently_active
+      - name: parking_tax_businesses_count
+        agg: sum
+        expr: has_parking_tax
+      - name: hotel_tax_businesses_count
+        agg: sum
+        expr: has_hotel_tax
+
+  - name: muni_stops
+    description: "Standalone registered dimension semantic model for SFMTA Muni transit stops keyed by muni_stop_id with a foreign link to geo_hierarchy via geo_id (registered for catalog/schema coverage; no core fact joins directly on muni_stop)."
+    model: ref('dim_muni_stops')
+    entities:
+      - name: muni_stop
+        type: primary
+        expr: muni_stop_id
+      - name: geo
+        type: foreign
+        expr: geo_id
+      - name: city_department
+        type: foreign
+        expr: department_code
+    dimensions:
+      - name: stop_name
+        type: categorical
+      - name: on_street
+        type: categorical
+      - name: at_street
+        type: categorical
+      - name: stop_type
+        type: categorical
+      - name: accessibility_mask
+        type: categorical
+      - name: orientation
+        type: categorical
+
+  - name: muni_routes
+    description: "Standalone registered dimension semantic model for SFMTA Muni transit routes and directional service patterns keyed by route_object_id (registered for catalog/schema coverage; no core fact joins directly on muni_route)."
+    model: ref('dim_muni_routes')
+    entities:
+      - name: muni_route
+        type: primary
+        expr: route_object_id
+      - name: city_department
+        type: foreign
+        expr: department_code
+    dimensions:
+      - name: route_name
+        type: categorical
+      - name: line_abbr
+        type: categorical
+      - name: direction
+        type: categorical
+      - name: pattern_id
+        type: categorical
+      - name: pattern_code
+        type: categorical
+      - name: pattern_type
+        type: categorical
+      - name: route_sub_type
+        type: categorical
+
+  - name: conformance_scd2
+    description: "Multi-version SCD Type 2 conformance dimension with mid-Q1 2025 validity transitions for real MetricFlow SCD2 temporal joins."
+    model: ref('dim_conformance_scd2')
+    primary_entity: conformance_biz
+    entities:
+      - name: conformance_biz
+        type: natural
+        expr: biz_key
+    dimensions:
+      - name: valid_from_date
+        type: time
+        type_params:
+          time_granularity: day
+          validity_params:
+            is_start: true
+      - name: valid_to_date
+        type: time
+        type_params:
+          time_granularity: day
+          validity_params:
+            is_end: true
+      - name: risk_tier
+        type: categorical
+      - name: sector_code
+        type: categorical
+      - name: tenant_id
+        type: categorical

@@ -1,0 +1,39 @@
+version: 2
+seeds:
+- name: bart_station_geo
+  description: Authored county and San Francisco geography per BART station code. SF values were checked against
+    data.sf.gov neighborhood, supervisor district and police district polygons; block CNN is the nearest active block in the STREETS layer. EMBR, MONT, POWL and CIVC lie on Market Street, a district and neighborhood boundary, so nearby addresses can fall in another one.
+  config:
+    column_types:
+      station_code: '{{ ''Nullable(String)'' if target.type == ''clickhouse'' else ''varchar'' }}'
+      county: '{{ ''Nullable(String)'' if target.type == ''clickhouse'' else ''varchar'' }}'
+      neighborhood_name: '{{ ''Nullable(String)'' if target.type == ''clickhouse'' else ''varchar'' }}'
+      supervisor_district_num: '{{ ''Nullable(String)'' if target.type == ''clickhouse'' else ''varchar'' }}'
+      police_precinct_name: '{{ ''Nullable(String)'' if target.type == ''clickhouse'' else ''varchar'' }}'
+      block_cnn: '{{ ''Nullable(String)'' if target.type == ''clickhouse'' else ''varchar'' }}'
+  columns:
+  - name: station_code
+    description: Four-letter station code.
+    data_tests:
+    - unique
+    - not_null
+  - name: county
+    description: California county.
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - Alameda
+          - Contra Costa
+          - San Francisco
+          - San Mateo
+          - Santa Clara
+  - name: neighborhood_name
+    description: SF Analysis Neighborhood; blank outside the city.
+  - name: supervisor_district_num
+    description: Supervisor district; blank outside the city.
+  - name: police_precinct_name
+    description: SFPD district; blank outside the city.
+  - name: block_cnn
+    description: Street block CNN; blank outside the city.

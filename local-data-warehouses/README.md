@@ -31,8 +31,10 @@ poetry run pytest tests/
 
 ClickHouse support is **experimental**. Compiled SQL carries `SETTINGS join_use_nulls = 1`
 so unmatched outer-join cells are SQL NULL rather than ClickHouse's type defaults (`0`, `''`).
+A total without a group checks `COUNT(*) > 0`, so it is NULL over no rows, as in other engines. To keep such totals fast,
+include `COUNT(*)` in projections.
 `FINAL` for ReplacingMergeTree tables is not emitted, and the engine is not wired into the
-hosted Semantic Layer.
+hosted Semantic Layer. Every pull request runs the tests on ClickHouse.
 
 We assume that you have Docker installed in your environment.
 
@@ -64,3 +66,15 @@ Default credentials:
 - Database: `ehat`
 - User: `ehat`
 - Password: `ehat`
+
+## Spark, for Databricks
+
+Databricks has no local version, but its SQL is built on open-source Spark SQL. Every pull request runs the SQL for
+Databricks on Spark, which finds most SQL that Databricks would reject. It doesn't cover what only Databricks has, such as
+Unity Catalog and Photon.
+
+Spark runs in the test process, so there is no server to start. It needs Java 17 or later.
+
+```sh
+make test-spark
+```

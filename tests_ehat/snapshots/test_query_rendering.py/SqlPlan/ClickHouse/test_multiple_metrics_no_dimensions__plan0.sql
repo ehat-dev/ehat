@@ -7,14 +7,14 @@ SELECT
   , subq_16.listings
 FROM (
   SELECT
-    MAX(subq_8.bookings) AS bookings
-    , MAX(subq_15.listings) AS listings
+    CASE WHEN COUNT(*) > 0 THEN MAX(subq_8.bookings) END AS bookings
+    , CASE WHEN COUNT(*) > 0 THEN MAX(subq_15.listings) END AS listings
   FROM (
     SELECT
       subq_7.__bookings AS bookings
     FROM (
       SELECT
-        SUM(subq_6.__bookings) AS __bookings
+        CASE WHEN COUNT(*) > 0 THEN SUM(subq_6.__bookings) END AS __bookings
       FROM (
         SELECT
           subq_5.__bookings
@@ -352,7 +352,7 @@ FROM (
       subq_14.__listings AS listings
     FROM (
       SELECT
-        SUM(subq_13.__listings) AS __listings
+        CASE WHEN COUNT(*) > 0 THEN SUM(subq_13.__listings) END AS __listings
       FROM (
         SELECT
           subq_12.__listings

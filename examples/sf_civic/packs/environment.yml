@@ -1,0 +1,26 @@
+pack: environment
+description: "SFO monthly air traffic and the current San Francisco street tree inventory."
+
+models:
+  dim_sfo_airlines: [raw_sfo_passengers, raw_sfo_landings]
+  dim_sfo_markets: [raw_sfo_passengers, raw_sfo_landings]
+  fct_sfo_passengers: [raw_sfo_passengers]
+  fct_sfo_landings: [raw_sfo_landings]
+  fct_street_trees: [raw_street_trees]
+  legacy_mart_sfo_airline_month: [raw_sfo_passengers, raw_sfo_landings]
+
+# Each airport fact only asks which months the other file covers; without that file no month matches.
+optional_edges:
+- [fct_sfo_passengers, stg_sfo_landings]
+- [fct_sfo_landings, stg_sfo_passengers]
+
+geo_intermediate_models: [int_street_trees]
+geo_consumers: [fct_street_trees]
+tenant_tables: [fct_street_trees]
+public_tables: [dim_sfo_airlines, dim_sfo_markets, fct_sfo_passengers, fct_sfo_landings]
+pii_columns:
+  fct_street_trees: [latitude, longitude]
+
+saved_queries:
+  sq_sfo_airline_month: [raw_sfo_passengers, raw_sfo_landings]
+  sq_street_tree_neighborhood: [raw_street_trees]

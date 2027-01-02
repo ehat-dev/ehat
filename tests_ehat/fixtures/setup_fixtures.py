@@ -17,8 +17,9 @@ from ehat_semantics.test_helpers.snapshot_helpers import (
 from ehat_semantics.toolkit.ehat_logging.lazy_formattable import LazyFormat
 from ehat_semantics.toolkit.id_helpers import ehat_random_id
 
-from ehat.protocols.sql_client import SqlClient, SqlEngine
 from tests_ehat import TESTS_EHAT_DIRECTORY_ANCHOR
+from tests_ehat.fixtures.connection_url import SqlEngineConnectionParameterSet
+from tests_ehat.fixtures.sql_clients.common_client import SqlDialect
 from tests_ehat.table_snapshot.table_snapshots import SqlTableSnapshotHash, SqlTableSnapshotRepository
 from tests_ehat_semantics.fixtures.setup_fixtures import ehat_add_slow_marker
 
@@ -97,37 +98,9 @@ def check_sql_engine_snapshot_marker(request: FixtureRequest) -> None:
         )
 
 
-@pytest.fixture(autouse=True)
-def skip_if_not_duck_db(request: FixtureRequest, sql_client: SqlClient) -> None:
-    """Skip tests if the test is marked for testing with DuckDB only, but the test session uses a different engine."""
-    if request.node.get_closest_marker(DUCKDB_ONLY_MARKER_NAME) is None:
-        return
-
-    test_session_engine_type = sql_client.sql_engine_type
-    duckdb_engine_type = SqlEngine.DUCKDB
-    if test_session_engine_type is not duckdb_engine_type:
-        pytest.skip(f"Skipping as this test is only run with {duckdb_engine_type}, but {test_session_engine_type=}")
-
-
-@pytest.fixture(autouse=True)
-def skip_if_not_clickhouse(request: FixtureRequest, sql_client: SqlClient) -> None:
-    """Skip tests marked for testing with ClickHouse only if the test session uses a different engine."""
-    if request.node.get_closest_marker(CLICKHOUSE_ONLY_MARKER_NAME) is None:
-        return
-
-    test_session_engine_type = sql_client.sql_engine_type
-    clickhouse_engine_type = SqlEngine.CLICKHOUSE
-    if test_session_engine_type is not clickhouse_engine_type:
-        pytest.skip(f"Skipping as this test is only run with {clickhouse_engine_type}, but {test_session_engine_type=}")
-
-
-@pytest.fixture(scope="session")
-def ehat_test_configuration(  # noqa: D103
-    request: FixtureRequest,
-    source_table_snapshot_repository: SqlTableSnapshotRepository,
-) -> EhatTestConfiguration:
+def _sql_engine_url() -> str:
+    """The URL of the SQL engine for this test session."""
     engine_url = os.environ.get(SQL_ENGINE_URL_ENVIRONMENT_VARIABLE_NAME)
-
     if engine_url is None:
         logger.info(
             LazyFormat(
@@ -136,8 +109,32 @@ def ehat_test_configuration(  # noqa: D103
                 SQL_ENGINE_DEFAULT_URL=SQL_ENGINE_DEFAULT_URL,
             )
         )
-        engine_url = SQL_ENGINE_DEFAULT_URL
+        return SQL_ENGINE_DEFAULT_URL
+    return engine_url
 
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_setup(item: pytest.Item) -> None:
+    """Skip a test that is marked for one SQL engine if the test session uses another one.
+
+    This is a hook since an auto-used fixture runs after the module's own fixtures, which can create tables with SQL
+    that only works in the engine the test is for.
+    """
+    dialect = SqlDialect(SqlEngineConnectionParameterSet.create_from_url(_sql_engine_url()).dialect)
+    for marker_name, required_dialect in (
+        (DUCKDB_ONLY_MARKER_NAME, SqlDialect.DUCKDB),
+        (CLICKHOUSE_ONLY_MARKER_NAME, SqlDialect.CLICKHOUSE),
+    ):
+        if item.get_closest_marker(marker_name) is not None and dialect is not required_dialect:
+            pytest.skip(f"Skipping as this test is only run with {required_dialect}, but the session uses {dialect}")
+
+
+@pytest.fixture(scope="session")
+def ehat_test_configuration(  # noqa: D103
+    request: FixtureRequest,
+    source_table_snapshot_repository: SqlTableSnapshotRepository,
+) -> EhatTestConfiguration:
+    engine_url = _sql_engine_url()
     engine_password = os.environ.get("EHAT_SQL_ENGINE_PASSWORD", "")
 
     current_time = datetime.datetime.now().strftime("%Y_%m_%d")

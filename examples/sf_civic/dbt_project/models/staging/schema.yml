@@ -1,0 +1,652 @@
+version: 2
+
+models:
+  - name: stg_street_blocks
+    description: "Typed staging view over `sf_civic_raw.raw_street_blocks`. Parses integer CNNs and house ranges, uppercases street names, normalizes neighborhoods via `norm_neighborhood()`, nulls out district 0, and filters out null `block_cnn`."
+    columns:
+      - name: block_cnn
+        description: "Parsed integer street block CNN (`to_int('cnn')`)."
+      - name: street_name
+        description: "Uppercased full street name."
+      - name: street_base
+        description: "Uppercased street base name without suffix."
+      - name: street_type
+        description: "Uppercased street type suffix."
+      - name: from_intersection_cnn
+        description: "Parsed integer CNN of the starting intersection."
+      - name: to_intersection_cnn
+        description: "Parsed integer CNN of the ending intersection."
+      - name: from_street
+        description: "Uppercased starting cross-street name."
+      - name: to_street
+        description: "Uppercased ending cross-street name."
+      - name: street_class_code
+        description: "Trimmed functional street class code."
+      - name: oneway_code
+        description: "Uppercased one-way indicator (`F`, `T`, `B`)."
+      - name: left_from_addr
+        description: "Left-side starting house number."
+      - name: left_to_addr
+        description: "Left-side ending house number."
+      - name: right_from_addr
+        description: "Right-side starting house number."
+      - name: right_to_addr
+        description: "Right-side ending house number."
+      - name: neighborhood_name
+        description: "Normalized SF Analysis Neighborhood (`coalesce(analysis_neighborhood, nhood)`)."
+      - name: supervisor_district_num
+        description: "Parsed Supervisor District (1-11; 0 nulled)."
+      - name: zip_code
+        description: "Trimmed 5-digit ZIP code."
+      - name: active_flag
+        description: "Uppercased active street status flag."
+      - name: accepted_flag
+        description: "Uppercased City-accepted maintenance flag."
+      - name: street_layer
+        description: "Cartographic street layer."
+      - name: mid_lat
+        description: "Polyline-interpolated block midpoint WGS84 latitude."
+      - name: mid_lon
+        description: "Polyline-interpolated block midpoint WGS84 longitude."
+      - name: from_lat
+        description: "Start endpoint WGS84 latitude."
+      - name: from_lon
+        description: "Start endpoint WGS84 longitude."
+      - name: to_lat
+        description: "End endpoint WGS84 latitude."
+      - name: to_lon
+        description: "End endpoint WGS84 longitude."
+
+  - name: stg_traffic_signals
+    description: "Typed staging view over `sf_civic_raw.raw_traffic_signals`. Parses integer `signal_object_id` and `intersection_cnn`, uppercases signal capability flags, and filters out null CNNs."
+    columns:
+      - name: signal_object_id
+        description: "Parsed integer SFMTA signal object ID."
+      - name: intersection_cnn
+        description: "Parsed integer intersection CNN."
+      - name: neighborhood_name
+        description: "Normalized SF Analysis Neighborhood."
+      - name: aps_flag
+        description: "Uppercased Accessible Pedestrian Signal status."
+      - name: ped_signal_flag
+        description: "Uppercased pedestrian signal head status."
+      - name: ped_actuated_flag
+        description: "Uppercased pedestrian push-button actuation status."
+      - name: caltrans_flag
+        description: "Uppercased Caltrans jurisdiction flag."
+      - name: controller_make
+        description: "Traffic controller manufacturer."
+      - name: controller_model
+        description: "Traffic controller model."
+
+  - name: stg_addresses
+    description: "Typed staging view over `sf_civic_raw.raw_addresses` (EAS). Normalizes address text to uppercase and parses `eas_address_id`, `block_cnn`, and coordinates."
+    columns:
+      - name: eas_address_id
+        description: "Parsed integer EAS address primary key."
+      - name: eas_base_id
+        description: "Parsed integer EAS base address ID."
+      - name: normalized_address
+        description: "Uppercased trimmed street address used for exact address -> block CNN lookup."
+      - name: address_number
+        description: "Parsed integer street number."
+      - name: street_name
+        description: "Uppercased street base name."
+      - name: street_type
+        description: "Uppercased street type suffix."
+      - name: block_cnn
+        description: "Parsed integer street block CNN."
+      - name: parcel_number
+        description: "Trimmed SF Assessor parcel number."
+      - name: neighborhood_name
+        description: "Normalized SF Analysis Neighborhood."
+      - name: supervisor_district_num
+        description: "Parsed Supervisor District (1-11)."
+      - name: zip_code
+        description: "Trimmed 5-digit ZIP code."
+      - name: latitude
+        description: "Parsed WGS84 latitude."
+      - name: longitude
+        description: "Parsed WGS84 longitude."
+
+  - name: stg_neighborhoods
+    description: "Typed staging view over `sf_civic_raw.raw_neighborhoods` normalizing the 41 official Analysis Neighborhood names and land areas."
+    columns:
+      - name: neighborhood_name
+        description: '{{ doc("neighborhood_name") }}'
+      - name: area_acres
+        description: "Neighborhood land area in acres."
+      - name: area_sq_miles
+        description: "Neighborhood land area in square miles."
+
+  - name: stg_supervisor_districts
+    description: "Typed staging view over `sf_civic_raw.raw_supervisor_districts` parsing Supervisor Districts 1-11."
+    columns:
+      - name: supervisor_district_num
+        description: '{{ doc("supervisor_district_num") }}'
+      - name: district_label
+        description: "Official district label (e.g., `Supervisorial District 6`)."
+
+  - name: stg_police_precincts
+    description: "Typed staging view over `sf_civic_raw.raw_police_precincts` uppercasing the 10 SFPD precinct names."
+    columns:
+      - name: precinct_name
+        description: '{{ doc("precinct_name") }}'
+      - name: company_code
+        description: "SFPD station company code."
+      - name: shape_area
+        description: "Precinct polygon area in source GIS units."
+
+  - name: stg_bike_network
+    description: "Typed staging view over `sf_civic_raw.raw_bike_network`. Converts DataSF `length` from miles to feet (`* 5280.0`), uppercases facility types/flags, and excludes rows with null or 0 `block_cnn`."
+    columns:
+      - name: bike_segment_id
+        description: "Parsed integer bikeway segment object ID."
+      - name: block_cnn
+        description: "Non-zero street block CNN carrying the bike facility."
+      - name: street_name
+        description: "Uppercased street name."
+      - name: from_street
+        description: "Uppercased starting cross street."
+      - name: to_street
+        description: "Uppercased ending cross street."
+      - name: facility_type
+        description: "Uppercased bikeway class (`CLASS I`-`CLASS IV`)."
+      - name: buffered_flag
+        description: "Uppercased buffer indicator."
+      - name: raised_flag
+        description: "Uppercased raised-lane indicator."
+      - name: greenwave_flag
+        description: "Uppercased greenwave indicator."
+      - name: sharrow_flag
+        description: "Uppercased sharrow indicator."
+      - name: contraflow_flag
+        description: "Uppercased contraflow indicator."
+      - name: segment_length_ft
+        description: "Bikeway segment length in feet (upstream miles * 5280.0)."
+      - name: install_year
+        description: "Installation calendar year (0 nulled)."
+      - name: symbology
+        description: "SFMTA cartographic symbology description."
+
+  - name: stg_muni_stops
+    description: "Typed staging view over `sf_civic_raw.raw_muni_stops` parsing stop IDs, street names, and WGS84 coordinates."
+    columns:
+      - name: muni_stop_id
+        description: "Parsed integer SFMTA Muni stop ID."
+      - name: stop_name
+        description: "Trimmed Muni stop name."
+      - name: on_street
+        description: "Uppercased primary street name."
+      - name: at_street
+        description: "Uppercased cross street name."
+      - name: latitude
+        description: "WGS84 stop latitude."
+      - name: longitude
+        description: "WGS84 stop longitude."
+      - name: supervisor_district_num
+        description: "Parsed Supervisor District (1-11)."
+      - name: stop_type
+        description: "SFMTA service-planning stop type."
+      - name: accessibility_mask
+        description: "Parsed integer accessibility bitmask."
+      - name: orientation
+        description: "Stop placement orientation."
+
+  - name: stg_muni_routes
+    description: "Typed staging view over `sf_civic_raw.raw_muni_routes` parsing route object IDs, line abbreviations, and directions."
+    columns:
+      - name: route_object_id
+        description: "Parsed integer route object ID."
+      - name: route_name
+        description: "Full Muni route name."
+      - name: line_abbr
+        description: "Short Muni line code."
+      - name: direction
+        description: "Uppercased direction code."
+      - name: pattern_id
+        description: "Parsed integer pattern ID."
+      - name: pattern_code
+        description: "Pattern code string."
+      - name: pattern_type
+        description: "Pattern service type."
+      - name: route_sub_type
+        description: "Transit mode / route sub-type."
+
+  - name: stg_parking_meters
+    description: "Typed staging view over `sf_civic_raw.raw_parking_meters` mapping `street_seg_ctrln_id` -> `block_cnn` and normalizing meter attributes."
+    columns:
+      - name: post_id
+        description: "Trimmed SFMTA parking meter post ID."
+      - name: block_cnn
+        description: "Non-zero street block CNN (`nullif(to_int('street_seg_ctrln_id'), 0)`)."
+      - name: street_name
+        description: "Uppercased street name."
+      - name: street_num
+        description: "Parsed integer street number."
+      - name: neighborhood_name
+        description: "Normalized SF Analysis Neighborhood."
+      - name: supervisor_district_num
+        description: "Parsed Supervisor District (1-11)."
+      - name: cap_color
+        description: "Uppercased meter cap color."
+      - name: meter_type
+        description: "Uppercased meter type (`SS`/`MS`)."
+      - name: meter_vendor
+        description: "Trimmed meter hardware vendor."
+      - name: active_meter_flag
+        description: "Uppercased active status flag (`M` = active)."
+      - name: on_offstreet_type
+        description: "Uppercased `ON`/`OFF` street indicator."
+      - name: pm_district_id
+        description: "SFMTA Parking Management District ID."
+      - name: latitude
+        description: "WGS84 latitude."
+      - name: longitude
+        description: "WGS84 longitude."
+
+  - name: stg_businesses
+    description: "Typed staging view over `sf_civic_raw.raw_businesses`. Parses DBA and location start/end dates with `to_dt()` (Date32-safe bounds), parses tax flags, and detects administrative closures (`is_admin_closed = 1` when `administratively_closed` is a non-null non-false string like `***Administratively Closed`)."
+    columns:
+      - name: business_location_id
+        description: "Opaque SHA-256 hex surrogate key derived from `uniqueid` (preventing recovery of masked `business_account_id` or `certificate_number`)."
+      - name: certificate_number
+        description: "SF business registration certificate number."
+      - name: business_account_id
+        description: "Business tax account ID (`ttxid`)."
+      - name: normalized_address
+        description: "Uppercased full business street address."
+      - name: zip_code
+        description: "Trimmed 5-digit ZIP code."
+      - name: neighborhood_name
+        description: "Normalized SF Analysis Neighborhood."
+      - name: supervisor_district_num
+        description: "Parsed Supervisor District (1-11)."
+      - name: latitude
+        description: "WGS84 latitude."
+      - name: longitude
+        description: "WGS84 longitude."
+      - name: dba_start_date
+        description: "Parsed DBA registration start date."
+      - name: dba_end_date
+        description: "Parsed DBA registration end date."
+      - name: location_start_date
+        description: "Parsed physical location start date."
+      - name: location_end_date
+        description: "Parsed physical location end date."
+      - name: naics_code
+        description: "Self-reported NAICS code range."
+      - name: has_parking_tax
+        description: "Integer boolean (`1`/`0`): collects SF parking tax."
+      - name: has_hotel_tax
+        description: "Integer boolean (`1`/`0`): collects SF transient occupancy tax."
+      - name: is_admin_closed
+        description: "Integer boolean (`1`/`0`): administratively closed by the City."
+
+  - name: stg_weather_daily
+    description: "Daily SFO observations retain missing values. Days without any measurements are excluded."
+    columns:
+      - name: weather_date
+        description: '{{ doc("weather_date") }}'
+      - name: temp_max_c
+        description: "Daily maximum temperature (degrees Celsius)."
+      - name: temp_min_c
+        description: "Daily minimum temperature (degrees Celsius)."
+      - name: precipitation_mm
+        description: "Total precipitation in millimeters, null when unreported."
+      - name: wind_speed_max_kmh
+        description: "Fastest 2-minute wind speed of the day (km/h)."
+      - name: cloud_cover_mean_pct
+        description: "Mean of the hourly sky cover readings (%); NULL when there are none."
+
+  - name: stg_traffic_crashes
+    description: "Typed staging view over `sf_civic_raw.raw_traffic_crashes`. Converts LA-local `collision_datetime` and `data_updated_at` to UTC timestamps via `to_ts()`, normalizes neighborhoods and precincts, and filters out null IDs or dates."
+    columns:
+      - name: crash_id
+        description: "Trimmed Vision Zero unique crash ID."
+      - name: case_id
+        description: "SFPD/SWITRS collision case ID."
+      - name: intersection_cnn
+        description: "Raw parsed integer intersection CNN (`cnn_intrsctn_fkey`)."
+      - name: collision_ts
+        description: '{{ doc("utc_timestamp") }} Collision occurrence timestamp.'
+      - name: collision_date
+        description: "SF local calendar date of the collision."
+      - name: collision_severity
+        description: "Injury severity label."
+      - name: number_injured
+        description: "Injured person count (coalesced to 0)."
+      - name: number_killed
+        description: "Fatality count (coalesced to 0)."
+      - name: collision_type
+        description: "Collision maneuver type."
+      - name: dph_collision_group
+        description: "SFDPH party-combination code."
+      - name: dph_collision_group_desc
+        description: "SFDPH party-combination description."
+      - name: party1_type
+        description: "Primary party transport mode."
+      - name: party2_type
+        description: "Secondary party transport mode."
+      - name: party_at_fault
+        description: "Party at fault."
+      - name: pedestrian_action
+        description: "Pedestrian action at time of crash."
+      - name: lighting_condition
+        description: "Ambient lighting condition."
+      - name: crash_weather
+        description: "Officer-recorded weather condition."
+      - name: road_surface
+        description: "Road surface condition."
+      - name: control_device
+        description: "Traffic control device status."
+      - name: primary_road
+        description: "Uppercased primary street name."
+      - name: secondary_road
+        description: "Uppercased cross street name."
+      - name: intersection_label
+        description: "Uppercased intersection label."
+      - name: neighborhood_name
+        description: "Normalized SF Analysis Neighborhood."
+      - name: precinct_name
+        description: "Normalized SFPD precinct name."
+      - name: supervisor_district_num
+        description: "Parsed Supervisor District (1-11)."
+      - name: latitude
+        description: "Geocoded WGS84 latitude."
+      - name: longitude
+        description: "Geocoded WGS84 longitude."
+      - name: updated_ts
+        description: '{{ doc("utc_timestamp") }} Upstream row update timestamp (`data_updated_at`).'
+
+  - name: stg_sfpd_incidents
+    description: "Typed staging view over `sf_civic_raw.raw_sfpd_incidents`. Converts `incident_datetime` and `report_datetime` to UTC via `to_ts()` and preserves both `incident_date` and `report_date` for late-filed report analysis."
+    columns:
+      - name: incident_row_id
+        description: "Trimmed unique offense-row ID (`row_id`)."
+      - name: incident_id
+        description: "SFPD incident report ID."
+      - name: incident_number
+        description: "SFPD case number."
+      - name: incident_ts
+        description: '{{ doc("utc_timestamp") }} Incident occurrence timestamp.'
+      - name: incident_date
+        description: "SF local calendar date of the incident."
+      - name: report_ts
+        description: '{{ doc("utc_timestamp") }} Police report filing timestamp.'
+      - name: report_date
+        description: "SF local calendar date the report was filed."
+      - name: incident_category
+        description: "High-level offense category."
+      - name: incident_subcategory
+        description: "Detailed offense subcategory."
+      - name: incident_description
+        description: "Specific offense description."
+      - name: resolution
+        description: "Incident disposition."
+      - name: report_type_code
+        description: "SFPD report type code."
+      - name: is_filed_online
+        description: "Integer boolean (`1`/`0`): filed via online portal."
+      - name: cnn
+        description: "Raw parsed integer CNN (may be intersection or street block CNN)."
+      - name: intersection_label
+        description: "Uppercased intersection label."
+      - name: neighborhood_name
+        description: "Normalized SF Analysis Neighborhood."
+      - name: precinct_name
+        description: "Normalized SFPD precinct name."
+      - name: supervisor_district_num
+        description: "Parsed Supervisor District (1-11)."
+      - name: latitude
+        description: "WGS84 latitude."
+      - name: longitude
+        description: "WGS84 longitude."
+
+  - name: stg_311_cases
+    description: "Typed staging view over `sf_civic_raw.raw_311_cases`. Converts `requested_datetime`, `closed_date`, and `updated_datetime` to UTC via `to_ts()` and extracts `street_address` via `street_before_comma()` to maximize exact EAS address matching."
+    columns:
+      - name: case_id
+        description: "Trimmed 311 service request ID."
+      - name: opened_ts
+        description: '{{ doc("utc_timestamp") }} Case opened timestamp.'
+      - name: opened_date
+        description: "SF local date case was opened."
+      - name: closed_ts
+        description: '{{ doc("utc_timestamp") }} Case closed timestamp (null if still open).'
+      - name: closed_date
+        description: "SF local date case was closed (null if open)."
+      - name: updated_ts
+        description: '{{ doc("utc_timestamp") }} Case last-updated timestamp.'
+      - name: updated_date
+        description: "SF local date of last case update."
+      - name: status_description
+        description: "Status (`Open`, `Closed`)."
+      - name: agency_responsible
+        description: "Assigned resolving City agency."
+      - name: service_name
+        description: "Top-level 311 service category."
+      - name: service_subtype
+        description: "Service sub-category."
+      - name: service_details
+        description: "Granular service details."
+      - name: normalized_address
+        description: "Full uppercased reported address string."
+      - name: street_address
+        description: "Street portion before the first comma (`street_before_comma()`) for joining to `dim_addresses.normalized_address`."
+      - name: street_name
+        description: "Uppercased street name."
+      - name: neighborhood_name
+        description: "Normalized SF Analysis Neighborhood."
+      - name: precinct_name
+        description: "Normalized SFPD precinct name."
+      - name: supervisor_district_num
+        description: "Parsed Supervisor District (1-11)."
+      - name: intake_source
+        description: "Submission channel (`Mobile/Open311`, `Phone`, `Web`, etc.)."
+      - name: latitude
+        description: "WGS84 latitude."
+      - name: longitude
+        description: "WGS84 longitude."
+
+  - name: stg_fire_ems_calls
+    description: "Typed staging view over `sf_civic_raw.raw_fire_ems_calls`. Parses all 6 SLA lifecycle timestamps in `America/Los_Angeles` -> UTC via `to_ts()` and normalizes call/unit fields."
+    columns:
+      - name: dispatch_row_id
+        description: "Trimmed unique unit-dispatch row ID."
+      - name: call_number
+        description: "911 call number."
+      - name: incident_number
+        description: "SFFD incident number."
+      - name: unit_id
+        description: "Dispatched unit callsign."
+      - name: unit_type
+        description: "Apparatus type (`MEDIC`, `ENGINE`, `TRUCK`, etc.)."
+      - name: call_type
+        description: "Specific Fire/EMS call type."
+      - name: call_type_group
+        description: "High-level call group."
+      - name: priority
+        description: "Initial priority code."
+      - name: final_priority
+        description: "Final priority code."
+      - name: received_ts
+        description: '{{ doc("utc_timestamp") }} 911 call receipt timestamp.'
+      - name: call_date
+        description: "SF local calendar date of call receipt."
+      - name: dispatch_ts
+        description: '{{ doc("utc_timestamp") }} Unit dispatch timestamp.'
+      - name: response_ts
+        description: '{{ doc("utc_timestamp") }} Unit en-route timestamp.'
+      - name: on_scene_ts
+        description: '{{ doc("utc_timestamp") }} Unit arrival on-scene timestamp.'
+      - name: transport_ts
+        description: '{{ doc("utc_timestamp") }} Patient transport start timestamp.'
+      - name: available_ts
+        description: '{{ doc("utc_timestamp") }} Unit cleared-to-service timestamp.'
+      - name: normalized_address
+        description: "Uppercased incident address."
+      - name: battalion
+        description: "SFFD battalion code."
+      - name: station_area
+        description: "SFFD station district."
+      - name: neighborhood_name
+        description: "Normalized SF Analysis Neighborhood."
+      - name: supervisor_district_num
+        description: "Parsed Supervisor District (1-11)."
+      - name: zip_code
+        description: "5-digit incident ZIP code."
+      - name: is_als_unit
+        description: "Integer boolean (`1`/`0`): Advanced Life Support unit."
+      - name: number_of_alarms
+        description: "Alarm level (coalesced to 1)."
+      - name: latitude
+        description: "WGS84 latitude."
+      - name: longitude
+        description: "WGS84 longitude."
+
+  - name: stg_parking_transactions
+    description: "Typed staging view over `sf_civic_raw.raw_parking_transactions`. Parses session start/end timestamps to UTC via `to_ts()`, derives deterministic composite SHA-256 `txn_id` (zero dropped concurrent meter posts), and casts `gross_paid_usd` to exact `DECIMAL(18,2)`."
+    columns:
+      - name: txn_id
+        description: "Deterministic composite SHA-256 transaction ID across meter, timestamps, amount, tender, event type, and row ordinal."
+      - name: post_id
+        description: "Trimmed parking meter post ID."
+      - name: street_block_label
+        description: "Uppercased meter street block label."
+      - name: payment_type
+        description: "Uppercased payment tender."
+      - name: meter_event_type
+        description: "Uppercased meter event code."
+      - name: session_start_ts
+        description: '{{ doc("utc_timestamp") }} Parking session start timestamp.'
+      - name: session_date
+        description: "SF local calendar date of session start."
+      - name: session_end_ts
+        description: '{{ doc("utc_timestamp") }} Paid session end timestamp.'
+      - name: gross_paid_usd
+        description: "Gross payment amount in USD as exact `DECIMAL(18,2)`."
+
+  - name: stg_building_permits
+    description: "Typed staging view over `sf_civic_raw.raw_building_permits`. Lowercases `permit_status`, normalizes DBI 2-letter street suffixes (`AV`->`AVE`, `BL`->`BLVD`, `WY`->`WAY`, etc.) to USPS standard, and builds `normalized_address` for EAS block CNN matching."
+    columns:
+      - name: permit_record_id
+        description: "Trimmed unique DBI record ID."
+      - name: permit_number
+        description: "DBI permit application number."
+      - name: permit_type_code
+        description: "Numeric permit type code (`1`-`8`)."
+      - name: permit_type_desc
+        description: "Permit type definition."
+      - name: permit_status
+        description: "Lowercased permit workflow status."
+      - name: status_date
+        description: "Date of most recent status change."
+      - name: filed_date
+        description: "Date permit was filed."
+      - name: approved_date
+        description: "Date permit was approved."
+      - name: issued_date
+        description: "Date permit was issued."
+      - name: last_activity_date
+        description: "Date of last recorded permit activity."
+      - name: estimated_cost_usd
+        description: "Initial estimated construction cost (USD)."
+      - name: revised_cost_usd
+        description: "DBI-revised construction cost (USD)."
+      - name: existing_use
+        description: "Existing occupancy use."
+      - name: proposed_use
+        description: "Proposed occupancy use."
+      - name: existing_units
+        description: "Existing dwelling unit count."
+      - name: proposed_units
+        description: "Proposed dwelling unit count."
+      - name: adu_flag
+        description: "Uppercased ADU indicator."
+      - name: normalized_address
+        description: "USPS-normalized uppercased street address (`street_number + street_name + street_suffix_usps`)."
+      - name: assessor_block
+        description: "SF Assessor block number."
+      - name: assessor_lot
+        description: "SF Assessor lot number."
+      - name: parcel_number
+        description: "Assessor block (4 digits, optional letter) followed by lot (3 digits, optional letter), zero-padded; null when either does not have that form."
+      - name: neighborhood_name
+        description: "Normalized SF Analysis Neighborhood."
+      - name: supervisor_district_num
+        description: "Parsed Supervisor District (1-11)."
+      - name: zip_code
+        description: "5-digit ZIP code."
+      - name: latitude
+        description: "WGS84 latitude."
+      - name: longitude
+        description: "WGS84 longitude."
+
+  - name: stg_evictions
+    description: "Typed staging view over `sf_civic_raw.raw_evictions` parsing `file_date`, 6 primary legal-ground boolean flags, normalized neighborhood, and coordinates."
+    columns:
+      - name: eviction_id
+        description: "Trimmed unique Rent Board eviction notice ID."
+      - name: file_date
+        description: "Date notice was filed."
+      - name: normalized_address
+        description: "Uppercased block-level address."
+      - name: zip_code
+        description: "5-digit ZIP code."
+      - name: neighborhood_name
+        description: "Normalized SF Analysis Neighborhood."
+      - name: supervisor_district_num
+        description: "Parsed Supervisor District (1-11)."
+      - name: is_non_payment
+        description: "Integer boolean (`1`/`0`): non-payment of rent."
+      - name: is_breach
+        description: "Integer boolean (`1`/`0`): breach of lease."
+      - name: is_nuisance
+        description: "Integer boolean (`1`/`0`): nuisance."
+      - name: is_owner_move_in
+        description: "Integer boolean (`1`/`0`): Owner Move-In (OMI)."
+      - name: is_ellis_act
+        description: "Integer boolean (`1`/`0`): Ellis Act withdrawal."
+      - name: is_capital_improvement
+        description: "Integer boolean (`1`/`0`): capital improvement."
+      - name: latitude
+        description: "WGS84 latitude."
+      - name: longitude
+        description: "WGS84 longitude."
+
+  - name: stg_bike_trips
+    description: "Typed staging view over `sf_civic_raw.raw_bike_trips`. Parses LA-local `started_at`/`ended_at` to UTC via `to_ts()`, derives `is_electric_bike`, and lowercases `rideable_type` and `rider_type`."
+    columns:
+      - name: ride_id
+        description: "Trimmed unique Bay Wheels ride ID."
+      - name: rideable_type
+        description: "Lowercased bike type (`electric_bike`, `classic_bike`)."
+      - name: is_electric_bike
+        description: "Integer boolean (`1`/`0`): `1` when `rideable_type` contains `electric`."
+      - name: rider_type
+        description: "Lowercased rider type (`member` or `casual`)."
+      - name: started_ts
+        description: '{{ doc("utc_timestamp") }} Trip start timestamp.'
+      - name: trip_date
+        description: "SF local calendar date of trip start."
+      - name: ended_ts
+        description: '{{ doc("utc_timestamp") }} Trip end timestamp (null if masked by `--as-of`).'
+      - name: ended_date
+        description: "SF local calendar date of trip end."
+      - name: start_station_id
+        description: "Origin dock station ID."
+      - name: start_station_name
+        description: "Origin dock station name."
+      - name: end_station_id
+        description: "Destination dock station ID."
+      - name: end_station_name
+        description: "Destination dock station name."
+      - name: start_lat
+        description: "Origin WGS84 latitude."
+      - name: start_lon
+        description: "Origin WGS84 longitude."
+      - name: end_lat
+        description: "Destination WGS84 latitude."
+      - name: end_lon
+        description: "Destination WGS84 longitude."

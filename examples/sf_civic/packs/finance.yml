@@ -1,0 +1,38 @@
+pack: finance
+description: 'City finance: budget, actual spending and revenue, vendor payments and employee compensation. All citywide, so every table is public.'
+
+models:
+  dim_city_department: [raw_city_budget, raw_city_spending_revenue, raw_vendor_payments_monthly, raw_employee_compensation_agg]
+  dim_city_character: [raw_city_budget, raw_city_spending_revenue, raw_vendor_payments_monthly]
+  dim_city_object: [raw_city_budget, raw_city_spending_revenue, raw_vendor_payments_monthly]
+  dim_city_sub_object: [raw_city_budget, raw_city_spending_revenue]
+  dim_city_fund: [raw_city_budget, raw_city_spending_revenue, raw_vendor_payments_monthly]
+  dim_city_program: [raw_city_budget, raw_city_spending_revenue, raw_vendor_payments_monthly]
+  dim_city_fund_category: [raw_city_budget, raw_city_spending_revenue, raw_vendor_payments_monthly]
+  fct_city_budget: [raw_city_budget]
+  fct_city_spending_revenue: [raw_city_spending_revenue]
+  fct_city_budget_vs_actual: [raw_city_budget, raw_city_spending_revenue]
+  fct_city_vendor_payments: [raw_city_budget, raw_city_spending_revenue, raw_vendor_payments_monthly]
+  fct_city_employee_compensation: [raw_employee_compensation_agg]
+  legacy_mart_finance_department_year: [raw_city_budget, raw_city_spending_revenue, raw_vendor_payments_monthly, raw_employee_compensation_agg]
+
+tenant_tables: []
+
+public_tables:
+  - dim_city_department
+  - dim_city_character
+  - dim_city_object
+  - dim_city_sub_object
+  - dim_city_fund
+  - dim_city_program
+  - dim_city_fund_category
+  - fct_city_budget
+  - fct_city_spending_revenue
+  - fct_city_budget_vs_actual
+  - fct_city_vendor_payments
+  - fct_city_employee_compensation
+
+saved_queries:
+  sq_export_finance_department_year: [raw_city_budget, raw_city_spending_revenue, raw_vendor_payments_monthly, raw_employee_compensation_agg]
+  sq_finance_budget_vs_actual_by_department: [raw_city_budget, raw_city_spending_revenue, raw_vendor_payments_monthly, raw_employee_compensation_agg]
+  sq_finance_vendor_payments_by_fund_type: [raw_city_budget, raw_city_spending_revenue, raw_vendor_payments_monthly]

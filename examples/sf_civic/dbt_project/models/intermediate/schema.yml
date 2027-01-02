@@ -1,0 +1,564 @@
+version: 2
+
+models:
+  - name: int_311_cases
+    description: "Intermediate spatial-enrichment table over `stg_311_cases` (in-window openings + pre-window carry-in) snapped to `block_cnn` via EAS `dim_addresses` + 3x3 geo fallback and hashed to `geo_id`."
+    columns:
+      - name: case_id
+        description: "Unique 311 service request ID."
+      - name: opened_ts
+        description: '{{ doc("utc_timestamp") }} Case opened timestamp.'
+      - name: opened_date
+        description: "SF local calendar date case was opened."
+      - name: weather_date
+        description: '{{ doc("weather_date") }}'
+      - name: closed_ts
+        description: '{{ doc("utc_timestamp") }} Case closed timestamp (null if open).'
+      - name: closed_date
+        description: "SF local calendar date case was closed (null if open)."
+      - name: updated_ts
+        description: '{{ doc("utc_timestamp") }} Case last-updated timestamp.'
+      - name: updated_date
+        description: "SF local calendar date of last update (coalesced to `opened_date`)."
+      - name: is_closed
+        description: "Integer boolean (`1`/`0`): `1` when `closed_ts is not null`."
+      - name: resolution_seconds
+        description: "Whole UTC seconds from opening to closing. Null for open cases and inverted timestamps."
+      - name: resolution_hours
+        description: "DST-safe UTC elapsed hours from `opened_ts` to `closed_ts`."
+      - name: block_cnn
+        description: '{{ doc("block_cnn") }}'
+      - name: neighborhood_id
+        description: '{{ doc("neighborhood_id") }}'
+      - name: precinct_id
+        description: '{{ doc("precinct_id") }}'
+      - name: supervisor_district_num
+        description: '{{ doc("supervisor_district_num") }}'
+      - name: geo_id
+        description: '{{ doc("geo_id") }}'
+      - name: tenant_id
+        description: '{{ doc("tenant_id") }}'
+      - name: status_description
+        description: "Case status (`Open`, `Closed`)."
+      - name: agency_responsible
+        description: "Assigned City agency queue."
+      - name: service_name
+        description: "Top-level 311 service category."
+      - name: service_subtype
+        description: "311 service sub-category."
+      - name: intake_source
+        description: "Submission channel (`Mobile/Open311`, `Phone`, `Web`, etc.)."
+      - name: normalized_address
+        description: "Uppercased reported street address."
+      - name: latitude
+        description: "WGS84 latitude."
+      - name: longitude
+        description: "WGS84 longitude."
+
+  - name: int_311_open_backlog
+    description: "Intermediate sweep-line daily open 311 case backlog snapshot computed from `int_311_cases` at `(snapshot_date, geo_id, tenant_id)` grain (`block_cnn = NULL`)."
+    columns:
+      - name: backlog_snapshot_key
+        description: "Deterministic composite key (`snapshot_date|geo_id|tenant_id`)."
+      - name: snapshot_date
+        description: "End-of-day SF local snapshot date."
+      - name: weather_date
+        description: '{{ doc("weather_date") }}'
+      - name: block_cnn
+        description: '{{ doc("block_cnn") }} Always NULL at backlog snapshot grain.'
+      - name: neighborhood_id
+        description: '{{ doc("neighborhood_id") }}'
+      - name: precinct_id
+        description: '{{ doc("precinct_id") }}'
+      - name: supervisor_district_num
+        description: '{{ doc("supervisor_district_num") }}'
+      - name: geo_id
+        description: '{{ doc("geo_id") }}'
+      - name: tenant_id
+        description: '{{ doc("tenant_id") }}'
+      - name: open_case_backlog_count
+        description: "Count of 311 cases open at end of `snapshot_date` for this geographic/tenant bucket."
+
+  - name: int_traffic_crashes
+    description: "Intermediate spatial-enrichment table over `stg_traffic_crashes` linking `intersection_cnn`, snapped `block_cnn`, surrogate `neighborhood_id`/`precinct_id`/`geo_id`, and `tenant_id`."
+    columns:
+      - name: crash_id
+        description: "Unique Vision Zero crash ID."
+      - name: case_id
+        description: "SFPD/SWITRS collision case ID."
+      - name: collision_ts
+        description: '{{ doc("utc_timestamp") }} Collision occurrence timestamp.'
+      - name: updated_ts
+        description: '{{ doc("utc_timestamp") }} Coalesced upstream update watermark.'
+      - name: collision_date
+        description: "SF local calendar date of collision."
+      - name: weather_date
+        description: '{{ doc("weather_date") }}'
+      - name: raw_intersection_cnn
+        description: "Unvalidated intersection CNN from DataSF."
+      - name: intersection_cnn
+        description: '{{ doc("intersection_cnn") }}'
+      - name: block_cnn
+        description: '{{ doc("block_cnn") }}'
+      - name: neighborhood_id
+        description: '{{ doc("neighborhood_id") }}'
+      - name: precinct_id
+        description: '{{ doc("precinct_id") }}'
+      - name: supervisor_district_num
+        description: '{{ doc("supervisor_district_num") }}'
+      - name: geo_id
+        description: '{{ doc("geo_id") }}'
+      - name: tenant_id
+        description: '{{ doc("tenant_id") }}'
+      - name: collision_severity
+        description: "Injury severity label."
+      - name: number_injured
+        description: "Count of people injured (>= 0)."
+      - name: number_killed
+        description: "Count of fatalities (>= 0)."
+      - name: is_fatal_crash
+        description: "Integer boolean (`1`/`0`): `1` when `number_killed > 0`."
+      - name: involves_pedestrian
+        description: "Integer boolean (`1`/`0`): pedestrian involvement flag."
+      - name: involves_cyclist
+        description: "Integer boolean (`1`/`0`): bicyclist involvement flag."
+      - name: collision_type
+        description: "Collision maneuver type."
+      - name: dph_collision_group_desc
+        description: "SFDPH party-combination description."
+      - name: party1_type
+        description: "Primary party transport mode."
+      - name: party2_type
+        description: "Secondary party transport mode."
+      - name: party_at_fault
+        description: "Party determined at fault."
+      - name: lighting_condition
+        description: "Ambient lighting condition."
+      - name: road_surface
+        description: "Road surface condition."
+      - name: control_device
+        description: "Traffic control device status."
+      - name: primary_road
+        description: "Primary street name."
+      - name: secondary_road
+        description: "Cross street name."
+      - name: intersection_label
+        description: "Formatted intersection label."
+      - name: latitude
+        description: "WGS84 crash latitude."
+      - name: longitude
+        description: "WGS84 crash longitude."
+
+  - name: int_sfpd_incidents
+    description: "Intermediate spatial-enrichment table over `stg_sfpd_incidents` bridging raw CNN to `block_cnn`/`intersection_cnn`, surrogate `geo_id`, and `tenant_id`."
+    columns:
+      - name: incident_row_id
+        description: "Unique offense-row primary key (`row_id`)."
+      - name: incident_id
+        description: "SFPD incident report identifier."
+      - name: incident_number
+        description: "SFPD CAD/case number."
+      - name: incident_ts
+        description: '{{ doc("utc_timestamp") }} Incident occurrence timestamp.'
+      - name: incident_date
+        description: "SF local incident date."
+      - name: weather_date
+        description: '{{ doc("weather_date") }}'
+      - name: report_ts
+        description: '{{ doc("utc_timestamp") }} Police report filing timestamp.'
+      - name: report_date
+        description: "SF local report filing date (coalesced to `incident_date`)."
+      - name: report_delay_hours
+        description: "Elapsed hours from `incident_ts` to `report_ts`."
+      - name: raw_cnn
+        description: "Unvalidated CNN reported by SFPD."
+      - name: block_cnn
+        description: '{{ doc("block_cnn") }}'
+      - name: intersection_cnn
+        description: '{{ doc("intersection_cnn") }}'
+      - name: neighborhood_id
+        description: '{{ doc("neighborhood_id") }}'
+      - name: precinct_id
+        description: '{{ doc("precinct_id") }}'
+      - name: supervisor_district_num
+        description: '{{ doc("supervisor_district_num") }}'
+      - name: geo_id
+        description: '{{ doc("geo_id") }}'
+      - name: tenant_id
+        description: '{{ doc("tenant_id") }}'
+      - name: incident_category
+        description: "High-level offense category."
+      - name: incident_subcategory
+        description: "Detailed offense subcategory."
+      - name: resolution
+        description: "Case resolution status."
+      - name: report_type_code
+        description: "SFPD report type code."
+      - name: is_filed_online
+        description: "Integer boolean (`1`/`0`): filed online."
+      - name: intersection_label
+        description: "Nearest intersection label."
+      - name: latitude
+        description: "WGS84 incident latitude."
+      - name: longitude
+        description: "WGS84 incident longitude."
+
+  - name: int_fire_ems_calls
+    description: "Intermediate spatial-enrichment table over `stg_fire_ems_calls` snapping calls to `block_cnn` via 3x3 geo-grid search and computing `geo_id` and SLA durations."
+    columns:
+      - name: dispatch_row_id
+        description: "Unique unit-dispatch row ID."
+      - name: call_number
+        description: "911 call number."
+      - name: incident_number
+        description: "SFFD incident number."
+      - name: unit_id
+        description: "Dispatched apparatus callsign."
+      - name: unit_type
+        description: "Apparatus type (`MEDIC`, `ENGINE`, `TRUCK`, etc.)."
+      - name: call_type
+        description: "Specific Fire/EMS call type."
+      - name: call_type_group
+        description: "High-level severity/incident group."
+      - name: priority
+        description: "Initial CAD dispatch priority."
+      - name: final_priority
+        description: "Final dispatch priority."
+      - name: call_date
+        description: "SF local calendar date of 911 receipt."
+      - name: weather_date
+        description: '{{ doc("weather_date") }}'
+      - name: received_ts
+        description: '{{ doc("utc_timestamp") }} 911 receipt timestamp.'
+      - name: dispatch_ts
+        description: '{{ doc("utc_timestamp") }} Unit dispatch timestamp.'
+      - name: on_scene_ts
+        description: '{{ doc("utc_timestamp") }} Unit arrival on-scene timestamp.'
+      - name: available_ts
+        description: '{{ doc("utc_timestamp") }} Unit cleared-to-service timestamp.'
+      - name: dispatch_delay_seconds
+        description: "UTC elapsed seconds from `received_ts` to `dispatch_ts`."
+      - name: response_time_seconds
+        description: "UTC elapsed seconds from `received_ts` to `on_scene_ts`."
+      - name: block_cnn
+        description: '{{ doc("block_cnn") }}'
+      - name: neighborhood_id
+        description: '{{ doc("neighborhood_id") }}'
+      - name: precinct_id
+        description: '{{ doc("precinct_id") }}'
+      - name: supervisor_district_num
+        description: '{{ doc("supervisor_district_num") }}'
+      - name: geo_id
+        description: '{{ doc("geo_id") }}'
+      - name: tenant_id
+        description: '{{ doc("tenant_id") }}'
+      - name: battalion
+        description: "SFFD battalion code."
+      - name: station_area
+        description: "SFFD station district."
+      - name: zip_code
+        description: "5-digit incident ZIP code."
+      - name: is_als_unit
+        description: "Integer boolean (`1`/`0`): Advanced Life Support unit."
+      - name: number_of_alarms
+        description: "Alarm level (`1`-`5`)."
+      - name: normalized_address
+        description: "Uppercased incident address."
+      - name: latitude
+        description: "WGS84 latitude."
+      - name: longitude
+        description: "WGS84 longitude."
+
+  - name: int_parking_transactions
+    description: "Intermediate spatial-enrichment table over `stg_parking_transactions` joined through `dim_parking_meters` to `block_cnn`, surrogate `geo_id`, and `tenant_id`."
+    columns:
+      - name: txn_id
+        description: "Unique parking meter transaction ID."
+      - name: post_id
+        description: "Validated SFMTA parking meter post ID."
+      - name: raw_post_id
+        description: "Unvalidated raw `post_id` from the transaction feed."
+      - name: session_start_ts
+        description: '{{ doc("utc_timestamp") }} Parking session start timestamp.'
+      - name: session_date
+        description: "SF local calendar date of session start."
+      - name: weather_date
+        description: '{{ doc("weather_date") }}'
+      - name: session_end_ts
+        description: '{{ doc("utc_timestamp") }} Paid session expiration timestamp.'
+      - name: paid_minutes
+        description: "Paid parking duration in minutes."
+      - name: gross_paid_usd
+        description: "Gross revenue paid in USD (>= 0)."
+      - name: payment_type
+        description: "Payment tender (`CREDIT CARD`, `CASH`, `PAY BY PHONE`, etc.)."
+      - name: meter_event_type
+        description: "Meter event type (`NS`, `AT`, etc.)."
+      - name: street_block_label
+        description: "Meter street block label."
+      - name: block_cnn
+        description: '{{ doc("block_cnn") }}'
+      - name: neighborhood_id
+        description: '{{ doc("neighborhood_id") }}'
+      - name: precinct_id
+        description: '{{ doc("precinct_id") }}'
+      - name: supervisor_district_num
+        description: '{{ doc("supervisor_district_num") }}'
+      - name: geo_id
+        description: '{{ doc("geo_id") }}'
+      - name: tenant_id
+        description: '{{ doc("tenant_id") }}'
+
+  - name: int_building_permits
+    description: "Intermediate spatial-enrichment table over `stg_building_permits` with EAS + 3x3 geo snapping, surrogate `geo_id`, valuation, and net-new-unit derivation."
+    columns:
+      - name: permit_record_id
+        description: "Unique DBI permit record ID."
+      - name: permit_number
+        description: "DBI permit application number."
+      - name: permit_type_code
+        description: "Numeric DBI permit type code."
+      - name: permit_type_desc
+        description: "Human-readable permit type description."
+      - name: permit_status
+        description: "Lowercased permit workflow status."
+      - name: filed_date
+        description: "Date permit was filed."
+      - name: weather_date
+        description: '{{ doc("weather_date") }}'
+      - name: approved_date
+        description: "Date permit was approved."
+      - name: issued_date
+        description: "Date permit was issued."
+      - name: status_date
+        description: "Date of most recent status change."
+      - name: last_activity_date
+        description: "Date of last recorded permit activity."
+      - name: is_issued
+        description: "Integer boolean (`1`/`0`): `1` when `issued_date is not null`."
+      - name: is_issued_within_30d
+        description: "Integer boolean (`1`/`0`): `1` when issued within 30 days of filing."
+      - name: estimated_cost_usd
+        description: "Applicant-estimated construction cost in USD."
+      - name: effective_cost_usd
+        description: "Canonical construction valuation in USD."
+      - name: existing_use
+        description: "Existing building occupancy use."
+      - name: proposed_use
+        description: "Proposed building occupancy use."
+      - name: existing_units
+        description: "Existing residential dwelling unit count."
+      - name: proposed_units
+        description: "Proposed residential dwelling unit count."
+      - name: net_new_units
+        description: "Derived net residential unit change."
+      - name: normalized_address
+        description: "USPS-normalized street address."
+      - name: parcel_number
+        description: "Assessor block followed by lot; null when either is not a valid number."
+      - name: block_cnn
+        description: '{{ doc("block_cnn") }}'
+      - name: neighborhood_id
+        description: '{{ doc("neighborhood_id") }}'
+      - name: precinct_id
+        description: '{{ doc("precinct_id") }}'
+      - name: supervisor_district_num
+        description: '{{ doc("supervisor_district_num") }}'
+      - name: geo_id
+        description: '{{ doc("geo_id") }}'
+      - name: tenant_id
+        description: '{{ doc("tenant_id") }}'
+      - name: zip_code
+        description: "5-digit ZIP code."
+      - name: latitude
+        description: "WGS84 latitude."
+      - name: longitude
+        description: "WGS84 longitude."
+
+  - name: int_evictions
+    description: "Intermediate spatial-enrichment table over `stg_evictions` snapped via 3x3 geo-grid search to `block_cnn` and surrogate `geo_id`."
+    columns:
+      - name: eviction_id
+        description: "Unique Rent Board eviction notice ID."
+      - name: file_date
+        description: "Date notice was filed."
+      - name: weather_date
+        description: '{{ doc("weather_date") }}'
+      - name: block_cnn
+        description: '{{ doc("block_cnn") }}'
+      - name: neighborhood_id
+        description: '{{ doc("neighborhood_id") }}'
+      - name: precinct_id
+        description: '{{ doc("precinct_id") }}'
+      - name: supervisor_district_num
+        description: '{{ doc("supervisor_district_num") }}'
+      - name: geo_id
+        description: '{{ doc("geo_id") }}'
+      - name: tenant_id
+        description: '{{ doc("tenant_id") }}'
+      - name: zip_code
+        description: "5-digit ZIP code."
+      - name: is_non_payment
+        description: "Integer boolean (`1`/`0`): non-payment of rent ground."
+      - name: is_breach
+        description: "Integer boolean (`1`/`0`): breach of lease ground."
+      - name: is_nuisance
+        description: "Integer boolean (`1`/`0`): nuisance ground."
+      - name: is_owner_move_in
+        description: "Integer boolean (`1`/`0`): Owner Move-In (OMI) ground."
+      - name: is_ellis_act
+        description: "Integer boolean (`1`/`0`): Ellis Act withdrawal ground."
+      - name: is_capital_improvement
+        description: "Integer boolean (`1`/`0`): capital improvement ground."
+      - name: latitude
+        description: "WGS84 latitude."
+      - name: longitude
+        description: "WGS84 longitude."
+
+  - name: int_bike_trips
+    description: "Intermediate spatial-enrichment table over `stg_bike_trips` snapping both origin and destination to nearest SF street blocks and deriving both `start_geo_id` and `end_geo_id`."
+    columns:
+      - name: ride_id
+        description: "Unique Bay Wheels ride ID."
+      - name: rideable_type
+        description: "Lowercased bike type (`electric_bike`, `classic_bike`)."
+      - name: is_electric_bike
+        description: "Integer boolean (`1`/`0`): `1` for electric bikes."
+      - name: rider_type
+        description: "Lowercased rider type (`member` vs `casual`)."
+      - name: is_member_ride
+        description: "Integer boolean (`1`/`0`): `1` when `rider_type = 'member'`."
+      - name: started_ts
+        description: '{{ doc("utc_timestamp") }} Trip start timestamp.'
+      - name: trip_date
+        description: "SF local trip start date."
+      - name: weather_date
+        description: '{{ doc("weather_date") }}'
+      - name: ended_ts
+        description: '{{ doc("utc_timestamp") }} Trip end timestamp.'
+      - name: ended_date
+        description: "SF local trip end date."
+      - name: duration_seconds
+        description: "UTC elapsed trip duration in seconds."
+      - name: start_station_id
+        description: "Origin dock station ID."
+      - name: start_station_name
+        description: "Origin dock station name."
+      - name: end_station_id
+        description: "Destination dock station ID."
+      - name: end_station_name
+        description: "Destination dock station name."
+      - name: start_block_cnn
+        description: '{{ doc("block_cnn") }} Origin street block CNN.'
+      - name: start_neighborhood_id
+        description: '{{ doc("neighborhood_id") }} Origin neighborhood surrogate ID.'
+      - name: start_precinct_id
+        description: '{{ doc("precinct_id") }} Origin SFPD precinct surrogate ID.'
+      - name: start_supervisor_district_num
+        description: '{{ doc("supervisor_district_num") }} Origin Supervisor District.'
+      - name: start_geo_id
+        description: '{{ doc("geo_id") }} Origin geographic hierarchy surrogate key.'
+      - name: end_block_cnn
+        description: '{{ doc("block_cnn") }} Destination street block CNN.'
+      - name: end_neighborhood_id
+        description: '{{ doc("neighborhood_id") }} Destination neighborhood surrogate ID.'
+      - name: end_precinct_id
+        description: '{{ doc("precinct_id") }} Destination SFPD precinct surrogate ID.'
+      - name: end_supervisor_district_num
+        description: '{{ doc("supervisor_district_num") }} Destination Supervisor District.'
+      - name: end_geo_id
+        description: '{{ doc("geo_id") }} Destination geographic hierarchy surrogate key.'
+      - name: tenant_id
+        description: '{{ doc("tenant_id") }} Regional tenant inherited from origin block.'
+      - name: start_lat
+        description: "Origin WGS84 latitude."
+      - name: start_lon
+        description: "Origin WGS84 longitude."
+      - name: end_lat
+        description: "Destination WGS84 latitude."
+      - name: end_lon
+        description: "Destination WGS84 longitude."
+
+  - name: int_businesses_scd2
+    description: "Intermediate spatial & SCD2 validity enrichment over `stg_businesses`, coalescing missing source `valid_from_date` to `1900-01-01` and computing `geo_id`."
+    columns:
+      - name: business_location_id
+        description: "Opaque SHA-256 hex surrogate key derived from `uniqueid`."
+      - name: certificate_number
+        description: "SF business registration certificate number."
+      - name: business_account_id
+        description: "SF Treasurer & Tax Collector business account ID."
+      - name: normalized_address
+        description: "Uppercased street address of the business location."
+      - name: zip_code
+        description: "5-digit ZIP code."
+      - name: latitude
+        description: "WGS84 latitude."
+      - name: longitude
+        description: "WGS84 longitude."
+      - name: block_cnn
+        description: '{{ doc("block_cnn") }}'
+      - name: neighborhood_id
+        description: '{{ doc("neighborhood_id") }}'
+      - name: precinct_id
+        description: '{{ doc("precinct_id") }}'
+      - name: supervisor_district_num
+        description: '{{ doc("supervisor_district_num") }}'
+      - name: geo_id
+        description: '{{ doc("geo_id") }}'
+      - name: tenant_id
+        description: '{{ doc("tenant_id") }}'
+      - name: naics_code
+        description: "Self-reported NAICS industry sector code."
+      - name: source_start_date
+        description: "Original nullable registration start date (`greatest(location_start_date, dba_start_date)` / `coalesce(location_start_date, dba_start_date)`) preserved BEFORE 1900-01-01 fallback and inverted-date clamping."
+      - name: valid_from_date
+        description: "Non-null effective SCD2 start date (coalesced to `1900-01-01` when missing, clamped to `<= valid_to_date`)."
+      - name: valid_to_date
+        description: "Effective SCD2 closure date (null if still open)."
+      - name: has_missing_source_start_date
+        description: "Integer boolean (`1`/`0`): `1` when both raw source start dates were null prior to coalescing to `1900-01-01`."
+      - name: has_inverted_source_dates
+        description: "Integer boolean (`1`/`0`): `1` when raw source start date exceeded raw source end date prior to clamping."
+      - name: is_currently_active
+        description: "Integer boolean (`1`/`0`): `1` when `valid_to_date is null and is_admin_closed = 0`."
+      - name: has_parking_tax
+        description: "Integer boolean (`1`/`0`): subject to SF parking tax."
+      - name: has_hotel_tax
+        description: "Integer boolean (`1`/`0`): subject to SF transient occupancy tax."
+      - name: is_admin_closed
+        description: "Integer boolean (`1`/`0`): administratively closed by the City."
+
+  - name: int_muni_stops
+    description: "Intermediate spatial-enrichment table over `stg_muni_stops` snapping transit stops to `block_cnn` via 3x3 geo-grid search and computing `geo_id`."
+    columns:
+      - name: muni_stop_id
+        description: "Unique SFMTA Muni stop ID."
+      - name: stop_name
+        description: "Public Muni stop display name."
+      - name: on_street
+        description: "Uppercased primary street of the stop."
+      - name: at_street
+        description: "Uppercased nearest cross street."
+      - name: latitude
+        description: "WGS84 stop latitude."
+      - name: longitude
+        description: "WGS84 stop longitude."
+      - name: block_cnn
+        description: '{{ doc("block_cnn") }}'
+      - name: neighborhood_id
+        description: '{{ doc("neighborhood_id") }}'
+      - name: precinct_id
+        description: '{{ doc("precinct_id") }}'
+      - name: supervisor_district_num
+        description: '{{ doc("supervisor_district_num") }}'
+      - name: geo_id
+        description: '{{ doc("geo_id") }}'
+      - name: tenant_id
+        description: '{{ doc("tenant_id") }}'
+      - name: stop_type
+        description: "SFMTA service-planning stop classification."
+      - name: accessibility_mask
+        description: "Integer accessibility bitmask."
+      - name: orientation
+        description: "Stop placement orientation relative to intersection."

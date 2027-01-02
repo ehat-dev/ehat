@@ -1,0 +1,15 @@
+pack: bart
+description: "BART trips by exit hour for San Francisco station pairs, station-hour totals over every pair in the publisher's files, and station geography."
+models:
+  bart_station_geo: []
+  dim_bart_stations: [raw_bart_stations, raw_street_blocks, raw_neighborhoods, raw_police_precincts, raw_supervisor_districts]
+  fct_bart_od_hourly: [raw_bart_od_hourly, raw_bart_stations]
+  fct_bart_station_hourly: [raw_bart_station_hourly, raw_bart_stations]
+  legacy_mart_bart_station_daily: [raw_bart_station_hourly, raw_bart_stations]
+geo_intermediate_models: [int_bart_stations]
+geo_consumers: [dim_bart_stations, fct_bart_od_hourly, fct_bart_station_hourly]
+tenant_tables: [fct_bart_od_hourly, fct_bart_station_hourly]
+public_tables: [dim_bart_stations]
+saved_queries:
+  sq_bart_sf_flows_monthly: [raw_bart_od_hourly, raw_bart_stations, raw_street_blocks, raw_neighborhoods, raw_police_precincts, raw_supervisor_districts]
+  sq_bart_station_daily: [raw_bart_station_hourly, raw_bart_stations, raw_street_blocks, raw_neighborhoods, raw_police_precincts, raw_supervisor_districts]

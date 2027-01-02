@@ -1,0 +1,59 @@
+version: 2
+sources:
+- name: sf_civic_raw
+  tables:
+  - name: raw_bart_od_hourly
+    description: 'BART hourly origin-destination files (https://ridership.bart.gov/data/hourly-od/). Source: San Francisco Bay Area Rapid Transit District (BART), CC-BY; downloaded at test time and never committed. Whole San Francisco station pairs chosen per preset;
+      NOT total BART ridership. The hour is the exit hour: a trip is dated and counted when it ended, at both of
+      its stations. 2025-01-01 00:00-02:59 is missing from the publisher files. Hourly totals differ from BART''s published daily exits: 3.0% above in 2024 (1.9% at the 8 SF stations) and 2.0% below in March 2025 (4.5% at the 8 SF stations). The data is not adjusted.'
+    columns:
+    - name: od_hour_id
+      description: YYYY-MM-DDTHH|ORIGIN|DESTINATION built from calendar values.
+    - name: exit_date
+      description: Calendar date (San Francisco local) on which the trip ended. Transit-day hours 24-26 are moved
+        to the next calendar day.
+    - name: exit_hour
+      description: Local hour of day (0-23) in which the trip ended. On the autumn DST day, hour 1 is ambiguous.
+    - name: service_date
+      description: 'BART service day: the previous date for exit hours 0-2, otherwise exit_date.'
+    - name: origin_station
+      description: Four-letter code of the station where the trip started.
+    - name: destination_station
+      description: Four-letter code of the station where the trip ended.
+    - name: trip_count
+      description: Trips in this pair and exit hour; the publisher writes some zero rows.
+  - name: raw_bart_station_hourly
+    description: 'Entries and exits per station and exit hour, grouped locally from every row of the same BART files
+      before the pair rule. Source: San Francisco Bay Area Rapid Transit District (BART), CC-BY; downloaded at test time and never committed. San Francisco
+      stations only in dev and recent. The hour is the exit hour: a trip is dated and counted when it ended, at
+      both of its stations. 2025-01-01 00:00-02:59 is missing from the publisher files. Hourly totals differ from BART''s published daily exits: 3.0% above in 2024 (1.9% at the 8 SF stations) and 2.0% below in March 2025 (4.5% at the 8 SF stations). The data is not adjusted.'
+    columns:
+    - name: station_hour_id
+      description: YYYY-MM-DDTHH|STATION.
+    - name: exit_date
+      description: Calendar date (San Francisco local) on which the trip ended. Transit-day hours 24-26 are moved
+        to the next calendar day.
+    - name: exit_hour
+      description: Local hour of day (0-23) in which the trip ended. On the autumn DST day, hour 1 is ambiguous.
+    - name: service_date
+      description: 'BART service day: the previous date for exit hours 0-2, otherwise exit_date.'
+    - name: station_code
+      description: Four-letter station code.
+    - name: entries
+      description: Trips that started at the station, counted in the hour they ended.
+    - name: exits
+      description: Trips that ended at the station.
+  - name: raw_bart_stations
+    description: Station rows of stops.txt from BART's GTFS schedule feed (BART Developer License Agreement; downloaded
+      at test time and never committed).
+    columns:
+    - name: stop_id
+      description: Four-letter station code, the same code the ridership files use.
+    - name: stop_name
+      description: Station name.
+    - name: stop_lat
+      description: WGS84 latitude.
+    - name: stop_lon
+      description: WGS84 longitude.
+    - name: stop_url
+      description: BART web page of the station.

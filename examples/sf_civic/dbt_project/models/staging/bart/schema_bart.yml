@@ -1,0 +1,87 @@
+version: 2
+models:
+- name: stg_bart_od_hourly
+  description: 'Typed BART station-pair rows with at least one trip. The hour is the exit hour: a trip is dated
+    and counted when it ended, at both of its stations.'
+  columns:
+  - name: od_hour_id
+    description: 'Primary key: exit date and hour, origin, destination.'
+    data_tests: &key
+    - unique
+    - not_null
+  - name: exit_date
+    description: Calendar date (San Francisco local) on which the trip ended. Transit-day hours 24-26 are moved
+      to the next calendar day.
+    data_tests: &not_null
+    - not_null
+  - name: exit_hour
+    description: Local hour of day (0-23) in which the trip ended. On the autumn DST day, hour 1 is ambiguous.
+    data_tests: *not_null
+  - name: service_date
+    description: 'BART service day: the previous date for exit hours 0-2, otherwise exit_date.'
+    data_tests: *not_null
+  - name: origin_station
+    description: Station where the trip started.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('stg_bart_stations')
+          field: station_code
+  - name: destination_station
+    description: Station where the trip ended.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('stg_bart_stations')
+          field: station_code
+  - name: trip_count
+    description: Trips, always positive.
+    data_tests: *not_null
+- name: stg_bart_station_hourly
+  description: 'Typed station-hour totals with at least one entry or exit. The hour is the exit hour: a trip is
+    dated and counted when it ended, at both of its stations.'
+  columns:
+  - name: station_hour_id
+    description: 'Primary key: exit date and hour, station.'
+    data_tests: *key
+  - name: exit_date
+    description: Calendar date (San Francisco local) on which the trip ended. Transit-day hours 24-26 are moved
+      to the next calendar day.
+    data_tests: *not_null
+  - name: exit_hour
+    description: Local hour of day (0-23) in which the trip ended. On the autumn DST day, hour 1 is ambiguous.
+    data_tests: *not_null
+  - name: service_date
+    description: 'BART service day: the previous date for exit hours 0-2, otherwise exit_date.'
+    data_tests: *not_null
+  - name: station_code
+    description: Station code.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('stg_bart_stations')
+          field: station_code
+  - name: entries
+    description: Trips that started here, counted when they ended.
+    data_tests: *not_null
+  - name: exits
+    description: Trips that ended here.
+    data_tests: *not_null
+- name: stg_bart_stations
+  description: Typed BART station list.
+  columns:
+  - name: station_code
+    description: Four-letter station code.
+    data_tests: *key
+  - name: station_name
+    description: Station name.
+    data_tests: *not_null
+  - name: latitude
+    description: WGS84 latitude.
+    data_tests: *not_null
+  - name: longitude
+    description: WGS84 longitude.
+    data_tests: *not_null

@@ -1,0 +1,158 @@
+version: 2
+sources:
+- name: sf_civic_raw
+  schema: sf_civic_raw
+  tables:
+  - name: raw_election_precincts
+    description: DataSF Election Precincts 2022 (`d6x4-hefw`). The dataset page states no license; the DataSF Terms
+      of Use put data under PDDL-1.0 unless a dataset says otherwise.
+    columns:
+    - name: prec_2022
+      description: Four-digit precinct code.
+    - name: supe22
+      description: Published supervisor district.
+    - name: neigh22
+      description: Published neighborhood name.
+    - name: histnhood
+      description: Published historic neighborhood name.
+    - name: assemb22
+      description: State assembly district.
+    - name: cong22
+      description: Congressional district.
+    - name: bart22
+      description: BART director district.
+    - name: sen22
+      description: State senate district.
+    - name: boe22
+      description: State Board of Equalization district.
+    - name: shape_area
+      description: Publisher's polygon area in an unstated unit.
+    - name: the_geom
+      description: GeoJSON MultiPolygon rings in longitude, latitude order. The loader uses them to locate blocks and parcels.
+  - name: raw_ballot_propositions
+    description: DataSF San Francisco Ballot Propositions Database (`88s2-6ua9`, PDDL-1.0). Local San Francisco
+      measures only, 1907-11-05 to 2024-03-05, with citywide totals. No precinct or neighborhood results, no turnout,
+      no state or federal measures, no candidate contests, and nothing after March 2024. The projection excludes titles and descriptions, which can identify people.
+    columns:
+    - name: election_date
+      description: Election date (upstream `date`).
+    - name: published_at
+      description: DataSF publication timestamp for this archive row.
+    - name: propletter
+      description: Proposition letter or number; blank on a few rows.
+    - name: source_row_id
+      description: DataSF row ID for the ballot measure. Does not identify a voter or candidate.
+    - name: pass_fail
+      description: Published outcome code.
+    - name: vote_counts_yes
+      description: Citywide yes votes, with thousands commas.
+    - name: vote_counts_no
+      description: Citywide no votes, with thousands commas.
+    - name: percent_vote_yes
+      description: Published yes fraction from 0 to 1, `N/A` on one measure that was removed from the ballot. Not modelled,
+        because it only repeats the vote counts; a test compares the two.
+    - name: percent_vote_no
+      description: Published no fraction from 0 to 1; not modelled, for the same reason.
+    - name: percent_required_to_pass
+      description: Published passing threshold in several spellings.
+    - name: kind
+      description: Published measure kind in many spellings.
+    - name: howplaced
+      description: Who placed the measure on the ballot.
+  - name: raw_street_use_permits
+    description: DataSF Street-Use Permits (`b6tj-gt35`, PDDL-1.0), one row per permit and CNN. Public Works street
+      and sidewalk permits, mostly construction
+      (excavation and temporary occupancy). They are not events and not street closures; the city's Temporary Street Closures dataset (`8x25-yybr`) is not
+      loaded, because it lists only current and upcoming closures and drops the past ones.
+      Only permits whose start date falls in the loaded window are present. Contact, inspector, free-text purpose
+      and address fields are never selected.
+    columns:
+    - name: unique_identifier
+      description: Permit number and CNN.
+    - name: permit_number
+      description: Public Works permit number.
+    - name: cnn
+      description: Street block or intersection network number.
+    - name: streetname
+      description: Street name.
+    - name: cross_street_1
+      description: First cross street.
+    - name: cross_street_2
+      description: Second cross street.
+    - name: permit_type
+      description: Published permit type code.
+    - name: status
+      description: Current permit status.
+    - name: approved_date
+      description: Approval date.
+    - name: permit_start_date
+      description: Permit start date (preset window filter).
+    - name: permit_end_date
+      description: Scheduled end date; may be later than the window.
+    - name: permit_zipcode
+      description: ZIP code.
+    - name: curbrampwork
+      description: Curb ramp work note.
+    - name: latitude
+      description: Latitude.
+    - name: longitude
+      description: Longitude.
+    - name: analysis_neighborhood
+      description: Published neighborhood name.
+    - name: supervisor_district
+      description: Published supervisor district.
+  - name: raw_earthquakes
+    description: USGS earthquake catalog (FDSN event service). USGS states that its data are in the U.S. public
+      domain and asks for the credit "U.S. Geological Survey". Events of magnitude 1.0 and above
+      in a Bay Area box (latitude 37.2 to 38.2, longitude -122.9 to -121.6), mostly outside San Francisco city limits.
+      Includes quarry blasts and explosions. The catalog is revised after the fact.
+    columns:
+    - name: id
+      description: USGS event id.
+    - name: event_time
+      description: Origin time in UTC (upstream `time`).
+    - name: updated
+      description: Last catalog update in UTC.
+    - name: latitude
+      description: Epicentre latitude.
+    - name: longitude
+      description: Epicentre longitude.
+    - name: depth
+      description: Depth in kilometres; negative is above sea level.
+    - name: mag
+      description: Magnitude (logarithmic).
+    - name: mag_type
+      description: Magnitude method (upstream `magType`).
+    - name: type
+      description: '`earthquake`, `quarry blast` or `explosion`.'
+    - name: status
+      description: '`reviewed` or `automatic`.'
+    - name: net
+      description: Reporting network.
+    - name: place
+      description: Distance and direction from a named place.
+  - name: raw_ca_election_results
+    description: California Secretary of State certified results (Statement of Vote and its supplement) for statewide elections,
+      San Francisco County part only. One row per election, district, contest and choice. The publisher reports by district,
+      not by precinct. Candidate names are not loaded.
+    columns:
+    - name: result_id
+      description: Row key.
+    - name: election_date
+      description: Election date, `YYYY-MM-DD`.
+    - name: certified_date
+      description: Date signed on the corresponding Secretary of State certificate.
+    - name: district_type
+      description: '`county`, `assembly`, `congressional`, `state_senate`, `board_of_equalization` or `supervisorial`.'
+    - name: district_number
+      description: District number.
+    - name: district_vintage
+      description: Year of the district map, 2022, or 2026 for the congressional map first used in June 2026.
+    - name: contest_code
+      description: Code of the office or proposition.
+    - name: choice_code
+      description: '`YES`, `NO`, `WRITE_IN`, or the column position in the published table, such as `OPTION_1`.'
+    - name: votes
+      description: Votes for the choice from the San Francisco part of the district.
+    - name: source_file
+      description: File name of the published workbook.

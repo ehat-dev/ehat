@@ -1,0 +1,48 @@
+version: 2
+models:
+- name: legacy_mart_bart_station_daily
+  description: 'Wide daily BART station table in the shape an analyst team would build: ridership, peak and weekend
+    splits with station attributes. Calendar days of exit. 2025-01-01 00:00-02:59 is missing from the publisher
+    files. Hourly totals differ from BART''s published daily exits: 3.0% above in 2024 (1.9% at the 8 SF stations) and 2.0% below in March 2025 (4.5% at the 8 SF stations). The data is not adjusted.'
+  columns:
+  - name: exit_date
+    description: Calendar date (San Francisco local) on which the trip ended. Transit-day hours 24-26 are moved
+      to the next calendar day.
+    data_tests: &not_null
+    - not_null
+  - name: station_code
+    description: Station.
+    data_tests: *not_null
+  - name: station_name
+    description: Station name.
+    data_tests: *not_null
+  - name: county
+    description: County.
+    data_tests: *not_null
+  - name: flow_area
+    description: SF neighborhood or 'Outside San Francisco'.
+    data_tests: *not_null
+  - name: tenant_id
+    description: Tenant; tenant_sf_citywide outside San Francisco.
+    data_tests: *not_null
+  - name: entries
+    description: Daily entries (dated by exit).
+    data_tests: *not_null
+  - name: exits
+    description: Daily exits.
+    data_tests: *not_null
+  - name: net_exits
+    description: Exits minus entries.
+    data_tests: *not_null
+  - name: am_peak_exits
+    description: Exits in Mon-Fri hours 7-9.
+    data_tests: *not_null
+  - name: pm_peak_entries
+    description: Trips from the station ending in Mon-Fri hours 16-18.
+    data_tests: *not_null
+  - name: weekend_exits
+    description: Exits on Saturday or Sunday service days.
+    data_tests: *not_null
+  - name: active_hours
+    description: Hours with any entry or exit. Not in the semantic layer.
+    data_tests: *not_null

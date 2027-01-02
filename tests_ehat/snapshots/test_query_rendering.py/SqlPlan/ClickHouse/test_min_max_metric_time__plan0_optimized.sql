@@ -5,8 +5,8 @@ docstring:
 sql_engine: ClickHouse
 ---
 SELECT
-  MIN(metric_time__day) AS metric_time__day__min
-  , MAX(metric_time__day) AS metric_time__day__max
+  CASE WHEN COUNT(*) > 0 THEN MIN(metric_time__day) END AS metric_time__day__min
+  , CASE WHEN COUNT(*) > 0 THEN MAX(metric_time__day) END AS metric_time__day__max
 FROM (
   SELECT
     ds AS metric_time__day

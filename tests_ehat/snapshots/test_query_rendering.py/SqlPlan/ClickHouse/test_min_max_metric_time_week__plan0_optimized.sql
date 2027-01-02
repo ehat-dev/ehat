@@ -5,8 +5,8 @@ docstring:
 sql_engine: ClickHouse
 ---
 SELECT
-  MIN(metric_time__week) AS metric_time__week__min
-  , MAX(metric_time__week) AS metric_time__week__max
+  CASE WHEN COUNT(*) > 0 THEN MIN(metric_time__week) END AS metric_time__week__min
+  , CASE WHEN COUNT(*) > 0 THEN MAX(metric_time__week) END AS metric_time__week__max
 FROM (
   SELECT
     toStartOfWeek(ds, 1) AS metric_time__week

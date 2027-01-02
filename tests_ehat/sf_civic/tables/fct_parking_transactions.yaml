@@ -1,0 +1,29 @@
+# Parking payments. txn_4 uses a meter that is not in dim_parking_meters.
+table_snapshot:
+  table_name: fct_parking_transactions
+  column_definitions:
+    - name: txn_id
+      type: STRING
+    - name: session_date
+      type: TIME
+    - name: weather_date
+      type: TIME
+    - name: post_id
+      type: STRING
+    - name: geo_id
+      type: STRING
+    - name: tenant_id
+      type: STRING
+    - name: department_code
+      type: STRING
+    - name: gross_paid_usd
+      type: FLOAT
+    - name: payment_type
+      type: STRING
+    - name: meter_event_type
+      type: STRING
+  rows:
+    - ["txn_1", "2026-01-30", "2026-01-30", "meter_1", "geo_mission", "tenant_south", "MTA", "10.0", "CASH", "NS"]
+    - ["txn_2", "2026-01-31", "2026-01-31", "meter_2", "geo_castro", "tenant_central", "MTA", "5.5", "CREDIT CARD", "NS"]
+    - ["txn_3", "2026-02-01", "2026-02-01", "meter_1", "geo_mission", "tenant_south", "MTA", "4.25", "CASH", "NS"]
+    - ["txn_4", "2026-02-02", "2026-02-02", "meter_9", null, "tenant_central", "MTA", "1.25", "CASH", "NS"]

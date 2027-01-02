@@ -1,0 +1,53 @@
+version: 2
+models:
+- name: stg_sov_district_results
+  description: Typed state election results for the San Francisco part of each political district. No row is filtered.
+  columns:
+  - name: result_id
+    description: Row key.
+    data_tests:
+    - unique
+    - not_null
+  - name: certified_date
+    description: Signature date of the statement or district supplement that contains this result.
+  - name: election_date
+    description: Election date.
+    data_tests:
+    - not_null
+  - name: district_type
+    description: Kind of district.
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - county
+          - assembly
+          - congressional
+          - state_senate
+          - board_of_equalization
+          - supervisorial
+  - name: district_num
+    description: District number.
+    data_tests:
+    - not_null
+  - name: district_vintage
+    description: Year of the district map.
+    data_tests:
+    - not_null
+  - name: contest_code
+    description: Code of the office or proposition.
+    data_tests:
+    - not_null
+  - name: choice_code
+    description: '`YES`, `NO`, `WRITE_IN` or a published column position.'
+    data_tests:
+    - not_null
+  - name: votes
+    description: Votes for the choice.
+    data_tests:
+    - not_null
+  - name: source_file
+    description: File name of the published workbook.
+    data_tests:
+    - not_null

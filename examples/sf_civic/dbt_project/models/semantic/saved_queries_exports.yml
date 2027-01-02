@@ -1,0 +1,238 @@
+# Native MetricFlow Export-Equipped Saved Queries for Legacy Mart Migration (Upgrade 2).
+# Every saved query uses a distinct `sq_export_*` name (no collision with `saved_queries.yml`)
+# and declares a native MetricFlow `exports:` block (`export_as: table | view`, `schema`, `alias`)
+# parsed into `semantic_manifest.json` as real `PydanticExport` / `PydanticExportConfig` objects.
+
+saved_queries:
+  - name: sq_export_block_safety_daily
+    description: "Native MetricFlow table export replacing legacy_mart_block_safety_daily (daily street-block safety, SFPD distinct incidents, 311 SLA components, and Fire/EMS response components)."
+    query_params:
+      metrics:
+        - traffic_crashes
+        - traffic_injuries
+        - traffic_fatalities
+        - pedestrian_crashes
+        - cyclist_crashes
+        - sfpd_incidents
+        - cases_311_opened
+        - cases_311_closed
+        - cases_311_resolution_hours_total
+        - cases_311_resolved_timed
+        - fire_ems_dispatches
+        - fire_response_seconds_total
+        - fire_response_timed
+      group_by:
+        - TimeDimension('metric_time', 'day')
+        - Entity('geo__block')
+        - Dimension('block__street_name', entity_path=['geo'])
+        - Dimension('block__has_bike_lane', entity_path=['geo'])
+        - Dimension('neighborhood__neighborhood_name', entity_path=['geo'])
+        - Dimension('precinct__precinct_name', entity_path=['geo'])
+        - Dimension('weather_day__weather_regime')
+        - Dimension('weather_day__is_rainy_day')
+        - Entity('tenant')
+    exports:
+      - name: mf_export_block_safety_daily
+        config:
+          export_as: table
+          schema: sf_civic_exports
+          alias: mf_export_block_safety_daily
+
+  - name: sq_export_transit_mobility_daily
+    description: "Native MetricFlow table export replacing legacy_mart_transit_mobility_daily (daily Bay Wheels bike rides, SFMTA parking meter revenue & transactions, and SFO Airport weather)."
+    query_params:
+      metrics:
+        - bike_rides
+        - electric_bike_rides
+        - member_bike_rides
+        - electric_bike_share
+        - parking_revenue_usd
+        - parking_transactions
+        - avg_parking_revenue_per_txn
+      group_by:
+        - TimeDimension('metric_time', 'day')
+        - Dimension('neighborhood__neighborhood_name', entity_path=['geo'])
+        - Dimension('weather_day__weather_regime')
+        - Dimension('weather_day__is_rainy_day')
+        - Entity('tenant')
+    exports:
+      - name: mf_export_transit_mobility_daily
+        config:
+          export_as: table
+          schema: sf_civic_exports
+          alias: mf_export_transit_mobility_daily
+
+  - name: sq_export_311_sla_weekly
+    description: "Native MetricFlow table export replacing legacy_mart_311_sla_weekly (weekly SF 311 opened/closed counts, closure rate, avg resolution hours, and trailing 7-day rolling opens)."
+    query_params:
+      metrics:
+        - cases_311_opened
+        - cases_311_closed
+        - cases_311_closure_rate
+        - avg_311_resolution_hours
+        - rolling_7d_cases_311
+      group_by:
+        - TimeDimension('metric_time', 'week')
+        - Dimension('neighborhood__neighborhood_name', entity_path=['geo'])
+        - Dimension('precinct__precinct_name', entity_path=['geo'])
+        - Entity('tenant')
+    exports:
+      - name: mf_export_311_sla_weekly
+        config:
+          export_as: table
+          schema: sf_civic_exports
+          alias: mf_export_311_sla_weekly
+
+  - name: sq_export_open_backlog_monthly
+    description: "Native MetricFlow table export replacing legacy_mart_open_backlog_monthly (semi-additive month-end open 311 case backlog by neighborhood & tenant)."
+    query_params:
+      metrics:
+        - ending_open_311_backlog
+      group_by:
+        - TimeDimension('metric_time', 'month')
+        - Dimension('neighborhood__neighborhood_name', entity_path=['geo'])
+        - Entity('tenant')
+    exports:
+      - name: mf_export_open_backlog_monthly
+        config:
+          export_as: table
+          schema: sf_civic_exports
+          alias: mf_export_open_backlog_monthly
+
+  - name: sq_export_permit_conversion_monthly
+    description: "Native MetricFlow table export replacing legacy_mart_permit_conversion (monthly building permit filings, 30-day inclusive issuances & issuance rate, and effective construction value)."
+    query_params:
+      metrics:
+        - permits_filed
+        - permits_issued_30d
+        - permit_30d_issuance_rate
+        - permit_effective_cost_usd
+      group_by:
+        - TimeDimension('metric_time', 'month')
+        - Dimension('neighborhood__neighborhood_name', entity_path=['geo'])
+        - Entity('tenant')
+    exports:
+      - name: mf_export_permit_conversion_monthly
+        config:
+          export_as: table
+          schema: sf_civic_exports
+          alias: mf_export_permit_conversion_monthly
+
+  - name: sq_export_neighborhood_pulse_monthly_view
+    description: "Native MetricFlow VIEW export (export_as: view) providing monthly neighborhood civic pulse across safety, mobility, permits, and evictions."
+    query_params:
+      metrics:
+        - traffic_crashes
+        - traffic_injuries
+        - cases_311_opened
+        - cases_311_closed
+        - fire_ems_dispatches
+        - bike_rides
+        - electric_bike_rides
+        - parking_revenue_usd
+        - permits_filed
+        - eviction_notices
+      group_by:
+        - TimeDimension('metric_time', 'month')
+        - Dimension('neighborhood__neighborhood_name', entity_path=['geo'])
+        - Entity('tenant')
+    exports:
+      - name: mf_export_neighborhood_pulse_monthly_v
+        config:
+          export_as: view
+          schema: sf_civic_exports
+          alias: mf_export_neighborhood_pulse_monthly_v
+
+  - name: sq_export_housing_displacement_monthly
+    description: "Native MetricFlow table export replacing sf_civic_marts_housing_econ.legacy_mart_housing_displacement_monthly (monthly permits, evictions, and registered business openings by neighborhood & tenant)."
+    query_params:
+      metrics:
+        - permits_filed
+        - permits_issued_30d
+        - permit_30d_issuance_rate
+        - permit_effective_cost_usd
+        - eviction_notices
+        - registered_businesses
+        - currently_active_businesses
+        - parking_tax_businesses
+        - hotel_tax_businesses
+      group_by:
+        - TimeDimension('metric_time', 'month')
+        - Dimension('neighborhood__neighborhood_name', entity_path=['geo'])
+        - Entity('tenant')
+      where:
+        - "{{ TimeDimension('metric_time', 'month') }} IS NOT NULL"
+    exports:
+      - name: mf_export_housing_displacement_monthly
+        config:
+          export_as: table
+          schema: sf_civic_exports
+          alias: mf_export_housing_displacement_monthly
+
+  - name: sq_export_fire_ems_sla_daily
+    description: "Native MetricFlow table export replacing sf_civic_marts_safety.legacy_mart_fire_ems_sla_daily (daily Fire & EMS response-time SLAs by severity group, neighborhood, precinct, weather, and tenant)."
+    query_params:
+      metrics:
+        - fire_ems_dispatches
+        - fire_response_seconds_total
+        - fire_response_timed
+        - avg_fire_response_seconds
+        - min_fire_response_seconds
+        - max_fire_response_seconds
+      group_by:
+        - TimeDimension('metric_time', 'day')
+        - Dimension('fire_dispatch__call_type_group')
+        - Dimension('neighborhood__neighborhood_name', entity_path=['geo'])
+        - Dimension('precinct__precinct_name', entity_path=['geo'])
+        - Dimension('weather_day__weather_regime')
+        - Dimension('weather_day__is_rainy_day')
+        - Entity('tenant')
+    exports:
+      - name: mf_export_fire_ems_sla_daily
+        config:
+          export_as: table
+          schema: sf_civic_exports
+          alias: mf_export_fire_ems_sla_daily
+
+  - name: sq_export_sfpd_precinct_daily
+    description: "Native MetricFlow table export replacing sf_civic_marts_safety.legacy_mart_sfpd_precinct_daily (daily distinct SFPD incidents by precinct, offense category, and tenant)."
+    query_params:
+      metrics:
+        - sfpd_incidents
+      group_by:
+        - TimeDimension('metric_time', 'day')
+        - Dimension('precinct__precinct_name', entity_path=['geo'])
+        - Dimension('sfpd_incident__incident_category')
+        - Entity('tenant')
+    exports:
+      - name: mf_export_sfpd_precinct_daily
+        config:
+          export_as: table
+          schema: sf_civic_exports
+          alias: mf_export_sfpd_precinct_daily
+
+  - name: sq_export_curbside_transit_block_weekly
+    description: "Native MetricFlow table export replacing sf_civic_marts_mobility.legacy_mart_curbside_transit_block_weekly (weekly street-block curbside parking revenue and Bay Wheels bike-share demand)."
+    query_params:
+      metrics:
+        - parking_transactions
+        - parking_revenue_usd
+        - avg_parking_revenue_per_txn
+        - bike_rides
+        - electric_bike_rides
+        - member_bike_rides
+        - electric_bike_share
+      group_by:
+        - TimeDimension('metric_time', 'week')
+        - Entity('geo__block')
+        - Dimension('block__street_name', entity_path=['geo'])
+        - Dimension('block__has_bike_lane', entity_path=['geo'])
+        - Dimension('block__has_protected_bike_lane', entity_path=['geo'])
+        - Dimension('neighborhood__neighborhood_name', entity_path=['geo'])
+        - Entity('tenant')
+    exports:
+      - name: mf_export_curbside_transit_block_weekly
+        config:
+          export_as: table
+          schema: sf_civic_exports
+          alias: mf_export_curbside_transit_block_weekly

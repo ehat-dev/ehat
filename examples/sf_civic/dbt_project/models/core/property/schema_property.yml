@@ -1,0 +1,550 @@
+version: 2
+models:
+- name: dim_property_class
+  description: Assessor property classes and use categories (public reference data with no parcel or geography).
+  columns:
+  - name: property_class_code
+    description: Detailed property class code.
+    data_tests:
+    - unique
+    - not_null
+  - name: property_class_desc
+    description: Detailed property class name.
+  - name: use_code
+    description: Use category code.
+    data_tests:
+    - not_null
+  - name: use_definition
+    description: Use category name.
+- name: fct_property_tax_rolls
+  description: 'One row per parcel per annual assessment roll; roll 2025 covers July 2025 to June 2026. Assessed value is a tax base limited by Proposition 13, not market value. Values, parcels and units are stocks: add parcels within one roll, never across rolls. Presets dev and recent hold rolls 2024-2025 for lots whose third character is 6 (about one parcel in ten), medium holds rolls 2023-2025 for lots with 3 or 6, and full holds every parcel for rolls 2021-2025, so totals are citywide only in full. A recorded transfer is not a sale. Rolls are extracted at different lags and a later transfer replaces an earlier one, so turnover on roll 2024 is a floor. With an as-of date, a roll appears from the July 1 it starts on with its values as published later, because the source keeps no earlier versions, and later transfer dates are blank. Rolls 2021 to 2023 start before the time spine (2023-12-01), so queries that join it leave them out. Exemptions and net value are in fct_property_exemptions, by group only.'
+  columns:
+  - name: roll_row_id
+    description: Roll year followed by parcel number; identifies the parcel, so it is treated as PII.
+    data_tests:
+    - unique
+    - not_null
+  - name: closed_roll_year
+    description: Calendar year in which the roll's fiscal year starts.
+    data_tests:
+    - not_null
+  - name: fiscal_year
+    description: San Francisco fiscal year of the roll, named for the calendar year it ends in.
+  - name: roll_start_date
+    description: July 1 on which the roll's fiscal year starts.
+  - name: is_latest_roll
+    description: 1 for the latest roll loaded.
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - 0
+          - 1
+          quote: false
+  - name: parcel_number
+    description: Assessor block followed by lot (PII).
+    data_tests:
+    - not_null
+  - name: block
+    description: Assessor block (PII).
+  - name: lot
+    description: Assessor lot (PII).
+  - name: use_code
+    description: Use category code.
+  - name: property_class_code
+    description: Detailed property class code.
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_property_class')
+          field: property_class_code
+  - name: year_built
+    description: Year built; null when unknown.
+  - name: number_of_units
+    description: Recorded units; values above 3000 are removed as entry errors and 0 often means unknown.
+  - name: property_area_sqft
+    description: Floor area in square feet; null when unknown.
+  - name: lot_area_sqft
+    description: Lot area in square feet; null when zero, as on most condominium lots.
+  - name: zoning_code
+    description: Zoning district code.
+  - name: assessed_land_usd
+    description: Assessed land value, dollars.
+  - name: assessed_improvement_usd
+    description: Assessed improvement value, dollars.
+  - name: assessed_fixtures_usd
+    description: Assessed fixtures value, dollars.
+  - name: assessed_personal_property_usd
+    description: Assessed personal property value, dollars.
+  - name: land_improvement_usd
+    description: Assessed land plus improvements, dollars.
+  - name: assessed_total_usd
+    description: Land, improvements, fixtures and personal property, dollars. Never add across rolls.
+  - name: positive_land_improvement_usd
+    description: Land plus improvements where positive; null for zero-value parcels. Used for medians and percentiles.
+  - name: area_covered_value_usd
+    description: Land plus improvements for parcels with a known floor area and a positive value.
+  - name: is_timeshare
+    description: 1 for timeshare interests, whose removal lowers parcel counts between rolls.
+  - name: last_transfer_date
+    description: Most recent recorded transfer date. Not a sale and carries no price (PII).
+  - name: is_implied_turnover
+    description: 1 when the latest recorded transfer is dated in the calendar year before the roll year (roll 2025 covers 2024).
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - 0
+          - 1
+          quote: false
+  - name: has_prior_value
+    description: 1 when the parcel's previous roll is loaded in the same tenant with a positive value.
+  - name: is_reassessed_above_cap
+    description: 1 when land plus improvements rose more than 2.01% over the previous roll; not evidence of a transfer.
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - 0
+          - 1
+          quote: false
+  - name: address_count
+    description: City address records on the parcel within the same tenant; 0 when none. A current list, not one per roll.
+  - name: permits_filed_count
+    description: Distinct building permits filed on the parcel within the same tenant in the loaded permit window; the same on every roll of the parcel.
+  - name: geo_id
+    description: Surrogate geography key into dim_geo_hierarchy.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_geo_hierarchy')
+          field: geo_id
+  - name: tenant_id
+    description: Regional tenant used for row-level security.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_tenants')
+          field: tenant_id
+  - name: department_code
+    description: "City department responsible for this activity, always `ASR` (Assessor-Recorder). Key into dim_city_department, not a link to a budget line."
+    data_tests:
+      - not_null
+      - accepted_values:
+          arguments:
+            values: ["ASR"]
+      - relationships:
+          arguments:
+            to: ref('dim_city_department')
+            field: department_code
+- name: fct_property_exemptions
+  description: 'Exemptions and net assessed value by roll, tenant and neighborhood, only for groups of five or more parcels, because a homeowner exemption implies the owner lives there. Neighborhoods under five parcels and parcels without a neighborhood share one group per roll and tenant. If that group is still under five parcels it also takes the next smallest neighborhood. Totals by roll and tenant are therefore exact. A tenant with under five parcels on a roll has no row. Neighborhood is the only geography, and there is no split by use category. Values are stocks: never add them across rolls.'
+  columns:
+  - name: exemption_group_id
+    description: Roll year, tenant, and neighborhood key or `combined`.
+    data_tests:
+    - unique
+    - not_null
+  - name: closed_roll_year
+    description: Calendar year in which the roll's fiscal year starts.
+    data_tests:
+    - not_null
+  - name: roll_start_date
+    description: July 1 on which the roll's fiscal year starts.
+    data_tests:
+    - not_null
+  - name: is_combined_group
+    description: 1 for the group that holds small neighborhoods and parcels without a neighborhood.
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - 0
+          - 1
+          quote: false
+  - name: parcel_count
+    description: Parcels in the group, at least five.
+    data_tests:
+    - not_null
+  - name: homeowner_exemption_parcels
+    description: Parcels in the group with a homeowner exemption.
+  - name: exemption_total_usd
+    description: Homeowner plus other exemptions, dollars.
+  - name: net_assessed_usd
+    description: Assessed total less exemptions, dollars.
+  - name: geo_id
+    description: Surrogate geography key of the neighborhood; the unknown location for the combined group.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_geo_hierarchy')
+          field: geo_id
+  - name: tenant_id
+    description: Regional tenant used for row-level security.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_tenants')
+          field: tenant_id
+  - name: department_code
+    description: "City department responsible for this activity, always `ASR` (Assessor-Recorder). Key into dim_city_department, not a link to a budget line."
+    data_tests:
+      - not_null
+      - accepted_values:
+          arguments:
+            values: ["ASR"]
+      - relationships:
+          arguments:
+            to: ref('dim_city_department')
+            field: department_code
+- name: fct_parcel_roll_years
+  description: 'One row per parcel per roll, for counting distinct parcels over several rolls without the protected parcel number. It holds no value, class or date of transfer.'
+  columns:
+  - name: parcel_roll_key
+    description: Masked parcel key followed by the roll year.
+    data_tests:
+    - unique
+    - not_null
+  - name: parcel_key
+    description: Masked bitmap index for a tenant and parcel, stable only within this build. Its order can be reconstructed from the public roll.
+    data_tests:
+    - not_null
+  - name: closed_roll_year
+    description: Calendar year in which the roll's fiscal year starts.
+    data_tests:
+    - not_null
+  - name: roll_start_date
+    description: July 1 on which the roll's fiscal year starts.
+    data_tests:
+    - not_null
+  - name: geo_id
+    description: Surrogate geography key into dim_geo_hierarchy.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_geo_hierarchy')
+          field: geo_id
+  - name: tenant_id
+    description: Regional tenant used for row-level security.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_tenants')
+          field: tenant_id
+  - name: department_code
+    description: "City department responsible for this activity, always `ASR` (Assessor-Recorder). Key into dim_city_department, not a link to a budget line."
+    data_tests:
+      - not_null
+      - accepted_values:
+          arguments:
+            values: ["ASR"]
+      - relationships:
+          arguments:
+            to: ref('dim_city_department')
+            field: department_code
+- name: fct_development_pipeline
+  description: 'One overwritten SF Planning snapshot, dated the end of the quarter before its publication, one row per planning case or permit. There is no history, so change over time cannot be measured, and with an as-of date before the publication date the table is empty. Null flags mean unknown. Overlaps the affordable pipeline: never add them. A parcel can hold several projects and some parcels are not on the roll, so left join rolls and never sum parcel values over projects.'
+  columns:
+  - name: project_key
+    description: Planning case number, or permit number when there is no case.
+    data_tests:
+    - unique
+    - not_null
+  - name: case_no
+    description: Planning case number.
+  - name: permit_number
+    description: Building permit application number. It can repeat in fct_building_permits, which holds only permits filed in its window; in full it matches 250 of 1,254. Join on permit_record_id.
+  - name: permit_record_id
+    description: Key into fct_building_permits. Set only when exactly one record of the same tenant has this permit number and a parcel that does not contradict the project's; null when the permit is not loaded or its record is ambiguous.
+  - name: parcel_number
+    description: Assessor block followed by lot (PII).
+  - name: pipeline_status
+    description: Pipeline stage, with the publisher's `BP BP Issued` typo corrected.
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - PL Filed
+          - PL Approved
+          - BP Filed
+          - BP Approved
+          - BP Issued
+          - Construction
+  - name: status_order
+    description: Stage order from 1 (PL Filed) to 6 (Construction).
+  - name: snapshot_date
+    description: Quarter end before the publisher's last update; the same on every row. There is no history.
+  - name: status_date
+    description: Date of the current stage.
+  - name: planning_approved_date
+    description: Planning approval date.
+  - name: has_approved_entitlement
+    description: 1, 0, or null when unknown.
+  - name: net_pipeline_units
+    description: Net units not yet completed, after demolitions; can be negative.
+  - name: new_pipeline_units
+    description: New units not yet completed, before subtracting demolished units.
+  - name: proposed_units
+    description: Units proposed.
+  - name: completed_new_units
+    description: Units already completed; can be negative.
+  - name: affordable_units
+    description: Affordable units not yet completed; part of new_pipeline_units.
+  - name: is_adu
+    description: 1, 0, or null when unknown.
+  - name: is_state_density_bonus
+    description: 1, 0, or null when unknown.
+  - name: has_development_agreement
+    description: Flag for a recorded agreement on this project row. Other phases may differ.
+  - name: is_master_project
+    description: 1 for a development-agreement parent case holding units not yet split into permits.
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - 0
+          - 1
+          quote: false
+  - name: non_residential_net_sqft
+    description: Net change in non-residential gross square feet.
+  - name: zoning_district
+    description: Zoning district code.
+  - name: geo_id
+    description: Surrogate geography key into dim_geo_hierarchy.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_geo_hierarchy')
+          field: geo_id
+  - name: tenant_id
+    description: Regional tenant used for row-level security.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_tenants')
+          field: tenant_id
+  - name: latitude
+    description: Latitude (PII).
+  - name: longitude
+    description: Longitude (PII).
+  - name: department_code
+    description: "City department responsible for this activity, always `CPC` (City Planning). Key into dim_city_department, not a link to a budget line."
+    data_tests:
+      - not_null
+      - accepted_values:
+          arguments:
+            values: ["CPC"]
+      - relationships:
+          arguments:
+            to: ref('dim_city_department')
+            field: department_code
+- name: fct_affordable_housing_pipeline
+  description: 'One overwritten MOHCD/OCII snapshot, one row per affordable project. There is no history, no completed project, and many dates are plans. With an as-of date before the snapshot the table is empty. Affordable units are part of total units. Overlaps the development pipeline: never add them.'
+  columns:
+  - name: project_id
+    description: MOHCD project identifier.
+    data_tests:
+    - unique
+    - not_null
+  - name: project_status
+    description: Stage and project type as published.
+  - name: construction_status
+    description: Numbered construction stage.
+  - name: construction_stage
+    description: Construction stage number.
+  - name: parcel_number
+    description: Assessor block followed by lot (PII).
+  - name: planning_case_number
+    description: Planning case number or a not-applicable note.
+  - name: lead_agency
+    description: Agency leading the project.
+  - name: housing_program
+    description: Housing program group.
+  - name: project_type
+    description: New construction or rehabilitation.
+  - name: housing_tenure
+    description: Rental or ownership.
+  - name: snapshot_date
+    description: Date the portal last updated the table; the same on every row. The publisher does not state a reliable as-of date. There is no history.
+  - name: building_permit_issued_date
+    description: Building permit issue date.
+  - name: estimated_completion_date
+    description: Completion date, planned or actual.
+  - name: total_units
+    description: All units in the project.
+  - name: affordable_units
+    description: Income-restricted units.
+  - name: family_units
+    description: Family units.
+  - name: senior_units
+    description: Senior units.
+  - name: homeless_units
+    description: Units for homeless households.
+  - name: is_in_development_pipeline
+    description: 1 when the case number or parcel also appears in the same tenant's development pipeline, so the two must not be added.
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - 0
+          - 1
+          quote: false
+  - name: has_identical_unit_twin
+    description: 1 when another project without a parcel reports identical unit counts in the same neighborhood and district; a possible double listing that is kept.
+  - name: geo_id
+    description: Surrogate geography key into dim_geo_hierarchy.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_geo_hierarchy')
+          field: geo_id
+  - name: tenant_id
+    description: Regional tenant used for row-level security.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_tenants')
+          field: tenant_id
+  - name: latitude
+    description: Latitude (PII).
+  - name: longitude
+    description: Longitude (PII).
+  - name: department_code
+    description: "City department responsible for this activity, always `MYR` (Mayor). Key into dim_city_department, not a link to a budget line. Set for the whole table; lead_agency can name another agency such as OCII."
+    data_tests:
+      - not_null
+      - accepted_values:
+          arguments:
+            values: ["MYR"]
+      - relationships:
+          arguments:
+            to: ref('dim_city_department')
+            field: department_code
+- name: fct_affordable_income_tiers
+  description: Affordable pipeline units by income tier, one row per project and tier; tiers without units are left out. With an as-of date before the snapshot the table is empty. Tiers add up to the affordable units of each project.
+  columns:
+  - name: project_tier_id
+    description: Project identifier and income tier.
+    data_tests:
+    - unique
+    - not_null
+  - name: project_id
+    description: MOHCD project identifier.
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('fct_affordable_housing_pipeline')
+          field: project_id
+  - name: income_tier
+    description: Percent of area median income, or `undeclared`.
+  - name: ami_percent
+    description: Income tier as a number; null when undeclared.
+  - name: tier_units
+    description: Affordable units in the tier.
+  - name: snapshot_date
+    description: Date the portal last updated the table; the same on every row. The publisher does not state a reliable as-of date. There is no history.
+  - name: geo_id
+    description: Surrogate geography key into dim_geo_hierarchy.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_geo_hierarchy')
+          field: geo_id
+  - name: tenant_id
+    description: Regional tenant used for row-level security.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_tenants')
+          field: tenant_id
+  - name: department_code
+    description: "City department responsible for this activity, always `MYR` (Mayor). Key into dim_city_department, not a link to a budget line."
+    data_tests:
+      - not_null
+      - accepted_values:
+          arguments:
+            values: ["MYR"]
+      - relationships:
+          arguments:
+            to: ref('dim_city_department')
+            field: department_code
+- name: fct_housing_production
+  description: 'One row per building permit with a recorded completion since 2005, dated by latest completion; permits that removed units are negative. Recent periods can still be filled in by the publisher. With an as-of date, permits completed later are left out and later dates are blank. Left join rolls by parcel: against all loaded rolls 4,725 of 6,211 permits match, but the matched ones hold only 26,708 of 58,301 net units, because large sites are split into new lots. Sampled presets match far fewer.'
+  columns:
+  - name: completion_id
+    description: Building permit number, or a neutral key when the published label is not a permit number.
+    data_tests:
+    - unique
+    - not_null
+  - name: permit_record_id
+    description: Key into fct_building_permits. Set only when exactly one record of the same tenant has this permit number and a parcel that does not contradict the row's. Null for most rows, whose permits were filed before the loaded window.
+  - name: parcel_number
+    description: Assessor block followed by lot (PII).
+  - name: is_on_tax_roll
+    description: 1 when the parcel is on any loaded roll of the same tenant. A 0 mostly means the site was split into new lots or, in sampled presets, not sampled.
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - 0
+          - 1
+          quote: false
+  - name: permit_type
+    description: Site permit or full building permit.
+  - name: authorization_date
+    description: Date construction was authorized; can follow the issue date on site permits.
+  - name: issued_date
+    description: Permit issue date.
+  - name: first_completion_date
+    description: First completion date.
+  - name: completion_date
+    description: Latest completion date; all of the permit's units are dated here.
+    data_tests:
+    - not_null
+  - name: completion_fiscal_year
+    description: San Francisco fiscal year of the completion date.
+  - name: days_issue_to_completion
+    description: Days from permit issue to first completion; null when the dates are out of order.
+  - name: net_units
+    description: Net units of the permit; negative for demolitions and mergers.
+  - name: net_units_completed
+    description: Net units completed.
+  - name: affordable_units
+    description: Income-restricted units.
+  - name: market_rate_units
+    description: Market-rate units.
+  - name: adu_units
+    description: Accessory dwelling and legalized units.
+  - name: is_affordable_estimate
+    description: 1 when the affordable count is an estimate.
+  - name: affordability_type
+    description: How the project provides affordability; blank for most permits.
+  - name: geo_id
+    description: Surrogate geography key into dim_geo_hierarchy.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_geo_hierarchy')
+          field: geo_id
+  - name: tenant_id
+    description: Regional tenant used for row-level security.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_tenants')
+          field: tenant_id

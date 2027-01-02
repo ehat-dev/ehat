@@ -1,0 +1,136 @@
+version: 2
+models:
+- name: stg_sfo_passengers
+  description: Typed SFO passenger rows. With an as-of date, a month appears only once it has ended.
+  columns:
+  - name: activity_month
+    description: First day of the reporting month. One row covers the whole month.
+    data_tests:
+    - not_null
+  - name: operating_airline
+    description: Airline that flew the aircraft. Spelling can differ between the passenger and landing datasets.
+  - name: operating_airline_iata_code
+    description: IATA code of the operating airline; null for a few operators.
+  - name: airline_name
+    description: Published airline (who sells the flight), the airline shared by passenger and landing facts.
+    data_tests:
+    - not_null
+  - name: airline_iata_code
+    description: IATA code of the published airline.
+  - name: geo_summary
+    description: '`Domestic` or `International`.'
+    data_tests:
+    - &id001
+      accepted_values:
+        arguments:
+          values:
+          - Domestic
+          - International
+  - name: geo_region
+    description: World region of the other endpoint. Passenger and landing files assign some airlines to different regions, so do not join on it.
+  - name: activity_type_code
+    description: '`Enplaned`, `Deplaned` or `Thru / Transit` (stays on board; neither an arrival nor a departure).'
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - Enplaned
+          - Deplaned
+          - Thru / Transit
+  - name: price_category_code
+    description: '`Low Fare` or `Other`.'
+  - name: terminal
+    description: SFO terminal.
+  - name: boarding_area
+    description: SFO boarding area within the terminal.
+  - name: passenger_count
+    description: Passengers in the month.
+    data_tests:
+    - not_null
+- name: stg_sfo_landings
+  description: Typed SFO landing rows, still with repeated dimension rows. With an as-of date, a month appears only once it has ended.
+  columns:
+  - name: activity_month
+    description: First day of the reporting month. One row covers the whole month.
+    data_tests:
+    - not_null
+  - name: operating_airline
+    description: Airline that flew the aircraft. Spelling can differ between the passenger and landing datasets.
+  - name: operating_airline_iata_code
+    description: IATA code of the operating airline; null for a few operators.
+  - name: airline_name
+    description: Published airline (who sells the flight), the airline shared by passenger and landing facts.
+    data_tests:
+    - not_null
+  - name: airline_iata_code
+    description: IATA code of the published airline.
+  - name: geo_summary
+    description: '`Domestic` or `International`.'
+    data_tests:
+    - *id001
+  - name: geo_region
+    description: World region of the other endpoint. Passenger and landing files assign some airlines to different regions, so do not join on it.
+  - name: landing_aircraft_type
+    description: '`Passenger` or `Freighter` landing.'
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - Passenger
+          - Freighter
+  - name: aircraft_body_type
+    description: Body type such as wide body, narrow body or regional jet.
+  - name: aircraft_manufacturer
+    description: Aircraft manufacturer.
+  - name: aircraft_model
+    description: Aircraft model.
+  - name: landing_count
+    description: Aircraft landings in the month.
+    data_tests:
+    - not_null
+  - name: landed_weight_lb
+    description: Total landed weight in pounds.
+    data_tests:
+    - not_null
+- name: stg_street_trees
+  description: Typed street tree inventory records. With an as-of date, trees planted later are left out; trees without a planting date stay, and removed trees cannot be restored, so this is not the inventory of that day.
+  columns:
+  - name: tree_id
+    description: Public Works tree identifier.
+    data_tests:
+    - not_null
+    - unique
+  - name: legal_status
+    description: Legal status of the tree, for example `DPW Maintained` or `Significant Tree`.
+  - name: species
+    description: 'Species text as published: `Latin name :: Common name`. Spelling and case drift.'
+  - name: species_latin_name
+    description: Part of `species` before `::`.
+  - name: species_common_name
+    description: Part of `species` after `::`.
+  - name: site_info
+    description: Planting site description.
+  - name: planter
+    description: Agency or group that planted the tree, or `Private`.
+  - name: planted_date
+    description: Planting date. Null for most trees, and removed trees are absent, so it cannot give true plantings per year.
+  - name: diameter_in
+    description: Trunk diameter at breast height in inches. Low values look like a default and a few are data-entry errors, so prefer the median.
+  - name: diameter_range_code
+    description: Publisher's diameter band code. Band `3` also holds every tree with no diameter.
+  - name: plot_size
+    description: Planting plot size as free text.
+  - name: latitude
+    description: Latitude of the tree.
+  - name: longitude
+    description: Longitude of the tree.
+  - name: supervisor_district_num
+    description: Supervisor district published with the tree.
+  - name: neighborhood_name
+    description: Analysis neighborhood published with the tree, normalized.
+  - name: block_cnn
+    description: Street block (CNN) published with the tree, as an integer; null when blank or zero.
+  - name: zip_code
+    description: ZIP code.

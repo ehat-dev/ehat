@@ -9,8 +9,8 @@ SELECT
   , subq_3.booking__paid_at__day__max
 FROM (
   SELECT
-    MIN(subq_2.booking__paid_at__day) AS booking__paid_at__day__min
-    , MAX(subq_2.booking__paid_at__day) AS booking__paid_at__day__max
+    CASE WHEN COUNT(*) > 0 THEN MIN(subq_2.booking__paid_at__day) END AS booking__paid_at__day__min
+    , CASE WHEN COUNT(*) > 0 THEN MAX(subq_2.booking__paid_at__day) END AS booking__paid_at__day__max
   FROM (
     SELECT
       subq_1.booking__paid_at__day

@@ -1,0 +1,567 @@
+metrics:
+  - name: dbi_inspection_lines_total
+    label: "DBI Inspection Lines"
+    description: "Every scheduled inspection line, including administrative batch-close and audit rows."
+    type: simple
+    type_params:
+      measure: dbi_inspection_line_count
+
+  - name: dbi_inspections
+    label: "DBI Site Visits Scheduled"
+    description: "Scheduled site visits (administrative codes 500, 800 and 802 excluded). A visit without a result may not have taken place; dbi_inspections_with_result counts the ones that did."
+    type: simple
+    type_params:
+      measure: dbi_site_visit_count
+
+  - name: dbi_inspections_failed
+    label: "Failed DBI Inspections"
+    description: "Site visits with result FAILED. Results exist only on permit inspections."
+    type: simple
+    type_params:
+      measure: dbi_failed_inspection_count
+
+  - name: dbi_inspections_with_result
+    label: "DBI Inspections With A Result"
+    description: "Site visits with result PASSED or FAILED."
+    type: simple
+    type_params:
+      measure: dbi_resulted_inspection_count
+
+  - name: dbi_inspection_fail_rate
+    label: "DBI Inspection Fail Rate"
+    description: "Failed / (passed + failed) over site visits."
+    type: ratio
+    type_params:
+      numerator: dbi_inspections_failed
+      denominator: dbi_inspections_with_result
+
+  - name: dbi_permits_inspected
+    label: "Permits Inspected (Distinct)"
+    description: "Distinct permit numbers with a PASSED or FAILED site visit in the period, including permits filed before the loaded window."
+    type: simple
+    type_params:
+      measure: dbi_inspected_permit_distinct
+
+  - name: funnel_permits_filed
+    label: "Funnel: Permits Filed"
+    description: "Permit numbers filed in the loaded window; a number whose parcels lie in two tenants counts once in each."
+    type: simple
+    type_params:
+      measure: funnel_permit_count
+
+  - name: funnel_permits_inspected
+    label: "Funnel: Permits Inspected"
+    description: "Funnel permits with a PASSED or FAILED site visit in the same tenant between filing and the end of the loaded window. Recent filings have had less time, so do not compare months."
+    type: simple
+    type_params:
+      measure: funnel_inspected_permit_count
+
+  - name: funnel_permit_inspected_share
+    label: "Funnel: Share Of Permits Inspected"
+    description: "Share of permits filed in the window that had a PASSED or FAILED site visit in the same tenant by the window end. Recent filings have had less time, so later months read lower."
+    type: ratio
+    type_params:
+      numerator: funnel_permits_inspected
+      denominator: funnel_permits_filed
+
+  - name: funnel_median_days_to_first_inspection
+    label: "Median Days From Filing To First Inspection"
+    description: "Median days to the first PASSED or FAILED site visit, over permits inspected by the window end; permits still waiting are left out, so the true median is longer."
+    type: simple
+    type_params:
+      measure: funnel_days_to_first_inspection_median
+
+  - name: funnel_permits_with_365d_followup
+    label: "Funnel: Permits With A Full Year Of Follow-Up"
+    description: "Permits with a known parcel that were filed at least 365 days before the end of the loaded window. Zero on dev and recent, which are shorter than a year."
+    type: simple
+    type_params:
+      measure: funnel_followed_permit_count
+
+  - name: funnel_permits_with_same_parcel_complaint
+    label: "Funnel: Permits With A Same-Parcel Complaint"
+    description: "Among permits with a full year of follow-up: those with a complaint on one of their parcels filed within 365 days after the permit. The link is the parcel only; the complaint may have nothing to do with the permit."
+    type: simple
+    type_params:
+      measure: funnel_same_parcel_complaint_count
+
+  - name: funnel_permits_with_same_parcel_notice
+    label: "Funnel: Permits With A Same-Parcel Notice"
+    description: "Among permits with a full year of follow-up: those with a complaint on one of their parcels filed and its first notice of violation dated within 365 days after the permit. Notices without a date are missed. The link is the parcel only."
+    type: simple
+    type_params:
+      measure: funnel_same_parcel_notice_count
+
+  - name: funnel_same_parcel_complaint_share
+    label: "Funnel: Share With A Same-Parcel Complaint"
+    description: "Permits with a same-parcel complaint within 365 days / permits with a full year of follow-up. Large parcels raise it. Empty on dev and recent."
+    type: ratio
+    type_params:
+      numerator: funnel_permits_with_same_parcel_complaint
+      denominator: funnel_permits_with_365d_followup
+
+  - name: dbi_complaints_filed
+    label: "DBI Complaints"
+    description: "Complaints filed, all divisions."
+    type: simple
+    type_params:
+      measure: dbi_complaint_count
+
+  - name: dbi_complaints_with_notice
+    label: "DBI Complaints With A Violation Notice"
+    description: "Complaints with at least one violation line item (the notice date is often blank, so rows are counted)."
+    type: simple
+    type_params:
+      measure: dbi_noticed_complaint_count
+
+  - name: dbi_complaint_notice_share
+    label: "Share Of Complaints With A Notice"
+    description: "Complaints with violation line items / complaints."
+    type: ratio
+    type_params:
+      numerator: dbi_complaints_with_notice
+      denominator: dbi_complaints_filed
+
+  - name: dbi_complaints_still_open
+    label: "DBI Complaints Still Open"
+    description: "Complaints filed in the period that had no abatement or closing date when the data was downloaded, not at the end of the period."
+    type: simple
+    type_params:
+      measure: dbi_open_complaint_count_now
+
+  - name: dbi_complaints_ended
+    label: "DBI Complaints Ended"
+    description: "Complaints with an abatement or closing date on or after filing. The few that end before they were filed count as neither ended nor open."
+    type: simple
+    type_params:
+      measure: dbi_ended_complaint_count
+
+  - name: dbi_median_days_to_end
+    label: "Median Days To Abate Or Close"
+    description: "Median days from filing to abatement, or to closing where no abatement date exists. Open complaints are left out, so recent periods look faster than they are; use dbi_ended_within_90d_share to compare periods."
+    type: simple
+    type_params:
+      measure: dbi_days_to_end_median
+
+  - name: dbi_p90_days_to_end
+    label: "P90 Days To Abate Or Close"
+    description: "90th percentile days from filing to abatement or closing. Open complaints are left out, so the true value is higher."
+    type: simple
+    type_params:
+      measure: dbi_days_to_end_p90
+
+  - name: dbi_complaints_with_90d_followup
+    label: "DBI Complaints With 90 Days Of Follow-Up"
+    description: "Complaints filed at least 90 days before the data was downloaded, open or ended. Complaints that end before they were filed are left out."
+    type: simple
+    type_params:
+      measure: dbi_followed_90d_complaint_count
+
+  - name: dbi_complaints_ended_within_90d
+    label: "DBI Complaints Ended Within 90 Days"
+    description: "Complaints with 90 days of follow-up that were abated or closed within 90 days of filing."
+    type: simple
+    type_params:
+      measure: dbi_ended_90d_complaint_count
+
+  - name: dbi_ended_within_90d_share
+    label: "Share Of Complaints Ended Within 90 Days"
+    description: "Complaints abated or closed within 90 days / complaints with 90 days of follow-up. Counts open complaints, so periods can be compared."
+    type: ratio
+    type_params:
+      numerator: dbi_complaints_ended_within_90d
+      denominator: dbi_complaints_with_90d_followup
+
+  - name: dbi_median_days_notice_to_abatement
+    label: "Median Days From Notice To Abatement"
+    description: "Median over complaints with both a first notice date and a later abatement date. Violations not yet abated are left out, so recent periods look faster than they are."
+    type: simple
+    type_params:
+      measure: dbi_days_notice_to_abatement_median
+
+  - name: dbi_violation_items_per_complaint
+    label: "Violation Items Per Complaint"
+    description: "Violation line items / all complaints filed."
+    type: ratio
+    type_params:
+      numerator: dbi_complaint_violation_items
+      denominator: dbi_complaints_filed
+
+  - name: dbi_complaint_violation_items
+    label: "Violation Items On Complaints"
+    description: "Violation line items attached to complaints filed in the period."
+    type: simple
+    type_params:
+      measure: dbi_complaint_item_count
+
+  - name: dbi_violation_items
+    label: "DBI Violation Items"
+    description: "Cited violation line items, dated by the complaint filing date (not the notice date)."
+    type: simple
+    type_params:
+      measure: dbi_violation_item_count
+
+  - name: dbi_unsafe_building_items
+    label: "Unsafe Building Items"
+    description: "Violation line items flagged unsafe building."
+    type: simple
+    type_params:
+      measure: dbi_unsafe_building_item_count
+
+  - name: dbi_cited_complaints
+    label: "Cited Complaints (Distinct)"
+    description: "Distinct complaints with violation items."
+    type: simple
+    type_params:
+      measure: dbi_cited_complaint_distinct
+
+  - name: dbi_open_complaint_backlog
+    label: "Open DBI Complaint Backlog"
+    description: "Open complaints at the last day of the period. Semi-additive: never add days. Only complaints filed inside the loaded window are counted."
+    type: simple
+    type_params:
+      measure: dbi_open_backlog_snapshot
+    config:
+      meta:
+        ehat_server:
+          non_additive_dims:
+            - "metric_time"
+            - "metric_time__day"
+            - "metric_time__week"
+            - "metric_time__month"
+            - "metric_time__quarter"
+            - "metric_time__year"
+            - "metric_time__sf_fiscal_quarter"
+            - "metric_time__sf_fiscal_year"
+            - "dbi_backlog_row__backlog_date"
+            - "dbi_backlog_row__backlog_date__day"
+            - "dbi_backlog_row__backlog_date__week"
+            - "dbi_backlog_row__backlog_date__month"
+            - "dbi_backlog_row__backlog_date__quarter"
+            - "dbi_backlog_row__backlog_date__year"
+            - "dbi_backlog_row__backlog_date__sf_fiscal_quarter"
+            - "dbi_backlog_row__backlog_date__sf_fiscal_year"
+
+  - name: parking_citations_sampled
+    label: "Parking Citations (Sample)"
+    description: "Sample total, not a city total: only citations with certain digits in their number are loaded (1 in 10 on dev and recent, 3 in 10 on medium, 5 in 10 on full and full_through_2026; a custom window follows the preset it was fetched with)."
+    type: simple
+    type_params:
+      measure: parking_citation_count_sampled
+
+  - name: parking_fines_usd_sampled
+    label: "Parking Fines Assessed, USD (Sample)"
+    description: "Sample total, not a city total: only citations with certain digits in their number are loaded (1 in 10 on dev and recent, 3 in 10 on medium, 5 in 10 on full and full_through_2026; a custom window follows the preset it was fetched with). Fine set at issue, not money collected."
+    type: simple
+    type_params:
+      measure: parking_fine_usd_sampled
+
+  - name: parking_avg_fine_usd
+    label: "Average Parking Fine (USD)"
+    description: "Average assessed fine per citation, zero-fine citations included. Computed on the loaded sample of citations (1 in 10 to 5 in 10, by preset), not on every citation."
+    type: ratio
+    type_params:
+      numerator: parking_fines_usd_sampled
+      denominator: parking_citations_sampled
+
+  - name: parking_fined_citations_sampled
+    label: "Parking Citations With A Fine (Sample)"
+    description: "Citations with a fine above zero. Sample total, not a city total: only citations with certain digits in their number are loaded (1 in 10 on dev and recent, 3 in 10 on medium, 5 in 10 on full and full_through_2026; a custom window follows the preset it was fetched with)."
+    type: simple
+    type_params:
+      measure: parking_fined_citation_count_sampled
+
+  - name: parking_avg_fine_per_fined_citation_usd
+    label: "Average Fine Per Fined Citation (USD)"
+    description: "Average assessed fine over citations with a fine above zero. Computed on the loaded sample of citations (1 in 10 to 5 in 10, by preset), not on every citation."
+    type: ratio
+    type_params:
+      numerator: parking_fines_usd_sampled
+      denominator: parking_fined_citations_sampled
+
+  - name: parking_citations_with_plate_state_sampled
+    label: "Parking Citations With A Plate State (Sample)"
+    description: "Citations with a plate state recorded. Sample total, not a city total: only citations with certain digits in their number are loaded (1 in 10 on dev and recent, 3 in 10 on medium, 5 in 10 on full and full_through_2026; a custom window follows the preset it was fetched with)."
+    type: simple
+    type_params:
+      measure: parking_plate_state_citation_count_sampled
+
+  - name: parking_out_of_state_citations_sampled
+    label: "Out-Of-State Parking Citations (Sample)"
+    description: "Citations whose plate state is recorded and is not CA, foreign and unrecognized codes included. Sample total, not a city total: only citations with certain digits in their number are loaded (1 in 10 on dev and recent, 3 in 10 on medium, 5 in 10 on full and full_through_2026; a custom window follows the preset it was fetched with)."
+    type: simple
+    type_params:
+      measure: parking_out_of_state_count_sampled
+
+  - name: parking_out_of_state_share
+    label: "Out-Of-State Plate Share"
+    description: "Citations with a plate state other than CA (foreign and unrecognized codes included) / citations with a plate state. Computed on the loaded sample of citations (1 in 10 to 5 in 10, by preset), not on every citation."
+    type: ratio
+    type_params:
+      numerator: parking_out_of_state_citations_sampled
+      denominator: parking_citations_with_plate_state_sampled
+
+  - name: parking_street_cleaning_citations_sampled
+    label: "Street Cleaning Citations (Sample)"
+    description: "Citations for violation STR CLEAN. Sample total, not a city total: only citations with certain digits in their number are loaded (1 in 10 on dev and recent, 3 in 10 on medium, 5 in 10 on full and full_through_2026; a custom window follows the preset it was fetched with)."
+    type: simple
+    type_params:
+      measure: parking_street_cleaning_count_sampled
+
+  - name: parking_street_cleaning_share
+    label: "Street Cleaning Share"
+    description: "Street cleaning citations (violation STR CLEAN) / all citations. Computed on the loaded sample of citations (1 in 10 to 5 in 10, by preset), not on every citation."
+    type: ratio
+    type_params:
+      numerator: parking_street_cleaning_citations_sampled
+      denominator: parking_citations_sampled
+
+  - name: parking_cited_block_sides_sampled
+    label: "Distinct Cited Block Sides (Sample)"
+    description: "Distinct hundred blocks, odd and even side apart, that received a sampled citation; a larger sample finds more of them. Lots and corners without a house number are left out. Sample total, not a city total: only citations with certain digits in their number are loaded (1 in 10 on dev and recent, 3 in 10 on medium, 5 in 10 on full and full_through_2026; a custom window follows the preset it was fetched with)."
+    type: simple
+    type_params:
+      measure: parking_cited_block_side_distinct_sampled
+
+  - name: parking_citations_hourly_sampled
+    label: "Hourly Parking Citations (Sample)"
+    description: "Citations per hour in UTC, so its days are UTC days too; for the hour in San Francisco group by parking_citation__issued_local_hour. Sample total, not a city total: only citations with certain digits in their number are loaded (1 in 10 on dev and recent, 3 in 10 on medium, 5 in 10 on full and full_through_2026; a custom window follows the preset it was fetched with)."
+    type: simple
+    type_params:
+      measure: parking_hourly_citation_count_sampled
+
+  - name: parking_citations_mtd_sampled
+    label: "Month-To-Date Parking Citations (Sample)"
+    description: "Month-to-date running count. Sample total, not a city total: only citations with certain digits in their number are loaded (1 in 10 on dev and recent, 3 in 10 on medium, 5 in 10 on full and full_through_2026; a custom window follows the preset it was fetched with)."
+    type: cumulative
+    type_params:
+      measure: parking_citation_count_sampled
+      cumulative_type_params:
+        grain_to_date: month
+        period_agg: last
+
+  - name: parking_citations_mom_change_sampled
+    label: "Month-Over-Month Change In Parking Citations (Sample)"
+    description: "Change from the previous month. Sample total, not a city total: only citations with certain digits in their number are loaded (1 in 10 on dev and recent, 3 in 10 on medium, 5 in 10 on full and full_through_2026; a custom window follows the preset it was fetched with)."
+    type: derived
+    type_params:
+      expr: "parking_citations_sampled - previous_month"
+      metrics:
+        - name: parking_citations_sampled
+        - name: parking_citations_sampled
+          alias: previous_month
+          offset_window: 1 month
+
+  - name: parking_citations_per_paid_session_sampled
+    label: "Parking Citations Per Paid Session (Two Samples)"
+    description: "Sampled citations / sampled paid meter sessions, meant for ranking blocks. Both are samples with different rules, so the value is not a real rate: compare blocks inside one preset only, never presets or the city. Blank where no paid session was sampled."
+    type: ratio
+    type_params:
+      numerator: parking_citations_sampled
+      denominator: parking_transactions
+
+  - name: camera_comparison_crashes
+    label: "Crashes In The Camera Block Comparison"
+    description: "Injury crashes in the loaded window with a known intersection; group by camera_crash__is_at_camera_block to compare. Blank when no camera data is loaded (dev and medium). Cameras were put on streets that already had many crashes, so a difference is not the effect of a camera."
+    type: simple
+    type_params:
+      measure: camera_crash_classified_count
+
+  - name: camera_comparison_injuries
+    label: "Injuries In The Camera Block Comparison"
+    description: "People injured in the crashes of camera_comparison_crashes. Blank when no camera data is loaded (dev and medium)."
+    type: simple
+    type_params:
+      measure: camera_crash_classified_injuries
+
+  - name: camera_block_crashes
+    label: "Crashes At Camera Blocks"
+    description: "Injury crashes at either end of a block that has a speed camera in the loaded window and in the same tenant, including crashes from before the camera started. Blank when no camera data is loaded (dev and medium)."
+    type: simple
+    type_params:
+      measure: camera_block_crash_count
+
+  - name: camera_block_crash_share
+    label: "Share Of Crashes At Camera Blocks"
+    description: "Crashes at camera blocks / injury crashes with a known intersection. Describes where crashes happen, not the effect of a camera. Blank when no camera data is loaded (dev and medium)."
+    type: ratio
+    type_params:
+      numerator: camera_block_crashes
+      denominator: camera_comparison_crashes
+
+  - name: speed_camera_warnings
+    label: "Speed Camera Warnings"
+    description: "Warnings issued. Camera data starts 2025-04-01; empty in dev and medium."
+    type: simple
+    type_params:
+      measure: speed_camera_warning_count
+
+  - name: speed_camera_citations
+    label: "Speed Camera Citations"
+    description: "Citations issued; the first were on 2025-08-05. Camera data starts 2025-04-01; empty in dev and medium."
+    type: simple
+    type_params:
+      measure: speed_camera_citation_count
+
+  - name: speed_camera_citations_every_day
+    label: "Speed Camera Citations (Every Calendar Day)"
+    description: "Citations on every calendar day. Days without a camera report, such as unreleased days and days before the program, stay blank rather than 0. Camera data starts 2025-04-01; empty in dev and medium."
+    type: simple
+    type_params:
+      measure:
+        name: speed_camera_citation_count
+        join_to_timespine: true
+
+  - name: speed_camera_issued
+    label: "Speed Camera Warnings And Citations"
+    description: "Warnings plus citations. Camera data starts 2025-04-01; empty in dev and medium."
+    type: simple
+    type_params:
+      measure: speed_camera_issued_count
+
+  - name: speed_camera_active_camera_days
+    label: "Active Camera-Days"
+    description: "Camera direction days with at least one warning or citation. Camera data starts 2025-04-01; empty in dev and medium."
+    type: simple
+    type_params:
+      measure: speed_camera_active_day_count
+
+  - name: speed_camera_citation_period_citations
+    label: "Citations Since Citing Began"
+    description: "Citations on or after 2025-08-05. Camera data starts 2025-04-01; empty in dev and medium."
+    type: simple
+    type_params:
+      measure: speed_camera_period_citation_count
+
+  - name: speed_camera_citation_period_issued
+    label: "Issued Since Citing Began"
+    description: "Warnings plus citations on or after 2025-08-05. Camera data starts 2025-04-01; empty in dev and medium."
+    type: simple
+    type_params:
+      measure: speed_camera_period_issued_count
+
+  - name: speed_camera_citation_share
+    label: "Citation Share"
+    description: "Citations / (warnings + citations), from 2025-08-05 only. Camera data starts 2025-04-01; empty in dev and medium."
+    type: ratio
+    type_params:
+      numerator: speed_camera_citation_period_citations
+      denominator: speed_camera_citation_period_issued
+
+  - name: speed_camera_bucketed_events
+    label: "Events With A Speed Bucket"
+    description: "Warnings and citations counted in the over-limit buckets (buckets are blank on some rows). Camera data starts 2025-04-01; empty in dev and medium."
+    type: simple
+    type_params:
+      measure: speed_camera_bucketed_count
+
+  - name: speed_camera_events_21_plus
+    label: "Events 21+ MPH Over"
+    description: "Warnings and citations at 21 mph or more over the limit, on rows with all three speed buckets. Camera data starts 2025-04-01; empty in dev and medium."
+    type: simple
+    type_params:
+      measure: speed_camera_bucketed_over_21_count
+
+  - name: speed_camera_share_21_plus
+    label: "Share 21+ MPH Over"
+    description: "Events at 21+ mph over / events with a speed bucket. Camera data starts 2025-04-01; empty in dev and medium."
+    type: ratio
+    type_params:
+      numerator: speed_camera_events_21_plus
+      denominator: speed_camera_bucketed_events
+
+  - name: speed_camera_speed_weighted_total
+    label: "Speed Weighted Total"
+    description: "Average issued speed times events, the numerator of the weighted average speed. Camera data starts 2025-04-01; empty in dev and medium."
+    type: simple
+    type_params:
+      measure: speed_camera_speed_weighted_sum
+
+  - name: speed_camera_speed_weight_events
+    label: "Speed Weight Events"
+    description: "Events on rows that report an average speed. Camera data starts 2025-04-01; empty in dev and medium."
+    type: simple
+    type_params:
+      measure: speed_camera_speed_weight
+
+  - name: speed_camera_avg_issued_speed_mph
+    label: "Average Speed Of Warned Or Cited Vehicles"
+    description: "Event-weighted average over ticketed or warned vehicles only; says nothing about drivers who were not flagged. Camera data starts 2025-04-01; empty in dev and medium."
+    type: ratio
+    type_params:
+      numerator: speed_camera_speed_weighted_total
+      denominator: speed_camera_speed_weight_events
+
+  - name: speed_camera_issued_per_active_camera_day
+    label: "Issued Per Active Camera-Day"
+    description: "Warnings plus citations per active camera direction day. Camera data starts 2025-04-01; empty in dev and medium."
+    type: ratio
+    type_params:
+      numerator: speed_camera_issued
+      denominator: speed_camera_active_camera_days
+
+  - name: health_inspections_total
+    label: "Health Inspections"
+    description: "Health inspection records. Publisher reporting changed on 2025-07-01 (about 80% fewer records, almost no blank outcomes): do not compare across that date."
+    type: simple
+    type_params:
+      measure: health_inspection_count
+
+  - name: health_inspections_with_outcome
+    label: "Health Inspections With An Outcome"
+    description: "Records with Pass, Conditional Pass or Closure. Publisher reporting changed on 2025-07-01 (about 80% fewer records, almost no blank outcomes): do not compare across that date."
+    type: simple
+    type_params:
+      measure: health_outcome_inspection_count
+
+  - name: health_closures
+    label: "Health Closures"
+    description: "Inspections ending in Closure (rare). Publisher reporting changed on 2025-07-01 (about 80% fewer records, almost no blank outcomes): do not compare across that date."
+    type: simple
+    type_params:
+      measure: health_closure_count
+
+  - name: health_conditional_passes
+    label: "Health Conditional Passes"
+    description: "Inspections ending in Conditional Pass. Publisher reporting changed on 2025-07-01 (about 80% fewer records, almost no blank outcomes): do not compare across that date."
+    type: simple
+    type_params:
+      measure: health_conditional_pass_count
+
+  - name: health_closure_rate
+    label: "Health Closure Rate"
+    description: "Closures / inspections with an outcome. Publisher reporting changed on 2025-07-01 (about 80% fewer records, almost no blank outcomes): do not compare across that date."
+    type: ratio
+    type_params:
+      numerator: health_closures
+      denominator: health_inspections_with_outcome
+
+  - name: health_conditional_pass_rate
+    label: "Health Conditional Pass Rate"
+    description: "Conditional passes / inspections with an outcome. Publisher reporting changed on 2025-07-01 (about 80% fewer records, almost no blank outcomes): do not compare across that date."
+    type: ratio
+    type_params:
+      numerator: health_conditional_passes
+      denominator: health_inspections_with_outcome
+
+  - name: health_violations
+    label: "Health Violations Recorded"
+    description: "Sum of recorded violation counts; a blank count is read as none recorded. Publisher reporting changed on 2025-07-01 (about 80% fewer records, almost no blank outcomes): do not compare across that date."
+    type: simple
+    type_params:
+      measure: health_violation_total
+
+  - name: health_inspections_with_violations
+    label: "Health Inspections With Violations"
+    description: "Records with a violation count. Publisher reporting changed on 2025-07-01 (about 80% fewer records, almost no blank outcomes): do not compare across that date."
+    type: simple
+    type_params:
+      measure: health_inspection_with_violations_count
+
+  - name: health_violations_per_inspection_with_violations
+    label: "Violations Per Inspection With Violations"
+    description: "Recorded violations / inspections that record any. Publisher reporting changed on 2025-07-01 (about 80% fewer records, almost no blank outcomes): do not compare across that date."
+    type: ratio
+    type_params:
+      numerator: health_violations
+      denominator: health_inspections_with_violations

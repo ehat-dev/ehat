@@ -27,6 +27,7 @@ from ehat_semantics.sql.sql_join_type import SqlJoinType
 from ehat_semantics.sql.sql_table import SqlTable
 
 from ehat.engine.ehat_engine import EhatQueryRequest
+from ehat.protocols.sql_client import SqlEngine
 from ehat.sql.optimizer.optimization_levels import SqlOptimizationLevel
 from ehat.sql.optimizer.rewriting_sub_query_reducer import SqlRewritingSubQueryReducer
 from ehat.sql.sql_plan import SqlPlan, SqlSelectColumn
@@ -72,24 +73,24 @@ def test_count_is_folded_only_with_group_by(it_helpers: IntegrationTestHelpers) 
 
 
 @pytest.mark.parametrize(
-    "where, select_count",
+    "where, is_folded",
     (
-        (f"{_COUNTRY} = 'us' OR {_COUNTRY} = 'O''Brien'", 1),
+        (f"{_COUNTRY} = 'us' OR {_COUNTRY} = 'O''Brien'", True),
         # The outer query doesn't have the name that was typed by hand, so the subquery has to stay.
-        (f"{_COUNTRY} = 'us' AND listing__country_latest <> 'a'", 2),
+        (f"{_COUNTRY} = 'us' AND listing__country_latest <> 'a'", False),
         # This is a comparison with the text 'It''s listing__country_latest', not with the value of the column.
-        (f"{_COUNTRY} = 'us' AND LENGTH('It''s {_COUNTRY}') = 28", 2),
+        (f"{_COUNTRY} = 'us' AND LENGTH('It''s {_COUNTRY}') = 28", False),
         # The same, but the quotes in the comments make it look like the name is outside quotes.
-        (f"{_COUNTRY} = 'us' AND /* ` */ LENGTH('`{_COUNTRY}`') = 25 /* ` */", 2),
+        (f"{_COUNTRY} = 'us' AND /* ` */ LENGTH('`{_COUNTRY}`') = 25 /* ` */", False),
         # Three quotes start another kind of text in some engines.
-        (f"{_COUNTRY} = 'us' AND LENGTH('''a') = 2", 2),
+        (f"{_COUNTRY} = 'us' AND LENGTH('''a') = 2", False),
     ),
 )
-def test_filter_on_joined_column(it_helpers: IntegrationTestHelpers, where: str, select_count: int) -> None:
+def test_filter_on_joined_column(it_helpers: IntegrationTestHelpers, where: str, is_folded: bool) -> None:
     """A filter is folded only if the places of its column names are certain."""
     sql, row_count = _query_and_check_rows(it_helpers, ("listing",), where)
-    if sql.count("SELECT") != select_count or row_count == 0:
-        pytest.fail(f"Expected {select_count} SELECTs and some rows, got {row_count} rows from:\n{sql}")
+    if (sql.count("SELECT") == 1) is not is_folded or row_count == 0:
+        pytest.fail(f"Expected {is_folded=} and some rows, got {row_count} rows from:\n{sql}")
 
 
 def test_filter_on_ratio_keeps_order_of_operations(it_helpers: IntegrationTestHelpers) -> None:
@@ -379,7 +380,8 @@ def test_filter_on_aggregate_stays_outside(it_helpers: IntegrationTestHelpers) -
 
 def test_text_used_twice_is_evaluated_once(it_helpers: IntegrationTestHelpers) -> None:
     """Text from a model can be random, so both columns have to come from the same evaluation."""
-    random = SqlStringExpression.create("RANDOM()", used_columns=(), is_row_level=True)
+    random_function = "rand()" if it_helpers.sql_client.sql_engine_type is SqlEngine.CLICKHOUSE else "RANDOM()"
+    random = SqlStringExpression.create(random_function, used_columns=(), is_row_level=True)
     node = SqlSelectStatementNode.create(
         description="Use twice",
         select_columns=(

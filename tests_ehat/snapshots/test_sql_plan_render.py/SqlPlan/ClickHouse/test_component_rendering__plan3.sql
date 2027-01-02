@@ -5,7 +5,7 @@ docstring:
 sql_engine: ClickHouse
 ---
 SELECT
-  SUM(1) AS bookings
+  CASE WHEN COUNT(*) > 0 THEN SUM(1) END AS bookings
   , b.country AS user__country
   , c.country AS listing__country
 FROM demo.fct_bookings a

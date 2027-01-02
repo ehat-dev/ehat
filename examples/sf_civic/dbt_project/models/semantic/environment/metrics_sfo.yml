@@ -1,0 +1,169 @@
+metrics:
+- name: sfo_passengers
+  label: SFO Passengers
+  description: Enplaned plus deplaned passengers; Thru / Transit is excluded. Each trip through SFO counts once per boarding and once per arrival, so this is not unique travelers. Data ended 2026-08 when fetched.
+  type: simple
+  type_params:
+    measure: sfo_passenger_sum
+- name: sfo_deplaned_passengers
+  label: SFO Arriving Passengers
+  description: Deplaned passengers.
+  type: simple
+  type_params:
+    measure: sfo_deplaned_passenger_sum
+- name: sfo_enplaned_passengers
+  label: SFO Departing Passengers
+  description: Enplaned passengers.
+  type: simple
+  type_params:
+    measure: sfo_enplaned_passenger_sum
+- name: sfo_transit_passengers
+  label: SFO Transit Passengers
+  description: Thru / Transit passengers, who stay on board.
+  type: simple
+  type_params:
+    measure: sfo_transit_passenger_sum
+- name: sfo_international_passengers
+  label: SFO International Passengers
+  description: Enplaned plus deplaned international passengers.
+  type: simple
+  type_params:
+    measure: sfo_international_passenger_sum
+- name: sfo_low_fare_passengers
+  label: SFO Low-Fare Passengers
+  description: Enplaned plus deplaned passengers on low-fare carriers.
+  type: simple
+  type_params:
+    measure: sfo_low_fare_passenger_sum
+- name: sfo_airlines_with_passengers
+  label: SFO Airlines With Passengers
+  description: Distinct published airlines in the passenger data. Not additive over time.
+  type: simple
+  type_params:
+    measure: sfo_passenger_airline_distinct
+  config:
+    meta:
+      ehat_server:
+        summable: false
+        non_additive_dims: &id001
+        - metric_time
+        - metric_time__day
+        - metric_time__week
+        - metric_time__month
+        - metric_time__quarter
+        - metric_time__year
+        - metric_time__sf_fiscal_quarter
+        - metric_time__sf_fiscal_year
+- name: sfo_international_passenger_share
+  label: SFO International Passenger Share
+  description: International share of enplaned plus deplaned passengers.
+  type: ratio
+  type_params:
+    numerator: sfo_international_passengers
+    denominator: sfo_passengers
+- name: sfo_low_fare_passenger_share
+  label: SFO Low-Fare Passenger Share
+  description: Low-fare share of enplaned plus deplaned passengers.
+  type: ratio
+  type_params:
+    numerator: sfo_low_fare_passengers
+    denominator: sfo_passengers
+- name: sfo_passengers_ytd
+  label: SFO Passengers Year to Date
+  description: Calendar year-to-date passengers. After the last loaded month the total stays flat until the year ends.
+  type: cumulative
+  type_params:
+    measure: sfo_passenger_sum
+    cumulative_type_params:
+      grain_to_date: year
+      period_agg: last
+  config:
+    meta:
+      ehat_server:
+        summable: false
+        non_additive_dims: *id001
+- name: sfo_passengers_trailing_3m
+  label: SFO Passengers Trailing 3 Months
+  description: Passengers in the three months ending in the month. The first two and the months after the last loaded one cover fewer months.
+  type: cumulative
+  type_params:
+    measure: sfo_passenger_sum
+    cumulative_type_params:
+      window: 3 months
+      period_agg: last
+  config:
+    meta:
+      ehat_server:
+        summable: false
+        non_additive_dims: *id001
+- name: sfo_passengers_mom_change
+  label: SFO Passengers Month-over-Month Change
+  description: Passengers minus the prior month's; null without a prior month in the loaded window.
+  type: derived
+  type_params:
+    expr: sfo_passengers - prior_month_passengers
+    metrics:
+    - name: sfo_passengers
+    - name: sfo_passengers
+      alias: prior_month_passengers
+      offset_window: 1 month
+- name: sfo_passengers_yoy_change
+  label: SFO Passengers Year-over-Year Change
+  description: Passengers minus the same month a year earlier; null without that month in the loaded window.
+  type: derived
+  type_params:
+    expr: sfo_passengers - prior_year_passengers
+    metrics:
+    - name: sfo_passengers
+    - name: sfo_passengers
+      alias: prior_year_passengers
+      offset_window: 1 year
+- name: sfo_landings
+  label: SFO Landings
+  description: Aircraft landings.
+  type: simple
+  type_params:
+    measure: sfo_landing_sum
+- name: sfo_passenger_landings
+  label: SFO Passenger Landings
+  description: Landings of passenger aircraft.
+  type: simple
+  type_params:
+    measure: sfo_passenger_landing_sum
+- name: sfo_freighter_landings
+  label: SFO Freighter Landings
+  description: Landings of freighter aircraft.
+  type: simple
+  type_params:
+    measure: sfo_freighter_landing_sum
+- name: sfo_landed_weight_lb
+  label: SFO Landed Weight (lb)
+  description: Total landed weight in pounds.
+  type: simple
+  type_params:
+    measure: sfo_landed_weight_sum
+- name: sfo_landed_weight_per_landing_lb
+  label: SFO Landed Weight per Landing (lb)
+  description: Landed weight divided by landings.
+  type: ratio
+  type_params:
+    numerator: sfo_landed_weight_lb
+    denominator: sfo_landings
+- name: sfo_freighter_landing_share
+  label: SFO Freighter Landing Share
+  description: Freighter share of landings.
+  type: ratio
+  type_params:
+    numerator: sfo_freighter_landings
+    denominator: sfo_landings
+- name: sfo_deplaned_passengers_per_passenger_landing
+  label: SFO Arriving Passengers per Passenger Landing
+  description: Each side is summed on its own over the months both files cover, then divided. Group only by month, published airline or market; terminal and aircraft cannot slice it.
+  type: ratio
+  type_params:
+    numerator:
+      name: sfo_deplaned_passengers
+      filter: '{{ Dimension(''sfo_passenger__is_matched_month'') }} = 1'
+    denominator:
+      name: sfo_passenger_landings
+      filter: '{{ Dimension(''sfo_landing__is_matched_month'') }} = 1'

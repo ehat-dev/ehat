@@ -1,0 +1,2 @@
+# Open-source Spark, which runs in the test process. It needs Java 17 or later.
+pyspark>=4.3.0, <5.0.0

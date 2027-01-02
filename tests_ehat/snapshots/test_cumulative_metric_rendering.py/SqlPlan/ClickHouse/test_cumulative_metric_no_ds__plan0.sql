@@ -14,7 +14,7 @@ FROM (
       subq_4.__revenue AS revenue
     FROM (
       SELECT
-        SUM(subq_3.__revenue) AS __revenue
+        CASE WHEN COUNT(*) > 0 THEN SUM(subq_3.__revenue) END AS __revenue
       FROM (
         SELECT
           subq_2.__revenue

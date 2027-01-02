@@ -1,0 +1,201 @@
+metrics:
+- name: street_trees
+  label: Street Trees
+  description: 'Records in the current Public Works street tree inventory. The publisher counts each as one tree, although the species text of 1.9% (2,722 of 144,783 when fetched) names a stump, an empty site, paving or a shrub (street_tree_records_not_a_tree). Not additive over inventory dates.'
+  type: simple
+  type_params:
+    measure: street_tree_count
+  config:
+    meta:
+      ehat_server:
+        summable: false
+        non_additive_dims: &id001
+        - metric_time
+        - metric_time__day
+        - metric_time__week
+        - metric_time__month
+        - metric_time__quarter
+        - metric_time__year
+        - metric_time__sf_fiscal_quarter
+        - metric_time__sf_fiscal_year
+        - street_tree__inventory_date
+        - street_tree__inventory_date__day
+        - street_tree__inventory_date__month
+        - street_tree__inventory_date__year
+        - street_tree__inventory_date__sf_fiscal_quarter
+        - street_tree__inventory_date__sf_fiscal_year
+- name: street_tree_records_not_a_tree
+  label: Tree Records Without a Tree
+  description: Inventory records whose species text names a stump, an empty planting site, paving or a shrub.
+  type: simple
+  type_params:
+    measure: street_tree_not_a_tree_count
+  config:
+    meta:
+      ehat_server:
+        summable: false
+        non_additive_dims: *id001
+- name: street_trees_identified_species
+  label: Street Trees With Identified Species
+  description: Trees whose species text names a plant, sometimes only its genus, and not a placeholder.
+  type: simple
+  type_params:
+    measure: street_tree_identified_count
+  config:
+    meta:
+      ehat_server:
+        summable: false
+        non_additive_dims: *id001
+- name: street_trees_with_planting_date
+  label: Street Trees With Planting Date
+  description: Inventory trees whose planting date is recorded.
+  type: simple
+  type_params:
+    measure: street_tree_planting_date_count
+  config:
+    meta:
+      ehat_server:
+        summable: false
+        non_additive_dims: *id001
+- name: street_trees_public_works_maintained
+  label: Street Trees Maintained by Public Works
+  description: Trees with legal status DPW Maintained.
+  type: simple
+  type_params:
+    measure: street_tree_public_works_count
+  config:
+    meta:
+      ehat_server:
+        summable: false
+        non_additive_dims: *id001
+- name: street_tree_species
+  label: Distinct Street Tree Species
+  description: Distinct Latin names of identified trees. Too high as a species count, because cultivars, spelling variants and genus-only entries count separately.
+  type: simple
+  type_params:
+    measure: street_tree_species_distinct
+  config:
+    meta:
+      ehat_server:
+        summable: false
+        non_additive_dims: *id001
+- name: street_tree_blocks
+  label: Blocks With Street Trees
+  description: Distinct street blocks with at least one tree.
+  type: simple
+  type_params:
+    measure: street_tree_block_distinct
+  config:
+    meta:
+      ehat_server:
+        summable: false
+        non_additive_dims: *id001
+- name: street_trees_on_a_block
+  label: Street Trees on a Known Block
+  description: Trees whose location matches a street block.
+  type: simple
+  type_params:
+    measure: street_tree_on_block_count
+  config:
+    meta:
+      ehat_server:
+        summable: false
+        non_additive_dims: *id001
+- name: street_trees_per_block
+  label: Street Trees per Planted Block
+  description: Trees on a known block divided by blocks that have any tree. Trees without a block and blocks without a tree are left out.
+  type: ratio
+  type_params:
+    numerator: street_trees_on_a_block
+    denominator: street_tree_blocks
+  config:
+    meta:
+      ehat_server:
+        summable: false
+        non_additive_dims: *id001
+- name: street_tree_planting_date_share
+  label: Street Tree Planting Date Share
+  description: Share of trees with a recorded planting date.
+  type: ratio
+  type_params:
+    numerator: street_trees_with_planting_date
+    denominator: street_trees
+  config:
+    meta:
+      ehat_server:
+        summable: false
+        non_additive_dims: *id001
+- name: street_tree_public_works_share
+  label: Public Works Maintained Tree Share
+  description: Share of trees maintained by Public Works.
+  type: ratio
+  type_params:
+    numerator: street_trees_public_works_maintained
+    denominator: street_trees
+  config:
+    meta:
+      ehat_server:
+        summable: false
+        non_additive_dims: *id001
+- name: street_trees_per_sq_mile
+  label: Street Trees per Square Mile
+  description: Street-tree density over neighborhood land area. Not canopy cover, and park trees are mostly absent. For a user limited to one tenant the count covers only that tenant's trees but the area is the whole neighborhood, so a neighborhood shared by tenants reads too low.
+  type: ratio
+  type_params:
+    numerator: street_trees
+    denominator: neighborhood_area_sq_miles
+  config:
+    meta:
+      ehat_server:
+        summable: false
+        supported_group_by_dims:
+        - geo__neighborhood__neighborhood_name
+- name: median_street_tree_diameter_in
+  label: Median Street Tree Diameter (in)
+  description: Median trunk diameter of trees that have one.
+  type: simple
+  type_params:
+    measure: street_tree_diameter_median
+  config:
+    meta:
+      ehat_server:
+        summable: false
+        non_additive_dims: *id001
+- name: street_tree_diameter_p90_in
+  label: P90 Street Tree Diameter (in)
+  description: 90th percentile trunk diameter of trees that have one.
+  type: simple
+  type_params:
+    measure: street_tree_diameter_p90
+  config:
+    meta:
+      ehat_server:
+        summable: false
+        non_additive_dims: *id001
+- name: street_trees_by_planting_date
+  label: Street Trees by Planting Date
+  description: Trees in the current inventory, by the date they were planted. Removed trees are absent and most trees have no date, so this is not plantings per year.
+  type: simple
+  type_params:
+    measure: street_tree_planted_sum
+- name: street_trees_planted_to_date
+  label: Dated Street Trees Planted to Date
+  description: Running total of inventory trees with a planting date on or before the period. Not the number of trees at that time, because removed trees are absent.
+  type: cumulative
+  type_params:
+    measure: street_tree_planted_sum
+    cumulative_type_params:
+      period_agg: last
+  config:
+    meta:
+      ehat_server:
+        summable: false
+        non_additive_dims:
+        - metric_time
+        - metric_time__day
+        - metric_time__week
+        - metric_time__month
+        - metric_time__quarter
+        - metric_time__year
+        - metric_time__sf_fiscal_quarter
+        - metric_time__sf_fiscal_year

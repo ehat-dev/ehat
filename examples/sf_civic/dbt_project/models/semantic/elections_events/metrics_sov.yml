@@ -1,0 +1,177 @@
+metrics:
+- name: sov_assembly_votes
+  label: Assembly District Votes
+  description: Certified San Francisco votes counted by assembly district. Group by contest; votes summed across contests are not
+    voters. Never add it to the same metric for another district type.
+  type: simple
+  type_params:
+    measure: sov_vote_sum
+  filter: "{{ Dimension('sov_district_result__district_type') }} = 'assembly'"
+- name: sov_assembly_measure_votes
+  label: Assembly District Votes on State Measures
+  description: Yes plus no votes on state measures, by assembly district. Not turnout.
+  type: simple
+  type_params:
+    measure: sov_vote_sum
+  filter: "{{ Dimension('sov_district_result__district_type') }} = 'assembly' and {{ Dimension('sov_district_result__contest_type') }} = 'ballot_measure'"
+- name: sov_assembly_yes_votes
+  label: Assembly District Yes Votes on State Measures
+  description: Yes votes on state measures, by assembly district.
+  type: simple
+  type_params:
+    measure: sov_yes_vote_sum
+  filter: "{{ Dimension('sov_district_result__district_type') }} = 'assembly' and {{ Dimension('sov_district_result__contest_type') }} = 'ballot_measure'"
+- name: sov_assembly_yes_share
+  label: Assembly District Yes Share on State Measures
+  description: Yes over yes plus no on state measures, by assembly district. Several measures are pooled by votes.
+  type: ratio
+  type_params:
+    numerator: sov_assembly_yes_votes
+    denominator: sov_assembly_measure_votes
+- name: sov_county_votes
+  label: San Francisco County Votes
+  description: Certified San Francisco votes from the official county statement. Group by contest; votes summed across contests are not
+    voters. Never add it to the same metric for another district type.
+  type: simple
+  type_params:
+    measure: sov_vote_sum
+  filter: "{{ Dimension('sov_district_result__district_type') }} = 'county'"
+- name: sov_county_measure_votes
+  label: San Francisco County Votes on State Measures
+  description: Yes plus no votes on state measures, countywide. Not turnout.
+  type: simple
+  type_params:
+    measure: sov_vote_sum
+  filter: "{{ Dimension('sov_district_result__district_type') }} = 'county' and {{ Dimension('sov_district_result__contest_type') }} = 'ballot_measure'"
+- name: sov_county_yes_votes
+  label: San Francisco County Yes Votes on State Measures
+  description: Yes votes on state measures, countywide.
+  type: simple
+  type_params:
+    measure: sov_yes_vote_sum
+  filter: "{{ Dimension('sov_district_result__district_type') }} = 'county' and {{ Dimension('sov_district_result__contest_type') }} = 'ballot_measure'"
+- name: sov_county_yes_share
+  label: San Francisco County Yes Share on State Measures
+  description: Yes over yes plus no on state measures, countywide. Several measures are pooled by votes.
+  type: ratio
+  type_params:
+    numerator: sov_county_yes_votes
+    denominator: sov_county_measure_votes
+- name: sov_congressional_votes
+  label: Congressional District Votes
+  description: Certified San Francisco votes counted by congressional district. Group by contest; votes summed across contests are
+    not voters. Never add it to the same metric for another district type. The map changed in June 2026, so also group by
+    district_vintage when comparing districts across that date.
+  type: simple
+  type_params:
+    measure: sov_vote_sum
+  filter: "{{ Dimension('sov_district_result__district_type') }} = 'congressional'"
+- name: sov_congressional_measure_votes
+  label: Congressional District Votes on State Measures
+  description: Yes plus no votes on state measures, by congressional district. Not turnout.
+  type: simple
+  type_params:
+    measure: sov_vote_sum
+  filter: "{{ Dimension('sov_district_result__district_type') }} = 'congressional' and {{ Dimension('sov_district_result__contest_type') }} = 'ballot_measure'"
+- name: sov_congressional_yes_votes
+  label: Congressional District Yes Votes on State Measures
+  description: Yes votes on state measures, by congressional district.
+  type: simple
+  type_params:
+    measure: sov_yes_vote_sum
+  filter: "{{ Dimension('sov_district_result__district_type') }} = 'congressional' and {{ Dimension('sov_district_result__contest_type') }} = 'ballot_measure'"
+- name: sov_congressional_yes_share
+  label: Congressional District Yes Share on State Measures
+  description: Yes over yes plus no on state measures, by congressional district. Several measures are pooled by votes. The map
+    changed in June 2026, so also group by district_vintage when comparing districts across that date.
+  type: ratio
+  type_params:
+    numerator: sov_congressional_yes_votes
+    denominator: sov_congressional_measure_votes
+- name: sov_state_senate_votes
+  label: State Senate District Votes
+  description: Certified San Francisco votes counted by state senate district. District 11 holds every San Francisco vote. Group by
+    contest; votes summed across contests are not voters. Never add it to the same metric for another district type.
+  type: simple
+  type_params:
+    measure: sov_vote_sum
+  filter: "{{ Dimension('sov_district_result__district_type') }} = 'state_senate'"
+- name: sov_state_senate_measure_votes
+  label: State Senate District Votes on State Measures
+  description: Yes plus no votes on state measures, by state senate district. Not turnout.
+  type: simple
+  type_params:
+    measure: sov_vote_sum
+  filter: "{{ Dimension('sov_district_result__district_type') }} = 'state_senate' and {{ Dimension('sov_district_result__contest_type') }} = 'ballot_measure'"
+- name: sov_state_senate_yes_votes
+  label: State Senate District Yes Votes on State Measures
+  description: Yes votes on state measures, by state senate district.
+  type: simple
+  type_params:
+    measure: sov_yes_vote_sum
+  filter: "{{ Dimension('sov_district_result__district_type') }} = 'state_senate' and {{ Dimension('sov_district_result__contest_type') }} = 'ballot_measure'"
+- name: sov_state_senate_yes_share
+  label: State Senate District Yes Share on State Measures
+  description: Yes over yes plus no on state measures, by state senate district. Several measures are pooled by votes.
+  type: ratio
+  type_params:
+    numerator: sov_state_senate_yes_votes
+    denominator: sov_state_senate_measure_votes
+- name: sov_equalization_votes
+  label: Board of Equalization District Votes
+  description: Certified San Francisco votes counted by Board of Equalization district. District 2 holds every San Francisco vote.
+    Group by contest; votes summed across contests are not voters. Never add it to the same metric for another district type.
+  type: simple
+  type_params:
+    measure: sov_vote_sum
+  filter: "{{ Dimension('sov_district_result__district_type') }} = 'board_of_equalization'"
+- name: sov_equalization_measure_votes
+  label: Board of Equalization District Votes on State Measures
+  description: Yes plus no votes on state measures, by Board of Equalization district. Not turnout.
+  type: simple
+  type_params:
+    measure: sov_vote_sum
+  filter: "{{ Dimension('sov_district_result__district_type') }} = 'board_of_equalization' and {{ Dimension('sov_district_result__contest_type') }} = 'ballot_measure'"
+- name: sov_equalization_yes_votes
+  label: Board of Equalization District Yes Votes on State Measures
+  description: Yes votes on state measures, by Board of Equalization district.
+  type: simple
+  type_params:
+    measure: sov_yes_vote_sum
+  filter: "{{ Dimension('sov_district_result__district_type') }} = 'board_of_equalization' and {{ Dimension('sov_district_result__contest_type') }} = 'ballot_measure'"
+- name: sov_equalization_yes_share
+  label: Board of Equalization District Yes Share on State Measures
+  description: Yes over yes plus no on state measures, by Board of Equalization district. Several measures are pooled by votes.
+  type: ratio
+  type_params:
+    numerator: sov_equalization_yes_votes
+    denominator: sov_equalization_measure_votes
+- name: sov_supervisorial_votes
+  label: Supervisorial District Votes
+  description: Certified San Francisco votes on statewide contests counted by supervisor district. Group by contest; votes summed
+    across contests are not voters. Never add it to the same metric for another district type.
+  type: simple
+  type_params:
+    measure: sov_vote_sum
+  filter: "{{ Dimension('sov_district_result__district_type') }} = 'supervisorial'"
+- name: sov_supervisorial_measure_votes
+  label: Supervisorial District Votes on State Measures
+  description: Yes plus no votes on state measures, by supervisor district. Not turnout.
+  type: simple
+  type_params:
+    measure: sov_vote_sum
+  filter: "{{ Dimension('sov_district_result__district_type') }} = 'supervisorial' and {{ Dimension('sov_district_result__contest_type') }} = 'ballot_measure'"
+- name: sov_supervisorial_yes_votes
+  label: Supervisorial District Yes Votes on State Measures
+  description: Yes votes on state measures, by supervisor district.
+  type: simple
+  type_params:
+    measure: sov_yes_vote_sum
+  filter: "{{ Dimension('sov_district_result__district_type') }} = 'supervisorial' and {{ Dimension('sov_district_result__contest_type') }} = 'ballot_measure'"
+- name: sov_supervisorial_yes_share
+  label: Supervisorial District Yes Share on State Measures
+  description: Yes over yes plus no on state measures, by supervisor district. Several measures are pooled by votes.
+  type: ratio
+  type_params:
+    numerator: sov_supervisorial_yes_votes
+    denominator: sov_supervisorial_measure_votes

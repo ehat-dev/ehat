@@ -1,0 +1,19 @@
+# A business whose risk tier changes on 2026-02-01. The end date is not part of the earlier row.
+table_snapshot:
+  table_name: dim_conformance_scd2
+  column_definitions:
+    - name: biz_key
+      type: STRING
+    - name: valid_from_date
+      type: TIME
+    - name: valid_to_date
+      type: TIME
+    - name: risk_tier
+      type: STRING
+    - name: sector_code
+      type: STRING
+    - name: tenant_id
+      type: STRING
+  rows:
+    - ["biz_a", "2025-12-01", "2026-02-01", "low", "retail", "tenant_south"]
+    - ["biz_a", "2026-02-01", null, "high", "retail", "tenant_south"]

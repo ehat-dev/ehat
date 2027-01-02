@@ -17,6 +17,8 @@ repos:
     rev: "v0.17.8"
     hooks:
       - id: ruff
+        # The example has its own environment, with an older Python version.
+        exclude: ^examples/
         verbose: true
         args: [--fix, --exit-non-zero-on-fix]
 
@@ -24,6 +26,7 @@ repos:
     rev: 23.3.0
     hooks:
       - id: black
+        exclude: ^examples/
         verbose: true
         args: ["--line-length", "120"]
 
@@ -33,6 +36,7 @@ repos:
     rev: v1.3.0
     hooks:
       - id: mypy
+        exclude: ^examples/
         # Keep mypy's incremental cache isolated to this Hatch environment's dependency set.
         args: [--show-error-codes, --cache-dir=.mypy_cache/root_dev_env]
         verbose: true

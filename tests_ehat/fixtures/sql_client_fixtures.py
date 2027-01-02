@@ -40,6 +40,12 @@ def make_test_sql_client(url: str, password: str, schema: str) -> SqlClientWithD
     connection_params = SqlEngineConnectionParameterSet.create_from_url(url)
     dialect = SqlDialect(connection_params.dialect)
 
+    if dialect is SqlDialect.SPARK:
+        # Only the Spark environment has PySpark.
+        from tests_ehat.fixtures.sql_clients.spark_ddl_client import SparkDDLSqlClient
+
+        return SparkDDLSqlClient()
+
     # Build SqlAlchemy URL
     sqlalchemy_url = SqlAlchemyUrlBuilder.build_url(connection_params, password, schema)
 

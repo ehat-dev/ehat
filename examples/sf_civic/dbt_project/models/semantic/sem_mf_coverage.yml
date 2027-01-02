@@ -1,0 +1,377 @@
+semantic_models:
+  # 1. Fire & EMS extension: agg: median (#1), discrete percentile (#3), is_partition: true (#8)
+  - name: fire_ems_calls_mf_ext
+    description: "Additive Fire & EMS semantic model covering MetricFlow median, discrete percentile, and partitioned time dimension features."
+    model: ref('fct_fire_ems_calls')
+    defaults:
+      agg_time_dimension: dispatch_call_date
+    entities:
+      - name: fiscal_day
+        type: foreign
+        expr: call_date
+      - name: fire_dispatch_ext
+        type: primary
+        expr: dispatch_row_id
+      - name: geo
+        type: foreign
+        expr: geo_id
+      - name: tenant
+        type: foreign
+        expr: tenant_id
+      - name: city_department
+        type: foreign
+        expr: department_code
+    dimensions:
+      - name: dispatch_call_date
+        type: time
+        expr: call_date
+        is_partition: true
+        type_params:
+          time_granularity: day
+      - name: fire_unit_type
+        type: categorical
+        expr: unit_type
+    measures:
+      - name: fire_response_seconds_median
+        agg: median
+        expr: response_time_seconds
+      - name: fire_response_seconds_p90_disc
+        agg: percentile
+        expr: response_time_seconds
+        agg_params:
+          percentile: 0.9
+          use_discrete_percentile: true
+          use_approximate_percentile: false
+
+  # 2. 311 Cases extension: agg: sum_boolean (#2) + agg: median (#1)
+  - name: cases_311_mf_ext
+    description: "Additive 311 cases semantic model covering MetricFlow sum_boolean (cross-engine boolean predicate) and median resolution hours."
+    model: ref('fct_311_cases')
+    defaults:
+      agg_time_dimension: case_opened_date
+    entities:
+      - name: fiscal_day
+        type: foreign
+        expr: opened_date
+      - name: case_311_ext
+        type: primary
+        expr: case_id
+      - name: geo
+        type: foreign
+        expr: geo_id
+      - name: tenant
+        type: foreign
+        expr: tenant_id
+      - name: city_department
+        type: foreign
+        expr: department_code
+    dimensions:
+      - name: case_opened_date
+        type: time
+        expr: opened_date
+        type_params:
+          time_granularity: day
+      - name: case_service_name
+        type: categorical
+        expr: service_name
+    measures:
+      - name: cases_311_closed_bool_sum
+        agg: sum_boolean
+        expr: "is_closed = 1"
+      - name: cases_311_resolution_hours_median
+        agg: median
+        expr: resolution_hours
+
+  # 3. Semi-additive 311 backlog extension: non_additive_dimension with window_choice: min + window_groupings (#4)
+  - name: open_311_backlog_mf_ext
+    description: "Additive semi-additive 311 backlog semantic model covering non_additive_dimension with window_choice: min and window_groupings: [geo]."
+    model: ref('fct_311_open_backlog')
+    defaults:
+      agg_time_dimension: backlog_snapshot_date
+    entities:
+      - name: fiscal_day
+        type: foreign
+        expr: snapshot_date
+      - name: backlog_snapshot_ext
+        type: primary
+        expr: backlog_snapshot_key
+      - name: geo
+        type: foreign
+        expr: geo_id
+      - name: tenant
+        type: foreign
+        expr: tenant_id
+      - name: city_department
+        type: foreign
+        expr: department_code
+    dimensions:
+      - name: backlog_snapshot_date
+        type: time
+        expr: snapshot_date
+        type_params:
+          time_granularity: day
+    measures:
+      - name: opening_311_cases_snapshot
+        agg: sum
+        expr: open_case_backlog_count
+        non_additive_dimension:
+          name: backlog_snapshot_date
+          window_choice: min
+          window_groupings:
+            - geo
+
+  # 4. Evictions extension: create_metric: true shorthand (#11)
+  - name: evictions_mf_ext
+    description: "Additive Rent Board evictions semantic model covering create_metric: true auto-metric shorthand."
+    model: ref('fct_evictions')
+    defaults:
+      agg_time_dimension: eviction_file_date
+    entities:
+      - name: fiscal_day
+        type: foreign
+        expr: file_date
+      - name: eviction_ext
+        type: primary
+        expr: eviction_id
+      - name: geo
+        type: foreign
+        expr: geo_id
+      - name: tenant
+        type: foreign
+        expr: tenant_id
+    dimensions:
+      - name: eviction_file_date
+        type: time
+        expr: file_date
+        type_params:
+          time_granularity: day
+    measures:
+      - name: evictions_non_payment_auto
+        description: "Auto-created metric (via create_metric: true) counting eviction notices citing non-payment of rent."
+        agg: sum
+        expr: is_non_payment
+        create_metric: true
+
+  # 5. Unique entity (#10): dimension model exposing type: unique entity + fact model joining to it
+  - name: parking_meters_unique_ext
+    description: "Additive parking meters semantic model exposing a type: unique alternate entity key (parking_meter_post_unique) for MetricFlow unique-entity joins."
+    model: ref('dim_parking_meters')
+    primary_entity: meter_unique_row
+    entities:
+      - name: parking_meter_post_unique
+        type: unique
+        expr: post_id
+      - name: city_department
+        type: foreign
+        expr: department_code
+    dimensions:
+      - name: meter_vendor
+        type: categorical
+      - name: meter_cap_color
+        type: categorical
+        expr: cap_color
+
+  - name: parking_txns_unique_ext
+    description: "Additive parking transactions semantic model joining to parking_meters_unique_ext via its type: unique entity."
+    model: ref('fct_parking_transactions')
+    defaults:
+      agg_time_dimension: parking_session_date
+    entities:
+      - name: fiscal_day
+        type: foreign
+        expr: session_date
+      - name: parking_txn_unique_ext
+        type: primary
+        expr: txn_id
+      - name: parking_meter_post_unique
+        type: foreign
+        expr: post_id
+      - name: tenant
+        type: foreign
+        expr: tenant_id
+      - name: city_department
+        type: foreign
+        expr: department_code
+    dimensions:
+      - name: parking_session_date
+        type: time
+        expr: session_date
+        type_params:
+          time_granularity: day
+    measures:
+      - name: parking_txn_unique_join_count
+        agg: count
+        expr: txn_id
+
+  # 6. Conversion metric with constant_properties & calculation: conversions (#9)
+  - name: permit_filings_cov_ext
+    description: "Base permit filing events carrying geo_id for MetricFlow conversion metrics with constant_properties."
+    model: ref('fct_building_permits')
+    defaults:
+      agg_time_dimension: permit_filed_date
+    entities:
+      - name: parcel
+        type: foreign
+        expr: "tenant_id || '|' || upper(replace(parcel_number, '-', ''))"
+      - name: fiscal_day
+        type: foreign
+        expr: filed_date
+      - name: permit_cov
+        type: primary
+        expr: permit_record_id
+      - name: geo
+        type: foreign
+        expr: geo_id
+      - name: tenant
+        type: foreign
+        expr: tenant_id
+      - name: city_department
+        type: foreign
+        expr: department_code
+    dimensions:
+      - name: permit_filed_date
+        type: time
+        expr: filed_date
+        type_params:
+          time_granularity: day
+      - name: permit_geo_base
+        type: categorical
+        expr: geo_id
+    measures:
+      - name: permit_filing_cov_count
+        agg: count
+        expr: permit_record_id
+
+  - name: permit_issuances_cov_ext
+    description: "Permit issuance conversion events carrying geo_id for constant_properties matching."
+    model: ref('fct_building_permits')
+    defaults:
+      agg_time_dimension: permit_issued_date
+    entities:
+      - name: parcel
+        type: foreign
+        expr: "tenant_id || '|' || upper(replace(parcel_number, '-', ''))"
+      - name: fiscal_day
+        type: foreign
+        expr: issued_date
+      - name: permit_issuance_cov
+        type: primary
+        expr: permit_record_id
+      - name: permit_cov
+        type: foreign
+        expr: permit_record_id
+      - name: geo
+        type: foreign
+        expr: geo_id
+      - name: tenant
+        type: foreign
+        expr: tenant_id
+      - name: city_department
+        type: foreign
+        expr: department_code
+    dimensions:
+      - name: permit_issued_date
+        type: time
+        expr: issued_date
+        type_params:
+          time_granularity: day
+      - name: permit_geo_conv
+        type: categorical
+        expr: geo_id
+    measures:
+      - name: permit_issuance_cov_count
+        agg: count
+        expr: case when is_issued = 1 then permit_record_id else null end
+
+  # 7. Non-day native time granularities (#12): hour, week, month
+  - name: bike_trips_hourly
+    description: "Native hour-granularity Bay Wheels bike trips backed by dim_time_spine_hourly."
+    model: ref('fct_bike_trips')
+    defaults:
+      agg_time_dimension: trip_started_hour
+    entities:
+      - name: fiscal_day
+        type: foreign
+        expr: trip_date
+      - name: bike_ride_hr
+        type: primary
+        expr: ride_id
+      - name: geo
+        type: foreign
+        expr: start_geo_id
+      - name: tenant
+        type: foreign
+        expr: tenant_id
+    dimensions:
+      - name: trip_started_hour
+        type: time
+        expr: started_ts
+        type_params:
+          time_granularity: hour
+      - name: trip_local_day
+        type: time
+        expr: trip_date
+        type_params:
+          time_granularity: day
+      - name: hr_rideable_type
+        type: categorical
+        expr: rideable_type
+      - name: hr_rider_type
+        type: categorical
+        expr: rider_type
+    measures:
+      - name: hourly_bike_ride_count
+        agg: count
+        expr: ride_id
+
+  - name: city_pulse_weekly_mf
+    description: "Native week-granularity semantic model over exec_city_pulse_weekly."
+    model: ref('exec_city_pulse_weekly')
+    primary_entity: weekly_pulse_row
+    defaults:
+      agg_time_dimension: report_week
+    entities:
+      - name: neighborhood
+        type: foreign
+        expr: neighborhood_id
+      - name: tenant
+        type: foreign
+        expr: tenant_id
+    dimensions:
+      - name: report_week
+        type: time
+        type_params:
+          time_granularity: week
+    measures:
+      - name: weekly_pulse_crashes_sum
+        agg: sum
+        expr: weekly_crashes
+      - name: weekly_pulse_bike_rides_sum
+        agg: sum
+        expr: weekly_bike_rides
+
+  - name: open_backlog_monthly_mf
+    description: "Native month-granularity semantic model over legacy_mart_open_backlog_monthly."
+    model: ref('legacy_mart_open_backlog_monthly')
+    primary_entity: monthly_backlog_row
+    defaults:
+      agg_time_dimension: metric_month
+    entities:
+      - name: neighborhood
+        type: foreign
+        expr: neighborhood_id
+      - name: tenant
+        type: foreign
+        expr: tenant_id
+    dimensions:
+      - name: metric_month
+        type: time
+        type_params:
+          time_granularity: month
+    measures:
+      - name: monthly_active_businesses_sum
+        agg: sum
+        expr: ending_active_businesses
+      - name: monthly_ending_backlog_sum
+        agg: sum
+        expr: ending_open_311_cases

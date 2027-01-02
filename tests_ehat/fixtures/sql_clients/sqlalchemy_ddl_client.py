@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import datetime
 import logging
+import re
 import time
 from typing import Optional
 
 from ehat_semantics.sql.sql_table import SqlTable
 from ehat_semantics.toolkit.ehat_logging.lazy_formattable import LazyFormat
-from sqlalchemy import text as sa_text
 
 from ehat.data_table.ehat_column import ColumnDescription
 from ehat.data_table.ehat_table import EhatDataTable
@@ -37,8 +37,14 @@ class SqlAlchemyDDLSqlClient(SqlAlchemyBasedSqlClient):
 
         # Build CREATE TABLE statement
         column_defs = []
-        for col_desc in df.column_descriptions:
+        for column_index, col_desc in enumerate(df.column_descriptions):
             sql_type = self._get_sql_type(col_desc)
+            if self.sql_engine_type is SqlEngine.CLICKHOUSE:
+                # Only allow NULL in columns that have one, as in most real tables. Functions such as `SUM` act
+                # differently for the other columns.
+                sql_type = re.sub(r"^Nullable\((.*)\)$", r"\1", sql_type)
+                if any(row[column_index] is None for row in df.rows):
+                    sql_type = f"Nullable({sql_type})"
             column_defs.append(f"{col_desc.column_name} {sql_type}")
 
         create_stmt = f"CREATE TABLE IF NOT EXISTS {sql_table.sql} ({', '.join(column_defs)})"
@@ -67,46 +73,42 @@ class SqlAlchemyDDLSqlClient(SqlAlchemyBasedSqlClient):
         """Insert data using batch INSERT statements."""
         chunk_size = chunk_size or 1000
 
-        with self._engine.connect() as conn:
-            values_list = []
+        values_list = []
 
-            for row in df.rows:
-                cells = []
-                for cell in row:
-                    if cell is None:
-                        cells.append("null")
-                    elif isinstance(cell, bool):
-                        # bool is a subclass of int; handle before the generic numeric path.
-                        if self.sql_engine_type is SqlEngine.CLICKHOUSE:
-                            cells.append("true" if cell else "false")
-                        else:
-                            cells.append(str(cell))
-                    elif isinstance(cell, str):
-                        # Escape and quote strings
-                        escaped = self._quote_escape_value(str(cell))
-                        cells.append(f"'{escaped}'")
-                    elif isinstance(cell, datetime.datetime):
-                        # Escape and quote timestamps
-                        escaped = self._quote_escape_value(str(cell))
-                        cells.append(f"'{escaped}'")
+        for row in df.rows:
+            cells = []
+            for cell in row:
+                if cell is None:
+                    cells.append("null")
+                elif isinstance(cell, bool):
+                    # bool is a subclass of int; handle before the generic numeric path.
+                    if self.sql_engine_type is SqlEngine.CLICKHOUSE:
+                        cells.append("true" if cell else "false")
                     else:
                         cells.append(str(cell))
+                elif isinstance(cell, str):
+                    # Escape and quote strings
+                    escaped = self._quote_escape_value(str(cell))
+                    cells.append(f"'{escaped}'")
+                elif isinstance(cell, datetime.datetime):
+                    # Escape and quote timestamps
+                    escaped = self._quote_escape_value(str(cell))
+                    cells.append(f"'{escaped}'")
+                else:
+                    cells.append(str(cell))
 
-                values_list.append(f"({', '.join(cells)})")
+            values_list.append(f"({', '.join(cells)})")
 
-                # Insert in chunks
-                if len(values_list) >= chunk_size:
-                    values_str = ",\n".join(values_list)
-                    conn.execute(sa_text(f"INSERT INTO {sql_table.sql} VALUES {values_str}"))
-                    values_list = []
-
-            # Insert remaining rows
-            if values_list:
+            # Insert in chunks
+            if len(values_list) >= chunk_size:
                 values_str = ",\n".join(values_list)
-                conn.execute(sa_text(f"INSERT INTO {sql_table.sql} VALUES {values_str}"))
+                self.execute(f"INSERT INTO {sql_table.sql} VALUES {values_str}")
+                values_list = []
 
-            # Commit all inserts
-            conn.commit()
+        # Insert remaining rows
+        if values_list:
+            values_str = ",\n".join(values_list)
+            self.execute(f"INSERT INTO {sql_table.sql} VALUES {values_str}")
 
     def _get_sql_type(self, column_description: ColumnDescription) -> str:
         """Get engine-specific SQL type for a column."""

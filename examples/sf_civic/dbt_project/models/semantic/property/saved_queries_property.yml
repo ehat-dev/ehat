@@ -1,0 +1,36 @@
+saved_queries:
+  - name: sq_property_assessment_roll_by_neighborhood
+    description: "Latest-roll assessed values and parcel counts by neighborhood and tenant. Net value for neighborhoods under five parcels appears together under no neighborhood."
+    query_params:
+      metrics: [assessed_total_value, net_assessed_value, assessed_parcels]
+      group_by:
+        - Dimension('neighborhood__neighborhood_name', entity_path=['geo'])
+        - Entity('tenant')
+  - name: sq_property_turnover_by_use
+    description: "Implied parcel turnover by use category and roll year."
+    query_params:
+      metrics: [implied_turnover_parcels, parcel_roll_observations, implied_turnover_rate]
+      group_by:
+        - Dimension('property_class__use_definition')
+        - Dimension('parcel_roll__closed_roll_year')
+  - name: sq_property_pipeline_by_status
+    description: "Development pipeline units by status."
+    query_params:
+      metrics: [pipeline_projects, pipeline_net_units, pipeline_affordable_units]
+      group_by:
+        - Dimension('pipeline_project__pipeline_status')
+  - name: sq_property_export_assessment_roll
+    description: "Yearly roll export replacing legacy_mart_assessment_roll_neighborhood. Exemptions and net value are left out: they are published by neighborhood only."
+    query_params:
+      metrics: [assessed_parcels, assessed_housing_units, assessed_total_value, implied_turnover_parcels, implied_turnover_rate, reassessment_comparable_parcels, reassessed_above_cap_parcels]
+      group_by:
+        - TimeDimension('metric_time', 'year')
+        - Dimension('neighborhood__neighborhood_name', entity_path=['geo'])
+        - Dimension('property_class__use_definition')
+        - Entity('tenant')
+    exports:
+      - name: mf_export_assessment_roll_neighborhood
+        config:
+          export_as: table
+          schema: sf_civic_exports
+          alias: mf_export_assessment_roll_neighborhood

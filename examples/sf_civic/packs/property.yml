@@ -1,0 +1,106 @@
+pack: property
+description: 'Real estate and land use: assessment rolls, development and affordable housing pipelines, housing completions.'
+models:
+  dim_parcels: [raw_parcel_locations, raw_addresses, raw_street_blocks, raw_neighborhoods, raw_supervisor_districts, raw_police_precincts, raw_election_precincts]
+  fct_property_tax_rolls:
+  - raw_property_tax_rolls
+  - raw_addresses
+  - raw_building_permits
+  fct_property_exemptions:
+  - raw_property_tax_rolls
+  - raw_addresses
+  - raw_building_permits
+  fct_parcel_roll_years:
+  - raw_property_tax_rolls
+  - raw_addresses
+  - raw_building_permits
+  dim_property_class:
+  - raw_property_tax_rolls
+  legacy_mart_assessment_roll_neighborhood:
+  - raw_property_tax_rolls
+  - raw_addresses
+  - raw_building_permits
+  fct_development_pipeline:
+  - raw_development_pipeline
+  fct_affordable_housing_pipeline:
+  - raw_affordable_housing_pipeline
+  - raw_development_pipeline
+  fct_affordable_income_tiers:
+  - raw_affordable_housing_pipeline
+  - raw_development_pipeline
+  fct_housing_production:
+  - raw_housing_production
+  - raw_property_tax_rolls
+# The parcel dimension can also use the parcel keys of any facts present in a light suite.
+optional_edges:
+- [int_development_pipeline, int_building_permits]
+- [dim_parcels, int_property_tax_rolls]
+- [dim_parcels, int_development_pipeline]
+- [dim_parcels, int_affordable_housing_pipeline]
+- [dim_parcels, int_housing_production]
+- [dim_parcels, int_building_inspections]
+- [dim_parcels, int_dbi_complaints]
+- [dim_parcels, int_dbi_violations]
+- [dim_parcels, int_permit_inspection_funnel]
+- [dim_parcels, fct_building_permits]
+geo_intermediate_models:
+- int_property_tax_rolls
+- int_development_pipeline
+- int_affordable_housing_pipeline
+- int_housing_production
+geo_consumers:
+- dim_parcels
+- fct_property_tax_rolls
+- fct_property_exemptions
+- fct_parcel_roll_years
+- fct_development_pipeline
+- fct_affordable_housing_pipeline
+- fct_affordable_income_tiers
+- fct_housing_production
+tenant_tables:
+- dim_parcels
+- fct_property_tax_rolls
+- fct_property_exemptions
+- fct_parcel_roll_years
+- fct_development_pipeline
+- fct_affordable_housing_pipeline
+- fct_affordable_income_tiers
+- fct_housing_production
+public_tables:
+- dim_property_class
+pii_columns:
+  dim_parcels: [parcel_join_key, parcel_number]
+  fct_parcel_roll_years: [parcel_key, parcel_roll_key]
+  fct_property_tax_rolls:
+  - roll_row_id
+  - parcel_number
+  - block
+  - lot
+  - last_transfer_date
+  fct_development_pipeline:
+  - parcel_number
+  - latitude
+  - longitude
+  fct_affordable_housing_pipeline:
+  - parcel_number
+  - latitude
+  - longitude
+  fct_housing_production:
+  - parcel_number
+saved_queries:
+  sq_property_assessment_roll_by_neighborhood:
+  - raw_property_tax_rolls
+  - raw_addresses
+  - raw_building_permits
+  sq_property_turnover_by_use:
+  - raw_property_tax_rolls
+  - raw_addresses
+  - raw_building_permits
+  sq_property_pipeline_by_status:
+  - raw_development_pipeline
+  sq_property_export_assessment_roll:
+  - raw_property_tax_rolls
+  - raw_addresses
+  - raw_building_permits
+# Count contributions to the warehouse as zero before publication. Only empty
+# sets use this identity. NULL sums on nonempty sets must still fail.

@@ -1,0 +1,25 @@
+# Daily counts of open requests. Castro has no row on the last day of January.
+table_snapshot:
+  table_name: fct_311_open_backlog
+  column_definitions:
+    - name: backlog_snapshot_key
+      type: STRING
+    - name: snapshot_date
+      type: TIME
+    - name: weather_date
+      type: TIME
+    - name: geo_id
+      type: STRING
+    - name: tenant_id
+      type: STRING
+    - name: department_code
+      type: STRING
+    - name: open_case_backlog_count
+      type: INT
+  rows:
+    - ["2026-01-30-mission", "2026-01-30", "2026-01-30", "geo_mission", "tenant_south", "DPW", "5"]
+    - ["2026-01-30-castro", "2026-01-30", "2026-01-30", "geo_castro", "tenant_central", "DPW", "2"]
+    - ["2026-01-31-mission", "2026-01-31", "2026-01-31", "geo_mission", "tenant_south", "DPW", "6"]
+    - ["2026-02-01-mission", "2026-02-01", "2026-02-01", "geo_mission", "tenant_south", "DPW", "4"]
+    - ["2026-02-02-castro", "2026-02-02", "2026-02-02", "geo_castro", "tenant_central", "DPW", "9"]
+    - ["2026-02-02-mission", "2026-02-02", "2026-02-02", "geo_mission", "tenant_south", "DPW", "3"]

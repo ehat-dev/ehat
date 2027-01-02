@@ -22,7 +22,7 @@ WITH dim_listings_latest_rows AS (
 )
 
 SELECT
-  SUM(dim_listings_latest_rows.__listings) AS listings
+  CASE WHEN COUNT(*) > 0 THEN SUM(dim_listings_latest_rows.__listings) END AS listings
 FROM dim_listings_latest_rows
 LEFT OUTER JOIN revenue_all_time_by_user
   ON dim_listings_latest_rows.user = revenue_all_time_by_user.user

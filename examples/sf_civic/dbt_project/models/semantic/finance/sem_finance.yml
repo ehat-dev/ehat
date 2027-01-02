@@ -1,0 +1,370 @@
+semantic_models:
+- name: city_departments
+  description: Finance department account dimension.
+  model: ref('dim_city_department')
+  entities:
+  - name: city_department
+    type: primary
+    expr: department_code
+  dimensions:
+  - name: department_name
+    type: categorical
+  - name: organization_group_name
+    type: categorical
+- name: city_characters
+  description: Finance character account dimension.
+  model: ref('dim_city_character')
+  entities:
+  - name: city_character
+    type: primary
+    expr: character_code
+  dimensions:
+  - name: character_name
+    type: categorical
+  - name: account_side
+    type: categorical
+- name: city_objects
+  description: Finance object account dimension.
+  model: ref('dim_city_object')
+  entities:
+  - name: city_object
+    type: primary
+    expr: object_code
+  dimensions:
+  - name: object_name
+    type: categorical
+- name: city_sub_objects
+  description: Finance sub object account dimension.
+  model: ref('dim_city_sub_object')
+  entities:
+  - name: city_sub_object
+    type: primary
+    expr: sub_object_code
+  dimensions:
+  - name: sub_object_name
+    type: categorical
+- name: city_funds
+  description: Finance fund account dimension.
+  model: ref('dim_city_fund')
+  entities:
+  - name: city_fund
+    type: primary
+    expr: fund_code
+  dimensions:
+  - name: fund_name
+    type: categorical
+  - name: fund_type_name
+    type: categorical
+- name: city_programs
+  description: Finance program account dimension.
+  model: ref('dim_city_program')
+  entities:
+  - name: city_program
+    type: primary
+    expr: program_code
+  dimensions:
+  - name: program_name
+    type: categorical
+- name: city_fund_categories
+  description: Finance fund category account dimension.
+  model: ref('dim_city_fund_category')
+  entities:
+  - name: city_fund_category
+    type: primary
+    expr: fund_category_code
+  dimensions:
+  - name: fund_category_name
+    type: categorical
+- name: city_budget_lines
+  description: 'Adopted budget lines; spending and revenue are separate measures and are never added. Every row is dated 30 June, the end of its fiscal year: group
+    by fiscal year, since a month or quarter shows a whole year in June.'
+  model: ref('fct_city_budget')
+  defaults:
+    agg_time_dimension: fiscal_year_end
+  entities:
+  - name: budget_line
+    type: primary
+    expr: budget_line_id
+  - name: city_department
+    type: foreign
+    expr: department_code
+  - name: city_character
+    type: foreign
+    expr: character_code
+  - name: city_object
+    type: foreign
+    expr: object_code
+  - name: city_sub_object
+    type: foreign
+    expr: sub_object_code
+  - name: city_fund
+    type: foreign
+    expr: fund_code
+  - name: city_program
+    type: foreign
+    expr: program_code
+  - name: city_fund_category
+    type: foreign
+    expr: fund_category_code
+  - name: fiscal_day
+    type: foreign
+    expr: fiscal_year_end_date
+  dimensions:
+  - name: fiscal_year_end
+    type: time
+    expr: fiscal_year_end_date
+    type_params:
+      time_granularity: day
+  - name: is_partial_year
+    type: categorical
+    expr: is_partial_fiscal_year
+  - name: budget_side
+    type: categorical
+    expr: revenue_or_spending
+  - name: budget_related_govt_units
+    type: categorical
+    expr: related_govt_units
+  measures:
+  - name: spending_budget_usd
+    agg: sum
+    expr: case when revenue_or_spending = 'Spending' then budget_amount else 0 end
+  - name: revenue_budget_usd
+    agg: sum
+    expr: case when revenue_or_spending = 'Revenue' then budget_amount else 0 end
+- name: city_actual_lines
+  description: 'Actual spending and revenue lines, net of credits and transfer adjustments. A year still running holds what had been posted at download. Every row is dated 30 June, the end of its fiscal year: group by fiscal
+    year, since a month or quarter shows a whole year in June.'
+  model: ref('fct_city_spending_revenue')
+  defaults:
+    agg_time_dimension: fiscal_year_end
+  entities:
+  - name: actual_line
+    type: primary
+    expr: actual_line_id
+  - name: city_department
+    type: foreign
+    expr: department_code
+  - name: city_character
+    type: foreign
+    expr: character_code
+  - name: city_object
+    type: foreign
+    expr: object_code
+  - name: city_sub_object
+    type: foreign
+    expr: sub_object_code
+  - name: city_fund
+    type: foreign
+    expr: fund_code
+  - name: city_program
+    type: foreign
+    expr: program_code
+  - name: city_fund_category
+    type: foreign
+    expr: fund_category_code
+  - name: fiscal_day
+    type: foreign
+    expr: fiscal_year_end_date
+  dimensions:
+  - name: fiscal_year_end
+    type: time
+    expr: fiscal_year_end_date
+    type_params:
+      time_granularity: day
+  - name: is_partial_year
+    type: categorical
+    expr: is_partial_fiscal_year
+  - name: actual_side
+    type: categorical
+    expr: revenue_or_spending
+  - name: related_govt_units
+    type: categorical
+  measures:
+  - name: actual_spending_usd
+    agg: sum
+    expr: case when revenue_or_spending = 'Spending' then amount else 0 end
+  - name: actual_revenue_usd
+    agg: sum
+    expr: case when revenue_or_spending = 'Revenue' then amount else 0 end
+  - name: negative_spending_lines_usd
+    agg: sum
+    expr: case when revenue_or_spending = 'Spending' and amount < 0 then amount else 0 end
+  - name: departments_with_spending
+    agg: count_distinct
+    expr: case when revenue_or_spending = 'Spending' and amount <> 0 then department_code end
+- name: city_budget_vs_actual
+  description: 'Budget and actuals already summed to department x character, both without fiduciary funds and component units. Every row is dated 30 June, the end
+    of its fiscal year: group by fiscal year, since a month or quarter shows a whole year in June.'
+  model: ref('fct_city_budget_vs_actual')
+  defaults:
+    agg_time_dimension: fiscal_year_end
+  entities:
+  - name: budget_vs_actual_line
+    type: primary
+    expr: budget_vs_actual_id
+  - name: city_department
+    type: foreign
+    expr: department_code
+  - name: city_character
+    type: foreign
+    expr: character_code
+  - name: fiscal_day
+    type: foreign
+    expr: fiscal_year_end_date
+  dimensions:
+  - name: fiscal_year_end
+    type: time
+    expr: fiscal_year_end_date
+    type_params:
+      time_granularity: day
+  - name: is_partial_year
+    type: categorical
+    expr: is_partial_fiscal_year
+  - name: comparison_side
+    type: categorical
+    expr: revenue_or_spending
+  measures:
+  - name: compared_spending_budget_usd
+    agg: sum
+    expr: case when revenue_or_spending = 'Spending' then budget_amount else 0 end
+  - name: compared_spending_actual_usd
+    agg: sum
+    expr: case when revenue_or_spending = 'Spending' then actual_amount else 0 end
+  - name: compared_revenue_budget_usd
+    agg: sum
+    expr: case when revenue_or_spending = 'Revenue' then budget_amount else 0 end
+  - name: compared_revenue_actual_usd
+    agg: sum
+    expr: case when revenue_or_spending = 'Revenue' then actual_amount else 0 end
+- name: city_vendor_payments
+  description: 'Voucher payment groups; voucher_month is the month of last voucher activity, not a payment date. Every row is dated 30 June, the end of its fiscal
+    year: group by fiscal year, since a month or quarter shows a whole year in June.'
+  model: ref('fct_city_vendor_payments')
+  defaults:
+    agg_time_dimension: fiscal_year_end
+  entities:
+  - name: payment_group
+    type: primary
+    expr: payment_group_id
+  - name: city_department
+    type: foreign
+    expr: department_code
+  - name: city_character
+    type: foreign
+    expr: character_code
+  - name: city_object
+    type: foreign
+    expr: object_code
+  - name: city_fund
+    type: foreign
+    expr: fund_code
+  - name: city_program
+    type: foreign
+    expr: program_code
+  - name: city_fund_category
+    type: foreign
+    expr: fund_category_code
+  - name: fiscal_day
+    type: foreign
+    expr: fiscal_year_end_date
+  dimensions:
+  - name: fiscal_year_end
+    type: time
+    expr: fiscal_year_end_date
+    type_params:
+      time_granularity: day
+  - name: is_partial_year
+    type: categorical
+    expr: is_partial_fiscal_year
+  - name: voucher_month
+    type: categorical
+  - name: payment_account_side
+    type: categorical
+    expr: account_side
+  - name: payment_related_govt_units
+    type: categorical
+    expr: related_govt_units
+  measures:
+  - name: vendor_paid_usd
+    agg: sum
+    expr: paid_amount
+  - name: vendor_pending_usd
+    agg: sum
+    expr: pending_amount
+  - name: vendor_retainage_usd
+    agg: sum
+    expr: pending_retainage_amount
+  - name: vendor_credits_usd
+    agg: sum
+    expr: credit_amount
+  - name: vendor_nonprofit_paid_usd
+    agg: sum
+    expr: nonprofit_paid_amount
+  - name: vendor_contract_paid_usd
+    agg: sum
+    expr: contract_paid_amount
+  - name: voucher_lines
+    agg: sum
+    expr: voucher_line_count
+  - name: vendors_in_largest_group
+    agg: max
+    expr: vendor_count
+- name: city_employee_compensation
+  description: 'Compensation by department, union, job family and job; groups under 5 people are pooled and labelled SUPPRESSED. Every row is dated 30 June, the end
+    of its fiscal year: group by fiscal year, since a month or quarter shows a whole year in June.'
+  model: ref('fct_city_employee_compensation')
+  defaults:
+    agg_time_dimension: fiscal_year_end
+  entities:
+  - name: compensation_group
+    type: primary
+    expr: compensation_group_id
+  - name: city_department
+    type: foreign
+    expr: department_code
+  - name: fiscal_day
+    type: foreign
+    expr: fiscal_year_end_date
+  dimensions:
+  - name: fiscal_year_end
+    type: time
+    expr: fiscal_year_end_date
+    type_params:
+      time_granularity: day
+  - name: is_partial_year
+    type: categorical
+    expr: is_partial_fiscal_year
+  - name: union_name
+    type: categorical
+  - name: job_family_name
+    type: categorical
+  - name: job_name
+    type: categorical
+  measures:
+  - name: salaries_usd
+    agg: sum
+    expr: salaries
+  - name: overtime_usd
+    agg: sum
+    expr: overtime
+  - name: total_salary_usd
+    agg: sum
+    expr: total_salary
+  - name: total_benefits_usd
+    agg: sum
+    expr: total_benefits
+  - name: total_compensation_usd
+    agg: sum
+    expr: total_compensation
+  - name: paid_hours
+    agg: sum
+    expr: hours
+  - name: job_assignments
+    agg: sum
+    expr: job_assignment_count
+    non_additive_dimension:
+      name: fiscal_year_end
+      window_choice: max
+  - name: job_assignment_years
+    agg: sum
+    expr: job_assignment_count

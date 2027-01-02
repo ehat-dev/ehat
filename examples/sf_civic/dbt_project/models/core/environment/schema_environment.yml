@@ -1,0 +1,238 @@
+version: 2
+models:
+- name: dim_sfo_airlines
+  description: Published airlines seen in SFO passenger or landing data.
+  columns:
+  - name: airline_name
+    description: Published airline (who sells the flight), the airline shared by passenger and landing facts.
+    data_tests:
+    - not_null
+    - unique
+  - name: airline_iata_code
+    description: IATA code of the published airline.
+- name: dim_sfo_markets
+  description: SFO market summary (domestic or international), shared by passenger and landing facts.
+  columns:
+  - name: geo_summary
+    description: '`Domestic` or `International`.'
+    data_tests:
+    - not_null
+    - unique
+    - accepted_values:
+        arguments:
+          values:
+          - Domestic
+          - International
+- name: fct_sfo_passengers
+  description: Monthly SFO passengers. Reported by the airlines. SFO is in San Mateo County, so it has no San Francisco tenant. Data ended 2026-08 when fetched, so later presets are partial. With an as-of date, a month appears only once it has ended.
+  columns:
+  - name: passenger_row_id
+    description: Hash of month, airlines, region, activity type, terminal and boarding area.
+    data_tests:
+    - not_null
+    - unique
+  - name: activity_month
+    description: First day of the reporting month. One row covers the whole month.
+    data_tests:
+    - not_null
+  - name: airline_name
+    description: Published airline (who sells the flight), the airline shared by passenger and landing facts.
+    data_tests:
+    - not_null
+    - &id001
+      relationships:
+        arguments:
+          to: ref('dim_sfo_airlines')
+          field: airline_name
+  - name: airline_iata_code
+    description: IATA code of the published airline.
+  - name: operating_airline
+    description: Airline that flew the aircraft. Spelling can differ between the passenger and landing datasets.
+  - name: geo_summary
+    description: '`Domestic` or `International`.'
+    data_tests:
+    - not_null
+    - &id002
+      relationships:
+        arguments:
+          to: ref('dim_sfo_markets')
+          field: geo_summary
+  - name: geo_region
+    description: World region of the other endpoint. Passenger and landing files assign some airlines to different regions, so do not join on it.
+  - name: activity_type_code
+    description: '`Enplaned`, `Deplaned` or `Thru / Transit` (stays on board; neither an arrival nor a departure).'
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - Enplaned
+          - Deplaned
+          - Thru / Transit
+  - name: price_category_code
+    description: '`Low Fare` or `Other`.'
+  - name: terminal
+    description: SFO terminal.
+  - name: boarding_area
+    description: SFO boarding area within the terminal.
+  - name: passenger_count
+    description: Passengers in the month.
+    data_tests:
+    - not_null
+  - name: is_matched_month
+    description: 1 when the passenger and landing files both cover the month, else 0. Metrics that divide one file by the other use only these months.
+    data_tests:
+    - not_null
+  - name: department_code
+    description: "City department responsible for this activity, always `AIR` (Airport). Key into dim_city_department, not a link to a budget line."
+    data_tests:
+      - not_null
+      - accepted_values:
+          arguments:
+            values: ["AIR"]
+      - relationships:
+          arguments:
+            to: ref('dim_city_department')
+            field: department_code
+- name: fct_sfo_landings
+  description: 'Monthly SFO landings and landed weight, summed to one row per dimension combination. Reported by the airlines. SFO is in San Mateo County, so it has no San Francisco tenant. Data ended 2026-08 when fetched, so later presets are partial. With an as-of date, a month appears only once it has ended.'
+  columns:
+  - name: landing_row_id
+    description: Hash of month, airlines, market, region, aircraft type, body, manufacturer and model.
+    data_tests:
+    - not_null
+    - unique
+  - name: activity_month
+    description: First day of the reporting month. One row covers the whole month.
+    data_tests:
+    - not_null
+  - name: airline_name
+    description: Published airline (who sells the flight), the airline shared by passenger and landing facts.
+    data_tests:
+    - not_null
+    - *id001
+  - name: airline_iata_code
+    description: IATA code of the published airline.
+  - name: operating_airline
+    description: Airline that flew the aircraft. Spelling can differ between the passenger and landing datasets.
+  - name: geo_summary
+    description: '`Domestic` or `International`.'
+    data_tests:
+    - not_null
+    - *id002
+  - name: geo_region
+    description: World region of the other endpoint. Passenger and landing files assign some airlines to different regions, so do not join on it.
+  - name: landing_aircraft_type
+    description: '`Passenger` or `Freighter` landing.'
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - Passenger
+          - Freighter
+  - name: aircraft_body_type
+    description: Body type such as wide body, narrow body or regional jet.
+  - name: aircraft_manufacturer
+    description: Aircraft manufacturer.
+  - name: aircraft_model
+    description: Aircraft model.
+  - name: landing_count
+    description: Aircraft landings in the month.
+    data_tests:
+    - not_null
+  - name: landed_weight_lb
+    description: Total landed weight in pounds.
+  - name: is_matched_month
+    description: 1 when the passenger and landing files both cover the month, else 0. Metrics that divide one file by the other use only these months.
+    data_tests:
+    - not_null
+  - name: department_code
+    description: "City department responsible for this activity, always `AIR` (Airport). Key into dim_city_department, not a link to a budget line."
+    data_tests:
+      - not_null
+      - accepted_values:
+          arguments:
+            values: ["AIR"]
+      - relationships:
+          arguments:
+            to: ref('dim_city_department')
+            field: department_code
+- name: fct_street_trees
+  description: 'Current Public Works street tree inventory, one row per record. A snapshot with no history: counts must not be added across snapshot dates, park trees are mostly absent, and nothing here measures canopy. The species text of 1.9% of records (2,722 of 144,783 when fetched) is not a tree (see `species_status`). With an as-of date, trees planted later are left out; trees without a planting date stay, and removed trees cannot be restored, so this is not the inventory of that day.'
+  columns:
+  - name: tree_id
+    description: Public Works tree identifier.
+    data_tests:
+    - not_null
+    - unique
+  - name: inventory_date
+    description: Latest planting date in the snapshot. The inventory has no fetch date and no history; it was taken on or after this day.
+  - name: planted_date
+    description: Planting date. Null for most trees, and removed trees are absent, so it cannot give true plantings per year.
+  - name: block_cnn
+    description: Street block (CNN) as an integer; null when the tree has none or it matches no block.
+  - name: geo_id
+    description: '{{ doc("geo_id") }}'
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_geo_hierarchy')
+          field: geo_id
+  - name: tenant_id
+    description: '{{ doc("tenant_id") }}'
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - tenant_sf_north_west
+          - tenant_sf_central
+          - tenant_sf_south
+          - tenant_sf_citywide
+  - name: zip_code
+    description: ZIP code.
+  - name: legal_status
+    description: Legal status of the tree, for example `DPW Maintained` or `Significant Tree`.
+  - name: species
+    description: 'Species text as published: `Latin name :: Common name`. Spelling and case drift.'
+  - name: species_latin_name
+    description: Part of `species` before `::`.
+  - name: species_common_name
+    description: Part of `species` after `::`.
+  - name: species_status
+    description: '`identified`, `unidentified` (blank or a placeholder such as `Tree(s)`) or `not_a_tree` (the species text names a stump, an empty planting site, paving or a shrub, although the publisher counts the record as a tree).'
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - identified
+          - unidentified
+          - not_a_tree
+  - name: identified_species
+    description: Lower-cased Latin name of records whose `species_status` is `identified`. Spelling variants and cultivars still count separately.
+  - name: site_info
+    description: Planting site description.
+  - name: planter
+    description: Agency or group that planted the tree, or `Private`.
+  - name: diameter_in
+    description: Trunk diameter at breast height in inches. Low values look like a default and a few are data-entry errors, so prefer the median.
+  - name: diameter_range_code
+    description: Publisher's diameter band code. Band `3` also holds every tree with no diameter.
+  - name: plot_size
+    description: Planting plot size as free text.
+  - name: latitude
+    description: Latitude of the tree.
+  - name: longitude
+    description: Longitude of the tree.
+  - name: department_code
+    description: "City department responsible for this activity, always `DPW` (Public Works). Key into dim_city_department, not a link to a budget line."
+    data_tests:
+      - not_null
+      - accepted_values:
+          arguments:
+            values: ["DPW"]
+      - relationships:
+          arguments:
+            to: ref('dim_city_department')
+            field: department_code

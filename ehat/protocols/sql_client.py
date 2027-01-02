@@ -64,9 +64,7 @@ class SqlEngine(Enum):
                 can_partition_by_any_type=False,
             )
         elif self is SqlEngine.CLICKHOUSE:
-            return SqlEngineFeatures(
-                has_tested_optimizers=True, has_ambiguous_alias_resolution=True, empty_sum_is_null=False
-            )
+            return SqlEngineFeatures(has_tested_optimizers=True, has_ambiguous_alias_resolution=True)
         elif self is SqlEngine.DATABRICKS:
             # Tested on open-source Spark.
             return SqlEngineFeatures(

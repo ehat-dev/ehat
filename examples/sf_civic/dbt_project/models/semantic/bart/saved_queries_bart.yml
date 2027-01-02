@@ -1,0 +1,36 @@
+saved_queries:
+- name: sq_bart_sf_flows_monthly
+  description: Monthly selected-pair BART trips from each origin neighborhood (or outside San Francisco) to each
+    destination neighborhood.
+  query_params:
+    metrics:
+    - bart_selected_pair_trips
+    - bart_selected_pair_weekend_trips
+    group_by:
+    - TimeDimension('metric_time', 'month')
+    - Dimension('origin_station__flow_area')
+    - Dimension('destination_station__flow_area')
+- name: sq_bart_station_daily
+  description: Daily BART entries, exits, peak and weekend splits by station; the semantic-layer replacement for
+    legacy_mart_bart_station_daily.
+  query_params:
+    metrics:
+    - bart_station_entries
+    - bart_station_exits
+    - bart_station_net_exits
+    - bart_am_peak_station_exits
+    - bart_pm_peak_station_entries
+    - bart_weekend_station_exits
+    group_by:
+    - TimeDimension('metric_time', 'day')
+    - Entity('bart_station')
+    - Dimension('bart_station__station_name')
+    - Dimension('bart_station__county')
+    - Dimension('bart_station__flow_area')
+    - Entity('tenant')
+  exports:
+  - name: mf_export_bart_station_daily
+    config:
+      export_as: table
+      schema: sf_civic_exports
+      alias: mf_export_bart_station_daily

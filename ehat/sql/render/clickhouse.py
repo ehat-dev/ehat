@@ -7,9 +7,11 @@ from ehat_semantics.errors.error_classes import UnsupportedEngineFeatureError
 from ehat_semantics.sql.sql_bind_parameters import SqlBindParameterSet
 from ehat_semantics.sql.sql_exprs import (
     SqlAddTimeExpression,
+    SqlAggregateFunctionExpression,
     SqlCastToTimestampExpression,
     SqlDateTruncExpression,
     SqlExtractExpression,
+    SqlFunction,
     SqlGenerateUuidExpression,
     SqlPercentileExpression,
     SqlPercentileFunctionType,
@@ -26,6 +28,7 @@ from ehat.sql.render.expr_renderer import (
 )
 from ehat.sql.render.sql_plan_renderer import DefaultSqlPlanRenderer, SqlPlanRenderResult
 from ehat.sql.sql_plan import SqlPlan
+from ehat.sql.sql_select_node import SqlSelectStatementNode
 from ehat_semantic_interfaces.enum_extension import assert_values_exhausted
 from ehat_semantic_interfaces.type_enums.date_part import DatePart
 from ehat_semantic_interfaces.type_enums.time_granularity import TimeGranularity
@@ -384,6 +387,34 @@ class ClickHouseSqlExpressionRenderer(DefaultSqlExpressionRenderer):
         )
 
 
+class ClickHouseTotalSqlExpressionRenderer(ClickHouseSqlExpressionRenderer):
+    """Renders aggregates in a SELECT without a GROUP BY, which returns a row even if it reads no rows.
+
+    For a column that isn't `Nullable`, ClickHouse then returns 0 for SUM, nan for AVG and 1970-01-01 for MAX of a date,
+    where other engines return NULL. Counts are 0 in every engine.
+
+    The setting `aggregate_functions_null_for_empty` is not used since it replaces SUM with a different function. Queries
+    then can't read projections, and fail for views that merge the states in an AggregatingMergeTree table.
+    """
+
+    @staticmethod
+    def _null_for_no_rows(aggregate: SqlExpressionRenderResult) -> SqlExpressionRenderResult:
+        return SqlExpressionRenderResult(
+            sql=f"CASE WHEN COUNT(*) > 0 THEN {aggregate.sql} END", bind_parameter_set=aggregate.bind_parameter_set
+        )
+
+    @override
+    def visit_function_expr(self, node: SqlAggregateFunctionExpression) -> SqlExpressionRenderResult:
+        rendered = super().visit_function_expr(node)
+        if node.sql_function in (SqlFunction.AVERAGE, SqlFunction.MAX, SqlFunction.MIN, SqlFunction.SUM):
+            return self._null_for_no_rows(rendered)
+        return rendered
+
+    @override
+    def visit_percentile_expr(self, node: SqlPercentileExpression) -> SqlExpressionRenderResult:
+        return self._null_for_no_rows(super().visit_percentile_expr(node))
+
+
 class ClickHouseSqlPlanRenderer(DefaultSqlPlanRenderer):
     """Plan renderer for the ClickHouse engine.
 
@@ -394,6 +425,11 @@ class ClickHouseSqlPlanRenderer(DefaultSqlPlanRenderer):
     """
 
     EXPR_RENDERER = ClickHouseSqlExpressionRenderer()
+    TOTAL_EXPR_RENDERER = ClickHouseTotalSqlExpressionRenderer()
+
+    @override
+    def _get_select_expr_renderer(self, node: SqlSelectStatementNode) -> SqlExpressionRenderer:
+        return self.EXPR_RENDERER if node.group_bys else self.TOTAL_EXPR_RENDERER
 
     # ClickHouse's documentation doesn't say what `SELECT trips.fare` names its column if both joined tables have a `fare`.
     REQUIRES_COLUMN_ALIAS_WITH_JOINS = True

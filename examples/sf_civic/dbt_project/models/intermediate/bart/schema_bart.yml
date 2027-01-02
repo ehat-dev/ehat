@@ -1,0 +1,101 @@
+version: 2
+models:
+- name: int_bart_stations
+  description: BART stations with San Francisco geography and tenant. Stations outside the city (including Daly City and SFO airport) get the citywide_unknown geography and the citywide tenant. A station's block CNN is for block-level joins only; its neighborhood and
+    district come from the station point, so they can differ from the block's.
+  columns:
+  - name: station_code
+    description: Four-letter station code.
+    data_tests:
+    - unique
+    - not_null
+  - name: station_name
+    description: Station name.
+    data_tests: &not_null
+    - not_null
+  - name: latitude
+    description: WGS84 latitude of the station.
+    data_tests: *not_null
+  - name: longitude
+    description: WGS84 longitude of the station.
+    data_tests: *not_null
+  - name: county
+    description: County of the station, from the authored seed.
+    data_tests: *not_null
+  - name: is_sf_station
+    description: 1 for the eight stations inside San Francisco.
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - 0
+          - 1
+          quote: false
+  - name: is_downtown_station
+    description: 1 for the four downtown Market Street stations (EMBR, MONT, POWL, CIVC).
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - 0
+          - 1
+          quote: false
+  - name: is_sfo_airport
+    description: 1 for the San Francisco International Airport station, which lies outside the city.
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - 0
+          - 1
+          quote: false
+  - name: flow_area
+    description: Analysis neighborhood for San Francisco stations, otherwise 'Outside San Francisco'.
+    data_tests: *not_null
+  - name: geo_id
+    description: Geography key; the citywide_unknown row outside San Francisco.
+    data_tests: *not_null
+  - name: neighborhood_name
+    description: SF Analysis Neighborhood; NULL outside San Francisco.
+  - name: neighborhood_id
+    description: Neighborhood key; NULL outside San Francisco.
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_neighborhoods')
+          field: neighborhood_id
+  - name: precinct_id
+    description: SFPD precinct key; NULL outside San Francisco.
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_police_precincts')
+          field: precinct_id
+  - name: supervisor_district_num
+    description: Supervisor district; NULL outside San Francisco.
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_supervisor_districts')
+          field: supervisor_district_num
+  - name: block_cnn
+    description: Nearest active block in the STREETS layer; NULL outside San Francisco.
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('dim_street_blocks')
+          field: block_cnn
+  - name: tenant_id
+    description: Regional tenant of the district; tenant_sf_citywide outside San Francisco.
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - tenant_sf_north_west
+          - tenant_sf_central
+          - tenant_sf_south
+          - tenant_sf_citywide

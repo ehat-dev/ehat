@@ -1,0 +1,18 @@
+# A table that is already added up by month. Marina has no rows.
+table_snapshot:
+  table_name: legacy_mart_open_backlog_monthly
+  column_definitions:
+    - name: metric_month
+      type: TIME
+    - name: neighborhood_id
+      type: STRING
+    - name: tenant_id
+      type: STRING
+    - name: ending_active_businesses
+      type: INT
+    - name: ending_open_311_cases
+      type: INT
+  rows:
+    - ["2026-01-01", "mission", "tenant_south", "30", "6"]
+    - ["2026-02-01", "mission", "tenant_south", "31", "3"]
+    - ["2026-02-01", "castro", "tenant_central", "12", "9"]

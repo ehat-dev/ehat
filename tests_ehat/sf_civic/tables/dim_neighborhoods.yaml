@@ -1,0 +1,22 @@
+# Neighborhoods. Castro's main precinct is P10, but its block in dim_geo_hierarchy is in P20, so the join path matters.
+table_snapshot:
+  table_name: dim_neighborhoods
+  column_definitions:
+    - name: neighborhood_id
+      type: STRING
+    - name: neighborhood_geo_id
+      type: STRING
+    - name: neighborhood_name
+      type: STRING
+    - name: area_sq_miles
+      type: FLOAT
+    - name: primary_supervisor_district_num
+      type: INT
+    - name: primary_precinct_id
+      type: STRING
+    - name: boundary_effective_date
+      type: TIME
+  rows:
+    - ["mission", "geo_area_mission", "Mission", "4.0", "9", "P10", "2025-12-01"]
+    - ["castro", "geo_area_castro", "Castro", "0.5", "8", "P10", "2025-12-01"]
+    - ["marina", "geo_area_marina", "Marina", "2.0", "2", "P20", "2025-12-01"]

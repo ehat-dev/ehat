@@ -1,0 +1,307 @@
+semantic_models:
+- name: bart_origin_stations
+  description: BART station a trip started at.
+  model: ref('dim_bart_stations')
+  entities:
+  - name: origin_station
+    type: primary
+    expr: station_code
+  - name: geo
+    type: foreign
+    expr: geo_id
+  dimensions:
+  - name: station_name
+    type: categorical
+  - name: county
+    type: categorical
+  - name: station_neighborhood
+    type: categorical
+  - name: flow_area
+    type: categorical
+  - name: is_sf_station
+    type: categorical
+  - name: is_downtown_station
+    type: categorical
+  - name: is_sfo_airport
+    type: categorical
+- name: bart_destination_stations
+  description: BART station a trip ended at.
+  model: ref('dim_bart_stations')
+  entities:
+  - name: destination_station
+    type: primary
+    expr: station_code
+  - name: geo
+    type: foreign
+    expr: geo_id
+  dimensions:
+  - name: station_name
+    type: categorical
+  - name: county
+    type: categorical
+  - name: station_neighborhood
+    type: categorical
+  - name: flow_area
+    type: categorical
+  - name: is_sf_station
+    type: categorical
+  - name: is_downtown_station
+    type: categorical
+  - name: is_sfo_airport
+    type: categorical
+- name: bart_stations
+  description: BART station of a station-hour total.
+  model: ref('dim_bart_stations')
+  entities:
+  - name: bart_station
+    type: primary
+    expr: station_code
+  - name: geo
+    type: foreign
+    expr: geo_id
+  dimensions:
+  - name: station_name
+    type: categorical
+  - name: county
+    type: categorical
+  - name: station_neighborhood
+    type: categorical
+  - name: flow_area
+    type: categorical
+  - name: is_sf_station
+    type: categorical
+  - name: is_downtown_station
+    type: categorical
+  - name: is_sfo_airport
+    type: categorical
+- name: bart_od_trips
+  description: Trips between selected San Francisco BART station pairs, dated by exit. Not total BART or station
+    ridership.
+  model: ref('fct_bart_od_hourly')
+  defaults:
+    agg_time_dimension: bart_trip_exit_date
+  entities:
+  - name: bart_od_hour
+    type: primary
+    expr: od_hour_id
+  - name: origin_station
+    type: foreign
+    expr: origin_station
+  - name: destination_station
+    type: foreign
+    expr: destination_station
+  - name: geo
+    type: foreign
+    expr: geo_id
+  - name: tenant
+    type: foreign
+    expr: tenant_id
+  - name: fiscal_day
+    type: foreign
+    expr: exit_date
+  - name: weather_day
+    type: foreign
+    expr: exit_date
+  dimensions:
+  - name: bart_trip_exit_date
+    type: time
+    expr: exit_date
+    type_params:
+      time_granularity: day
+  - name: bart_trip_service_date
+    type: time
+    expr: service_date
+    type_params:
+      time_granularity: day
+  - name: trip_exit_hour
+    type: categorical
+    expr: exit_hour
+  - name: trip_day_type
+    type: categorical
+    expr: day_type
+  - name: trip_time_period
+    type: categorical
+    expr: time_period
+  - name: trip_sf_flow
+    type: categorical
+    expr: sf_flow
+  - name: trip_downtown_direction
+    type: categorical
+    expr: downtown_direction
+  measures:
+  - name: bart_pair_trips_sum
+    agg: sum
+    expr: trip_count
+  - name: bart_sf_internal_trips_sum
+    agg: sum
+    expr: case when sf_flow = 'within_sf' then trip_count end
+  - name: bart_downtown_inbound_trips_sum
+    agg: sum
+    expr: case when downtown_direction = 'downtown_inbound' then trip_count else 0 end
+  - name: bart_downtown_outbound_trips_sum
+    agg: sum
+    expr: case when downtown_direction = 'downtown_outbound' then trip_count else 0 end
+  - name: bart_am_peak_pair_trips_sum
+    agg: sum
+    expr: case when time_period = 'am_peak' then trip_count else 0 end
+  - name: bart_pm_peak_pair_trips_sum
+    agg: sum
+    expr: case when time_period = 'pm_peak' then trip_count else 0 end
+  - name: bart_weekend_pair_trips_sum
+    agg: sum
+    expr: case when day_type <> 'weekday' then trip_count else 0 end
+  - name: bart_sf_to_outside_trips_sum
+    agg: sum
+    expr: case when sf_flow = 'sf_to_outside' then trip_count end
+  - name: bart_outside_to_sf_trips_sum
+    agg: sum
+    expr: case when sf_flow = 'outside_to_sf' then trip_count end
+  - name: bart_pair_sfo_trips_sum
+    agg: sum
+    expr: case when is_sfo_airport_trip = 1 then trip_count end
+  - name: bart_active_pairs_distinct
+    agg: count_distinct
+    expr: concat(origin_station, '|', destination_station)
+- name: bart_od_trips_hourly
+  description: Trips between selected San Francisco BART station pairs at hour grain. Hours are San Francisco exit hours
+    stored as UTC instants. Not total BART or station ridership.
+  model: ref('fct_bart_od_hourly')
+  defaults:
+    agg_time_dimension: bart_trip_exit_hour_at
+  entities:
+  - name: bart_od_hour_row
+    type: primary
+    expr: od_hour_id
+  - name: origin_station
+    type: foreign
+    expr: origin_station
+  - name: destination_station
+    type: foreign
+    expr: destination_station
+  - name: geo
+    type: foreign
+    expr: geo_id
+  - name: tenant
+    type: foreign
+    expr: tenant_id
+  # Join the San Francisco day, even when the exit instant is on the next UTC date.
+  - name: weather_day
+    type: foreign
+    expr: exit_date
+  dimensions:
+  - name: bart_trip_exit_hour_at
+    type: time
+    expr: exit_hour_ts
+    type_params:
+      time_granularity: hour
+  measures:
+  - name: bart_hourly_pair_trips_sum
+    agg: sum
+    expr: trip_count
+- name: bart_station_ridership
+  description: BART entries and exits per station and exit hour, summed over every trip in the publisher's files and dated by exit.
+  model: ref('fct_bart_station_hourly')
+  defaults:
+    agg_time_dimension: bart_station_exit_date
+  entities:
+  - name: bart_station_hour
+    type: primary
+    expr: station_hour_id
+  - name: bart_station
+    type: foreign
+    expr: station_code
+  - name: geo
+    type: foreign
+    expr: geo_id
+  - name: tenant
+    type: foreign
+    expr: tenant_id
+  - name: fiscal_day
+    type: foreign
+    expr: exit_date
+  - name: weather_day
+    type: foreign
+    expr: exit_date
+  dimensions:
+  - name: bart_station_exit_date
+    type: time
+    expr: exit_date
+    type_params:
+      time_granularity: day
+  - name: bart_station_service_date
+    type: time
+    expr: service_date
+    type_params:
+      time_granularity: day
+  - name: station_exit_hour
+    type: categorical
+    expr: exit_hour
+  - name: station_day_type
+    type: categorical
+    expr: day_type
+  - name: station_time_period
+    type: categorical
+    expr: time_period
+  measures:
+  - name: bart_station_entries_sum
+    agg: sum
+    expr: entries
+  - name: bart_station_exits_sum
+    agg: sum
+    expr: exits
+  - name: bart_station_net_exits_sum
+    agg: sum
+    expr: net_exits
+  - name: bart_weekend_station_exits_sum
+    agg: sum
+    expr: case when day_type <> 'weekday' then exits else 0 end
+  - name: bart_am_peak_station_exits_sum
+    agg: sum
+    expr: case when time_period = 'am_peak' then exits else 0 end
+  - name: bart_pm_peak_station_entries_sum
+    agg: sum
+    expr: case when time_period = 'pm_peak' then entries else 0 end
+  - name: bart_active_stations_distinct
+    agg: count_distinct
+    expr: station_code
+  - name: bart_station_days_distinct
+    agg: count_distinct
+    expr: exit_date
+  - name: bart_station_hour_exits_median
+    agg: median
+    expr: case when exits > 0 then exits end
+  - name: bart_station_hour_exits_p95
+    agg: percentile
+    expr: case when exits > 0 then exits end
+    agg_params:
+      percentile: 0.95
+      use_discrete_percentile: false
+      use_approximate_percentile: false
+- name: bart_station_ridership_hourly
+  description: BART station exits at hour grain. Hours are San Francisco exit hours stored as UTC instants.
+  model: ref('fct_bart_station_hourly')
+  defaults:
+    agg_time_dimension: bart_exit_hour_at
+  entities:
+  - name: bart_hour_row
+    type: primary
+    expr: station_hour_id
+  - name: bart_station
+    type: foreign
+    expr: station_code
+  - name: geo
+    type: foreign
+    expr: geo_id
+  - name: tenant
+    type: foreign
+    expr: tenant_id
+  dimensions:
+  - name: bart_exit_hour_at
+    type: time
+    expr: exit_hour_ts
+    type_params:
+      time_granularity: hour
+  measures:
+  - name: bart_hourly_exits_sum
+    agg: sum
+    expr: exits

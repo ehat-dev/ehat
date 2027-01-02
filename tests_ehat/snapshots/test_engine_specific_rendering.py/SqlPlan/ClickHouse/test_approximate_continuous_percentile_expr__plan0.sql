@@ -5,6 +5,6 @@ docstring:
 sql_engine: ClickHouse
 ---
 SELECT
-  quantile(0.5)(toFloat64(a.col0)) AS col0_percentile
+  CASE WHEN COUNT(*) > 0 THEN quantile(0.5)(toFloat64(a.col0)) END AS col0_percentile
 FROM foo.bar a
 SETTINGS join_use_nulls = 1
