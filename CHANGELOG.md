@@ -45,8 +45,9 @@ Column names in the generated SQL are the same as in MetricFlow, including `mf_i
   whether an order has a gift tag, its latest status, or the first order of a customer. Define them in the model with the
   rows, e.g. `measure: gift_tags, entity: order`. They work for everything with the key of an order. See the README
 - Measures with the `agg` `any`, `min_by` and `max_by` (with `order_by` in `agg_params`), and with a `where` that selects the
-  rows. These are for dimensions, and a metric that uses one is an error
+  rows. These are for dimensions, and a metric that uses one is an error, also with `create_metric`
 - A measure with `agg: count` and no `expr` counts the rows. A measure only needs a date if a metric uses it
+- A `percentile` that isn't a number, or a `percentile` of 0 with another `agg`, is an error
 - Group by `EACH(order__tags.tag_name)` to get a metric for the orders with each tag. An order counts once for each of its
   tags, so the rows can add up to more than the total. `overlapping_group_bys` of a result has the names of these columns. A
   query can have many of them, and two fields of the same table are about the same tag. `list_group_bys()` with metrics also

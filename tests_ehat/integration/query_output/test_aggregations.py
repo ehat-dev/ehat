@@ -12,6 +12,7 @@ from collections.abc import Iterator, Mapping, Sequence
 
 import duckdb
 import pytest
+from ehat_semantics.errors.error_classes import InvalidManifestException
 from ehat_semantics.sql.sql_table import SqlTable
 from ehat_semantics.test_helpers.config_helpers import EhatTestConfiguration
 
@@ -339,6 +340,14 @@ metric: {name: payments, type: simple, type_params: {measure: paid_orders}}
 metric: {name: payments_with_customer, type: simple, type_params: {measure: paid_orders_with_customer}}
 ---
 metric: {name: median_paid, type: simple, type_params: {measure: median_amount}}
+---
+# The expression is from the measure, so this is a count too.
+metric:
+  name: payments_as_sum
+  type: simple
+  type_params:
+    measure: paid_orders
+    metric_aggregation_params: {semantic_model: orders, agg: sum}
 """
 
 # Views with a column for each dimension, to compare the results with. These have all keys, also those of orders that are only in
@@ -721,13 +730,14 @@ def test_same_measure_in_metrics_and_dimensions(
 ) -> None:
     """A metric for each payer is the same as the dimension of the payer. Only the order without a payer has no dimension."""
     values = ("SUM(amount)", "COUNT(*)", "COUNT(customer_id)", "MEDIAN(amount)")
+    metric_names = ("total_paid", "payments", "payments_with_customer", "median_paid", "payments_as_sum")
     _check_rows(
         engine,
         reference_database.execute(
             f"SELECT payer_id, {', '.join(f'CASE WHEN payer_id IS NOT NULL THEN {value} END' for value in values)}, "
-            f"{', '.join(values)} FROM orders GROUP BY payer_id"
+            f"{', '.join(values)}, COUNT(*) FROM orders GROUP BY payer_id"
         ).fetchall(),
-        ("total_paid", "payments", "payments_with_customer", "median_paid"),
+        metric_names,
         (
             "payer",
             "payer__amount_paid",
@@ -736,6 +746,20 @@ def test_same_measure_in_metrics_and_dimensions(
             "payer__median_payment",
         ),
     )
+
+
+def test_metric_with_where(
+    ddl_sql_client: SqlClientWithDDLMethods, engine: EhatEngine, ehat_test_configuration: EhatTestConfiguration
+) -> None:
+    """The engine doesn't validate the manifest, but it doesn't return a number without the `where` either."""
+    yaml = f"{_YAML}---\nmetric: {{name: large_payments, type: simple, type_params: {{measure: large_orders}}}}\n"
+    manifest = _load_manifest(yaml, ehat_test_configuration.ehat_source_schema, is_transformed=True)
+    other_engine = EhatEngineTestFixture.from_parameters(ddl_sql_client, manifest).ehat_engine
+    _check_rows(other_engine, ((310,),), ("revenue",), ())
+    with pytest.raises(InvalidManifestException, match="Metrics can't have a `where`"):
+        other_engine.query(
+            EhatQueryRequest.create(metric_names=("large_payments",), sql_optimization_level=SqlOptimizationLevel.O0)
+        )
 
 
 def test_same_sql_after_loading_again() -> None:

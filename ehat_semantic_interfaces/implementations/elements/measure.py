@@ -56,8 +56,3 @@ class PydanticMeasure(HashableBaseModel, ModelWithMetadataParsing):
     @property
     def reference(self) -> MeasureReference:  # noqa: D102
         return MeasureReference(element_name=self.name)
-
-    @property
-    def metric_expr(self) -> str:
-        """The `expr` for a metric on this measure. Without one, it's a count of the rows or the column with this name."""
-        return self.expr or ("1" if self.agg is AggregationType.COUNT else self.name)

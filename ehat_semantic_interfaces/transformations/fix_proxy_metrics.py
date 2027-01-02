@@ -8,10 +8,11 @@ from ehat_semantic_interfaces.implementations.semantic_manifest import (
     PydanticSemanticManifest,
 )
 from ehat_semantic_interfaces.protocols import ProtocolHint
+from ehat_semantic_interfaces.transformations.convert_count import ConvertCountToSumRule
 from ehat_semantic_interfaces.transformations.transform_rule import (
     SemanticManifestTransformRule,
 )
-from ehat_semantic_interfaces.type_enums import AggregationType, MetricType
+from ehat_semantic_interfaces.type_enums import MetricType
 
 logger = logging.getLogger(__name__)
 
@@ -57,18 +58,10 @@ class FixProxyMetricsRule(ProtocolHint[SemanticManifestTransformRule[PydanticSem
                 logger.warning(f"Measure {metric.type_params.measure.name} not found")
                 continue
 
-            # If a dimension uses the measure, that one is still a count when the manifest is loaded again. The metric already is
-            # a sum of e.g. `CASE WHEN tag_id IS NOT NULL THEN 1 ELSE 0 END`, see `ConvertCountMetricToSumRule`.
-            aggregation_params = metric.type_params.metric_aggregation_params
-            if (
-                referenced_measure.agg is AggregationType.COUNT
-                and aggregation_params is not None
-                and aggregation_params.agg is AggregationType.SUM
-            ):
-                continue
-
+            # Use the same expression for a count, whether a dimension uses the measure or not.
+            referenced_measure = ConvertCountToSumRule.convert_measure(referenced_measure)
             if metric.type_params.expr is not None and metric.type_params.expr not in [
-                referenced_measure.metric_expr,
+                referenced_measure.expr,
                 referenced_measure.name,
             ]:
                 logger.warning(
@@ -76,5 +69,5 @@ class FixProxyMetricsRule(ProtocolHint[SemanticManifestTransformRule[PydanticSem
                     "overriding with measure"
                 )
 
-            metric.type_params.expr = referenced_measure.metric_expr
+            metric.type_params.expr = referenced_measure.expr or referenced_measure.name
         return semantic_manifest

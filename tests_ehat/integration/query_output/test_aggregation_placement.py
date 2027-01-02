@@ -520,7 +520,7 @@ def test_compiler_without_metrics(yaml_documents: Sequence[str], is_valid: bool)
         result = compiler.inspect_graph(metric_names, ("order__is_gift", "item__sold_at__day"))
         names = {dimension.dim_name for dimension in result.reachable}
         unreachable = {dimension.dim_name: dimension.reason for dimension in result.unreachable}
-        expected_unreachable = {} if is_reachable else {"order__is_gift": "INVALID_QUERY"}
+        expected_unreachable = {} if is_reachable else {"order__is_gift": "MISSING_METRIC"}
         if unreachable != expected_unreachable or "item__sold_at__day" not in names:
             pytest.fail(f"Unexpected result with {metric_names}: {result}")
 
@@ -545,7 +545,7 @@ def test_name_in_error(group_by_names: Sequence[str], expected_item: str | None)
     with pytest.raises(EhatQueryError) as error_info:
         compiler.compile((), group_by_names)
     error = error_info.value
-    if error.code != "INVALID_QUERY" or error.offending_item != expected_item:
+    if error.code != "MISSING_METRIC" or error.offending_item != expected_item:
         pytest.fail(f"Expected {expected_item}, got {error.code} {error.offending_item}")
     if resolved_query.unsupported_reason != error.message:
         pytest.fail(f"Expected {error.message}, got {resolved_query.unsupported_reason}")
@@ -690,7 +690,7 @@ def test_definition_in_each(engine: EhatEngine) -> None:  # noqa: F811
     for group_by in engine.list_group_bys(["revenue"]):
         match group_by:
             case Dimension(groups_can_overlap=True):
-                name_to_measure[group_by.name] = group_by.measure
+                name_to_measure[group_by.name] = group_by.measure.name if group_by.measure else None
     for name, expected_measure in (
         ("EACH(customer__paid_orders.latest_status)", "last_status"),
         ("EACH(customer__paid_orders.customer__region)", None),

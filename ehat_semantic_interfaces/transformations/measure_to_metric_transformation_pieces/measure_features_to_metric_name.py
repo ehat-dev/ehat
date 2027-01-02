@@ -14,6 +14,7 @@ from ehat_semantic_interfaces.implementations.metric import (
 from ehat_semantic_interfaces.implementations.semantic_manifest import (
     PydanticSemanticManifest,
 )
+from ehat_semantic_interfaces.transformations.convert_count import ConvertCountToSumRule
 from ehat_semantic_interfaces.type_enums import MetricType
 
 
@@ -129,12 +130,16 @@ class MeasureFeaturesToMetricNameMapper:
         if join_to_timespine:
             metric.type_params.join_to_timespine = join_to_timespine
 
+        # Measures that a dimension uses can still be a count.
+        measure = ConvertCountToSumRule.convert_measure(measure)
         metric.type_params.metric_aggregation_params = PydanticMetric.build_metric_aggregation_params(
             measure=measure,
             semantic_model_name=semantic_model_name,
         )
+        # Measures without an expr fall back to using the measure name as the column name,
+        # so we need to enable mimicking that behavior here.
         if metric.type_params.expr is None:
-            metric.type_params.expr = measure.metric_expr
+            metric.type_params.expr = measure.expr or measure.name
 
         filters = measure_input_filters.where_filters if measure_input_filters else []
         if metric.filter is not None:

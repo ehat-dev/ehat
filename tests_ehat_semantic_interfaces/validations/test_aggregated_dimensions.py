@@ -243,6 +243,57 @@ def test_metric_with_same_measure(
     assert (params.agg, expr) == (expected_agg, expected_expr)
 
 
+@pytest.mark.parametrize("own_agg", ("sum", "count", "count_distinct", "max"))
+@pytest.mark.parametrize("own_expr", ("", "expr: tag_id, "))
+@pytest.mark.parametrize("measure", ("agg: count", "agg: count, expr: tag_name", "agg: median, expr: weight"))
+def test_metric_with_measure_and_own_aggregation(measure: str, own_expr: str, own_agg: str) -> None:
+    """The expression is from the measure. It doesn't depend on a dimension, also if the manifest is loaded again."""
+    metric_yaml = _TAG_METRIC.replace(
+        "{measure: some_measure}",
+        f"{{measure: some_measure, {own_expr}metric_aggregation_params: {{semantic_model: tags, agg: {own_agg}}}}}",
+    )
+    metrics = []
+    for dimension in (_IS_GIFT, "{name: tag_name, type: categorical}"):
+        manifest = _build(
+            f"{{name: some_measure, {measure}}}", dimension, _LAST_LINE, f"{_LAST_LINE}{metric_yaml}", True
+        ).semantic_manifest
+        loaded_again = PydanticSemanticManifestTransformer.transform(
+            PydanticSemanticManifest.parse_raw(manifest.json())
+        )
+        metrics.append(
+            tuple(metric.copy(update={"metadata": None}) for metric in (*manifest.metrics, *loaded_again.metrics))
+        )
+    assert metrics[0] == metrics[1]
+    if (measure, own_agg) == ("agg: count", "sum"):
+        assert {metric.type_params.expr for metric in metrics[0] if metric.name == "some_metric"} == {"1"}
+
+
+def test_where_of_measure_is_in_metric() -> None:
+    """A cumulative metric doesn't use an existing metric for all rows if its measure has a `where`."""
+    other_metric = """
+---
+metric:
+  name: number_of_tags
+  type: simple
+  type_params: {expr: '1', metric_aggregation_params: {semantic_model: tags, agg: sum}}
+"""
+    for where, expected_name in (("", "number_of_tags"), (", where: weight > 1", "some_measure")):
+        manifest = _build(
+            f"{{name: some_measure, agg: count{where}}}",
+            _IS_GIFT,
+            _LAST_LINE,
+            f"{_LAST_LINE}{other_metric}{_TO_DATE_METRIC}",
+            is_transformed=True,
+        ).semantic_manifest
+        name_to_metric = {metric.name: metric for metric in manifest.metrics}
+        cumulative_type_params = name_to_metric["some_metric"].type_params.cumulative_type_params
+        assert cumulative_type_params is not None and cumulative_type_params.metric is not None
+        assert cumulative_type_params.metric.name == expected_name
+        aggregation_params = name_to_metric[expected_name].type_params.metric_aggregation_params
+        assert aggregation_params is not None
+        assert aggregation_params.where == ("weight > 1" if where else None)
+
+
 @pytest.mark.parametrize("is_transformed", (False, True))
 def test_metric_needs_date(is_transformed: bool) -> None:
     """A measure needs a date if a metric uses it. `create_metric` adds one when the manifest is loaded."""
@@ -401,7 +452,7 @@ def test_invalid_measures(dimension: str, measure: str, message: str) -> None:
     assert _find_problems(manifest) == [f"{_MEASURE_START}{message}"]
 
 
-@pytest.mark.parametrize("percentile", ("0", "1", "-0.1", "90"))
+@pytest.mark.parametrize("percentile", ("0", "1", "-0.1", "90", ".nan"))
 def test_invalid_percentile(percentile: str) -> None:
     """The rules for the percentile of a measure are the same for dimensions."""
     measure = f"{{name: some_measure, agg: percentile, expr: weight, agg_params: {{percentile: {percentile}}}}}"
@@ -409,6 +460,16 @@ def test_invalid_percentile(percentile: str) -> None:
     result = SemanticManifestValidator[PydanticSemanticManifest]().validate_semantic_manifest(manifest)
     (error,) = result.errors
     assert "must be between 0 and 1 (non-inclusive)" in error.message
+
+
+def test_percentile_of_other_aggregation() -> None:
+    """A percentile of 0 isn't ignored either."""
+    manifest = _build("{name: some_measure, agg: sum, expr: weight, agg_params: {percentile: 0}}", _IS_GIFT)
+    result = SemanticManifestValidator[PydanticSemanticManifest]().validate_semantic_manifest(
+        manifest.semantic_manifest
+    )
+    (error,) = result.errors
+    assert "with aggregation 'sum' uses agg_params (percentile)" in error.message
 
 
 def test_same_name_as_measure() -> None:
@@ -443,8 +504,7 @@ _ANY = "`any` is true or false, and the value of a metric has to be a number."
         ),
         (
             "agg: count, where: weight > 1",
-            "A measure with a `where` isn't available for metrics yet, only for dimensions. Use a `filter` in the metric "
-            "instead.",
+            "`where` isn't available for metrics yet, only for dimensions. Use a `filter` in the metric instead.",
         ),
     ),
 )
@@ -456,10 +516,27 @@ def test_measure_without_metrics(measure: str, message: str, metric_yaml: str, i
     assert f"Metric `some_metric` can't use measure `some_measure`. {message}" in _find_problems(manifest)
 
 
-def test_measure_with_create_metric() -> None:  # noqa: D103
-    measure = "{name: some_measure, agg: any, expr: true, create_metric: true}"
-    manifest = _build(measure, _IS_GIFT, is_transformed=True).semantic_manifest
-    assert _find_problems(manifest) == [f"Metric `some_measure` can't use measure `some_measure`. {_ANY}"]
+@pytest.mark.parametrize("is_transformed", (False, True))
+@pytest.mark.parametrize("metric_name", ("some_measure", "some_metric"))
+@pytest.mark.parametrize(
+    "measure, message",
+    (
+        ("agg: any, expr: true", _ANY),
+        ("agg: max_by, agg_params: {order_by: tagged_at}", "`max_by` isn't available for metrics yet"),
+        ("agg: count, where: weight > 1", "`where` isn't available for metrics yet"),
+    ),
+)
+def test_measure_with_create_metric(measure: str, message: str, metric_name: str, is_transformed: bool) -> None:
+    """It's one error, also if there's already another metric with the name, so that none is added."""
+    manifest = _build(
+        f"{{name: some_measure, {measure}, create_metric: true}}",
+        _IS_GIFT,
+        "name: tag_count",
+        f"name: {metric_name}",
+        is_transformed,
+    ).semantic_manifest
+    (problem,) = _find_problems(manifest)
+    assert problem.startswith(f"{_MEASURE_START}It can't have `create_metric: true`. {message}")
 
 
 @pytest.mark.parametrize("is_transformed", (False, True))
@@ -480,6 +557,46 @@ def test_metric_with_own_aggregation(aggregation: str, message: str, is_transfor
         _GIFT_TAGS, _IS_GIFT, _LAST_LINE, f"{aggregation}, agg_time_dimension: tagged_at}}\n", is_transformed
     ).semantic_manifest
     assert _find_problems(manifest) == [f"Metric `tag_count` isn't valid. {message}"]
+
+
+@pytest.mark.parametrize("is_transformed", (False, True))
+@pytest.mark.parametrize(
+    "measure, aggregation, expected_problems",
+    (
+        ("agg: sum", "agg: any", [f"Metric `some_metric` isn't valid. {_ANY}"]),
+        (
+            "agg: sum",
+            "agg: sum, agg_params: {order_by: a}",
+            ["Metric `some_metric` isn't valid. `sum` can't have an `order_by`."],
+        ),
+        # The measure has the same problem.
+        ("agg: any, expr: true", "agg: any", [f"Metric `some_metric` can't use measure `some_measure`. {_ANY}"]),
+    ),
+)
+def test_own_aggregation_next_to_measure(
+    measure: str, aggregation: str, expected_problems: Sequence[str], is_transformed: bool
+) -> None:
+    """The metric calculates with its own aggregation, so that one is checked too."""
+    metric_yaml = _TAG_METRIC.replace(
+        "{measure: some_measure}",
+        f"{{measure: some_measure, metric_aggregation_params: {{semantic_model: tags, {aggregation}}}}}",
+    )
+    manifest = _build(
+        f"{{name: some_measure, {measure}}}", _IS_GIFT, _LAST_LINE, f"{_LAST_LINE}{metric_yaml}", is_transformed
+    ).semantic_manifest
+    assert _find_problems(manifest) == expected_problems
+
+
+def test_where_in_metric() -> None:
+    """The YAML can't have it, but a manifest in JSON can."""
+    with pytest.raises(SemanticManifestValidationException, match="'where' was unexpected"):
+        _build(_GIFT_TAGS, _IS_GIFT, _LAST_LINE, "agg: count, where: weight > 1}\n")
+    manifest = _build(_GIFT_TAGS, _IS_GIFT, is_transformed=True).semantic_manifest
+    aggregation_params = manifest.metrics[0].type_params.metric_aggregation_params
+    assert aggregation_params is not None
+    aggregation_params.where = "weight > 1"
+    (problem,) = _find_problems(PydanticSemanticManifest.parse_raw(manifest.json()))
+    assert problem.startswith("Metric `tag_count` isn't valid. `where` isn't available for metrics yet")
 
 
 _FIRST_TAG = "{name: some_measure, agg: min_by, expr: tag_name, agg_params: {order_by: tagged_at}}"

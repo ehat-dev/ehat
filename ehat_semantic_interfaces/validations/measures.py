@@ -7,6 +7,7 @@ from more_itertools import bucket
 
 from ehat_semantic_interfaces.protocols import (
     Measure,
+    MeasureAggregationParameters,
     Metric,
     SemanticManifest,
     SemanticManifestT,
@@ -365,10 +366,13 @@ class MeasureAggregationRule(SemanticManifestValidationRule[SemanticManifestT], 
         has_order_by = measure.agg_params is not None and measure.agg_params.order_by is not None
         if agg.uses_one_row and not has_order_by:
             yield f"`{agg.value}` needs an `order_by` in `agg_params`, such as the column with the time of the row."
-        if not agg.uses_one_row and has_order_by:
+        if MeasureAggregationRule._has_unused_order_by(agg, measure.agg_params):
             yield f"`{agg.value}` can't have an `order_by`. That's only for `min_by` and `max_by`."
         if agg is AggregationType.ANY and measure.expr is None:
             yield "`any` needs an `expr` with a condition, such as `tag_name = 'gift'`."
+        if measure.create_metric:
+            for problem in MeasureAggregationRule._find_problems_for_metrics(agg, measure.where):
+                yield f"It can't have `create_metric: true`. {problem}"
 
     @staticmethod
     def _find_problems_with_metric(
@@ -380,33 +384,40 @@ class MeasureAggregationRule(SemanticManifestValidationRule[SemanticManifestT], 
             for reference in SharedMeasureAndMetricHelpers.get_direct_measure_references(metric)
             if reference in reference_to_measure
         )
+        problems_of_measures: Set[str] = set()
         for measure in measures:
-            problem = MeasureAggregationRule._find_problem_with_aggregation(measure.agg)
-            if problem is not None:
-                yield f"can't use measure `{measure.name}`. {problem}"
-            if measure.where is not None:
-                yield (
-                    f"can't use measure `{measure.name}`. A measure with a `where` isn't available for metrics yet, only for "
-                    "dimensions. Use a `filter` in the metric instead."
-                )
+            problems = tuple(MeasureAggregationRule._find_problems_for_metrics(measure.agg, measure.where))
+            problems_of_measures.update(problems)
+            # For the metric from `create_metric`, the measure has the error.
+            if not (measure.create_metric and measure.name == metric.name):
+                yield from (f"can't use measure `{measure.name}`. {problem}" for problem in problems)
 
+        # Loading copies these from the measure, so leave out what's wrong there too.
         aggregation_params = metric.type_params.metric_aggregation_params
-        # If it's from a measure, that was checked above.
-        if aggregation_params is None or len(measures) > 0:
+        if aggregation_params is None:
             return
-        problem = MeasureAggregationRule._find_problem_with_aggregation(aggregation_params.agg)
-        if problem is not None:
-            yield f"isn't valid. {problem}"
-        elif aggregation_params.agg_params is not None and aggregation_params.agg_params.order_by is not None:
-            yield f"isn't valid. `{aggregation_params.agg.value}` can't have an `order_by`."
+        agg = aggregation_params.agg
+        for problem in MeasureAggregationRule._find_problems_for_metrics(agg, aggregation_params.where):
+            if problem not in problems_of_measures:
+                yield f"isn't valid. {problem}"
+        if MeasureAggregationRule._has_unused_order_by(agg, aggregation_params.agg_params) and not any(
+            MeasureAggregationRule._has_unused_order_by(measure.agg, measure.agg_params) for measure in measures
+        ):
+            yield f"isn't valid. `{agg.value}` can't have an `order_by`."
 
     @staticmethod
-    def _find_problem_with_aggregation(agg: AggregationType) -> Optional[str]:
+    def _has_unused_order_by(agg: AggregationType, agg_params: Optional[MeasureAggregationParameters]) -> bool:
+        return not agg.uses_one_row and agg_params is not None and agg_params.order_by is not None
+
+    @staticmethod
+    def _find_problems_for_metrics(agg: AggregationType, where: Optional[str]) -> Iterable[str]:
+        """Return what only dimensions support."""
         if agg is AggregationType.ANY:
-            return "`any` is true or false, and the value of a metric has to be a number."
+            yield "`any` is true or false, and the value of a metric has to be a number."
         if agg.uses_one_row:
-            return f"`{agg.value}` isn't available for metrics yet, only for dimensions."
-        return None
+            yield f"`{agg.value}` isn't available for metrics yet, only for dimensions."
+        if where is not None:
+            yield "`where` isn't available for metrics yet, only for dimensions. Use a `filter` in the metric instead."
 
 
 def _get_measure_names_from_semantic_manifest(semantic_manifest: SemanticManifest) -> Set[str]:

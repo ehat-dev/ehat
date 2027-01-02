@@ -238,7 +238,8 @@ class SharedMeasureAndMetricHelpers:
                         ),
                     )
                 )
-            elif agg_params.percentile <= 0 or agg_params.percentile >= 1:
+            # Also an error for NaN.
+            elif not 0 < agg_params.percentile < 1:
                 issues.append(
                     ValidationError(
                         context=context,
@@ -272,10 +273,12 @@ class SharedMeasureAndMetricHelpers:
                         )
                     )
         elif agg_params and (
-            agg_params.percentile or agg_params.use_discrete_percentile or agg_params.use_approximate_percentile
+            agg_params.percentile is not None
+            or agg_params.use_discrete_percentile
+            or agg_params.use_approximate_percentile
         ):
             wrong_params = []
-            if agg_params.percentile:
+            if agg_params.percentile is not None:
                 wrong_params.append("percentile")
             if agg_params.use_discrete_percentile:
                 wrong_params.append("use_discrete_percentile")

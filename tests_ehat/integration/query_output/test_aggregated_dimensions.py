@@ -33,6 +33,7 @@ from ehat.sql.render.redshift import RedshiftSqlPlanRenderer
 from ehat.sql.render.snowflake import SnowflakeSqlPlanRenderer
 from ehat.sql.render.sql_plan_renderer import DefaultSqlPlanRenderer
 from ehat_semantic_interfaces.references import SemanticModelReference
+from ehat_semantic_interfaces.type_enums import AggregationType
 from tests_ehat.integration.conftest import IntegrationTestHelpers
 from tests_ehat.integration.query_output.test_exists_filters import (
     _DAY_1,
@@ -525,7 +526,8 @@ def test_listed_dimension(engine: EhatEngine) -> None:
     dimension = dimensions["order__is_gift"]
     if (
         dimension.expr is not None
-        or dimension.measure != "gift_tags"
+        or dimension.measure is None
+        or (dimension.measure.agg, dimension.measure.expr) != (AggregationType.ANY, "tag_name = 'gift'")
         or dimension.semantic_model_reference != SemanticModelReference("order_tags")
     ):
         pytest.fail(f"Unexpected definition: {dimension}")

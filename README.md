@@ -216,7 +216,8 @@ a model of the orders, and it makes no difference if there is one.
 - The measure and the dimension need different names.
 - Is something true for every row? Use `any` with the opposite condition, such as `status IS NULL OR status <> 'delivered'`, and
   `NOT` in the filter. An order without any rows is included too.
-- To count the rows with a condition, use `count` with `where`.
+- To count the rows with a condition, use `count` with `where`. It's the only `agg` that doesn't use the column with the name
+  of the measure if there's no `expr`.
 - Averages, medians and percentiles are floating-point numbers, so don't compare them with `=`. Very close values can differ in
   the last digit.
 - For `min_by` and `max_by`, rows without an `order_by` come last. If several have the same one, the lowest or highest key of the

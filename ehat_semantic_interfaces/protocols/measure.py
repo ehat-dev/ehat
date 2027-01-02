@@ -71,6 +71,12 @@ class Measure(Protocol):
 
     @property
     @abstractmethod
+    def create_metric(self) -> Optional[bool]:
+        """Whether loading adds a metric with the name of the measure."""
+        pass
+
+    @property
+    @abstractmethod
     def description(self) -> Optional[str]:  # noqa: D102
         pass
 

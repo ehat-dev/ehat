@@ -51,7 +51,7 @@ def add_calculated_dimensions(manifest: dict[str, Any], model_name_to_elements: 
     """Add dimensions with a `measure`, and the new measures, to the semantic models. Fails for a model that doesn't exist."""
     semantic_models = {semantic_model["name"]: semantic_model for semantic_model in manifest["semantic_models"]}
     for model_name, elements in model_name_to_elements.items():
-        semantic_models[model_name]["measures"] += elements["measures"]
+        semantic_models[model_name]["measures"] += elements.get("measures", [])
         semantic_models[model_name]["dimensions"] += elements["dimensions"]
 
 

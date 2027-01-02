@@ -81,7 +81,11 @@ def test_query_without_metrics(
     with pytest.raises(EhatQueryError) as exception_info:
         compiler.compile((), group_by)
     error = exception_info.value
-    assert (error.code, error.offending_item) == ("INVALID_QUERY", item)
+    assert (error.code, error.offending_item) == ("MISSING_METRIC", item)
+    assert error.message == (
+        "The dimension needs a metric in the query, or one semantic model with its entity as the primary entity: "
+        + item
+    )
     assert saved_query.unsupported_reason == error.message
 
 
@@ -192,7 +196,7 @@ def test_invalid_definition(
     (
         ("any_failed_inspection", "`any` is true or false, and the value of a metric has to be a number"),
         ("last_inspection_result", "`max_by` isn't available for metrics yet"),
-        ("first_passed_inspection_id", "A measure with a `where` isn't available for metrics yet"),
+        ("first_passed_inspection_id", "`where` isn't available for metrics yet"),
     ),
 )
 def test_measure_without_metrics(sf_civic_manifest: PydanticSemanticManifest, measure_name: str, message: str) -> None:
@@ -215,9 +219,19 @@ def test_count_of_rows_in_metric(
         {"name": "number_of_calls", "type": "categorical", "measure": "call_count", "entity": "tenant"},
         {"name": "call_count", "agg": "count", "create_metric": True},
     )
-    sql = EhatCompiler(manifest, SqlEngine.DUCKDB).compile(("call_count",), ("tenant", "tenant__number_of_calls")).sql
+    # The expression of the measure is used for this one too, and not the column.
+    aggregation = {"semantic_model": "fire_ems_calls", "agg": "sum"}
+    type_params = {
+        "measure": {"name": "call_count"},
+        "expr": "response_time_seconds",
+        "metric_aggregation_params": aggregation,
+    }
+    metric = {"name": "calls_as_sum", "type": "simple", "type_params": type_params}
+    manifest.metrics.append(PydanticMetric.parse_obj(metric))
+    compiler = EhatCompiler(manifest, SqlEngine.DUCKDB)
+    sql = compiler.compile(("call_count", "calls_as_sum"), ("tenant", "tenant__number_of_calls")).sql
     # The South has a call without a time.
-    assert sorted(ddl_sql_client.query(sql).rows) == [("tenant_central", 2, 2), ("tenant_south", 4, 4)]
+    assert sorted(ddl_sql_client.query(sql).rows) == [("tenant_central", 2, 2, 2), ("tenant_south", 4, 4, 4)]
 
 
 def test_measure_without_expr(
