@@ -93,6 +93,7 @@ class JoinPathLookup:
         }
         # The results are for a few hundred places at most, and they're the same for each query.
         self.find_steps = lru_cache(maxsize=None)(self._find_steps)
+        self.find_joined_models = lru_cache(maxsize=None)(self._find_joined_models)
 
     def get_models(self, place: JoinPlace) -> Sequence[SemanticModel]:  # noqa: D102
         return tuple(self._models[model_name] for model_name in place.model_names)
@@ -145,6 +146,19 @@ class JoinPathLookup:
             if (has_role or next_name not in model_names or next_name in joined_models.model_names_with_role)
             and not (has_history and self._models[next_name].has_validity_dimensions)
         )
+
+    def _find_joined_models(self, model_name: str, entity_names: Tuple[str, ...]) -> FrozenSet[Tuple[str, ...]]:
+        """Return the semantic models that a name can join, e.g. `{(events, orders, customers)}` for `(order, customer)`."""
+        paths: Sequence[JoinedModels] = (JoinedModels((model_name,)),)
+        for entity_name in entity_names:
+            paths = tuple(
+                next_path
+                for path in paths
+                for entity in self._models[path.model_names[-1]].entities
+                if entity.reference.element_name == entity_name
+                for next_path in self._join(path, entity)
+            )
+        return frozenset(path.model_names for path in paths)
 
     @staticmethod
     def _leads_to_same_entity(model: SemanticModel, entity: Entity) -> bool:
