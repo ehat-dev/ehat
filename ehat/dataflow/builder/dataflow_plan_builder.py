@@ -92,6 +92,7 @@ from ehat.dataflow.nodes.combine_aggregated_outputs import CombineAggregatedOutp
 from ehat.dataflow.nodes.compute_metrics import ComputeMetricsNode
 from ehat.dataflow.nodes.constrain_time import ConstrainTimeRangeNode
 from ehat.dataflow.nodes.filter_elements import SelectorNode
+from ehat.dataflow.nodes.join_aggregated_dimensions import AggregatedDimensionJoin, JoinAggregatedDimensionsNode
 from ehat.dataflow.nodes.join_conversion_events import JoinConversionEventsNode
 from ehat.dataflow.nodes.join_over_time import JoinOverTimeRangeNode
 from ehat.dataflow.nodes.join_to_base import JoinDescription, JoinOnEntitiesNode
@@ -1064,8 +1065,10 @@ class DataflowPlanBuilder:
                 optimizations=option_set.optimizations,
             )
         )
+        aggregated_dimension_specs = self._aggregated_dimension_joiner.select_specs(
+            required_linkable_specs.replace_custom_granularity_with_base_granularity()
+        )
         if not dataflow_recipe:
-            aggregated_dimension_specs = self._aggregated_dimension_joiner.select_specs(required_linkable_specs)
             if aggregated_dimension_specs:
                 raise self._aggregated_dimension_joiner.create_no_join_error(aggregated_dimension_specs)
             raise UnableToSatisfyQueryError(f"Unable to join all items in request: {required_linkable_specs}")
@@ -1080,6 +1083,7 @@ class DataflowPlanBuilder:
             where_filter_specs=query_level_filter_specs,
             time_range_constraint=query_spec.time_range_constraint,
             distinct=query_spec.apply_group_by,
+            aggregated_dimension_joins=self._aggregated_dimension_joiner.create_joins(aggregated_dimension_specs),
         )
 
         if query_spec.min_max_only:
@@ -1340,7 +1344,6 @@ class DataflowPlanBuilder:
         # later, since custom granularities cannot be satisfied by source nodes. But we will need the dimension at
         # base granularity from the source node in order to join to the appropriate time spine later.
         linkable_specs_to_satisfy = linkable_spec_set.replace_custom_granularity_with_base_granularity()
-        linkable_specs_to_satisfy_tuple = linkable_specs_to_satisfy.as_tuple
         aggregated_dimension_specs = self._aggregated_dimension_joiner.select_specs(linkable_specs_to_satisfy)
         if simple_metric_input_specs:
             candidate_nodes_for_right_side_of_join += self._source_node_set.source_nodes_for_metric_queries
@@ -1350,15 +1353,26 @@ class DataflowPlanBuilder:
             )
             default_join_type = SqlJoinType.LEFT_OUTER
         else:
-            source_nodes = self._aggregated_dimension_joiner.join_to_primary_nodes(
-                self._source_node_set.source_nodes_for_group_by_item_queries, aggregated_dimension_specs
-            )
+            source_nodes: Sequence[DataflowPlanNode] = self._source_node_set.source_nodes_for_group_by_item_queries
+            if aggregated_dimension_specs:
+                source_nodes, marker_specs = self._aggregated_dimension_joiner.add_row_markers(
+                    source_nodes, aggregated_dimension_specs
+                )
+                other_specs = (
+                    spec for spec in linkable_specs_to_satisfy.as_tuple if spec not in aggregated_dimension_specs
+                )
+                linkable_specs_to_satisfy = LinkableSpecSet.create_from_specs((*other_specs, *marker_specs))
             candidate_nodes_for_right_side_of_join += list(source_nodes)
             candidate_nodes_for_left_side_of_join += list(
                 self._select_source_nodes_with_linkable_specs(
                     linkable_specs=linkable_specs_to_satisfy,
                     source_nodes=source_nodes,
                 )
+            )
+            # These are needed for the lookup of the values. They aren't a reason to start with a table that has nothing else.
+            key_specs = (EntitySpec.create_from_reference(spec.entity_links[-1]) for spec in aggregated_dimension_specs)
+            linkable_specs_to_satisfy = LinkableSpecSet.create_from_specs(
+                dict.fromkeys((*linkable_specs_to_satisfy.as_tuple, *key_specs))
             )
             # If metric_time is requested without metrics, choose appropriate time spine node to select those values from.
             if linkable_specs_to_satisfy.metric_time_specs:
@@ -1368,6 +1382,7 @@ class DataflowPlanBuilder:
                 candidate_nodes_for_right_side_of_join += list(time_spine_nodes)
                 candidate_nodes_for_left_side_of_join += list(time_spine_nodes)
             default_join_type = SqlJoinType.FULL_OUTER
+        linkable_specs_to_satisfy_tuple = linkable_specs_to_satisfy.as_tuple
 
         logger.debug(
             LazyFormat(
@@ -2832,6 +2847,7 @@ class DataflowPlanBuilder:
         filter_specs_after_snapshot: Sequence[WhereFilterSpec] = (),
         distinct: bool = False,
         each_group_bys: Sequence[EachGroupBy] = (),
+        aggregated_dimension_joins: Sequence[AggregatedDimensionJoin] = (),
     ) -> DataflowPlanNode:
         """Adds standard pre-aggegation steps after building source node and before aggregation.
 
@@ -2839,12 +2855,16 @@ class DataflowPlanBuilder:
         `filter_specs_after_closing` run on those rows, so they can't change which time is the latest.
         For a metric with a non-additive dimension, `filter_specs_after_snapshot` run on the selected snapshot rows.
         The groups of `each_group_bys` are joined at the end, as this repeats rows.
+        `aggregated_dimension_joins` are for the IDs that the rows have after the joins with `join_targets`.
         """
         output_node = source_node
         non_additive_dimension_spec = spec_properties.non_additive_dimension_spec if spec_properties else None
 
         if join_targets:
             output_node = JoinOnEntitiesNode.create(left_node=output_node, join_targets=join_targets)
+
+        if aggregated_dimension_joins:
+            output_node = JoinAggregatedDimensionsNode.create(output_node, aggregated_dimension_joins)
 
         for custom_granularity_spec in custom_granularity_specs:
             output_node = JoinToCustomGranularityNode.create(

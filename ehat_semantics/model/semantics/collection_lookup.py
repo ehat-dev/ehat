@@ -128,11 +128,11 @@ class CollectionLookup:
                 dimension_name = aggregated_dimension.dimension.name
                 yield CollectionField(
                     # Like the other fields of a row, e.g. `is_gift` for the orders of a customer, and `order__is_gift` for the
-                    # items.
+                    # items. An order can also have a `unique` invoice, and then `invoice__` has to be in the name.
                     name=(
-                        DUNDER.join((link.reference.element_name, dimension_name))
-                        if link.type is EntityType.FOREIGN
-                        else dimension_name
+                        dimension_name
+                        if link.type is EntityType.PRIMARY
+                        else DUNDER.join((link.reference.element_name, dimension_name))
                     ),
                     element_name=dimension_name,
                     model_reference=aggregated_dimension.semantic_model.reference,

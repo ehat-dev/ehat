@@ -5,18 +5,24 @@ e.g. `is_gift` for each `order` is for any row with the key of an order. It does
 
 from __future__ import annotations
 
+import collections
+import datetime
 import logging
 from collections.abc import Iterator, Sequence
 
 import duckdb
 import pytest
-from ehat_semantics.errors.error_classes import UnableToSatisfyQueryError
+from ehat_semantics.errors.error_classes import InvalidQueryException, UnableToSatisfyQueryError
 from ehat_semantics.naming.linkable_spec_name import StructuredLinkableSpecName
+from ehat_semantics.semantic_graph.builder.aggregated_dimension_subgraph import AggregatedDimensionSubgraphGenerator
+from ehat_semantics.semantic_graph.lookups.manifest_object_lookup import ManifestObjectLookup
 from ehat_semantics.test_helpers.config_helpers import EhatTestConfiguration
 
-from ehat import EhatCompiler
+from ehat import EhatCompiler, EhatQueryError
 from ehat.engine.ehat_engine import EhatEngine, EhatQueryRequest
+from ehat.engine.models import Dimension
 from ehat_semantic_interfaces.implementations.semantic_manifest import PydanticSemanticManifest
+from ehat_semantic_interfaces.protocols.dimension import DimensionAggregation
 from ehat_semantic_interfaces.validations.semantic_manifest_validator import SemanticManifestValidator
 from tests_ehat.fixtures.manifest_fixtures import EhatEngineTestFixture
 from tests_ehat.fixtures.sql_clients.ddl_sql_client import SqlClientWithDDLMethods
@@ -110,6 +116,8 @@ def engine_factory(
 
 
 _ITEMS = "items LEFT JOIN order_values USING (order_id)"
+# In queries without a metric.
+_ALL_ITEMS = "items FULL JOIN orders USING (order_id) LEFT JOIN order_values USING (order_id)"
 
 
 @pytest.mark.parametrize(
@@ -160,6 +168,110 @@ def test_no_model_of_the_customer(
     """
     group_by_names = ("order__customer__first_order_at__month",)
     _check_rows(other_engine, reference_database.execute(sql).fetchall(), ("items_sold",), group_by_names)
+
+
+# An invoice has a `summary` that is calculated from the tags, and the one of an order is the note.
+_TWO_SUMMARIES = """
+semantic_model:
+  name: invoices
+  node_relation: {schema_name: $schema, alias: eh_test_agg_orders}
+  entities:
+    - {name: invoice, type: primary, expr: order_id}
+    - {name: order, type: unique, expr: order_id}
+---
+semantic_model:
+  name: invoice_tags
+  node_relation: {schema_name: $schema, alias: eh_test_agg_tags}
+  entities:
+    - {name: invoice_tag, type: primary, expr: tag_id}
+    - {name: invoice, type: foreign, expr: order_id}
+  dimensions: [{name: summary, type: categorical, expr: tag_name, aggregation: {per: invoice, agg: max}}]
+---
+semantic_model:
+  name: order_notes
+  node_relation: {schema_name: $schema, alias: eh_test_agg_order_notes}
+  entities: [{name: order, type: primary, expr: order_id}]
+  dimensions: [{name: summary, type: categorical, expr: note}]
+---
+semantic_model:
+  name: returned_items
+  node_relation: {schema_name: $schema, alias: eh_test_agg_items}
+  entities:
+    - {name: returned_item, type: primary, expr: item_id}
+    - {name: order, type: foreign, expr: order_id}
+    - {name: invoice, type: foreign, expr: order_id}
+"""
+_INVOICE_SUMMARIES = "(SELECT order_id, MAX(tag_name) AS summary FROM tags GROUP BY 1)"
+
+
+@pytest.mark.parametrize("is_reversed", (False, True))
+def test_same_name_for_another_entity(
+    engine_factory: _EngineFactory,
+    reference_database: duckdb.DuckDBPyConnection,  # noqa: F811
+    is_reversed: bool,
+) -> None:
+    """The summary of an invoice is never the one of its order, also if both are in the same query."""
+    other_engine = engine_factory.create(_YAML, _TWO_SUMMARIES)
+    step = -1 if is_reversed else 1
+
+    # The invoice is found through the order, so that's the same row.
+    joined_items = f"items LEFT JOIN order_notes USING (order_id) LEFT JOIN orders USING (order_id) LEFT JOIN {_INVOICE_SUMMARIES} i ON i.order_id = orders.order_id"
+    columns = ("note", "summary")[::step]
+    names = ("order__summary", "order__invoice__summary")[::step]
+    rows = reference_database.execute(
+        f"SELECT {', '.join(columns)}, COUNT(*) FROM {joined_items} GROUP BY 1, 2"
+    ).fetchall()
+    _check_rows(other_engine, rows, ("items_sold",), names)
+    for column, group_by_name, condition, where in (
+        ("summary", names[step], "note = 'late'", "{{ Dimension('order__summary') }} = 'late'"),
+        ("note", "order__summary", "summary = 'sale'", "{{ Dimension('order__invoice__summary') }} = 'sale'"),
+    ):
+        group_by_name = "order__summary" if column == "note" else "order__invoice__summary"
+        sql = f"SELECT {column}, COUNT(*) FROM {joined_items} WHERE {condition} GROUP BY 1"
+        _check_rows(
+            other_engine, reference_database.execute(sql).fetchall(), ("items_sold",), (group_by_name,), (where,)
+        )
+
+    # Without a metric, there's a row for each item, and the invoices and orders without one.
+    sql = f"""
+        SELECT item_id, {', '.join(columns)} FROM items FULL JOIN order_notes USING (order_id)
+        FULL JOIN orders ON items.order_id = orders.order_id
+        LEFT JOIN {_INVOICE_SUMMARIES} i ON i.order_id = COALESCE(items.order_id, orders.order_id)
+    """
+    names = ("order__summary", "invoice__summary")[::step]
+    rows = list(set(reference_database.execute(sql).fetchall()))
+    _check_rows(other_engine, rows, (), ("returned_item", *names))
+
+
+def test_same_name_in_rows(
+    engine_factory: _EngineFactory, reference_database: duckdb.DuckDBPyConnection  # noqa: F811
+) -> None:
+    """A field without an entity is the one of the order, if the row has an invoice as well."""
+    (invoice_tags_yaml,) = (
+        document for document in _TWO_SUMMARIES.split(_SEPARATOR) if "name: invoice_tags\n" in document
+    )
+    order_entity = "    - {name: order, type: primary, expr: order_id}\n"
+    status = "    - {name: status, type: categorical}\n"
+    other_engine = engine_factory.create(
+        _YAML.replace(order_entity, f"{order_entity}    - {{name: invoice, type: unique, expr: order_id}}\n").replace(
+            status,
+            f"{status}    - {{name: summary, type: categorical, expr: status, aggregation: {{per: order, agg: max}}}}\n",
+        ),
+        invoice_tags_yaml,
+    )
+    for condition, sql_condition in (
+        ("summary = 'pending'", "s.summary = 'pending'"),
+        ("invoice__summary = 'sale'", "i.summary = 'sale'"),
+    ):
+        sql = f"""
+            SELECT SUM(amount) FROM orders WHERE customer_id IN (
+                SELECT customer_id FROM orders LEFT JOIN {_INVOICE_SUMMARIES} i USING (order_id)
+                LEFT JOIN (SELECT order_id, MAX(status) AS summary FROM shipments GROUP BY 1) s USING (order_id)
+                WHERE {sql_condition}
+            )
+        """
+        where = ("EXISTS(customer__orders WHERE " + condition + ")",)
+        _check_rows(other_engine, reference_database.execute(sql).fetchall(), ("revenue",), (), where)
 
 
 _RETURNS_WITH_VALUES = """
@@ -220,15 +332,48 @@ def test_two_orders_in_a_row(
         (
             ("item__sold_at__day", "order__is_gift"),
             (),
-            "SELECT DISTINCT sold_at, COALESCE(is_gift, FALSE) FROM items "
-            "FULL JOIN (SELECT * FROM orders JOIN order_values USING (order_id)) USING (order_id)",
+            f"SELECT DISTINCT sold_at, COALESCE(is_gift, FALSE) FROM {_ALL_ITEMS}",
+        ),
+        # The value belongs to the order in the result. Order 9 is only in the items, and it has a gift tag.
+        (
+            ("item", "order", "order__is_gift"),
+            (),
+            f"SELECT item_id, order_id, COALESCE(is_gift, FALSE) FROM {_ALL_ITEMS}",
+        ),
+        (("item", "order__number_of_tags"), (), f"SELECT DISTINCT item_id, number_of_tags FROM {_ALL_ITEMS}"),
+        (
+            ("item",),
+            ("{{ Dimension('order__is_gift') }}",),
+            f"SELECT DISTINCT item_id FROM {_ALL_ITEMS} WHERE is_gift",
+        ),
+        (
+            ("item", "order"),
+            ("NOT {{ Dimension('order__is_gift') }}",),
+            f"SELECT item_id, order_id FROM {_ALL_ITEMS} WHERE NOT COALESCE(is_gift, FALSE)",
         ),
         (
             ("customer__first_order_at__month", "order__is_gift"),
             (),
             "SELECT DISTINCT DATE_TRUNC('month', first_order_at), COALESCE(is_gift, FALSE) "
-            "FROM (SELECT * FROM orders JOIN order_values USING (order_id)) "
-            "FULL JOIN (SELECT * FROM customers JOIN customer_values USING (customer_id)) USING (customer_id)",
+            "FROM orders FULL JOIN customers USING (customer_id) "
+            "LEFT JOIN order_values USING (order_id) LEFT JOIN customer_values USING (customer_id)",
+        ),
+        # The rows for a role are the customers. Customer 9 referred another one, but isn't in the table.
+        (
+            ("referrer", "referrer__number_of_referrals"),
+            (),
+            "SELECT customer_id, number_of_referrals FROM customers JOIN customer_values USING (customer_id)",
+        ),
+        (
+            ("payer__amount_paid",),
+            (),
+            "SELECT DISTINCT amount_paid FROM customers JOIN customer_values USING (customer_id)",
+        ),
+        (
+            ("order", "payer__amount_paid"),
+            (),
+            "SELECT DISTINCT order_id, amount_paid FROM orders FULL JOIN customers ON payer_id = customers.customer_id "
+            "LEFT JOIN customer_values ON customer_values.customer_id = COALESCE(payer_id, customers.customer_id)",
         ),
         (
             ("order__number_of_items", "order__number_of_tags", "customer__region"),
@@ -299,6 +444,44 @@ def test_errors_without_metrics(
         other_engine.explain(EhatQueryRequest.create(group_by_names=group_by_names, where_constraints=where))
 
 
+@pytest.mark.parametrize(
+    "yaml_documents, is_valid",
+    (((_YAML,), True), ((_without("orders"),), False), ((_YAML, _NOTES_FIRST), False)),
+    ids=("orders", "no_orders", "two_models"),
+)
+def test_compiler_without_metrics(yaml_documents: Sequence[str], is_valid: bool) -> None:
+    """A saved query and a list of dimensions have the same result as compiling the query."""
+    queries = {
+        "in_group_by": "{metrics: [], group_by: [\"Dimension('order__is_gift')\"]}",
+        "in_filter": """{metrics: [], group_by: [\"Entity('item')\"], where: ["{{ Dimension('order__is_gift') }}"]}""",
+        "with_metric": "{metrics: [items_sold], group_by: [\"Dimension('order__is_gift')\"]}",
+        "ordinary": "{metrics: [], group_by: [\"Entity('item')\"]}",
+    }
+    saved_queries = tuple(f"saved_query: {{name: {name}, query_params: {query}}}" for name, query in queries.items())
+    manifest = _load_manifest(_SEPARATOR.join((*yaml_documents, *saved_queries)), "shop", is_transformed=False)
+    compiler = EhatCompiler(manifest, "duckdb")
+    name_to_query = {saved_query.name: saved_query for saved_query in compiler.saved_queries()}
+    for name in queries:
+        reason = name_to_query[name].unsupported_reason
+        if is_valid or name in ("with_metric", "ordinary"):
+            compiler.compile(saved_query=name)
+            if reason is not None or len(name_to_query[name].group_by) != 1:
+                pytest.fail(f"Expected that {name} is supported: {name_to_query[name]}")
+            continue
+        with pytest.raises(EhatQueryError) as error_info:
+            compiler.compile(saved_query=name)
+        if reason != error_info.value.message or "order__is_gift" not in reason:
+            pytest.fail(f"Expected the error {error_info.value.message} for {name}, got {reason}")
+
+    for metric_names, is_reachable in (((), is_valid), (("items_sold",), True)):
+        result = compiler.inspect_graph(metric_names, ("order__is_gift", "item__sold_at__day"))
+        names = {dimension.dim_name for dimension in result.reachable}
+        unreachable = {dimension.dim_name: dimension.reason for dimension in result.unreachable}
+        expected_unreachable = {} if is_reachable else {"order__is_gift": "INVALID_QUERY"}
+        if unreachable != expected_unreachable or "item__sold_at__day" not in names:
+            pytest.fail(f"Unexpected result with {metric_names}: {result}")
+
+
 def test_filter_keeps_rows_without_an_order(
     engine_factory: _EngineFactory, reference_database: duckdb.DuckDBPyConnection  # noqa: F811
 ) -> None:
@@ -332,6 +515,62 @@ def test_listed_names(engine_factory: _EngineFactory) -> None:
     if not {"customer__first_order_at", "payer__first_order_at"} <= time_names or "order__first_order_at" in time_names:
         pytest.fail(f"Unexpected names: {time_names}")
 
+    # Also if the rows that it's calculated from have a role, as the `payer` of the orders.
+    other_engine = engine_factory.create(_YAML)
+    listed_names = {dimension.dunder_name for dimension in other_engine.list_dimensions()}
+    names = {"customer__amount_paid", "payer__amount_paid", "referrer__amount_paid"}
+    if not names <= queryable_names.dimension_names or "customer__amount_paid" not in listed_names:
+        pytest.fail(f"Unexpected names: {queryable_names.dimension_names}, {listed_names}")
+    for name in names:
+        if not other_engine.group_by_exists(StructuredLinkableSpecName.from_name(name, ())):
+            pytest.fail(f"{name} isn't found")
+
+
+def test_one_name_for_each_value(engine: EhatEngine) -> None:  # noqa: F811
+    """`payer__customer` is the payer again. The one who referred the payer is another customer."""
+    names = {dimension.dunder_name for dimension in engine.list_dimensions(["revenue"])}
+    expected_names = {"customer__amount_paid", "payer__amount_paid", "payer__referrer__amount_paid"}
+    if not expected_names <= names:
+        pytest.fail(f"Expected {expected_names} in {names}")
+    for name in ("payer__customer__amount_paid", "payer__customer__first_order_at", "order__payer__amount_paid"):
+        if name in names:
+            pytest.fail(f"Unexpected {name}")
+    with pytest.raises(InvalidQueryException, match="payer__customer__amount_paid"):
+        engine.explain(
+            EhatQueryRequest.create(metric_names=("revenue",), group_by_names=("payer__customer__amount_paid",))
+        )
+    # The same through another table.
+    names = {dimension.dunder_name for dimension in engine.list_dimensions(["items_sold"])}
+    if "order__payer__amount_paid" not in names or any("payer__customer" in name for name in names):
+        pytest.fail(f"Unexpected names: {names}")
+
+
+def test_each_graph_edge_once() -> None:
+    """Several dimensions for the same entity, and several names of an entity, don't repeat the edges."""
+    lookup = ManifestObjectLookup(_load_manifest(_YAML, "shop", is_transformed=True))
+    edges = tuple(AggregatedDimensionSubgraphGenerator(lookup).generate_edges())
+    repeated_edges = [edge for edge, count in collections.Counter(edges).items() if count > 1]
+    if len(edges) == 0 or repeated_edges:
+        pytest.fail(f"Repeated edges: {repeated_edges}")
+
+
+def test_definition_in_each(engine: EhatEngine) -> None:  # noqa: F811
+    """A listed `EACH(...)` has the whole definition of the dimension, as `expr` is only the value in each row."""
+    name_to_aggregation: dict[str, DimensionAggregation | None] = {}
+    for group_by in engine.list_group_bys(["revenue"]):
+        match group_by:
+            case Dimension(groups_can_overlap=True):
+                name_to_aggregation[group_by.name] = group_by.aggregation
+    (dimension,) = (
+        dimension for dimension in engine.list_dimensions() if dimension.dunder_name == "order__latest_status"
+    )
+    for name, expected_aggregation in (
+        ("EACH(customer__paid_orders.latest_status)", dimension.aggregation),
+        ("EACH(customer__paid_orders.customer__region)", None),
+    ):
+        if name not in name_to_aggregation or name_to_aggregation[name] != expected_aggregation:
+            pytest.fail(f"Expected {name} with {expected_aggregation} in {name_to_aggregation}")
+
 
 def test_fields_of_rows(engine: EhatEngine) -> None:  # noqa: F811
     """In the condition of an `EXISTS`, a dimension is a field of the order or its items, and not of a single tag."""
@@ -342,6 +581,39 @@ def test_fields_of_rows(engine: EhatEngine) -> None:  # noqa: F811
         pytest.fail(f"Unexpected fields of a tag: {fields['order__tags']}")
     if "order__is_gift" not in fields["product__items"] or "order__first_order_at" in fields["product__items"]:
         pytest.fail(f"Unexpected fields of an item: {fields['product__items']}")
+
+
+_FILLED_REVENUE = """
+metric:
+  name: filled_revenue
+  type: simple
+  type_params:
+    expr: amount
+    join_to_timespine: true
+    fill_nulls_with: 0
+    metric_aggregation_params: {semantic_model: orders, agg: sum}
+"""
+
+
+def test_added_months(engine_factory: _EngineFactory) -> None:
+    """A row for a month without orders isn't about an order, so every dimension is NULL there, as `order__is_big` is.
+
+    That's different for a row without an order, such as an item. See `test_filter_keeps_rows_without_an_order`.
+    """
+    other_engine = engine_factory.create(
+        _YAML.replace(
+            "    - {name: ordered_at, type: time, type_params: {time_granularity: day}}\n",
+            "    - {name: ordered_at, type: time, type_params: {time_granularity: day}}\n"
+            "    - {name: is_big, type: categorical, expr: amount > 50}\n",
+        ),
+        _FILLED_REVENUE,
+    )
+    in_march = "{{ TimeDimension('metric_time', 'month') }} = '2020-03-01'"
+    names = ("metric_time__month", "order__is_gift", "order__number_of_tags", "order__is_big")
+    rows = ((datetime.datetime(2020, 3, 1), None, None, None, 0),)
+    _check_rows(other_engine, rows, ("filled_revenue",), names, (in_march,))
+    for name in ("order__is_gift", "order__is_big"):
+        _check_rows(other_engine, (), ("filled_revenue",), names, (in_march, "NOT {{ Dimension('" + name + "') }}"))
 
 
 _OVER_TIME = """

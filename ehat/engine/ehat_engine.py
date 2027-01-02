@@ -906,6 +906,7 @@ class EhatEngine(AbstractEhatEngine):
                     *semantic_model.entities,
                 )
                 (element,) = (item for item in elements if item.reference.element_name == field.element_name)
+                name_to_aggregation = {dimension.name: dimension.aggregation for dimension in semantic_model.dimensions}
                 each_text = f"EACH({name}.{field.name})"
                 dimensions.append(
                     Dimension(
@@ -919,6 +920,7 @@ class EhatEngine(AbstractEhatEngine):
                         semantic_model_reference=field.model_reference,
                         config=element.config,
                         expr=element.expr,
+                        aggregation=name_to_aggregation.get(field.element_name),
                         label=element.label,
                         groups_can_overlap=True,
                     )

@@ -48,6 +48,7 @@ class AttributeRecipeWriterWeightFunction(
     cases. `None` signals to the pathfinder that the edge is blocked. This weight function returns `None` to prohibit:
 
     * Repeated name elements in a dunder name (e.g. `listing__listing`).
+    * Another name for the same entity (e.g. `payer__customer` if the payer is a customer), for aggregated dimensions.
     * Repeated semantic models in a join, unless the join is through an entity with a role.
     * Querying a time dimension at a time grain that's smaller than the one configured in the semantic model.
 
@@ -116,6 +117,11 @@ class AttributeRecipeWriterWeightFunction(
                         next_node_step=next_node_step,
                     )
                 )
+            return None
+
+        # Don't allow another name for the same thing. e.g. `payer__customer__first_order_at` is `payer__first_order_at`.
+        denied_links = next_node_step.deny_after_entity_links
+        if denied_links and current_recipe.entity_link_names and current_recipe.entity_link_names[-1] in denied_links:
             return None
 
         # Don't allow joining a semantic model multiple times.

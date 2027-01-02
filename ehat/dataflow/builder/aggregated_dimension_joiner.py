@@ -2,16 +2,21 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
-from typing import Dict, List, Tuple
+from typing import Dict, Tuple
 
 from ehat_semantics.errors.error_classes import UnableToSatisfyQueryError
 from ehat_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
+from ehat_semantics.specs.entity_spec import EntitySpec
 from ehat_semantics.specs.instance_spec import LinkableInstanceSpec
 from ehat_semantics.specs.linkable_spec_set import LinkableSpecSet
+from ehat_semantics.specs.spec_set import InstanceSpecSet
 
 from ehat.dataflow.dataflow_plan import DataflowPlanNode
+from ehat.dataflow.nodes.alias_specs import AliasSpecsNode, SpecToAlias
+from ehat.dataflow.nodes.filter_elements import SelectorNode
 from ehat.dataflow.nodes.join_aggregated_dimensions import AggregatedDimensionJoin, JoinAggregatedDimensionsNode
 from ehat.plan_conversion.to_sql_plan.dataflow_to_subquery import DataflowNodeToSqlSubqueryVisitor
+from ehat_semantic_interfaces.aggregated_dimensions import AggregatedDimension
 from ehat_semantic_interfaces.protocols import Entity
 from ehat_semantic_interfaces.references import EntityReference, SemanticModelElementReference, SemanticModelReference
 from ehat_semantic_interfaces.type_enums import EntityType
@@ -65,47 +70,102 @@ class AggregatedDimensionJoiner:
             for node in nodes
         )
 
-    def join_to_primary_nodes(
+    def add_row_markers(
         self, nodes: Sequence[DataflowPlanNode], specs: Sequence[LinkableInstanceSpec]
-    ) -> Sequence[DataflowPlanNode]:
-        """Add the dimensions to the table that has a row for each entity, e.g. `order__is_gift` to orders.
+    ) -> Tuple[Sequence[DataflowPlanNode], Sequence[EntitySpec]]:
+        """For a query without a metric, return the nodes and a spec for each entity that has one of the dimensions.
 
-        This is for queries without a metric. With one, its rows are the ones that get the values. Otherwise, it's not known which
-        orders to use if there isn't exactly one table for them, so that's an error.
+        e.g. for `order__is_gift`, the spec is `order__ehat__row_of_order`. Only the table with a row for each order has it, so the
+        query reads that table and lists its orders. The values are added after the joins, see `create_joins`. Before that, it
+        isn't known which order a row has, as an item can have one that isn't in `orders`.
+
+        With a metric, its rows are the ones that get the values. Otherwise, it's not known which orders to use if there isn't
+        exactly one table for them, so that's an error.
         """
-        node_to_specs: Dict[DataflowPlanNode, List[LinkableInstanceSpec]] = {node: [] for node in nodes}
+        node_to_marked_node: Dict[DataflowPlanNode, DataflowPlanNode] = {}
+        role_to_node: Dict[EntityReference, DataflowPlanNode] = {}
+        marker_specs: Dict[EntitySpec, None] = {}
         for spec in specs:
-            if len(spec.entity_links) != 1:
-                continue
-            entity_reference = spec.entity_links[0]
-            primary_nodes: List[DataflowPlanNode] = []
-            model_names: List[str] = []
-            for node in nodes:
-                for model_reference, entity in self._get_entities(node):
-                    if entity.type is EntityType.PRIMARY and entity.reference == entity_reference:
-                        primary_nodes.append(node)
-                        model_names.append(model_reference.semantic_model_name)
-            if len(primary_nodes) != 1:
-                entity_name = entity_reference.element_name
-                found = (
-                    "there are several: " + ", ".join(f"`{name}`" for name in sorted(model_names))
-                    if model_names
-                    else "there is none"
+            # Without a metric, no other table has to be joined to get to the key.
+            (entity_link,) = spec.entity_links
+            aggregated_dimension = self._get_aggregated_dimension(spec)
+            entity_reference = EntityReference(aggregated_dimension.entity_name)
+            node = self._find_primary_node(nodes, entity_reference, f"{entity_link.element_name}__{spec.element_name}")
+            # This has the name of the entity, so that it's never the key of something else in the same table.
+            marker_name = f"ehat__row_of_{entity_reference.element_name}"
+            key_spec = EntitySpec.create_from_reference(entity_reference)
+            node_to_marked_node[node] = AliasSpecsNode.create(
+                node,
+                tuple(
+                    SpecToAlias(input_spec=key_spec, output_spec=output_spec)
+                    for output_spec in (
+                        key_spec,
+                        EntitySpec(marker_name, ()),
+                        EntitySpec(marker_name, (entity_reference,)),
+                    )
+                ),
+            )
+            marker_spec = EntitySpec(marker_name, (entity_link,))
+            marker_specs[marker_spec] = None
+            if entity_link != entity_reference:
+                # The customers are also the ones to list for a role such as `payer`, if nothing else is in the query.
+                role_to_node[entity_link] = AliasSpecsNode.create(
+                    SelectorNode.create(node, InstanceSpecSet.create_from_specs((key_spec,))),
+                    (
+                        SpecToAlias(input_spec=key_spec, output_spec=EntitySpec.create_from_reference(entity_link)),
+                        SpecToAlias(input_spec=key_spec, output_spec=marker_spec),
+                    ),
                 )
-                raise UnableToSatisfyQueryError(
-                    f"`{entity_name}__{spec.element_name}` is calculated for each `{entity_name}`. Without a metric, this needs "
-                    f"exactly one semantic model with `{entity_name}` as the primary entity, to know which ones to list, but "
-                    f"{found}. Add a metric to the query."
-                )
-            node_to_specs[primary_nodes[0]].append(spec)
-        return tuple(self._join(node, node_specs) for node, node_specs in node_to_specs.items())
+        return (
+            (*(node_to_marked_node.get(node, node) for node in nodes), *role_to_node.values()),
+            tuple(marker_specs),
+        )
+
+    def _find_primary_node(
+        self, nodes: Sequence[DataflowPlanNode], entity_reference: EntityReference, dimension_name: str
+    ) -> DataflowPlanNode:
+        model_name_to_node = {
+            model_reference.semantic_model_name: node
+            for node in nodes
+            for model_reference, entity in self._get_entities(node)
+            if entity.type is EntityType.PRIMARY and entity.reference == entity_reference
+        }
+        if len(model_name_to_node) != 1:
+            found = (
+                "there are several: " + ", ".join(f"`{name}`" for name in sorted(model_name_to_node))
+                if model_name_to_node
+                else "there is none"
+            )
+            entity_name = entity_reference.element_name
+            raise UnableToSatisfyQueryError(
+                f"`{dimension_name}` is calculated for each `{entity_name}`. Without a metric, this needs exactly one semantic "
+                f"model with `{entity_name}` as the primary entity, to know which ones to list, but {found}. Add a metric to "
+                f"the query."
+            )
+        (node,) = model_name_to_node.values()
+        return node
+
+    def create_joins(self, specs: Sequence[LinkableInstanceSpec]) -> Sequence[AggregatedDimensionJoin]:
+        """Return the joins that add the dimensions to rows with the key of the entity."""
+        joins: Dict[AggregatedDimensionJoin, None] = {}
+        for spec in specs:
+            aggregated_dimension = self._get_aggregated_dimension(spec)
+            element_reference = SemanticModelElementReference(
+                aggregated_dimension.semantic_model.name, aggregated_dimension.dimension.name
+            )
+            joins[AggregatedDimensionJoin(spec.entity_links[-1], element_reference)] = None
+        return tuple(joins)
+
+    def _get_aggregated_dimension(self, spec: LinkableInstanceSpec) -> AggregatedDimension:
+        aggregated_dimension = self._aggregated_dimension_lookup.find_for_spec(spec)
+        assert aggregated_dimension is not None, f"{spec} isn't for a dimension with an aggregation"
+        return aggregated_dimension
 
     def create_no_join_error(self, specs: Sequence[LinkableInstanceSpec]) -> UnableToSatisfyQueryError:
         """The error for a query without a metric, if there's no way to get everything."""
         descriptions = []
         for spec in specs:
-            aggregated_dimension = self._aggregated_dimension_lookup.find_for_spec(spec)
-            assert aggregated_dimension is not None, f"{spec} isn't for a dimension with an aggregation"
+            aggregated_dimension = self._get_aggregated_dimension(spec)
             name = "__".join((*(link.element_name for link in spec.entity_links), spec.element_name))
             descriptions.append(f"`{name}` (calculated from `{aggregated_dimension.semantic_model.name}`)")
         return UnableToSatisfyQueryError(
@@ -115,15 +175,8 @@ class AggregatedDimensionJoiner:
 
     def _join(self, node: DataflowPlanNode, specs: Sequence[LinkableInstanceSpec]) -> DataflowPlanNode:
         entity_references = {entity.reference for _, entity in self._get_entities(node)} if specs else set()
-        joins: Dict[AggregatedDimensionJoin, None] = {}
-        for spec in specs:
-            aggregated_dimension = self._aggregated_dimension_lookup.find_for_spec(spec)
-            if aggregated_dimension is not None and spec.entity_links[-1] in entity_references:
-                element_reference = SemanticModelElementReference(
-                    aggregated_dimension.semantic_model.name, aggregated_dimension.dimension.name
-                )
-                joins[AggregatedDimensionJoin(spec.entity_links[-1], element_reference)] = None
-        return JoinAggregatedDimensionsNode.create(node, tuple(joins)) if joins else node
+        joins = self.create_joins(tuple(spec for spec in specs if spec.entity_links[-1] in entity_references))
+        return JoinAggregatedDimensionsNode.create(node, joins) if joins else node
 
     def _can_be_joined_on(self, node: DataflowPlanNode, entity_reference: EntityReference) -> bool:
         joined_references = self._semantic_model_lookup.get_joined_entity_references(entity_reference)

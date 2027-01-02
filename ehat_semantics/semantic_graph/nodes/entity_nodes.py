@@ -34,6 +34,7 @@ from ehat_semantics.toolkit.ehat_graph.formatting.dot_attributes import (
 )
 from ehat_semantics.toolkit.ehat_graph.graph_labeling import EhatGraphLabel
 from ehat_semantics.toolkit.ehat_graph.node_descriptor import EhatGraphNodeDescriptor
+from ehat_semantics.toolkit.ehat_type_aliases import AnyLengthTuple
 from ehat_semantics.toolkit.singleton import Singleton
 from typing_extensions import override
 
@@ -106,10 +107,15 @@ class AggregatedRowsNode(SemanticGraphNode, Singleton):
 
     entity_name: str
     model_id: SemanticModelId
+    # The roles of the entity. After a join by one of them, e.g. `payer`, a `customer` is the payer again, so the dimensions
+    # already have the name of the role.
+    roles: AnyLengthTuple[str]
 
     @classmethod
-    def get_instance(cls, entity_name: str, model_id: SemanticModelId) -> AggregatedRowsNode:  # noqa: D102
-        return cls._get_instance(entity_name=entity_name, model_id=model_id)
+    def get_instance(  # noqa: D102
+        cls, entity_name: str, model_id: SemanticModelId, roles: AnyLengthTuple[str]
+    ) -> AggregatedRowsNode:
+        return cls._get_instance(entity_name=entity_name, model_id=model_id, roles=roles)
 
     @cached_property
     @override
@@ -135,6 +141,7 @@ class AggregatedRowsNode(SemanticGraphNode, Singleton):
         return AttributeRecipeStep(
             add_entity_link=self.entity_name,
             add_dunder_name_element=self.entity_name,
+            deny_after_entity_links=self.roles or None,
         )
 
     @override

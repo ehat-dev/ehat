@@ -10,7 +10,7 @@ from functools import cached_property
 from typing import Optional, Union
 
 from ehat_semantics.dag.sequential_id import SequentialIdGenerator
-from ehat_semantics.errors.error_classes import EhatException
+from ehat_semantics.errors.error_classes import EhatException, UnableToSatisfyQueryError
 from ehat_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 from ehat_semantics.model.semantics.metric_lookup import MetricLookup
 from ehat_semantics.model.semantics.semantic_model_helper import SemanticModelHelper
@@ -146,7 +146,35 @@ class _Planner:
         optimizations = DataflowPlanOptimization.default_optimizations(sql_engine.features)
         if query_spec.metric_specs:
             return self._plan_builder().build_plan(query_spec, optimizations=optimizations)
-        return self._plan_builder().build_plan_for_distinct_values(query_spec, optimizations=optimizations)
+        try:
+            return self._plan_builder().build_plan_for_distinct_values(query_spec, optimizations=optimizations)
+        except UnableToSatisfyQueryError:
+            dimension_names = self._get_aggregated_dimension_names(query_spec)
+            if not dimension_names:
+                raise
+        # Raised after the `except` block so that `__context__` doesn't refer to the other exception.
+        raise EhatQueryError("INVALID_QUERY", dimension_names[0])
+
+    def check_query_without_metrics(self, query_spec: EhatQuerySpec, sql_engine: SqlEngine) -> None:
+        """Raise the same error as `build_plan`, for the queries that only work with a metric.
+
+        That's for dimensions with an `aggregation`. e.g. for `order__is_gift`, there has to be a table with the orders to list.
+        The query parser doesn't check this. For other queries, this does nothing.
+        """
+        if not query_spec.metric_specs and self._get_aggregated_dimension_names(query_spec):
+            self.build_plan(query_spec, sql_engine)
+
+    def _get_aggregated_dimension_names(self, query_spec: EhatQuerySpec) -> Sequence[str]:
+        filter_specs = (
+            resolution.resolved_spec.spec
+            for resolution in query_spec.filter_spec_resolution_lookup.spec_resolutions
+            if resolution.resolved_spec is not None
+        )
+        return tuple(
+            _kind_and_name(spec)[1]
+            for spec in (*query_spec.linkable_specs.as_tuple, *filter_specs)
+            if self.lookup.aggregated_dimension_lookup.find_for_spec(spec) is not None
+        )
 
     def bucket_mapper(self, query_spec: EhatQuerySpec) -> AffectedBucketMapper:
         """The mapper needs the filters and joins that the optimizers can merge."""
@@ -267,7 +295,9 @@ class EhatCompiler:
         for model in models:
             model_links = {link.element_name for link in SemanticModelHelper.entity_links_for_local_elements(model)}
             for dimension in model.dimensions:
-                links = model_links if dimension.aggregation is None else {dimension.aggregation.per}
+                links = model_links
+                if dimension.aggregation is not None:
+                    links = {SemanticModelHelper.get_entity_of_dimension(model, dimension).element_name}
                 links_and_roles = links.union(*(entity_to_roles.get(link, ()) for link in links))
                 for name in (f"{link}__{dimension.name}" for link in links_and_roles):
                     if dimension.type_params is None:
@@ -313,6 +343,7 @@ class EhatCompiler:
                 order_by=params.order_by or (),
                 limit=params.limit,
             ).query_spec
+            self._planner.check_query_without_metrics(spec, self._sql_engine)
         except EhatQueryError as error:
             return replace(unresolved, unsupported_reason=error.message)
 
@@ -475,6 +506,7 @@ class EhatCompiler:
         for name in candidate_dims:
             try:
                 query_spec = self._planner.query_parser.parse(metrics, (name,)).query_spec
+                self._planner.check_query_without_metrics(query_spec, self._sql_engine)
             except EhatQueryError as error:
                 if error.code == "INVALID_MANIFEST":
                     raise

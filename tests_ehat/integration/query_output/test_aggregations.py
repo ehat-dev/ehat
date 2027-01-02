@@ -53,7 +53,8 @@ _TABLES: Mapping[str, tuple[Sequence[str], Sequence[tuple[InputCellValue, ...]]]
             (5, 3, 1, 160, _time(5, 8)),
         ),
     ),
-    # Order 1 has two gift tags. Order 3 has only tags without a name, and order 4 has none. Order 77 is only in the tags.
+    # Order 1 has two gift tags. Order 3 has only tags without a name, and order 4 has none. Order 77 is only in the tags, and
+    # order 9 is only in the tags and the items.
     "tags": (
         ("tag_id", "order_id", "tag_name", "weight"),
         (
@@ -66,6 +67,7 @@ _TABLES: Mapping[str, tuple[Sequence[str], Sequence[tuple[InputCellValue, ...]]]
             (7, 5, "gift", 32),
             (8, 5, None, 64),
             (9, 77, "gift", 1),
+            (10, 9, "gift", 8),
         ),
     ),
     # Order 1 has two shipments on the same day, and order 2 has two at the same time. Shipment 15 has no time, and the

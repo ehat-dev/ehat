@@ -164,7 +164,6 @@ from ehat_semantic_interfaces.type_enums import (
     AggregationType,
     ConversionCalculationType,
     DimensionAggregationType,
-    EntityType,
     MetricType,
     PeriodAggregation,
     TimeGranularity,
@@ -970,13 +969,6 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 for instance in output_instance_set.as_tuple + right_instance_set_after_join.as_tuple
             }
             output_instance_set = group_instances_by_type(tuple(spec_to_instance.values()))
-
-        # In queries without metrics, the left side can have no row too. e.g. for a customer without an order.
-        if any(join_target.join_type is SqlJoinType.FULL_OUTER for join_target in node.join_targets):
-            for spec in self._get_any_dimension_specs(from_data_set.instance_set):
-                column_name = self._column_association_resolver.resolve_spec(spec).column_name
-                column_expr = SqlColumnReferenceExpression.from_column_reference(from_data_set_alias, column_name)
-                select_columns += (self._fill_any_dimension_without_row(SqlSelectColumn(column_expr, column_name)),)
 
         select_columns += create_simple_select_columns_for_instance_sets(
             column_resolver=self._column_association_resolver,
@@ -2606,21 +2598,16 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
             )
             assert aggregated_dimension is not None, f"{join} isn't for a dimension with an aggregation"
             key_instance = reference_to_key_instance[join.entity_reference]
-            (key_element,) = key_instance.defined_from
-            entity = self._semantic_manifest_lookup.semantic_model_lookup.get_entity_in_semantic_model(key_element)
-            assert entity is not None, f"{key_element} isn't in the semantic manifest"
-            join_desc, results = converter.join_aggregated_dimension(
+            join_desc, result = converter.join_aggregated_dimension(
                 aggregated_dimension,
                 key_expr=SqlColumnReferenceExpression.from_column_reference(
                     parent_alias, key_instance.associated_column.column_name
                 ),
-                # Like the other elements of a table, which don't have the entity in their name if it's joined to another one.
-                possible_entity_links=((join.entity_reference,),)
-                if entity.type is EntityType.FOREIGN
-                else ((), (join.entity_reference,)),
+                # Always with the entity. A plain `latest_status` could be the one of an order or an invoice in the same row.
+                entity_links=(join.entity_reference,),
             )
             join_descs.append(join_desc)
-            conversion_results.extend(results)
+            conversion_results.append(result)
         parent_select_node = parent_data_set.checked_sql_select_node
         return SqlDataSet(
             instance_set=InstanceSet.merge(

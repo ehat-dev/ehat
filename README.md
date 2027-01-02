@@ -200,9 +200,10 @@ a model of the orders, and it makes no difference if there is one.
 - Filters and time ranges of a query never change the value. The first order of a customer stays the same if the query is
   about March.
 - In a row without an order, `any` is false and everything else is NULL. So `NOT order__is_gift` keeps an item that was sold
-  without an order, like `NOT EXISTS(...)`.
+  without an order, like `NOT EXISTS(...)`. Only the months that `join_to_timespine` adds have NULL for `any`, as for every other
+  field.
 - A query without a metric lists the orders of the model where `order` is the primary entity. If there is none or more than one,
-  that's an error, and the query needs a metric.
+  that's an error, and the query needs a metric. Other fields can add rows as usual, e.g. `item` adds the items.
 - The name has one definition. If the model of the orders also has an `is_gift`, that's an error.
 
 Not available: models with validity windows or partitions, fields of other models in `expr`, and metrics that use such a

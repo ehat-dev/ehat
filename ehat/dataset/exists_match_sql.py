@@ -245,12 +245,12 @@ class ExistsMatchSqlBuilder:
                 SemanticModelElementReference(field.model_reference.semantic_model_name, field.element_name)
             )
             if aggregated_dimension is not None and field.link is not None:
-                join_desc, (conversion_result,) = self._data_set_converter.join_aggregated_dimension(
+                join_desc, conversion_result = self._data_set_converter.join_aggregated_dimension(
                     aggregated_dimension,
                     key_expr=SqlColumnReferenceExpression.from_column_reference(
                         row_alias, self._find_column_name(row_data_set, field.link.element_name)
                     ),
-                    possible_entity_links=((),),
+                    entity_links=(),
                 )
                 join_descs.append(join_desc)
                 # For a date, the first column has the time granularity in the definition.

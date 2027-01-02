@@ -4,6 +4,7 @@ from typing import Dict, Mapping, Sequence
 
 from ehat_semantics.toolkit.ehat_logging.lazy_formattable import LazyFormat
 
+from ehat_semantic_interfaces.aggregated_dimensions import find_foreign_entity
 from ehat_semantic_interfaces.enum_extension import assert_values_exhausted
 from ehat_semantic_interfaces.protocols import Dimension
 from ehat_semantic_interfaces.protocols.semantic_model import SemanticModel
@@ -22,7 +23,10 @@ class SemanticModelHelper:
     def get_entity_of_dimension(semantic_model: SemanticModel, dimension: Dimension) -> EntityReference:
         """Return the entity that the dimension has one value for, e.g. the `order` of `is_gift` in the tags."""
         if dimension.aggregation is not None:
-            return EntityReference(dimension.aggregation.per)
+            # This can be a role, e.g. the `payer` of the rows. The value is for the entity behind it, such as `customer`.
+            entity = find_foreign_entity(semantic_model, dimension.aggregation.per)
+            assert entity is not None, f"The validation checks that {dimension} has a foreign entity"
+            return EntityReference(entity.name)
         return SemanticModelHelper.resolved_primary_entity(semantic_model)
 
     @staticmethod

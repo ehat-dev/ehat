@@ -509,9 +509,9 @@ class SemanticModelToDataSetConverter:
         self,
         aggregated_dimension: AggregatedDimension,
         key_expr: SqlExpressionNode,
-        possible_entity_links: Sequence[Tuple[EntityReference, ...]],
-    ) -> Tuple[SqlJoinDescription, Sequence[DimensionConversionResult]]:
-        """Return the join for a dimension that is calculated from many rows, and its columns for each of the entity links.
+        entity_links: Tuple[EntityReference, ...],
+    ) -> Tuple[SqlJoinDescription, DimensionConversionResult]:
+        """Return the join for a dimension that is calculated from many rows, and its column.
 
         e.g. for items and `is_gift` with `{per: order, agg: any}` in `tags`:
 
@@ -538,14 +538,11 @@ class SemanticModelToDataSetConverter:
                     left_expr=key_expr, comparison=SqlComparison.EQUALS, right_expr=joined_key_expr
                 ),
             ),
-            tuple(
-                self._convert_dimension(
-                    semantic_model_name=aggregated_dimension.semantic_model.name,
-                    dimension=dimension,
-                    entity_links=entity_links,
-                    dimension_select_expr=value_expr,
-                )
-                for entity_links in possible_entity_links
+            self._convert_dimension(
+                semantic_model_name=aggregated_dimension.semantic_model.name,
+                dimension=dimension,
+                entity_links=entity_links,
+                dimension_select_expr=value_expr,
             ),
         )
 
