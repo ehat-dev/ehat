@@ -1,5 +1,4 @@
-# BART trips between two stations. `geo_id` is the place of the origin, or of the destination if the origin is outside San
-# Francisco.
+# BART trips between two stations. Two trips have no `geo_id`, so a query that uses it instead of a station is wrong.
 table_snapshot:
   table_name: fct_bart_od_hourly
   column_definitions:
@@ -33,6 +32,6 @@ table_snapshot:
       type: INT
   rows:
     - ["od_1", "2026-01-30", "8", "2026-01-30", "weekday", "am_peak", "16TH", "SFIA", "sf_to_outside", "other", "1", "geo_mission", "tenant_south", "10"]
-    - ["od_2", "2026-01-30", "17", "2026-01-30", "weekday", "pm_peak", "GLEN", "SFIA", "sf_to_outside", "other", "1", "geo_castro", "tenant_central", "5"]
-    - ["od_3", "2026-01-31", "10", "2026-01-31", "saturday", "off_peak", "SFIA", "GLEN", "outside_to_sf", "other", "1", "geo_castro", "tenant_central", "3"]
+    - ["od_2", "2026-01-30", "17", "2026-01-30", "weekday", "pm_peak", "GLEN", "SFIA", "sf_to_outside", "other", "1", null, "tenant_central", "5"]
+    - ["od_3", "2026-01-31", "10", "2026-01-31", "saturday", "off_peak", "SFIA", "GLEN", "outside_to_sf", "other", "1", null, "tenant_central", "3"]
     - ["od_4", "2026-02-01", "12", "2026-02-01", "sunday", "off_peak", "16TH", "GLEN", "within_sf", "other", "0", "geo_mission", "tenant_south", "7"]

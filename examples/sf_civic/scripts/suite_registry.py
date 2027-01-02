@@ -168,6 +168,7 @@ SAVED_QUERY_REQUIRED_RAW: dict[str, set[str]] = {
         "raw_parking_transactions",
         "raw_weather_daily",
     },
+    "sq_311_top_service": {"raw_311_cases"},
     "sq_311_top_services": {"raw_311_cases"},
     "sq_311_sla_weekly": {
         "raw_neighborhoods",
