@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile every case in `tests_ehat/sf_civic/expected_results.yaml` with MetricFlow v2, and save the SQL.
+"""Compile every case in `tests_ehat/sf_civic/cases/` with MetricFlow v2, and save the SQL.
 
 MetricFlow v2's own converter turns our definitions into its format, so there is no second copy to keep up to date.
 `tests_ehat/sf_civic/test_metricflow_v2_differences.py` runs the saved SQL and compares the rows with ehat's.
@@ -42,6 +42,13 @@ def _group_by_item(name: str) -> str:
     return f"TimeDimension('metric_time', '{grain}')" if prefix == "metric_time" else f"Dimension('{name}')"
 
 
+def _order_by_item(name: str, metric_names: list[str]) -> str:
+    """Write a name to order by the way a saved query does, e.g. `-bookings` -> `Metric('bookings').descending(True)`."""
+    item_name = name.removeprefix("-")
+    item = f"Metric('{item_name}')" if item_name in metric_names else _group_by_item(item_name)
+    return f"{item}.descending({name.startswith('-')})"
+
+
 def _as_saved_query(case: dict[str, Any], saved_queries: dict[str, Any]) -> dict[str, Any]:
     """The case as a saved query, which is the only kind of query the converter reads."""
     if "saved_query" in case:
@@ -51,15 +58,16 @@ def _as_saved_query(case: dict[str, Any], saved_queries: dict[str, Any]) -> dict
         start, end = case["time_range"]
         day = "{{ TimeDimension('metric_time', 'day') }}"
         filters += [f"{day} >= '{start}'", f"{day} <= '{end}'"]
+    metric_names = case.get("metrics", [])
     return {
         "name": case["name"],
         "exports": [],
         "tags": [],
         "query_params": {
-            "metrics": case.get("metrics", []),
+            "metrics": metric_names,
             "group_by": [_group_by_item(name) for name in case.get("group_by", ())],
-            "order_by": [],
-            "limit": None,
+            "order_by": [_order_by_item(name, metric_names) for name in case.get("order_by", ())],
+            "limit": case.get("limit"),
             "where": {"where_filters": [{"where_sql_template": f} for f in filters]} if filters else None,
         },
     }
@@ -83,7 +91,9 @@ def _build_compiler(fragment: dict[str, Any]) -> Compiler:
 def compile_cases() -> dict[str, dict[str, str]]:
     """Return each case's SQL, or the reason there isn't any."""
     manifest = json.loads((TEST_DIRECTORY / "semantic_manifest.json").read_text())
-    cases = yaml.safe_load((TEST_DIRECTORY / "expected_results.yaml").read_text())
+    cases = [
+        case for path in sorted((TEST_DIRECTORY / "cases").glob("*.yaml")) for case in yaml.safe_load(path.read_text())
+    ]
     for item in (*manifest["semantic_models"], *manifest["project_configuration"]["time_spines"]):
         alias = item["node_relation"]["alias"]
         item["node_relation"] = {"alias": alias, "schema_name": SCHEMA, "relation_name": f"{SCHEMA}.{alias}"}
@@ -116,7 +126,7 @@ def main() -> None:
     logging.basicConfig(level=logging.ERROR)
     results = compile_cases()
     output_path = TEST_DIRECTORY / "metricflow_v2_sql.json"
-    output_path.write_text(json.dumps(results, indent=2) + "\n")
+    output_path.write_text(json.dumps(results, indent=2, sort_keys=True) + "\n")
     compiled_count = sum("sql" in result for result in results.values())
     print(f"MetricFlow v2 compiled {compiled_count} of {len(results)} cases. Wrote {output_path}")
 

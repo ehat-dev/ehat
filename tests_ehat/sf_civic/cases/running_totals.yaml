@@ -1,0 +1,127 @@
+# Cumulative metrics: windows, periods that restart, and totals of all time.
+
+- name: rolling_seven_days
+  about: "Every day gets a value, including days without requests."
+  metrics: [rolling_7d_cases_311]
+  group_by: [metric_time__day]
+  time_range: [2026-02-01, 2026-02-10]
+  columns: [metric_time__day, rolling_7d_cases_311]
+  rows:
+    - [2026-02-01, 3]
+    - [2026-02-02, 4]
+    - [2026-02-03, 4]
+    - [2026-02-04, 4]
+    - [2026-02-05, 4]
+    - [2026-02-06, 3]
+    - [2026-02-07, 2]
+    - [2026-02-08, 1]
+  metricflow_v2:
+    cause: v2_bug
+    about: "v2 stops at the last day with a request, February 2. The next six days still have requests in their window. v2's converter says these metrics list every period, as MetricFlow does."
+    rows:
+      - [2026-02-01, 3]
+      - [2026-02-02, 4]
+
+- name: rolling_28_days_by_week
+  about: "The value on the last day of each week."
+  metrics: [rolling_28d_bike_rides]
+  group_by: [metric_time__week]
+  time_range: [2026-01-26, 2026-02-22]
+  columns: [metric_time__week, rolling_28d_bike_rides]
+  rows:
+    - [2026-01-26, 4]
+    - [2026-02-02, 5]
+    - [2026-02-09, 5]
+    - [2026-02-16, 5]
+  metricflow_v2:
+    cause: v2_bug
+    about: "As in rolling_seven_days, v2 stops at the last week with a ride."
+    rows:
+      - [2026-01-26, 4]
+      - [2026-02-02, 5]
+
+- name: month_to_date
+  about: "Restarts on February 1."
+  metrics: [mtd_parking_revenue_usd]
+  group_by: [metric_time__day]
+  time_range: [2026-01-30, 2026-02-03]
+  columns: [metric_time__day, mtd_parking_revenue_usd]
+  rows:
+    - [2026-01-30, 10.0]
+    - [2026-01-31, 15.5]
+    - [2026-02-01, 4.25]
+    - [2026-02-02, 5.5]
+    - [2026-02-03, 5.5]
+  metricflow_v2:
+    cause: v2_bug
+    about: "As in rolling_seven_days, v2 stops at the last day with a payment, so February 3 is missing."
+    rows:
+      - [2026-01-30, 10.0]
+      - [2026-01-31, 15.5]
+      - [2026-02-01, 4.25]
+      - [2026-02-02, 5.5]
+
+- name: running_total
+  metrics: [all_time_parking_revenue_usd]
+  group_by: [metric_time__month]
+  columns: [metric_time__month, all_time_parking_revenue_usd]
+  rows:
+    - [2026-01-01, 15.5]
+    - [2026-02-01, 21.0]
+    - [2026-03-01, 21.0]
+  metricflow_v2:
+    cause: v2_bug
+    about: "As in rolling_seven_days, v2 stops at the last month with a payment, so March is missing."
+    rows:
+      - [2026-01-01, 15.5]
+      - [2026-02-01, 21.0]
+
+- name: running_total_by_place
+  about: "Each place keeps its own total."
+  metrics: [all_time_parking_revenue_usd]
+  group_by: [metric_time__month, geo__neighborhood__neighborhood_name]
+  columns: [metric_time__month, geo__neighborhood__neighborhood_name, all_time_parking_revenue_usd]
+  rows:
+    - [2026-01-01, "Castro", 5.5]
+    - [2026-01-01, "Mission", 10.0]
+    - [2026-02-01, "Castro", 5.5]
+    - [2026-02-01, "Mission", 14.25]
+    - [2026-02-01, null, 1.25]
+    - [2026-03-01, "Castro", 5.5]
+    - [2026-03-01, "Mission", 14.25]
+    - [2026-03-01, null, 1.25]
+  metricflow_v2:
+    cause: v2_bug
+    about: "March is missing, as in running_total. v2 also adds an empty January row for payments without a place, before the first such payment."
+    rows:
+      - [2026-01-01, "Castro", 5.5]
+      - [2026-01-01, "Mission", 10.0]
+      - [2026-01-01, null, null]
+      - [2026-02-01, "Castro", 5.5]
+      - [2026-02-01, "Mission", 14.25]
+      - [2026-02-01, null, 1.25]
+
+- name: running_total_by_fiscal_quarter
+  metrics: [all_time_parking_revenue_usd]
+  group_by: [metric_time__sf_fiscal_quarter]
+  columns: [metric_time__sf_fiscal_quarter, all_time_parking_revenue_usd]
+  rows:
+    - [2026-01-01, 21]
+  metricflow_v2:
+    cause: converter
+    about: "Custom calendar periods aren't converted."
+
+- name: running_total_without_dates
+  metrics: [all_time_parking_revenue_usd]
+  columns: [all_time_parking_revenue_usd]
+  rows:
+    - [21]
+
+- name: average_over_days
+  about: "The average of the daily backlog over the days that have one."
+  metrics: [average_daily_311_backlog]
+  group_by: [metric_time__month]
+  columns: [metric_time__month, average_daily_311_backlog]
+  rows:
+    - [2026-01-01, 6.5]
+    - [2026-02-01, 8.0]

@@ -1,0 +1,27 @@
+# Queries without metrics.
+
+- name: dimension_values
+  about: "A query without metrics."
+  group_by: [neighborhood__neighborhood_name]
+  columns: [neighborhood__neighborhood_name]
+  rows:
+    - ["Castro"]
+    - ["Marina"]
+    - ["Mission"]
+  metricflow_v2:
+    cause: design
+    about: "Without metrics, v2 lists the values that appear in tables with metrics. ehat reads the neighborhoods table, so it also lists Marina."
+    rows:
+      - ["Castro"]
+      - ["Mission"]
+
+- name: first_and_last_value
+  about: "The smallest and largest value, as a date picker would ask for."
+  group_by: [permit__filed_date__day]
+  min_max_only: true
+  columns: [permit__filed_date__day__min, permit__filed_date__day__max]
+  rows:
+    - [2025-12-20, 2026-02-10]
+  metricflow_v2:
+    cause: converter
+    about: "Saved queries can't ask for only the first and last value, and the converter reads only saved queries."

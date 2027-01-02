@@ -1,0 +1,34 @@
+# Metrics that count an event if another one follows it.
+
+- name: conversion_rate
+  about: "Filed, then issued within 30 days."
+  metrics: [permit_30d_conversion_rate]
+  columns: [permit_30d_conversion_rate]
+  rows:
+    - [0.6]
+  metricflow_v2:
+    cause: converter
+    about: "Conversion metrics aren't converted."
+
+- name: conversion_rate_by_month
+  about: "Counted in the month the permit was filed."
+  metrics: [permit_30d_conversion_rate]
+  group_by: [metric_time__month]
+  columns: [metric_time__month, permit_30d_conversion_rate]
+  rows:
+    - [2025-12-01, 1.0]
+    - [2026-01-01, 0.5]
+    - [2026-02-01, 0.5]
+  metricflow_v2:
+    cause: converter
+    about: "Conversion metrics aren't converted."
+
+- name: conversion_in_a_known_place
+  about: "Three permits are issued within 30 days, and one of them has no place. The metric also needs the same place at both dates, but that can't differ here, as both dates are in one row."
+  metrics: [permit_30d_conversions_same_geo]
+  columns: [permit_30d_conversions_same_geo]
+  rows:
+    - [2]
+  metricflow_v2:
+    cause: converter
+    about: "Conversion metrics aren't converted."

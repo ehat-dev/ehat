@@ -21,7 +21,8 @@ from ehat.sql.render.snowflake import SnowflakeSqlPlanRenderer
 from ehat.sql.render.sql_plan_renderer import SqlPlanRenderer
 from ehat_semantic_interfaces.implementations.semantic_manifest import PydanticSemanticManifest
 from tests_ehat.fixtures.sql_clients.sqlalchemy_client import SqlAlchemyBasedSqlClient
-from tests_ehat.sf_civic.conftest import SF_CIVIC_DIRECTORY, refused_metrics
+from tests_ehat.sf_civic.conftest import refused_metrics
+from tests_ehat.sf_civic.expected_results import SF_CIVIC_DIRECTORY, ExpectedResult, load_expected_results
 
 logger = logging.getLogger(__name__)
 
@@ -44,13 +45,17 @@ def test_definitions_are_valid() -> None:
     assert [issue.message for issue in result.issues if issue.level == "ERROR"] == []
 
 
-@pytest.mark.parametrize("sql_engine", tuple(SqlEngine), ids=lambda sql_engine: sql_engine.value)
-@pytest.mark.duckdb_only
-def test_everything_compiles(sf_civic_manifest: PydanticSemanticManifest, sql_engine: SqlEngine) -> None:
-    """Every metric and saved query compiles for every engine, except percentiles the engine doesn't have."""
+@pytest.fixture(scope="module", params=tuple(SqlEngine), ids=lambda sql_engine: sql_engine.value)
+def sql_engine(request: pytest.FixtureRequest) -> SqlEngine:  # noqa: D103
+    return request.param
+
+
+@pytest.fixture(scope="module")
+def engine(sf_civic_manifest: PydanticSemanticManifest, sql_engine: SqlEngine) -> EhatEngine:
+    """An engine that can only compile queries, for any SQL engine."""
     # Nothing is run, so the connection doesn't have to match the SQL dialect.
     connection = create_engine("duckdb://")
-    engine = EhatEngine(
+    return EhatEngine(
         semantic_manifest_lookup=SemanticManifestLookup(sf_civic_manifest),
         sql_client=SqlAlchemyBasedSqlClient(
             engine=connection,
@@ -59,6 +64,29 @@ def test_everything_compiles(sf_civic_manifest: PydanticSemanticManifest, sql_en
             dry_run_engine=connection,
         ),
     )
+
+
+@pytest.mark.parametrize("case", load_expected_results(), ids=lambda case: case.name)
+@pytest.mark.duckdb_only
+def test_case_compiles(
+    sf_civic_manifest: PydanticSemanticManifest, engine: EhatEngine, sql_engine: SqlEngine, case: ExpectedResult
+) -> None:
+    """The cases also compile for the engines that most pull requests aren't tested on.
+
+    The tests of each engine check the rows. This is here so that CI counts the lines that are only for one engine.
+    """
+    if refused_metrics(sf_civic_manifest, sql_engine) & frozenset(case.metrics or ()):
+        with pytest.raises(UnsupportedEngineFeatureError):
+            engine.explain(case.create_request())
+        return
+    engine.explain(case.create_request())
+
+
+@pytest.mark.duckdb_only
+def test_everything_compiles(
+    sf_civic_manifest: PydanticSemanticManifest, engine: EhatEngine, sql_engine: SqlEngine
+) -> None:
+    """Every metric and saved query compiles for every engine, except percentiles the engine doesn't have."""
     refused = set()
     for metric in sf_civic_manifest.metrics:
         try:

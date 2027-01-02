@@ -1,0 +1,23 @@
+# The order and limit of a query. `saved_queries.yaml` has the ones of saved queries.
+
+- name: order_by_metric_and_date
+  about: "Two months have two permits, so the date decides which of them is first."
+  metrics: [permits_filed]
+  group_by: [metric_time__month]
+  order_by: [-permits_filed, -metric_time__month]
+  columns: [metric_time__month, permits_filed]
+  rows:
+    - [2026-02-01, 2]
+    - [2026-01-01, 2]
+    - [2025-12-01, 1]
+
+- name: first_rows_of_an_order
+  about: "The month with the fewest permits, and the first of the two others."
+  metrics: [permits_filed]
+  group_by: [metric_time__month]
+  order_by: [permits_filed, metric_time__month]
+  limit: 2
+  columns: [metric_time__month, permits_filed]
+  rows:
+    - [2025-12-01, 1]
+    - [2026-01-01, 2]

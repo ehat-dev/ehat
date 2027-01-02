@@ -1,8 +1,7 @@
 from __future__ import annotations
 
 import logging
-from pathlib import Path
-from typing import AbstractSet
+from typing import AbstractSet, Iterator
 
 import pytest
 from ehat_semantics.test_helpers.config_helpers import EhatTestConfiguration
@@ -15,12 +14,19 @@ from ehat_semantic_interfaces.implementations.semantic_manifest import PydanticS
 from ehat_semantic_interfaces.type_enums import AggregationType
 from tests_ehat.fixtures.manifest_fixtures import EhatEngineTestFixture
 from tests_ehat.fixtures.sql_clients.ddl_sql_client import SqlClientWithDDLMethods
+from tests_ehat.sf_civic.expected_results import SF_CIVIC_DIRECTORY
 from tests_ehat.source_schema_tools import create_tables_listed_in_table_snapshot_repository
 from tests_ehat.table_snapshot.table_snapshots import SqlTableSnapshotRepository
 
 logger = logging.getLogger(__name__)
 
-SF_CIVIC_DIRECTORY = Path(__file__).parent
+
+@pytest.fixture(autouse=True)
+def fail_if_an_optimizer_fails(caplog: pytest.LogCaptureFixture) -> Iterator[None]:
+    """If an optimizer raises an exception, the engine logs it and uses SQL with fewer optimizations instead."""
+    yield
+    if any("Got an exception" in record.getMessage() for record in caplog.get_records("call")):
+        pytest.fail("An optimizer failed")
 
 
 def _metrics_with_percentiles(manifest: PydanticSemanticManifest) -> AbstractSet[str]:

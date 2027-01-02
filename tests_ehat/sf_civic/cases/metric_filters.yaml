@@ -1,0 +1,26 @@
+# Filters in the definitions of metrics.
+
+- name: filter_inside_a_metric
+  metrics: [rainy_day_bike_ride_share, bike_rides]
+  columns: [rainy_day_bike_ride_share, bike_rides]
+  rows:
+    - [0.6, 5]
+
+- name: filter_on_another_metric
+  about: "Only crashes in places with at least two crashes."
+  metrics: [high_volume_geo_crashes]
+  columns: [high_volume_geo_crashes]
+  rows:
+    - [2]
+  metricflow_v2:
+    cause: converter
+    about: "Filters on metrics aren't converted."
+
+- name: metrics_with_different_filters
+  about: "One table read once, with a filter that applies to only one metric."
+  metrics: [traffic_crashes, fatal_or_severe_crashes]
+  group_by: [metric_time__month]
+  columns: [metric_time__month, traffic_crashes, fatal_or_severe_crashes]
+  rows:
+    - [2026-01-01, 2, 2]
+    - [2026-02-01, 3, 1]

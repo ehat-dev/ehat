@@ -1,0 +1,72 @@
+# Sums, counts, averages, medians and balances.
+
+- name: sum_and_count
+  about: "Two aggregations of one table, without grouping."
+  metrics: [traffic_crashes, traffic_injuries, traffic_fatalities]
+  columns: [traffic_crashes, traffic_injuries, traffic_fatalities]
+  rows:
+    - [5, 7, 1]
+
+- name: distinct_count
+  about: "Two offenses in one report count once."
+  metrics: [sfpd_incidents]
+  group_by: [geo__precinct__precinct_name]
+  columns: [geo__precinct__precinct_name, sfpd_incidents]
+  rows:
+    - ["Mission Station", 1]
+    - ["Northern Station", 1]
+
+- name: min_max_average
+  metrics: [min_fire_response_seconds, max_fire_response_seconds, avg_fire_response_seconds_direct]
+  group_by: [fire_dispatch__unit_type]
+  columns: [fire_dispatch__unit_type, min_fire_response_seconds, max_fire_response_seconds, avg_fire_response_seconds_direct]
+  rows:
+    - ["ENGINE", 120, 1000, 560]
+    - ["MEDIC", 60, 240, 160]
+
+- name: sum_of_a_condition
+  metrics: [cases_311_closed_bool, median_311_resolution_hours]
+  columns: [cases_311_closed_bool, median_311_resolution_hours]
+  rows:
+    - [3, 10]
+
+- name: median_and_percentiles
+  about: "A missing response time is ignored."
+  metrics: [median_fire_response_seconds, fire_response_seconds_p90]
+  columns: [median_fire_response_seconds, fire_response_seconds_p90]
+  rows:
+    - [180, 696]
+
+- name: discrete_percentile
+  about: "The result is one of the response times, and not a value between two of them."
+  metrics: [fire_response_seconds_p90_discrete]
+  columns: [fire_response_seconds_p90_discrete]
+  rows:
+    - [1000]
+
+- name: closing_balance
+  about: "Backlog on the last day of each month. Castro has no row that day in January."
+  metrics: [ending_open_311_backlog]
+  group_by: [metric_time__month]
+  columns: [metric_time__month, ending_open_311_backlog]
+  rows:
+    - [2026-01-01, 6]
+    - [2026-02-01, 12]
+
+- name: opening_balance_by_place
+  about: "Backlog on each place's own first day of the month. In February, Castro's is a day after Mission's."
+  metrics: [opening_open_311_backlog_by_geo]
+  group_by: [metric_time__month]
+  columns: [metric_time__month, opening_open_311_backlog_by_geo]
+  rows:
+    - [2026-01-01, 7]
+    - [2026-02-01, 13]
+
+- name: metrics_stored_by_week_and_month
+  about: "The tables behind these metrics have no daily rows. A week belongs to the month of its Monday."
+  metrics: [weekly_pulse_bike_rides, monthly_active_businesses]
+  group_by: [metric_time__month]
+  columns: [metric_time__month, weekly_pulse_bike_rides, monthly_active_businesses]
+  rows:
+    - [2026-01-01, 3, 30]
+    - [2026-02-01, 4, 43]

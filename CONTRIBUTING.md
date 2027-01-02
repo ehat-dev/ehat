@@ -39,12 +39,23 @@ with the result of handwritten SQL on the same [test data](tests_ehat/fixtures/s
 ### End-to-end tests
 
 [tests_ehat/sf_civic](tests_ehat/sf_civic/) tests ehat against a realistic project, the [SF Civic example](examples/sf_civic/README.md).
+The goal is that it covers every code path, so a pull request that changes what ehat returns, including errors and lists,
+needs a test here that fails without the change. Show that in the pull request.
 
-- `expected_results.yaml` lists queries and the rows they must return for the made-up rows in `tables/`. To add a case,
-  work out the rows yourself or with separate SQL. Don't copy them from ehat's output.
+- Each file in `cases/` has the queries for one topic and the rows they must return for the made-up rows in `tables/`.
+  Work out the rows yourself or with separate SQL. Don't copy them from ehat's output.
+- For errors and lists, add a Python test next to the others.
 - CI runs the queries on DuckDB, PostgreSQL, ClickHouse and Spark (for Databricks). If an engine can't compute a metric, ehat must refuse it.
+  A change for only one engine needs a case that runs on that engine.
 - Every metric and saved query must compile on all seven engines, apart from listed exceptions.
-- `metricflow_v2_differences.yaml` lists where MetricFlow v2 returns something else for the same query, and why.
+- If MetricFlow v2 returns something else for the same query, `metricflow_v2` in the case says what and why.
+- CI fails if more lines of ehat than before aren't run by these tests. If a query can't run a line, add the reason:
+  `# sf-civic: <reason>`. To check it yourself:
+
+  ```bash
+  git worktree add ../before origin/main
+  hatch run dev-env:python scripts/ci_tests/check_sf_civic_coverage.py ../before
+  ```
 
 After adding a case or changing a definition, update the files that come from them. This needs [uv](https://docs.astral.sh/uv/):
 
