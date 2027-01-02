@@ -10,7 +10,7 @@ from ehat_semantics.naming.linkable_spec_name import StructuredLinkableSpecName
 from ehat.compiler import EhatCompiler
 from ehat.compiler_models import ChangedDates, EhatQueryError
 from ehat.engine.ehat_engine import EhatEngine
-from ehat.protocols.sql_client import SqlEngine
+from ehat.protocols.sql_client import SqlClient, SqlEngine
 from ehat_semantic_interfaces.implementations.elements.dimension import PydanticDimension
 from ehat_semantic_interfaces.implementations.saved_query import PydanticSavedQuery, PydanticSavedQueryQueryParams
 from ehat_semantic_interfaces.implementations.semantic_manifest import PydanticSemanticManifest
@@ -177,6 +177,32 @@ def test_invalid_definition(
     )
     issues = EhatCompiler(manifest, SqlEngine.DUCKDB).validate().issues
     assert any(message in issue.message for issue in issues if issue.level == "ERROR"), issues
+
+
+_MEDIAN_MINUTES = {
+    "name": "median_response_minutes",
+    "type": "categorical",
+    "expr": "CAST(response_time_seconds / 60 AS DECIMAL(10, 0))",
+    "aggregation": {"per": "tenant", "agg": "median"},
+}
+
+
+def test_median_of_decimals(
+    ddl_sql_client: SqlClient, sf_civic_engine: EhatEngine, sf_civic_manifest: PydanticSemanticManifest
+) -> None:
+    """The calls in Central took 3 and 4 minutes. Without a cast, DuckDB returns 3 for a DECIMAL without decimals."""
+    manifest = _copy_with_dimension(sf_civic_manifest, "fire_ems_calls", _MEDIAN_MINUTES)
+    sql = EhatCompiler(manifest, SqlEngine.DUCKDB).compile((), ("tenant", "tenant__median_response_minutes")).sql
+    rows = {tenant: value for tenant, value in ddl_sql_client.query(sql).rows}
+    assert rows == {"tenant_south": 2, "tenant_central": 3.5, "tenant_nw": None}
+
+
+def test_percentiles_in_redshift(sf_civic_manifest: PydanticSemanticManifest) -> None:
+    """All percentiles in a SELECT have to be for the same values, so those of seconds and minutes are in two steps."""
+    manifest = _copy_with_dimension(sf_civic_manifest, "fire_ems_calls", _MEDIAN_MINUTES)
+    names = ("median_response_seconds", "p90_response_seconds", "median_response_minutes")
+    sql = EhatCompiler(manifest, SqlEngine.REDSHIFT).compile((), tuple(f"tenant__{name}" for name in names)).sql
+    assert sorted(select.count("PERCENTILE_CONT(") for select in sql.split("SELECT"))[-3:] == [0, 1, 2]
 
 
 @pytest.mark.parametrize("expr", ("EXISTS(permit__dbi_inspection_lines WHERE is_failed = 1)", "EXISTS(permit__"))
