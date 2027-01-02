@@ -333,7 +333,7 @@ class DefaultSqlPlanRenderer(SqlPlanRenderer):
         return SqlPlanRenderResult(sql=f"LIMIT {limit_value}", bind_parameter_set=SqlBindParameterSet())
 
     def _render_exists(self, join: SqlJoinDescription, where: Optional[SqlExpressionNode]) -> SqlPlanRenderResult:
-        """Render a semi-join as a correlated EXISTS on engines without native semi-join syntax."""
+        """Render a semi-join as a condition in the WHERE, for engines without native semi-join syntax."""
         source = self._render_from_section(join.right_source, join.right_source_alias)
         assert join.on_condition
         predicate = self.EXPR_RENDERER.render_sql_expr(join.on_condition)

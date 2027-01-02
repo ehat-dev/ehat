@@ -338,20 +338,20 @@ def test_render_limit(  # noqa: D103
     (
         pytest.param(
             PostgresSQLSqlPlanRenderer(),
-            "WHERE EXISTS (\n  SELECT 1\n  FROM demo.shops b\n  WHERE shop = 'north' OR ds = '2020-02-10'\n)",
+            "WHERE EXISTS (\n  SELECT 1\n  FROM demo.shops b\n  WHERE shop = 'north' OR ds = '2020-02-10' -- note\n)",
             id="postgres",
         ),
         # BigQuery refuses an `EXISTS` without an equality between a column of each table.
         pytest.param(
             BigQuerySqlPlanRenderer(),
-            "WHERE (\n  SELECT COUNTIF(shop = 'north' OR ds = '2020-02-10')\n  FROM demo.shops b\n) > 0",
+            "WHERE (\n  SELECT COUNTIF(\n    shop = 'north' OR ds = '2020-02-10' -- note\n  )\n  FROM demo.shops b\n) > 0",
             id="bigquery",
         ),
     ),
 )
 @pytest.mark.parametrize("has_other_filter", (False, True))
 def test_semi_join(renderer: SqlPlanRenderer, expected_where: str, has_other_filter: bool) -> None:
-    """Engines without a semi-join look for a match in the WHERE."""
+    """Engines without a semi-join look for a match in the WHERE. A comment in the filter doesn't hide what follows."""
     sql = renderer.render_sql_plan(
         SqlPlan(
             SqlSelectStatementNode.create(
@@ -368,7 +368,7 @@ def test_semi_join(renderer: SqlPlanRenderer, expected_where: str, has_other_fil
                         right_source=SqlTableNode.create(SqlTable(schema_name="demo", table_name="shops")),
                         right_source_alias="b",
                         join_type=SqlJoinType.SEMI,
-                        on_condition=SqlStringExpression.create("shop = 'north' OR ds = '2020-02-10'"),
+                        on_condition=SqlStringExpression.create("shop = 'north' OR ds = '2020-02-10' -- note"),
                     ),
                 ),
                 where=SqlStringExpression.create("ds > '2020-02-01' OR ds IS NULL") if has_other_filter else None,

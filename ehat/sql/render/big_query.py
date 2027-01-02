@@ -229,5 +229,9 @@ class BigQuerySqlPlanRenderer(DefaultSqlPlanRenderer):
         e.g. it refuses `EXISTS (SELECT 1 FROM shops WHERE shop = 'north' OR day = '2020-02-10')`, where `day` is a column of
         the outer query. It also refuses `(SELECT COUNT(*) FROM shops WHERE ...) > 0`, which it changes to an `EXISTS`.
         """
-        inner = ehat_indent(f"SELECT COUNTIF({condition})\n{from_section}", indent_prefix=SqlRenderingConstants.INDENT)
+        # The condition has its own lines, so that a comment at its end doesn't hide the parenthesis.
+        condition = ehat_indent(condition, indent_prefix=SqlRenderingConstants.INDENT)
+        inner = ehat_indent(
+            f"SELECT COUNTIF(\n{condition}\n)\n{from_section}", indent_prefix=SqlRenderingConstants.INDENT
+        )
         return f"(\n{inner}\n) > 0"

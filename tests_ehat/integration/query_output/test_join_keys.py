@@ -150,7 +150,8 @@ def test_join_is_changed(it_helpers: IntegrationTestHelpers, case: str, is_merge
         "key_in_calculation",
         "other_column_has_key_name",
     ):
-        # `GROUP BY listing_id` is the column in the SELECT here, so neither query is valid.
+        # `GROUP BY listing_id` is the column in the SELECT here, so neither query is valid. ehat doesn't write such queries
+        # for these engines, see `test_formula_with_group.py`.
         return
     expected, actual = (sorted(it_helpers.sql_client.query(x).rows, key=str) for x in (render(SqlPlan(node)).sql, sql))
     if not expected or actual != expected:
