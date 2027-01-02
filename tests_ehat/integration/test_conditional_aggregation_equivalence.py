@@ -193,10 +193,12 @@ def test_totals_over_no_rows(
     create_source_tables: bool,
     sql_optimization_level: SqlOptimizationLevel,
 ) -> None:
-    """A total over no rows is NULL, except for a count or a metric that fills NULLs."""
+    """A total over no rows is NULL, except for a distinct count or a metric that fills NULLs."""
     expected_totals = {
         "booking_value": None,
         "instant_booking_value": None,
+        # ehat counts rows with a SUM.
+        "referred_bookings": None,
         "average_booking_value": None,
         "max_booking_value": None,
         "bookings_fill_nulls_with_0_without_time_spine": 0,
