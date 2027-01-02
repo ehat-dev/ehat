@@ -263,6 +263,9 @@ def test_lists(sf_civic_engine: EhatEngine, sf_civic_manifest: PydanticSemanticM
     assert {"geo", "tenant"} <= {entity.name for entity in sf_civic_engine.entities_for_metrics(metric_names)}
     group_bys = sf_civic_engine.list_group_bys(metric_names)
     assert dimension_names < {item.default_search_and_sort_attribute for item in group_bys}
+    assert "intersection__intersection_name" in {
+        item.default_search_and_sort_attribute for item in sf_civic_engine.list_group_bys()
+    }
 
 
 @pytest.mark.parametrize("metric_names", (None, ["traffic_crashes", "permits_filed"]))

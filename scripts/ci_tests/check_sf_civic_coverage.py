@@ -36,14 +36,22 @@ def _get_lines_not_run(directory: Path, config_file: Path) -> Optional[Mapping[s
         coverage_command = (sys.executable, "-m", "coverage")
         environment = {**os.environ, "PYTHONPATH": str(directory)}
         test_command = ("-m", "pytest", "-q", "tests_ehat/sf_civic", f"--deselect={_LEFT_OUT_TEST}")
-        for command in (
+        result = subprocess.run(
             (*coverage_command, "run", data_option, f"--rcfile={config_file}", *test_command),
+            cwd=directory,
+            env=environment,
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode != 0:
+            print(f"In {directory}:\n{result.stdout}\n{result.stderr}")
+            return None
+        subprocess.run(
             (*coverage_command, "json", "-q", data_option, f"--rcfile={config_file}", "-o", str(report_path)),
-        ):
-            result = subprocess.run(command, cwd=directory, env=environment, capture_output=True, text=True)
-            if result.returncode != 0:
-                print(f"In {directory}:\n{result.stdout}\n{result.stderr}")
-                return None
+            cwd=directory,
+            env=environment,
+            check=True,
+        )
         report = json.loads(report_path.read_text())
     return {file_name: file["missing_lines"] for file_name, file in report["files"].items()}
 

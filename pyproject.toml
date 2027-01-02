@@ -175,6 +175,7 @@ omit = [
     "ehat_semantic_interfaces/test_utils.py",
     # Which lines run depends on how long something takes.
     "ehat_semantics/toolkit/performance_helpers.py",
+    "ehat_semantics/toolkit/time_helpers.py",
 ]
 
 [tool.coverage.report]
