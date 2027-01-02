@@ -14,15 +14,15 @@ FROM (
       average_booking_value * bookings / NULLIF(booking_value, 0) AS instant_lux_booking_value_rate
     FROM (
       SELECT
-        MAX(subq_10.average_booking_value) AS average_booking_value
-        , MAX(subq_19.bookings) AS bookings
-        , MAX(subq_25.booking_value) AS booking_value
+        CASE WHEN COUNT(*) > 0 THEN MAX(subq_10.average_booking_value) END AS average_booking_value
+        , CASE WHEN COUNT(*) > 0 THEN MAX(subq_19.bookings) END AS bookings
+        , CASE WHEN COUNT(*) > 0 THEN MAX(subq_25.booking_value) END AS booking_value
       FROM (
         SELECT
           subq_9.__average_booking_value AS average_booking_value
         FROM (
           SELECT
-            AVG(subq_8.__average_booking_value) AS __average_booking_value
+            CASE WHEN COUNT(*) > 0 THEN AVG(subq_8.__average_booking_value) END AS __average_booking_value
           FROM (
             SELECT
               subq_7.__average_booking_value
@@ -509,7 +509,7 @@ FROM (
           subq_18.__bookings AS bookings
         FROM (
           SELECT
-            SUM(subq_17.__bookings) AS __bookings
+            CASE WHEN COUNT(*) > 0 THEN SUM(subq_17.__bookings) END AS __bookings
           FROM (
             SELECT
               subq_16.__bookings
@@ -996,7 +996,7 @@ FROM (
           subq_24.__booking_value AS booking_value
         FROM (
           SELECT
-            SUM(subq_23.__booking_value) AS __booking_value
+            CASE WHEN COUNT(*) > 0 THEN SUM(subq_23.__booking_value) END AS __booking_value
           FROM (
             SELECT
               subq_22.__booking_value

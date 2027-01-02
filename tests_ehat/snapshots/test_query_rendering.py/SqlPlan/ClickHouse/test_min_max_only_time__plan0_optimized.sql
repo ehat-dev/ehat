@@ -5,8 +5,8 @@ docstring:
 sql_engine: ClickHouse
 ---
 SELECT
-  MIN(booking__paid_at__day) AS booking__paid_at__day__min
-  , MAX(booking__paid_at__day) AS booking__paid_at__day__max
+  CASE WHEN COUNT(*) > 0 THEN MIN(booking__paid_at__day) END AS booking__paid_at__day__min
+  , CASE WHEN COUNT(*) > 0 THEN MAX(booking__paid_at__day) END AS booking__paid_at__day__max
 FROM (
   SELECT
     toStartOfDay(paid_at) AS booking__paid_at__day

@@ -13,7 +13,7 @@ FROM (
     subq_19.__listings AS listings
   FROM (
     SELECT
-      SUM(subq_18.__listings) AS __listings
+      CASE WHEN COUNT(*) > 0 THEN SUM(subq_18.__listings) END AS __listings
     FROM (
       SELECT
         subq_17.__listings

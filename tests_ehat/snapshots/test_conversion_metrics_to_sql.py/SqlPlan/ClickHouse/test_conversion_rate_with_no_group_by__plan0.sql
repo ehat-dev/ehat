@@ -11,11 +11,11 @@ FROM (
     CAST(subq_16.__buys AS Nullable(Float64)) / CAST(NULLIF(subq_16.__visits, 0) AS Nullable(Float64)) AS visit_buy_conversion_rate_7days
   FROM (
     SELECT
-      MAX(subq_4.__visits) AS __visits
-      , MAX(subq_15.__buys) AS __buys
+      CASE WHEN COUNT(*) > 0 THEN MAX(subq_4.__visits) END AS __visits
+      , CASE WHEN COUNT(*) > 0 THEN MAX(subq_15.__buys) END AS __buys
     FROM (
       SELECT
-        SUM(subq_3.__visits) AS __visits
+        CASE WHEN COUNT(*) > 0 THEN SUM(subq_3.__visits) END AS __visits
       FROM (
         SELECT
           subq_2.__visits
@@ -105,7 +105,7 @@ FROM (
     ) subq_4
     CROSS JOIN (
       SELECT
-        SUM(subq_14.__buys) AS __buys
+        CASE WHEN COUNT(*) > 0 THEN SUM(subq_14.__buys) END AS __buys
       FROM (
         SELECT
           subq_13.__buys

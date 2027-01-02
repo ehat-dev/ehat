@@ -5,6 +5,6 @@ docstring:
 sql_engine: ClickHouse
 ---
 SELECT
-  SUM(revenue) AS trailing_2_months_revenue
+  CASE WHEN COUNT(*) > 0 THEN SUM(revenue) END AS trailing_2_months_revenue
 FROM ***************************.fct_revenue
 SETTINGS join_use_nulls = 1

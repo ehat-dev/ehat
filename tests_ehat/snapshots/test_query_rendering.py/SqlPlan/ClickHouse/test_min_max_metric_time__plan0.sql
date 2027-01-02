@@ -9,8 +9,8 @@ SELECT
   , subq_4.metric_time__day__max
 FROM (
   SELECT
-    MIN(subq_3.metric_time__day) AS metric_time__day__min
-    , MAX(subq_3.metric_time__day) AS metric_time__day__max
+    CASE WHEN COUNT(*) > 0 THEN MIN(subq_3.metric_time__day) END AS metric_time__day__min
+    , CASE WHEN COUNT(*) > 0 THEN MAX(subq_3.metric_time__day) END AS metric_time__day__max
   FROM (
     SELECT
       subq_2.metric_time__day

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import datetime
 import logging
+import re
 import time
 from typing import Optional
 
@@ -36,8 +37,14 @@ class SqlAlchemyDDLSqlClient(SqlAlchemyBasedSqlClient):
 
         # Build CREATE TABLE statement
         column_defs = []
-        for col_desc in df.column_descriptions:
+        for column_index, col_desc in enumerate(df.column_descriptions):
             sql_type = self._get_sql_type(col_desc)
+            if self.sql_engine_type is SqlEngine.CLICKHOUSE:
+                # Only allow NULL in columns that have one, as in most real tables. Functions such as `SUM` act
+                # differently for the other columns.
+                sql_type = re.sub(r"^Nullable\((.*)\)$", r"\1", sql_type)
+                if any(row[column_index] is None for row in df.rows):
+                    sql_type = f"Nullable({sql_type})"
             column_defs.append(f"{col_desc.column_name} {sql_type}")
 
         create_stmt = f"CREATE TABLE IF NOT EXISTS {sql_table.sql} ({', '.join(column_defs)})"

@@ -137,11 +137,16 @@ class DefaultSqlPlanRenderer(SqlPlanRenderer):
             ),
         )
 
+    def _get_select_expr_renderer(self, node: SqlSelectStatementNode) -> SqlExpressionRenderer:
+        """The renderer for the select columns of the given node. Override for engines where it depends on the node."""
+        return self.EXPR_RENDERER
+
     def _render_select_columns_section(
         self,
         select_columns: Sequence[SqlSelectColumn],
         num_parents: int,
         distinct: bool,
+        expr_renderer: SqlExpressionRenderer,
     ) -> SqlPlanRenderResult:
         """Convert the select columns into a "SELECT" section.
 
@@ -157,13 +162,11 @@ class DefaultSqlPlanRenderer(SqlPlanRenderer):
         select_section_lines = ["SELECT DISTINCT" if distinct else "SELECT"]
         first_column = True
         for select_column in select_columns:
-            expr_rendered = self.EXPR_RENDERER.render_sql_expr(select_column.expr)
+            expr_rendered = expr_renderer.render_sql_expr(select_column.expr)
             # Merge all execution parameters together. Similar pattern follows below.
             params = params.merge(expr_rendered.bind_parameter_set)
 
-            column_select_str = (
-                f"{expr_rendered.sql} AS {self.EXPR_RENDERER.render_column_name(select_column.column_alias)}"
-            )
+            column_select_str = f"{expr_rendered.sql} AS {expr_renderer.render_column_name(select_column.column_alias)}"
 
             # For cases where the alias is the same as column like "src.foo AS foo", just render it as "src.foo"
             column_reference_expression = select_column.expr.as_column_reference_expression
@@ -357,7 +360,9 @@ class DefaultSqlPlanRenderer(SqlPlanRenderer):
         render_results = [
             self._render_description_section(node.description),
             self._render_cte_sections(node.cte_sources),
-            self._render_select_columns_section(node.select_columns, 1 + len(node.join_descs), node.distinct),
+            self._render_select_columns_section(
+                node.select_columns, 1 + len(node.join_descs), node.distinct, self._get_select_expr_renderer(node)
+            ),
             self._render_from_section(node.from_source, node.from_source_alias),
             self._render_joins_section(joins),
             where,

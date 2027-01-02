@@ -215,9 +215,8 @@ class SqlAlchemyUrlBuilder:
         """Build ClickHouse URL.
 
         ClickHouse has no schemas: the connect-time database is the stable one from EHAT_SQL_ENGINE_URL, and the
-        per-test "schema" is a separate database created during setup. `data_type_default_nullable=1` makes test
-        table columns nullable (it does not affect explicit CASTs). `join_use_nulls` is deliberately not set here:
-        compiled SQL must carry it, and tests should fail if the renderer stops emitting it.
+        per-test "schema" is a separate database created during setup. `join_use_nulls` is deliberately not
+        set here: compiled SQL must carry it, and tests should fail if the renderer stops emitting it.
         """
         return SqlAlchemyURL.create(
             drivername="clickhousedb",
@@ -226,7 +225,4 @@ class SqlAlchemyUrlBuilder:
             host=connection_params.hostname,
             port=connection_params.port or 8123,
             database=connection_params.database,
-            query={
-                "data_type_default_nullable": "1",
-            },
         )

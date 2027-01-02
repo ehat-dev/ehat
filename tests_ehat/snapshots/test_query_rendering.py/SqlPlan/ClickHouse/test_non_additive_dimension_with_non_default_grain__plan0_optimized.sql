@@ -5,7 +5,7 @@ docstring:
 sql_engine: ClickHouse
 ---
 SELECT
-  SUM(__total_account_balance_first_day_of_month) AS total_account_balance_first_day_of_month
+  CASE WHEN COUNT(*) > 0 THEN SUM(__total_account_balance_first_day_of_month) END AS total_account_balance_first_day_of_month
 FROM (
   SELECT
     toStartOfMonth(ds_month) AS ds_month__month
