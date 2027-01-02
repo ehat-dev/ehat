@@ -1,0 +1,263 @@
+version: 2
+models:
+- name: dim_bart_stations
+  description: 50 BART stations with San Francisco neighborhood, district and geography where the station is in
+    the city. Public reference data shared by both BART facts. It is BART's current schedule feed without dates, so an
+    as-of replay shows today's stations.
+  columns:
+  - name: station_code
+    description: Four-letter station code.
+    data_tests: &key
+    - unique
+    - not_null
+  - name: station_name
+    description: Station name.
+    data_tests: &not_null
+    - not_null
+  - name: latitude
+    description: WGS84 latitude of the station.
+    data_tests: *not_null
+  - name: longitude
+    description: WGS84 longitude of the station.
+    data_tests: *not_null
+  - name: county
+    description: County of the station, from the authored seed.
+    data_tests: *not_null
+  - name: is_sf_station
+    description: 1 for the eight stations inside San Francisco.
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - 0
+          - 1
+          quote: false
+  - name: is_downtown_station
+    description: 1 for the four downtown Market Street stations (EMBR, MONT, POWL, CIVC).
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - 0
+          - 1
+          quote: false
+  - name: is_sfo_airport
+    description: 1 for the San Francisco International Airport station, which lies outside the city.
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - 0
+          - 1
+          quote: false
+  - name: flow_area
+    description: Analysis neighborhood for San Francisco stations, otherwise 'Outside San Francisco'.
+    data_tests: *not_null
+  - name: geo_id
+    description: Geography key; the citywide_unknown row outside San Francisco.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_geo_hierarchy')
+          field: geo_id
+  - name: station_neighborhood
+    description: SF Analysis Neighborhood; NULL outside San Francisco.
+  - name: station_supervisor_district
+    description: Supervisor district; NULL outside San Francisco.
+  - name: primary_tenant_id
+    description: Regional tenant of the station's district; tenant_sf_citywide outside San Francisco.
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values: &tenants
+          - tenant_sf_north_west
+          - tenant_sf_central
+          - tenant_sf_south
+          - tenant_sf_citywide
+- name: fct_bart_od_hourly
+  description: 'Trips between station pairs by exit hour. Holds only selected San Francisco pairs: use it for flows
+    between stations and neighborhoods, never for total BART or station ridership (use fct_bart_station_hourly).
+    dev and recent keep downtown <-> outer-SF pairs, medium all pairs among the 8 SF stations, full adds SFO airport
+    and 12th Street Oakland. The hour is the exit hour: a trip is dated and counted when it ended, at both of its
+    stations. 2025-01-01 00:00-02:59 is missing from the publisher files. Hourly totals differ from BART''s published daily exits: 3.0% above in 2024 (1.9% at the 8 SF stations) and 2.0% below in March 2025 (4.5% at the 8 SF stations). The data is not adjusted. medium and full include trips that enter and exit at one San Francisco station (see fct_bart_station_hourly for how their share changed). BART labels its newest months provisional and replaces them later, so their totals can change on a refetch.'
+  columns:
+  - name: od_hour_id
+    description: 'Primary key: exit date and hour, origin, destination.'
+    data_tests: *key
+  - &exit_date
+    name: exit_date
+    description: Calendar date (San Francisco local) on which the trip ended. Transit-day hours 24-26 are moved
+      to the next calendar day.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_time_spine')
+          field: date_day
+  - &exit_hour
+    name: exit_hour
+    description: Local hour of day (0-23) in which the trip ended. On the autumn DST day, hour 1 is ambiguous.
+    data_tests: *not_null
+  - &exit_hour_ts
+    name: exit_hour_ts
+    description: UTC instant at which the local exit hour starts, for hourly grain. On the autumn DST day the publisher has one 01:00 hour; it is placed at the second (PST) one.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_time_spine_hourly')
+          field: date_hour
+  - &service_date
+    name: service_date
+    description: 'BART service day: the previous date for exit hours 0-2, otherwise exit_date.'
+    data_tests: *not_null
+  - &day_type
+    name: day_type
+    description: weekday, saturday or sunday of the service date. Holidays count as weekdays.
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - weekday
+          - saturday
+          - sunday
+  - &time_period
+    name: time_period
+    description: am_peak (Mon-Fri exit hours 7-9), pm_peak (Mon-Fri exit hours 16-18), otherwise off_peak.
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - am_peak
+          - pm_peak
+          - off_peak
+  - name: origin_station
+    description: Station where the trip started.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_bart_stations')
+          field: station_code
+  - name: destination_station
+    description: Station where the trip ended.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_bart_stations')
+          field: station_code
+  - name: sf_flow
+    description: within_sf, sf_to_outside, outside_to_sf, or same_station (entered and left at one station).
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - within_sf
+          - sf_to_outside
+          - outside_to_sf
+          - same_station
+  - name: downtown_direction
+    description: downtown_inbound, downtown_outbound, or other (including downtown to downtown).
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - downtown_inbound
+          - downtown_outbound
+          - other
+  - name: is_sfo_airport_trip
+    description: 1 when either end is the SFO airport station.
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - 0
+          - 1
+          quote: false
+  - name: geo_id
+    description: Geography of the origin station, or of the destination when the origin is outside San Francisco.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_geo_hierarchy')
+          field: geo_id
+  - name: tenant_id
+    description: Tenant of the same station as geo_id. A regional tenant therefore sees the trips that start at its stations and those that arrive there from outside San Francisco, but not arrivals from another
+      San Francisco tenant.
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values: *tenants
+    - relationships:
+        arguments:
+          to: ref('dim_tenants')
+          field: tenant_id
+  - name: trip_count
+    description: Trips in the pair and hour.
+    data_tests: *not_null
+- name: fct_bart_station_hourly
+  description: 'Entries and exits per station and exit hour, summed over every origin and destination in the publisher''s files. Use it for
+    station, downtown or system ridership; it cannot say where trips went. dev and recent hold the 8 SF stations
+    only, other presets all 50. Entries plus exits counts each trip twice. The hour is the exit hour: a trip is
+    dated and counted when it ended, at both of its stations. 2025-01-01 00:00-02:59 is missing from the publisher
+    files. Hourly totals differ from BART''s published daily exits: 3.0% above in 2024 (1.9% at the 8 SF stations) and 2.0% below in March 2025 (4.5% at the 8 SF stations). The data is not adjusted. Trips that enter and exit at one station are included. Their share of system trips was 1.1-1.3% in 2024, 0.6-0.7% in January-July 2025, then rose to about 3% in August 2026 (2.7% at the 8 SF stations); BART gives no reason, so part of any growth measured across these dates is that change. BART labels its newest months provisional and replaces them later (September to November 2026 when checked in December 2026), so totals for those months can change on a refetch.'
+  columns:
+  - name: station_hour_id
+    description: 'Primary key: exit date and hour, station.'
+    data_tests: *key
+  - *exit_date
+  - *exit_hour
+  - *exit_hour_ts
+  - *service_date
+  - *day_type
+  - *time_period
+  - name: station_code
+    description: Station.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_bart_stations')
+          field: station_code
+  - name: geo_id
+    description: Geography of the station; the citywide_unknown row outside San Francisco.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_geo_hierarchy')
+          field: geo_id
+  - name: tenant_id
+    description: Tenant of the station's district; tenant_sf_citywide outside San Francisco, so regional tenants
+      see only stations in their own districts.
+    data_tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values: *tenants
+    - relationships:
+        arguments:
+          to: ref('dim_tenants')
+          field: tenant_id
+  - name: entries
+    description: Trips that started here, counted in the hour they ended elsewhere.
+    data_tests: *not_null
+  - name: exits
+    description: Trips that ended here.
+    data_tests: *not_null
+  - name: net_exits
+    description: exits minus entries.
+    data_tests: *not_null

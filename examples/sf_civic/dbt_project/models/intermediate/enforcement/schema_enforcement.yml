@@ -1,0 +1,421 @@
+version: 2
+models:
+- name: int_building_inspections
+  description: Inspection lines with geography and tenant.
+  columns:
+  - name: inspection_id
+    description: 'Row id: hash of the raw values plus a sequence number for identical rows.'
+  - name: reference_number
+    description: Permit or complaint number the inspection was booked against; blank for address rows.
+  - name: reference_number_type
+    description: permit, complaint or address.
+  - name: parcel_number
+    description: Assessor block and lot. Location data.
+  - name: eas_base_id
+    description: Enterprise Addressing System base address id.
+  - name: inspection_code
+    description: DBI inspection code.
+  - name: inspection_description
+    description: Label of the inspection code.
+  - name: result
+    description: PASSED or FAILED; recorded only on permit inspections, and blank on some of those.
+  - name: am_pm
+    description: Scheduled half of day.
+  - name: scheduled_date
+    description: Date first scheduled.
+  - name: rescheduled_date
+    description: Date rescheduled to.
+  - name: appointment_date
+    description: Appointment date, the event date; may be a scheduled line rather than a completed visit.
+  - name: request_date
+    description: Requested date.
+  - name: request_taken_date
+    description: Date the request was recorded.
+  - name: zip_code
+    description: ZIP code.
+  - name: latitude
+    description: WGS84 latitude. Location data.
+  - name: longitude
+    description: WGS84 longitude. Location data.
+  - name: weather_date
+    description: Event date when a weather row exists for it, else null.
+  - name: permit_number
+    description: Building permit number; repeats in the permit source.
+  - name: complaint_number
+    description: DBI complaint number.
+  - name: permit_record_id
+    description: The one permit record of the same tenant with this permit number whose parcel does not contradict the line's. Null when the permit is not loaded, or when several records fit or none does.
+  - name: linked_complaint_number
+    description: complaint_number when that complaint is loaded and in the same tenant, else null.
+  - name: is_site_visit
+    description: 1 for a scheduled site visit; 0 for the administrative codes 500 (batch auto close) and 800/802 (audit rows).
+  - name: is_passed
+    description: 1 when result is PASSED.
+  - name: is_failed
+    description: 1 when result is FAILED.
+  - name: block_cnn
+    description: Street block (CNN) of the city address at the row's coordinates; the block with the nearest midpoint when no address is there.
+  - name: block_source
+    description: 'How block_cnn was found: address, or nearest (block with the nearest midpoint, often a block around the corner). Null without a block.'
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - address
+          - nearest
+  - name: neighborhood_id
+    description: Neighborhood key.
+  - name: precinct_id
+    description: Police precinct key.
+  - name: supervisor_district_num
+    description: Supervisor district.
+  - name: geo_id
+    description: Key into dim_geo_hierarchy.
+  - name: tenant_id
+    description: Regional tenant used for row-level security.
+- name: int_dbi_complaints
+  description: Complaints with geography, durations and violation item counts.
+  columns:
+  - name: complaint_number
+    description: DBI complaint number.
+    data_tests:
+    - unique
+    - not_null
+  - name: date_filed
+    description: Complaint filing date.
+  - name: first_notice_date
+    description: First notice of violation date; often blank even when violation items exist.
+  - name: second_notice_date
+    description: Second notice date.
+  - name: final_warning_date
+    description: Final warning letter date.
+  - name: city_attorney_referral_date
+    description: City Attorney referral date.
+  - name: director_hearing_date
+    description: Director's hearing date.
+  - name: last_inspection_date
+    description: Most recent inspection date.
+  - name: abated_date
+    description: Abatement date.
+  - name: closed_date
+    description: Closing date.
+  - name: parcel_number
+    description: Assessor block and lot. Location data.
+  - name: complaint_status
+    description: Publisher status when the data was downloaded (Active or Not Active). Null in a build with sf_civic_as_of, because the source does not say when it changed.
+  - name: notice_type
+    description: Notice type. Null in a build with sf_civic_as_of, because the source does not say when it changed.
+  - name: receiving_division
+    description: DBI division that received the complaint.
+  - name: assigned_division
+    description: DBI division assigned.
+  - name: zip_code
+    description: ZIP code.
+  - name: latitude
+    description: WGS84 latitude. Location data.
+  - name: longitude
+    description: WGS84 longitude. Location data.
+  - name: violation_item_count
+    description: Violation line items on the complaint. With sf_civic_as_of, only items whose complaint has a first notice dated by that day are counted.
+  - name: weather_date
+    description: Event date when a weather row exists for it, else null.
+  - name: end_date
+    description: Abatement date, or the closing date where there is no abatement date.
+  - name: is_open
+    description: 1 when the complaint had no abatement or closing date when the data was downloaded. The publisher status says Active on a few complaints that have an end date.
+  - name: has_violation_notice
+    description: 1 when the complaint has violation line items.
+  - name: days_to_end
+    description: Days from filing to end date. Null while open and when the end precedes filing, so averages and medians leave open complaints out.
+  - name: has_90d_followup
+    description: 1 when the complaint was filed at least 90 days before the data was downloaded, open or not; 0 when its end date precedes filing.
+  - name: is_ended_within_90d
+    description: 1 when has_90d_followup is 1 and the complaint was abated or closed within 90 days of filing.
+  - name: days_notice_to_abatement
+    description: Days from first notice to abatement. Null unless both dates exist in that order, so violations not yet abated are left out.
+  - name: block_cnn
+    description: Street block (CNN) of the city address at the row's coordinates; the block with the nearest midpoint when no address is there.
+  - name: block_source
+    description: 'How block_cnn was found: address, or nearest (block with the nearest midpoint, often a block around the corner). Null without a block.'
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - address
+          - nearest
+  - name: neighborhood_id
+    description: Neighborhood key.
+  - name: precinct_id
+    description: Police precinct key.
+  - name: supervisor_district_num
+    description: Supervisor district.
+  - name: geo_id
+    description: Key into dim_geo_hierarchy.
+  - name: tenant_id
+    description: Regional tenant used for row-level security.
+- name: int_dbi_violations
+  description: 'Violation items with their complaint geography. Items carry no date of their own: with sf_civic_as_of only items whose complaint has a first notice dated by that day are kept, so items under an undated notice are missing.'
+  columns:
+  - name: violation_id
+    description: 'Row id: hash of the raw values plus a sequence number for identical rows.'
+  - name: complaint_number
+    description: DBI complaint number.
+  - name: item_sequence_number
+    description: Publisher item number; often blank and not unique.
+  - name: complaint_filed_date
+    description: The parent complaint's filing date (not the notice date).
+  - name: notice_date
+    description: The parent complaint's first notice date; may be blank.
+  - name: violation_status
+    description: Item status. Null in a build with sf_civic_as_of, because the source does not say when it changed.
+  - name: receiving_division
+    description: DBI division that received the complaint.
+  - name: assigned_division
+    description: DBI division assigned.
+  - name: notice_category
+    description: Violation category.
+  - name: is_work_without_permit
+    description: 1 when flagged work without permit.
+  - name: is_work_beyond_permit
+    description: 1 when flagged work beyond permit.
+  - name: is_expired_permit
+    description: 1 when flagged expired permit.
+  - name: is_cancelled_permit
+    description: 1 when flagged cancelled permit.
+  - name: is_unsafe_building
+    description: 1 when flagged unsafe building.
+  - name: parcel_number
+    description: Assessor block and lot. Location data.
+  - name: block_cnn
+    description: Street block (CNN) of the parent complaint.
+  - name: neighborhood_id
+    description: Neighborhood key.
+  - name: precinct_id
+    description: Police precinct key.
+  - name: supervisor_district_num
+    description: Supervisor district.
+  - name: geo_id
+    description: Key into dim_geo_hierarchy.
+  - name: tenant_id
+    description: Regional tenant used for row-level security.
+- name: int_health_inspections
+  description: Health inspections with neighborhood and district geography.
+  columns:
+  - name: health_inspection_id
+    description: 'Row id: hash of the raw values plus a sequence number for identical rows.'
+  - name: inspection_date
+    description: Inspection date.
+  - name: health_district
+    description: Health department zone, normally 1-5 (some rows say 'No District'); not a supervisor district. Blank unless the permit type names a fixed place.
+  - name: health_subdistrict
+    description: Health department sub-zone. Blank unless the permit type names a fixed place.
+  - name: facility_type
+    description: Facility permit type when it names a fixed place, such as a restaurant or school cafeteria. All other types share the label 'Other or unknown premises' and carry no location.
+  - name: inspection_type
+    description: Inspection type. Older downloads leave it blank from 2025-07-01.
+  - name: inspection_frequency_type
+    description: Publisher frequency class.
+  - name: outcome
+    description: Pass, Conditional Pass, Closure or blank.
+  - name: violation_count
+    description: Violations recorded, never 0 in the source; a blank is read as none recorded, which the publisher does not confirm.
+  - name: weather_date
+    description: Event date when a weather row exists for it, else null.
+  - name: total_time
+    description: Reported time on site; negative values removed.
+  - name: publisher_period
+    description: before_2025_07_01 or from_2025_07_01; volume and blank outcomes change at this break.
+  - name: has_outcome
+    description: 1 when an outcome is recorded.
+  - name: is_closure
+    description: 1 for Closure.
+  - name: is_conditional_pass
+    description: 1 for Conditional Pass.
+  - name: has_violations
+    description: 1 when a violation count is recorded.
+  - name: block_cnn
+    description: 'Always null: the source location is dropped at ingest.'
+  - name: neighborhood_id
+    description: Neighborhood key.
+  - name: precinct_id
+    description: Police precinct key.
+  - name: supervisor_district_num
+    description: Supervisor district.
+  - name: geo_id
+    description: Key into dim_geo_hierarchy.
+  - name: tenant_id
+    description: Regional tenant used for row-level security.
+- name: int_parking_citations
+  description: Sampled citations with geography. Only citations whose number has certain second-to-last characters are loaded (1 in 10 on dev and recent, 3 in 10 on medium, 5 in 10 on full and full_through_2026; a custom window follows the preset it was fetched with), so counts and fines are sample totals, not city totals.
+  columns:
+  - name: citation_id
+    description: 'Row id: hash of the raw values plus a sequence number for identical rows.'
+  - name: issued_ts
+    description: Issue time in UTC. Use issued_date and issued_local_hour for San Francisco time.
+  - name: issued_date
+    description: Local issue date.
+  - name: issued_local_hour
+    description: Local hour of day, 0-23.
+  - name: violation_code
+    description: Violation code; codes changed during 2024.
+  - name: violation_desc
+    description: Violation short description; stable across the code change.
+  - name: cited_block_side
+    description: Hundred block and street side that was cited, for example '2400 block of SAN BRUNO AVE, even side'. Null for lots, corners and other texts without a house number, which is dropped at download.
+  - name: plate_state
+    description: Plate state; the plate is never downloaded.
+  - name: fine_amount_usd
+    description: Fine set at issue, not money collected.
+  - name: latitude
+    description: WGS84 latitude rounded to a 0.0005 degree grid (about 50 m) at download. Location data.
+  - name: longitude
+    description: WGS84 longitude rounded to a 0.0005 degree grid (about 50 m) at download. Location data.
+  - name: weather_date
+    description: Event date when a weather row exists for it, else null.
+  - name: is_out_of_state
+    description: 1 when the plate state is recorded and is not CA; foreign and unrecognized codes count as out of state.
+  - name: has_plate_state
+    description: 1 when a plate state is recorded.
+  - name: is_street_cleaning
+    description: 1 for violation STR CLEAN.
+  - name: is_fined
+    description: 1 when the fine is above zero.
+  - name: block_cnn
+    description: Street block (CNN) whose address range holds the cited street number; the block with the nearest midpoint when none does.
+  - name: block_source
+    description: 'How block_cnn was found: address, or nearest (block with the nearest midpoint, often a block around the corner). Null without a block.'
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - address
+          - nearest
+  - name: neighborhood_id
+    description: Neighborhood key.
+  - name: precinct_id
+    description: Police precinct key.
+  - name: supervisor_district_num
+    description: Supervisor district.
+  - name: geo_id
+    description: Key into dim_geo_hierarchy.
+  - name: tenant_id
+    description: Regional tenant used for row-level security.
+- name: int_permit_inspection_funnel
+  description: 'One row per permit number and tenant filed in the window: first inspection and same-parcel follow-ups.'
+  columns:
+  - name: permit_tenant_id
+    description: permit_number and tenant_id, the row key.
+    data_tests:
+    - unique
+    - not_null
+  - name: permit_number
+    description: Building permit number; repeats in the permit source, and here when its parcels lie in two tenants.
+    data_tests:
+    - not_null
+  - name: permit_record_id
+    description: The permit record when the number has exactly one in this tenant, else null.
+  - name: filed_date
+    description: Permit filing date.
+  - name: permit_type_desc
+    description: Permit type.
+  - name: parcel_number
+    description: Assessor block and lot when every record of this permit in its tenant names the same parcel. Otherwise null.
+  - name: parcel_count
+    description: Distinct known parcels on the permit. Complaint checks use every known parcel.
+  - name: scheduled_visit_count
+    description: Visits in the same tenant scheduled on or after filing inside the loaded window, whether or not a result was recorded.
+  - name: first_inspection_date
+    description: First visit with a PASSED or FAILED result on or after filing inside the loaded window.
+  - name: inspection_count
+    description: Visits in the same tenant with a PASSED or FAILED result on or after filing inside the loaded window.
+  - name: is_inspected
+    description: 1 when inspection_count, which covers the same tenant only, is above zero by the end of the loaded window.
+  - name: days_to_first_inspection
+    description: Days from filing to the first visit with a result.
+  - name: has_same_parcel_complaint_365d
+    description: 1 when the loaded complaints include one on one of the permit's parcels and in the same tenant filed within 365 days after the permit. Complete only when has_full_365d_followup is 1; not necessarily about this permit.
+  - name: has_same_parcel_notice_365d
+    description: 1 when a complaint on one of the permit's parcels and in the same tenant, filed in that year, had a first notice dated within 365 days after the permit. Complete only when has_full_365d_followup is 1.
+  - name: has_full_365d_followup
+    description: 1 when at least one parcel is known and the loaded window extends 365 days past filing.
+  - name: block_cnn
+    description: Street block (CNN) of the permit, from int_building_permits.
+  - name: neighborhood_id
+    description: Neighborhood key.
+  - name: precinct_id
+    description: Police precinct key.
+  - name: supervisor_district_num
+    description: Supervisor district.
+  - name: geo_id
+    description: Key into dim_geo_hierarchy.
+  - name: tenant_id
+    description: Regional tenant used for row-level security.
+- name: int_speed_camera_daily
+  description: Camera site-days with geography and derived counts.
+  columns:
+  - name: enforcement_date
+    description: Calendar day.
+  - name: site_id
+    description: Camera direction id.
+  - name: camera_location
+    description: Direction and hundred block. Location data.
+  - name: enforcement_type
+    description: Publisher enforcement type.
+  - name: warnings_issued
+    description: Warnings that day.
+  - name: citations_issued
+    description: Citations that day; none before 2025-08-05.
+  - name: posted_speed_mph
+    description: Posted limit.
+  - name: avg_issued_speed_mph
+    description: Average speed of warned or cited vehicles only.
+  - name: over_11_15_mph
+    description: Events 11-15 mph over.
+  - name: over_16_20_mph
+    description: Events 16-20 mph over.
+  - name: over_21_plus_mph
+    description: Events 21+ mph over.
+  - name: latitude
+    description: WGS84 latitude. Location data.
+  - name: longitude
+    description: WGS84 longitude. Location data.
+  - name: camera_day_id
+    description: enforcement_date and site_id.
+  - name: total_issued
+    description: Warnings plus citations.
+  - name: is_active_day
+    description: 1 when at least one warning or citation was issued.
+  - name: is_citation_period
+    description: 1 from 2025-08-05.
+  - name: citation_period_citations
+    description: Citations, null before 2025-08-05.
+  - name: citation_period_issued
+    description: Warnings plus citations, null before 2025-08-05.
+  - name: bucketed_count
+    description: Sum of the three over-limit buckets; null when any is blank.
+  - name: bucketed_over_21_count
+    description: 21+ bucket on rows with all buckets.
+  - name: speed_weight
+    description: Events on rows with an average speed.
+  - name: speed_weighted_sum
+    description: avg_issued_speed_mph times speed_weight.
+  - name: block_cnn
+    description: Street block (CNN) whose address range holds the camera's street number; the block with the nearest midpoint when none does. Where the street has two carriageways it may be the opposite one.
+  - name: block_source
+    description: 'How block_cnn was found: address, or nearest (block with the nearest midpoint, often a block around the corner). Null without a block.'
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - address
+          - nearest
+  - name: neighborhood_id
+    description: Neighborhood key.
+  - name: precinct_id
+    description: Police precinct key.
+  - name: supervisor_district_num
+    description: Supervisor district.
+  - name: geo_id
+    description: Key into dim_geo_hierarchy.
+  - name: tenant_id
+    description: Regional tenant used for row-level security.

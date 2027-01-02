@@ -1,0 +1,41 @@
+# Service requests. case_2 is still open.
+table_snapshot:
+  table_name: fct_311_cases
+  column_definitions:
+    - name: case_id
+      type: STRING
+    - name: opened_date
+      type: TIME
+    - name: closed_date
+      type: TIME
+    - name: updated_date
+      type: TIME
+    - name: weather_date
+      type: TIME
+    - name: geo_id
+      type: STRING
+    - name: tenant_id
+      type: STRING
+    - name: department_code
+      type: STRING
+    - name: is_closed
+      type: INT
+    - name: resolution_seconds
+      type: INT
+    - name: resolution_hours
+      type: FLOAT
+    - name: intake_source
+      type: STRING
+    - name: service_name
+      type: STRING
+    - name: service_subtype
+      type: STRING
+    - name: status_description
+      type: STRING
+    - name: agency_responsible
+      type: STRING
+  rows:
+    - ["case_1", "2026-01-30", "2026-01-31", "2026-01-31", "2026-01-30", "geo_mission", "tenant_south", "DPW", "1", "86400", "24.0", "Mobile", "Graffiti", "Graffiti", "Closed", "Public Works"]
+    - ["case_2", "2026-01-31", null, "2026-01-31", "2026-01-31", "geo_castro", "tenant_central", "DPW", "0", null, null, "Phone", "Graffiti", "Graffiti", "Open", "Public Works"]
+    - ["case_3", "2026-02-01", "2026-02-01", "2026-02-01", "2026-02-01", "geo_mission", "tenant_south", "DPW", "1", "7200", "2.0", "Mobile", "Abandoned Vehicles", "Abandoned Vehicles", "Closed", "Public Works"]
+    - ["case_4", "2026-02-02", "2026-02-02", "2026-02-02", "2026-02-02", null, "tenant_central", "DPW", "1", "36000", "10.0", "Web", "Graffiti", "Graffiti", "Closed", "Public Works"]

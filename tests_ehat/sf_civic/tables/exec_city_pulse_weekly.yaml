@@ -1,0 +1,18 @@
+# A table that is already added up by week. Marina has no rows.
+table_snapshot:
+  table_name: exec_city_pulse_weekly
+  column_definitions:
+    - name: report_week
+      type: TIME
+    - name: neighborhood_id
+      type: STRING
+    - name: tenant_id
+      type: STRING
+    - name: weekly_crashes
+      type: INT
+    - name: weekly_bike_rides
+      type: INT
+  rows:
+    - ["2026-01-26", "mission", "tenant_south", "2", "2"]
+    - ["2026-01-26", "castro", "tenant_central", "1", "1"]
+    - ["2026-02-02", "castro", "tenant_central", "0", "4"]

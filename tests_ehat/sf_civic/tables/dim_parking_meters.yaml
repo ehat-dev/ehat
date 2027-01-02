@@ -1,0 +1,31 @@
+# Parking meters.
+table_snapshot:
+  table_name: dim_parking_meters
+  column_definitions:
+    - name: post_id
+      type: STRING
+    - name: block_cnn
+      type: INT
+    - name: neighborhood_id
+      type: STRING
+    - name: precinct_id
+      type: STRING
+    - name: supervisor_district_num
+      type: INT
+    - name: department_code
+      type: STRING
+    - name: cap_color
+      type: STRING
+    - name: meter_type
+      type: STRING
+    - name: meter_vendor
+      type: STRING
+    - name: on_offstreet_type
+      type: STRING
+    - name: active_meter_flag
+      type: STRING
+    - name: pm_district_id
+      type: STRING
+  rows:
+    - ["meter_1", "101", "mission", "P10", "9", "MTA", "Grey", "SS", "MacKay", "ON", "M", "D1"]
+    - ["meter_2", "102", "castro", "P20", "8", "MTA", "Green", "MS", "IPS", "ON", "M", "D2"]

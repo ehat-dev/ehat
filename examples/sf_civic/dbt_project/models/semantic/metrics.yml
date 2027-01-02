@@ -1,0 +1,608 @@
+metrics:
+  # --- Simple Metrics ---
+  - name: traffic_crashes
+    label: "Traffic Crashes (Injury)"
+    description: "Count of Vision Zero injury/fatal traffic collisions."
+    type: simple
+    type_params:
+      measure: crash_count
+
+  - name: traffic_injuries
+    label: "Traffic Injuries"
+    description: "Total people injured in traffic collisions."
+    type: simple
+    type_params:
+      measure: injuries_total
+
+  - name: traffic_fatalities
+    label: "Traffic Fatalities"
+    description: "Total fatalities in traffic collisions."
+    type: simple
+    type_params:
+      measure: fatalities_total
+
+  - name: pedestrian_crashes
+    label: "Pedestrian Crashes"
+    description: "Count of traffic crashes involving a pedestrian."
+    type: simple
+    type_params:
+      measure: pedestrian_crashes
+
+  - name: cyclist_crashes
+    label: "Cyclist Crashes"
+    description: "Count of traffic crashes involving a cyclist."
+    type: simple
+    type_params:
+      measure: cyclist_crashes
+
+  - name: sfpd_incidents
+    label: "SFPD Incident Reports"
+    description: "Total SFPD incident reports."
+    type: simple
+    type_params:
+      measure: sfpd_incident_count
+
+  - name: cases_311_opened
+    label: "311 Cases Opened"
+    description: "Count of SF 311 service requests opened."
+    type: simple
+    type_params:
+      measure: cases_311_opened_count
+
+  - name: mobile_311_share
+    label: "Mobile Share of 311 Requests"
+    description: "Requests submitted through the mobile app as a share of all requests opened, including those with no recorded channel."
+    type: derived
+    type_params:
+      expr: 1.0 * coalesce(mobile_openings, 0) / nullif(cases_311_opened, 0)
+      metrics:
+        - name: cases_311_opened
+          alias: mobile_openings
+          filter: "{{ Dimension('case_311__intake_source') }} = 'Mobile'"
+        - name: cases_311_opened
+    config:
+      meta:
+        ehat_server:
+          summable: false
+
+  - name: average_daily_311_backlog
+    label: "Average Daily Open 311 Cases"
+    description: "Average of daily end-of-day backlog counts in the sampled 311 cohort, including days with zero open cases."
+    type: cumulative
+    type_params:
+      measure: daily_311_backlog_count
+      cumulative_type_params:
+        window: 1 day
+        period_agg: average
+    config:
+      meta:
+        ehat_server:
+          summable: false
+          non_additive_dims:
+            - "metric_time"
+            - "metric_time__day"
+            - "metric_time__week"
+            - "metric_time__month"
+            - "metric_time__quarter"
+            - "metric_time__year"
+            - "metric_time__sf_fiscal_quarter"
+            - "metric_time__sf_fiscal_year"
+
+  - name: cases_311_closed
+    label: "311 Cases Closed"
+    description: "Count of SF 311 service requests closed."
+    type: simple
+    type_params:
+      measure: cases_311_closed_count
+
+  - name: cases_311_resolution_seconds_total
+    label: "311 Total Resolution Seconds"
+    description: "Elapsed time across completed requests with valid timestamps."
+    type: simple
+    type_params:
+      measure: cases_311_resolution_seconds_sum
+
+  - name: cases_311_resolution_hours_total
+    label: "311 Total Resolution Hours"
+    description: "Sum whole seconds before converting to hours so aggregation order cannot change the result."
+    type: derived
+    type_params:
+      expr: "cases_311_resolution_seconds_total / 3600.0"
+      metrics:
+        - name: cases_311_resolution_seconds_total
+
+  - name: cases_311_resolved_timed
+    label: "311 Resolved Cases (Timed)"
+    description: "Count of resolved 311 cases with valid resolution duration."
+    type: simple
+    type_params:
+      measure: cases_311_resolved_with_hours_count
+
+  - name: fire_ems_dispatches
+    label: "Fire & EMS Dispatches"
+    description: "Count of SF Fire & EMS unit dispatches."
+    type: simple
+    type_params:
+      measure: fire_ems_dispatch_count
+
+  - name: fire_response_seconds_total
+    label: "Fire Response Seconds Total"
+    description: "Total elapsed seconds from 911 receipt to unit on-scene."
+    type: simple
+    type_params:
+      measure: fire_response_seconds_sum
+
+  - name: fire_response_timed
+    label: "Fire Dispatches (Timed)"
+    description: "Count of Fire/EMS dispatches with valid on-scene timestamp."
+    type: simple
+    type_params:
+      measure: fire_response_timed_count
+
+  - name: parking_revenue_usd
+    label: "Parking Meter Revenue ($)"
+    description: "Gross SFMTA parking meter revenue in USD."
+    type: simple
+    type_params:
+      measure: parking_revenue_usd_sum
+
+  - name: parking_transactions
+    label: "Parking Meter Transactions"
+    description: "Count of SFMTA parking meter transactions."
+    type: simple
+    type_params:
+      measure: parking_txn_count
+
+  - name: bike_rides
+    label: "Bay Wheels Rides"
+    description: "Bay Wheels rides starting in San Francisco. A group present only in another joined metric contributes zero rides."
+    type: simple
+    type_params:
+      measure:
+        name: bike_ride_count
+        fill_nulls_with: 0
+
+  - name: electric_bike_rides
+    label: "Bay Wheels Electric Rides"
+    description: "Total Bay Wheels electric bike rides starting in San Francisco."
+    type: simple
+    type_params:
+      measure: electric_bike_ride_count
+
+  - name: member_bike_rides
+    label: "Bay Wheels Member Rides"
+    description: "Total Bay Wheels rides taken by annual/monthly members."
+    type: simple
+    type_params:
+      measure: member_bike_ride_count
+
+  - name: permits_filed
+    label: "Building Permits Filed"
+    description: "Count of SF building permits filed."
+    type: simple
+    type_params:
+      measure: permits_filed_count
+
+  - name: permits_issued_30d
+    label: "Permits Issued Within 30 Days (Inclusive)"
+    description: "Count of filed permits issued within 30 calendar days inclusive (`filed_date <= issued_date <= filed_date + 30 days`, matching `fct_building_permits.is_issued_within_30d`)."
+    type: simple
+    type_params:
+      measure: permits_issued_30d_count
+
+  - name: permit_effective_cost_usd
+    label: "Building Permit Construction Value ($)"
+    description: "Effective (revised or estimated) construction valuation in USD."
+    type: simple
+    type_params:
+      measure: permit_effective_cost_sum
+
+  - name: eviction_notices
+    label: "Eviction Notices"
+    description: "Count of SF Rent Board eviction notices filed."
+    type: simple
+    type_params:
+      measure: eviction_notice_count
+
+  # --- Registered Business Catalog Metrics (backed by businesses_catalog on dim_businesses_scd2) ---
+  - name: registered_businesses
+    label: "Registered Business Locations"
+    description: "Count of SF registered business location records."
+    type: simple
+    type_params:
+      measure: registered_businesses_count
+
+  - name: currently_active_businesses
+    label: "Currently Active Business Locations (By Registration Start Date)"
+    description: "Count of currently active SF registered business locations (`is_currently_active = 1`) grouped by nullable registration start date (`source_start_date`, preserving missing dates in NULL and never clamping inverted dates). This is NOT a point-in-time historical active headcount; use `monthly_active_businesses` for point-in-time SCD2 active business headcount."
+    type: simple
+    type_params:
+      measure: active_businesses_count
+
+  - name: parking_tax_businesses
+    label: "Parking-Tax Business Locations"
+    description: "Count of SF registered business locations subject to parking tax (`has_parking_tax = 1`)."
+    type: simple
+    type_params:
+      measure: parking_tax_businesses_count
+
+  - name: hotel_tax_businesses
+    label: "Hotel-Tax Business Locations"
+    description: "Count of SF registered business locations subject to transient occupancy (hotel) tax (`has_hotel_tax = 1`)."
+    type: simple
+    type_params:
+      measure: hotel_tax_businesses_count
+
+  # --- Derived Metrics (No Offset — Rollup-Safe in ClickHouse Lattice) ---
+  - name: classic_bike_rides
+    label: "Bay Wheels Classic Rides"
+    description: "Non-electric Bay Wheels rides."
+    type: derived
+    type_params:
+      expr: "bike_rides - electric_bike_rides"
+      metrics:
+        - name: bike_rides
+        - name: electric_bike_rides
+
+  - name: cases_311_unclosed
+    label: "311 Unclosed Cases"
+    description: "Opened 311 cases not yet closed."
+    type: derived
+    type_params:
+      expr: "cases_311_opened - cases_311_closed"
+      metrics:
+        - name: cases_311_opened
+        - name: cases_311_closed
+
+  # --- Ratio Metrics (Decomposed Sum/Count for ClickHouse Level 1 -> Level 2 Rollups!) ---
+  - name: electric_bike_share
+    label: "Electric Bike Share"
+    description: "Share of Bay Wheels rides taken on electric bikes."
+    type: ratio
+    type_params:
+      numerator: electric_bike_rides
+      denominator: bike_rides
+
+  - name: cases_311_closure_rate
+    label: "311 Closure Rate"
+    description: "Share of opened 311 cases closed."
+    type: ratio
+    type_params:
+      numerator: cases_311_closed
+      denominator: cases_311_opened
+
+  - name: avg_311_resolution_hours
+    label: "Avg 311 Resolution Time (Hours)"
+    description: "Mean hours from 311 case open to close."
+    type: ratio
+    type_params:
+      numerator: cases_311_resolution_hours_total
+      denominator: cases_311_resolved_timed
+
+  - name: avg_fire_response_seconds
+    label: "Avg Fire/EMS Response Time (Seconds)"
+    description: "Mean seconds from 911 receipt to unit on-scene."
+    type: ratio
+    type_params:
+      numerator: fire_response_seconds_total
+      denominator: fire_response_timed
+
+  - name: avg_parking_revenue_per_txn
+    label: "Avg Parking Revenue per Transaction ($)"
+    description: "Mean gross USD paid per SFMTA parking meter transaction."
+    type: ratio
+    type_params:
+      numerator: parking_revenue_usd
+      denominator: parking_transactions
+
+  - name: pedestrian_crash_share
+    label: "Pedestrian Crash Share"
+    description: "Share of injury crashes involving a pedestrian."
+    type: ratio
+    type_params:
+      numerator: pedestrian_crashes
+      denominator: traffic_crashes
+
+  - name: permit_30d_issuance_rate
+    label: "30-Day Permit Issuance Rate (Inclusive <= 30d)"
+    description: "Share of filed building permits issued within 30 calendar days inclusive (`filed_date <= issued_date <= filed_date + 30 days`, matching `is_issued_within_30d`; differs on exact day 30 from exclusive MetricFlow conversion metric `permit_30d_conversion_rate`)."
+    type: ratio
+    type_params:
+      numerator: permits_issued_30d
+      denominator: permits_filed
+
+  # --- Cumulative Bounded Metrics (Time-Spine Inverse Dependency Mapping!) ---
+  - name: rolling_7d_cases_311
+    label: "Rolling 7-Day 311 Cases"
+    description: "7-day trailing cumulative count of opened 311 cases."
+    type: cumulative
+    type_params:
+      measure: cases_311_opened_count
+      cumulative_type_params:
+        window: 7 days
+        period_agg: last
+    config:
+      meta:
+        ehat_server:
+          summable: false
+          non_additive_dims:
+            - "metric_time"
+            - "metric_time__day"
+            - "metric_time__week"
+            - "metric_time__month"
+            - "metric_time__quarter"
+            - "metric_time__year"
+            - "metric_time__sf_fiscal_quarter"
+            - "metric_time__sf_fiscal_year"
+
+  - name: rolling_28d_bike_rides
+    label: "Rolling 28-Day Bay Wheels Rides"
+    description: "28-day trailing cumulative Bay Wheels rides."
+    type: cumulative
+    type_params:
+      measure: bike_ride_count
+      cumulative_type_params:
+        window: 28 days
+        period_agg: last
+    config:
+      meta:
+        ehat_server:
+          summable: false
+          non_additive_dims:
+            - "metric_time"
+            - "metric_time__day"
+            - "metric_time__week"
+            - "metric_time__month"
+            - "metric_time__quarter"
+            - "metric_time__year"
+            - "metric_time__sf_fiscal_quarter"
+            - "metric_time__sf_fiscal_year"
+
+  # --- Period-to-Date Metric ---
+  - name: mtd_parking_revenue_usd
+    label: "MTD Parking Meter Revenue ($)"
+    description: "Month-to-date cumulative SFMTA parking meter revenue."
+    type: cumulative
+    type_params:
+      measure: parking_revenue_usd_sum
+      cumulative_type_params:
+        grain_to_date: month
+        period_agg: last
+    config:
+      meta:
+        ehat_server:
+          summable: false
+          non_additive_dims:
+            - "metric_time"
+            - "metric_time__day"
+            - "metric_time__week"
+            - "metric_time__month"
+            - "metric_time__quarter"
+            - "metric_time__year"
+            - "metric_time__sf_fiscal_quarter"
+            - "metric_time__sf_fiscal_year"
+
+  # --- Offset Metrics (Feb 28 <-> Mar 31 Calendar Irreversibility Test!) ---
+  - name: parking_revenue_prev_month
+    label: "Prior Month Parking Revenue ($)"
+    description: "SFMTA parking meter revenue shifted back 1 calendar month."
+    type: derived
+    type_params:
+      expr: "prev_month_rev"
+      metrics:
+        - name: parking_revenue_usd
+          alias: prev_month_rev
+          offset_window: 1 month
+
+  - name: parking_revenue_mom_change
+    label: "Parking Revenue MoM Change ($)"
+    description: "Month-over-month change in parking meter revenue."
+    type: derived
+    type_params:
+      expr: "parking_revenue_usd - prev_month_rev"
+      metrics:
+        - name: parking_revenue_usd
+        - name: parking_revenue_usd
+          alias: prev_month_rev
+          offset_window: 1 month
+
+  # --- Semi-Additive Snapshot Metric (Summable across Neighborhoods, NOT across Days!) ---
+  - name: ending_open_311_backlog
+    label: "Ending Open 311 Case Backlog (Sampled Cohort)"
+    description: "Semi-additive count of open 311 cases at period end over the preset minute-subsampled 311 cohort plus up to 365 days of pre-window open carry-in (summable across neighborhoods, never across days)."
+    type: simple
+    type_params:
+      measure: open_311_cases_snapshot
+    config:
+      meta:
+        ehat_server:
+          non_additive_dims:
+            - "metric_time"
+            - "metric_time__day"
+            - "metric_time__week"
+            - "metric_time__month"
+            - "metric_time__quarter"
+            - "metric_time__year"
+            - "metric_time__sf_fiscal_quarter"
+            - "metric_time__sf_fiscal_year"
+            - "backlog_snapshot__snapshot_date"
+            - "backlog_snapshot__snapshot_date__day"
+            - "backlog_snapshot__snapshot_date__week"
+            - "backlog_snapshot__snapshot_date__month"
+            - "backlog_snapshot__snapshot_date__quarter"
+            - "backlog_snapshot__snapshot_date__year"
+            - "backlog_snapshot__snapshot_date__sf_fiscal_quarter"
+            - "backlog_snapshot__snapshot_date__sf_fiscal_year"
+
+  # --- Unbounded Cumulative Metric (Deliberately `full_rebuild_required`!) ---
+  - name: all_time_parking_revenue_usd
+    label: "All-Time Cumulative Parking Revenue ($)"
+    description: "Running total of parking revenue over all time."
+    type: cumulative
+    type_params:
+      measure: parking_revenue_usd_sum
+      cumulative_type_params:
+        period_agg: last
+    config:
+      meta:
+        ehat_server:
+          summable: false
+          non_additive_dims:
+            - "metric_time"
+            - "metric_time__day"
+            - "metric_time__week"
+            - "metric_time__month"
+            - "metric_time__quarter"
+            - "metric_time__year"
+            - "metric_time__sf_fiscal_quarter"
+            - "metric_time__sf_fiscal_year"
+
+  # --- Non-Decomposed Rollup-Trap Metrics (direct AVG / MIN / MAX) ---
+  - name: avg_fire_response_seconds_direct
+    label: "Avg Fire Response Seconds (Direct AVG — Non-Decomposed Rollup Trap)"
+    description: "Direct average of response seconds. Unlike the ratio avg_fire_response_seconds, it can't be added up from smaller groups."
+    type: simple
+    type_params:
+      measure: fire_response_seconds_avg_direct
+
+  - name: min_fire_response_seconds
+    label: "Min Fire/EMS Response Time (Seconds)"
+    description: "Minimum elapsed seconds from 911 receipt to on-scene."
+    type: simple
+    type_params:
+      measure: fire_response_seconds_min
+
+  - name: max_fire_response_seconds
+    label: "Max Fire/EMS Response Time (Seconds)"
+    description: "Maximum elapsed seconds from 911 receipt to on-scene."
+    type: simple
+    type_params:
+      measure: fire_response_seconds_max
+
+  - name: fire_response_seconds_p90
+    label: "P90 Fire/EMS Response Time (Seconds)"
+    description: "Exact continuous 90th-percentile Fire/EMS response time in seconds (R-7 interpolation across ClickHouse, DuckDB, and Postgres; non-rollup-safe)."
+    type: simple
+    type_params:
+      measure: fire_response_seconds_p90
+
+  - name: neighborhood_area_sq_miles
+    label: "Neighborhood Land Area (sq mi)"
+    description: "Land area in square miles from dim_neighborhoods for mixed-grain density ratios (cumulative carry-forward from boundary_effective_date so monthly/daily time-grouped density ratios never return NULL)."
+    type: cumulative
+    type_params:
+      measure: neighborhood_area_sq_miles_base
+      cumulative_type_params:
+        period_agg: last
+    config:
+      meta:
+        ehat_server:
+          summable: false
+          non_additive_dims:
+            - "metric_time"
+            - "metric_time__day"
+            - "metric_time__week"
+            - "metric_time__month"
+            - "metric_time__quarter"
+            - "metric_time__year"
+            - "metric_time__sf_fiscal_quarter"
+            - "metric_time__sf_fiscal_year"
+
+  - name: crashes_per_sq_mile
+    label: "Traffic Crashes per Square Mile (Mixed-Grain Density)"
+    description: "Mixed-grain density ratio combining located fct_traffic_crashes (`geo_grain != 'citywide_unknown'`) with dim_neighborhoods land area (defined at neighborhood grain via neighborhood-only neighborhood_geo_id so precinct/district/street groupings — including NULL key rows — never fabricate area denominators)."
+    type: ratio
+    type_params:
+      numerator:
+        name: traffic_crashes
+        alias: located_traffic_crashes
+        filter: |
+          {{ Dimension('geo__geo_grain') }} != 'citywide_unknown'
+      denominator: neighborhood_area_sq_miles
+    config:
+      meta:
+        ehat_server:
+          supported_group_by_dims:
+            - "metric_time"
+            - "geo__neighborhood__neighborhood_name"
+
+  - name: max_bike_duration_seconds
+    label: "Max Bay Wheels Trip Duration (Seconds)"
+    description: "Maximum trip duration in seconds across Bay Wheels rides."
+    type: simple
+    type_params:
+      measure: bike_duration_seconds_max
+
+  # --- Filtered Simple Metrics (tests MetricFlow filter compilation & placeholder safety) ---
+  - name: fatal_or_severe_crashes
+    label: "Fatal or Severe Traffic Crashes"
+    description: "Filtered count of Vision Zero crashes classified Fatal or Injury (Severe)."
+    type: simple
+    type_params:
+      measure: crash_count
+    filter: |
+      {{ Dimension('crash__collision_severity') }} IN ('Fatal', 'Injury (Severe)')
+
+  - name: rainy_day_bike_rides
+    label: "Rainy-Day Bay Wheels Rides"
+    description: "Bay Wheels rides on days with at least 2 mm of rain. Include zero for groups that have rides only on dry days."
+    type: derived
+    type_params:
+      expr: case when bike_rides > 0 then coalesce(wet_rides, 0) else 0 end
+      metrics:
+        - name: bike_rides
+        - name: bike_rides
+          alias: wet_rides
+          filter: "{{ Dimension('weather_day__is_rainy_day') }} = 1"
+
+  # --- Conformance Edge & SCD2 Torture Metrics ---
+  - name: edge_event_count
+    label: "Conformance Edge Events"
+    description: "Count of conformance boundary events (includes NULL date, 1970-01-01 epoch, Date32 extremes, and SCD2 transitions)."
+    type: simple
+    type_params:
+      measure: edge_event_count
+
+  - name: edge_amount_usd_total
+    label: "Conformance Edge Large Decimal Total ($)"
+    description: "Sum of DECIMAL(18,2) values exceeding 360 trillion USD to test ClickHouse toDecimal256 overflow protection."
+    type: simple
+    type_params:
+      measure: edge_amount_usd_sum
+
+  - name: edge_latency_ms_avg
+    label: "Conformance Edge Avg Latency (ms)"
+    description: "Direct average latency on conformance edge events."
+    type: simple
+    type_params:
+      measure: edge_latency_ms_avg
+
+  - name: edge_latency_ms_max
+    label: "Conformance Edge Max Latency (ms)"
+    description: "Maximum latency on conformance edge events."
+    type: simple
+    type_params:
+      measure: edge_latency_ms_max
+
+  # --- Bounded Conversion Metric (Deliberately `full_rebuild_required` per architecture_plan.md §5.1) ---
+  - name: permit_30d_conversion_rate
+    label: "30-Day Building Permit Conversion Rate (Exclusive < 30d Conversion Metric)"
+    description: "MetricFlow bounded conversion metric (`window: 30 days`) from permit filing (`filed_date`) to issuance (`issued_date`) with strictly exclusive upper bound (`filed_date <= issued_date < filed_date + 30 days`, excluding day 30 unlike inclusive `permit_30d_issuance_rate`)."
+    type: conversion
+    type_params:
+      conversion_type_params:
+        base_measure: permits_filed_count
+        conversion_measure: permit_issued_conversion_count
+        entity: permit
+        window: 30 days
+        calculation: conversion_rate
+
+  # --- Metric() Filter Metric (Deliberately `full_rebuild_required` per architecture_plan.md §5.1) ---
+  - name: high_volume_geo_crashes
+    label: "High-Volume Geo Traffic Crashes (Metric() Filter)"
+    description: "Count of located traffic crashes (`geo_grain != 'citywide_unknown'`) filtered by `Metric('traffic_crashes', group_by=['geo']) >= 2` (high-volume geo units with >= 2 crashes); exercises MetricFlow Metric() filter compilation and `full_rebuild_required` classification."
+    type: simple
+    type_params:
+      measure: crash_count
+    filter: |
+      {{ Dimension('geo__geo_grain') }} != 'citywide_unknown' AND {{ Metric('traffic_crashes', group_by=['geo']) }} >= 2

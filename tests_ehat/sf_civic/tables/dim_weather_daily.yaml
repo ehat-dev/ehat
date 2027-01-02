@@ -1,0 +1,15 @@
+# Weather for four days. Every other day has no row.
+table_snapshot:
+  table_name: dim_weather_daily
+  column_definitions:
+    - name: weather_date
+      type: TIME
+    - name: weather_regime
+      type: STRING
+    - name: is_rainy_day
+      type: INT
+  rows:
+    - ["2026-01-30", "rain", "1"]
+    - ["2026-01-31", "dry", "0"]
+    - ["2026-02-01", "rain", "1"]
+    - ["2026-02-02", "dry", "0"]

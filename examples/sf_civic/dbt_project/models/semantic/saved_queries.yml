@@ -1,0 +1,141 @@
+saved_queries:
+  - name: sq_block_safety_l1_daily
+    description: "Level 1 fine-grain safety & 311 covering cache by street block (block_cnn), neighborhood, precinct, weather & fact tenant."
+    query_params:
+      metrics:
+        - traffic_crashes
+        - traffic_injuries
+        - pedestrian_crashes
+        - cyclist_crashes
+        - cases_311_opened
+        - cases_311_closed
+        - cases_311_resolution_hours_total
+        - cases_311_resolved_timed
+        - fire_ems_dispatches
+        - fire_response_seconds_total
+        - fire_response_timed
+      group_by:
+        - TimeDimension('metric_time', 'day')
+        - Entity('geo__block')
+        - Dimension('block__street_name', entity_path=['geo'])
+        - Dimension('block__has_bike_lane', entity_path=['geo'])
+        - Dimension('neighborhood__neighborhood_name', entity_path=['geo'])
+        - Dimension('precinct__precinct_name', entity_path=['geo'])
+        - Dimension('weather_day__weather_regime')
+        - Dimension('weather_day__is_rainy_day')
+        - Entity('tenant')
+
+  - name: sq_transit_mobility_l1_daily
+    description: "Level 1 daily mobility covering cache joining Bay Wheels rides, SFMTA parking revenue, SFO Airport weather & fact tenant."
+    query_params:
+      metrics:
+        - bike_rides
+        - electric_bike_rides
+        - member_bike_rides
+        - electric_bike_share
+        - parking_revenue_usd
+        - parking_transactions
+        - avg_parking_revenue_per_txn
+      group_by:
+        - TimeDimension('metric_time', 'day')
+        - Dimension('neighborhood__neighborhood_name', entity_path=['geo'])
+        - Dimension('weather_day__weather_regime')
+        - Dimension('weather_day__is_rainy_day')
+        - Entity('tenant')
+
+  - name: sq_311_top_services
+    description: "Ten most requested 311 services, with service name breaking ties."
+    query_params:
+      metrics: [cases_311_opened]
+      group_by: ["Dimension('case_311__service_name')"]
+      where: ["{{ Dimension('case_311__service_name') }} is not null"]
+      order_by: ["Metric('cases_311_opened').descending(True)", "Dimension('case_311__service_name')"]
+      limit: 10
+
+  - name: sq_311_top_service
+    description: "The most requested 311 service."
+    query_params:
+      metrics: [cases_311_opened]
+      group_by: ["Dimension('case_311__service_name')"]
+      order_by: ["Metric('cases_311_opened').descending(True)"]
+      limit: 1
+
+  - name: sq_311_sla_weekly
+    description: "Weekly SF 311 SLA & rolling 7d cases by neighborhood, precinct & fact tenant (tests cross-month weeks & late closes)."
+    query_params:
+      metrics:
+        - cases_311_opened
+        - cases_311_closed
+        - cases_311_closure_rate
+        - avg_311_resolution_hours
+        - rolling_7d_cases_311
+      group_by:
+        - TimeDimension('metric_time', 'week')
+        - Dimension('neighborhood__neighborhood_name', entity_path=['geo'])
+        - Dimension('precinct__precinct_name', entity_path=['geo'])
+        - Entity('tenant')
+
+  - name: sq_311_open_backlog_monthly
+    description: "Semi-additive month-end open 311 backlog by neighborhood & fact tenant."
+    query_params:
+      metrics:
+        - ending_open_311_backlog
+      group_by:
+        - TimeDimension('metric_time', 'month')
+        - Dimension('neighborhood__neighborhood_name', entity_path=['geo'])
+        - Entity('tenant')
+
+  - name: sq_neighborhood_pulse_l2_monthly
+    description: "Level 2 coarse monthly civic pulse across neighborhoods & fact tenant (safety, mobility, permits, evictions)."
+    query_params:
+      metrics:
+        - traffic_crashes
+        - traffic_injuries
+        - cases_311_opened
+        - cases_311_closed
+        - fire_ems_dispatches
+        - bike_rides
+        - electric_bike_rides
+        - parking_revenue_usd
+        - permits_filed
+        - eviction_notices
+      group_by:
+        - TimeDimension('metric_time', 'month')
+        - Dimension('neighborhood__neighborhood_name', entity_path=['geo'])
+        - Entity('tenant')
+
+  - name: sq_san_francisco_civic_neighborhood_mobility_and_safety_executive_summary_rollup
+    description: "Saved query whose name is deliberately longer than Postgres's 63-byte limit."
+    query_params:
+      metrics:
+        - traffic_crashes
+        - bike_rides
+        - parking_revenue_usd
+      group_by:
+        - TimeDimension('metric_time', 'month')
+        - Dimension('neighborhood__neighborhood_name', entity_path=['geo'])
+        - Entity('tenant')
+
+  - name: sq_sfpd_precinct_daily
+    description: "Daily SFPD distinct-count incident rollup by precinct & tenant (tests count_distinct non-re-aggregatable saved query handling)."
+    query_params:
+      metrics:
+        - sfpd_incidents
+      group_by:
+        - TimeDimension('metric_time', 'day')
+        - Dimension('precinct__precinct_name', entity_path=['geo'])
+        - Entity('tenant')
+
+  - name: sq_conformance_edge_scd2_daily
+    description: "Conformance torture saved query joining fct_conformance_edge_cases to multi-version dim_conformance_scd2 with NULL dates, 1970 epoch, Date32 extremes, >10^16 Decimal overflow sums, and direct AVG rollup trap."
+    query_params:
+      metrics:
+        - edge_event_count
+        - edge_amount_usd_total
+        - edge_latency_ms_avg
+        - edge_latency_ms_max
+      group_by:
+        - TimeDimension('metric_time', 'day')
+        - Dimension('conformance_biz__risk_tier')
+        - Dimension('conformance_biz__sector_code')
+        - Entity('tenant')

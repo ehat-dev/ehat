@@ -14,6 +14,8 @@ class SqlDialect(Enum):
     BIGQUERY = "bigquery"
     DATABRICKS = "databricks"
     CLICKHOUSE = "clickhouse"
+    # Open-source Spark in the test process, which runs the SQL for Databricks.
+    SPARK = "spark"
 
 
 T = TypeVar("T")

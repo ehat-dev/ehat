@@ -1,0 +1,93 @@
+name: "sf_civic"
+version: "0.2.0"
+config-version: 2
+
+profile: "sf_civic"
+
+model-paths: ["models"]
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+snapshot-paths: ["snapshots"]
+
+clean-targets:
+  - "target"
+  - "dbt_packages"
+
+vars:
+  # Default time-spine bounds & active preset window start (override via `--vars` for medium/full presets)
+  sf_civic_spine_start: "2023-12-01"
+  sf_civic_spine_end: "2028-12-31"
+  sf_civic_window_start: "2026-07-01"
+  sf_civic_window_end: "2026-09-30"
+  sf_civic_as_of: ""
+  # Pack models whose geo tuples join dim_geo_hierarchy; scripts/build.py fills it from packs/*.yml geo_intermediate_models
+  sf_civic_pack_geo_models: []
+
+seeds:
+  sf_civic:
+    +schema: sf_civic_stg
+
+models:
+  sf_civic:
+    +incremental_strategy: "{{ 'delete+insert' if target.type == 'clickhouse' else 'civic_merge' }}"
+    +on_schema_change: fail
+    staging:
+      +schema: sf_civic_stg
+      +materialized: view
+    intermediate:
+      +schema: sf_civic_stg
+      +materialized: table
+    core:
+      +schema: sf_civic_core
+      +materialized: table
+      +group: core_platform
+      +meta:
+        domain: core_platform
+        owner_team: "SF Civic Data Platform"
+        sla_freshness_hours: 24
+        data_tier: tier0_spine
+    marts:
+      legacy:
+        +schema: sf_civic_marts
+        +materialized: table
+      downstream:
+        +schema: sf_civic_marts
+        +materialized: view
+      safety:
+        +schema: sf_civic_marts_safety
+        +materialized: table
+        +group: public_safety
+        +meta:
+          domain: public_safety
+          owner_team: "SF Public Safety & 311 Analytics"
+          sla_freshness_hours: 1
+          data_tier: tier1_domain
+      mobility:
+        +schema: sf_civic_marts_mobility
+        +materialized: table
+        +group: transit_mobility
+        +meta:
+          domain: transit_mobility
+          owner_team: "SFMTA Transit & Curbside Analytics"
+          sla_freshness_hours: 2
+          data_tier: tier1_domain
+      housing_econ:
+        +schema: sf_civic_marts_housing_econ
+        +materialized: table
+        +group: housing_econ
+        +meta:
+          domain: housing_econ
+          owner_team: "SF Housing & Economic Development Analytics"
+          sla_freshness_hours: 12
+          data_tier: tier1_domain
+      exec:
+        +schema: sf_civic_marts_exec
+        +materialized: view
+        +group: executive_bi
+        +meta:
+          domain: executive_bi
+          owner_team: "SF Civic Executive BI"
+          sla_freshness_hours: 6
+          data_tier: tier2_exec

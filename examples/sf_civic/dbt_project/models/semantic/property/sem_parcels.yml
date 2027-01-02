@@ -1,0 +1,53 @@
+semantic_models:
+  - name: parcels
+    description: "Assessor parcels in the loaded data, one row per tenant and parcel. Links parcel-level facts to the parcel's block, neighborhood, district and 2022 voting precinct. Holds no parcel number, address or coordinate as a dimension."
+    model: ref('dim_parcels')
+    entities:
+      - name: parcel
+        type: primary
+        expr: parcel_join_key
+      - name: geo
+        type: foreign
+        expr: geo_id
+      - name: block
+        type: foreign
+        expr: block_cnn
+      - name: neighborhood
+        type: foreign
+        expr: neighborhood_id
+      - name: supervisor_district
+        type: foreign
+        expr: supervisor_district_num
+      - name: election_precinct
+        type: foreign
+        expr: election_precinct_id
+      - name: tenant
+        type: foreign
+        expr: tenant_id
+    dimensions:
+      - name: has_city_address
+        type: categorical
+      - name: election_precinct_source
+        type: categorical
+      - name: tenant_id
+        type: categorical
+
+  - name: addresses
+    description: "City address register. The parcel link uses the address tenant and block and lot. Street addresses and coordinates are not dimensions."
+    model: ref('dim_addresses')
+    entities:
+      - name: eas_address
+        type: primary
+        expr: eas_address_id
+      - name: parcel
+        type: foreign
+        expr: "tenant_id || '|' || upper(replace(parcel_number, '-', ''))"
+      - name: block
+        type: foreign
+        expr: block_cnn
+      - name: tenant
+        type: foreign
+        expr: tenant_id
+    dimensions:
+      - name: tenant_id
+        type: categorical

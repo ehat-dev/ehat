@@ -1,0 +1,497 @@
+# What ehat must return for the tables in `tables/`. Each case runs with and without the SQL optimizers.
+#
+# The rows come from separate, hand-written SQL, never from ehat's own output. Columns are in ehat's output order.
+
+- name: sum_and_count
+  about: "Two aggregations of one table, without grouping."
+  metrics: [traffic_crashes, traffic_injuries, traffic_fatalities]
+  columns: [traffic_crashes, traffic_injuries, traffic_fatalities]
+  rows:
+    - [5, 7, 1]
+
+- name: distinct_count
+  about: "Two offenses in one report count once."
+  metrics: [sfpd_incidents]
+  group_by: [geo__precinct__precinct_name]
+  columns: [geo__precinct__precinct_name, sfpd_incidents]
+  rows:
+    - ["Mission Station", 1]
+    - ["Northern Station", 1]
+
+- name: multi_hop_join
+  about: "Crash to place to neighborhood. A crash without a known place keeps its row."
+  metrics: [traffic_crashes]
+  group_by: [geo__neighborhood__neighborhood_name]
+  columns: [geo__neighborhood__neighborhood_name, traffic_crashes]
+  rows:
+    - ["Castro", 1]
+    - ["Mission", 2]
+    - [null, 2]
+
+- name: diamond_join
+  about: "The same neighborhood table, reached by place and by intersection in one query."
+  metrics: [traffic_crashes]
+  group_by: [geo__neighborhood__neighborhood_name, intersection__neighborhood__neighborhood_name]
+  columns: [geo__neighborhood__neighborhood_name, intersection__neighborhood__neighborhood_name, traffic_crashes]
+  rows:
+    - ["Castro", "Marina", 1]
+    - ["Mission", "Marina", 1]
+    - ["Mission", "Mission", 1]
+    - [null, "Mission", 1]
+    - [null, null, 1]
+
+- name: diamond_join_filter
+  about: "Group by one side of the diamond and filter on the other."
+  metrics: [traffic_crashes]
+  group_by: [geo__neighborhood__neighborhood_name]
+  where:
+    - "{{ Dimension('neighborhood__neighborhood_name', entity_path=['intersection']) }} = 'Marina'"
+  columns: [geo__neighborhood__neighborhood_name, traffic_crashes]
+  rows:
+    - ["Castro", 1]
+    - ["Mission", 1]
+
+- name: default_join_path
+  about: "The short name means the neighborhood of the place, and not the one of the intersection."
+  metrics: [traffic_crashes]
+  group_by: [neighborhood__neighborhood_name]
+  columns: [neighborhood__neighborhood_name, traffic_crashes]
+  rows:
+    - ["Castro", 1]
+    - ["Mission", 2]
+    - [null, 2]
+
+- name: default_join_path_filter
+  about: "No crash has a place in Marina, but two have an intersection there."
+  metrics: [traffic_crashes]
+  group_by: [intersection__neighborhood__neighborhood_name]
+  where:
+    - "{{ Dimension('neighborhood__neighborhood_name') }} = 'Mission'"
+  columns: [intersection__neighborhood__neighborhood_name, traffic_crashes]
+  rows:
+    - ["Marina", 1]
+    - ["Mission", 1]
+
+- name: default_join_path_of_each_metric
+  about: "The neighborhood where trips out of the city start, and where trips into the city end."
+  metrics: [bart_selected_pair_sf_to_outside_trips, bart_selected_pair_outside_to_sf_trips]
+  group_by: [neighborhood]
+  columns: [neighborhood, bart_selected_pair_sf_to_outside_trips, bart_selected_pair_outside_to_sf_trips]
+  rows:
+    - ["castro", 5, 3]
+    - ["mission", 10, null]
+    - [null, null, null]
+
+- name: default_join_path_of_each_metric_filter
+  metrics: [bart_selected_pair_sf_to_outside_trips, bart_selected_pair_outside_to_sf_trips]
+  where:
+    - "{{ Entity('neighborhood') }} = 'castro'"
+  columns: [bart_selected_pair_sf_to_outside_trips, bart_selected_pair_outside_to_sf_trips]
+  rows:
+    - [5, 3]
+
+- name: history_table_join
+  about: "The risk tier on the day of the event. The change day belongs to the new tier."
+  metrics: [edge_event_count, edge_amount_usd_total]
+  group_by: [conformance_biz__risk_tier]
+  columns: [conformance_biz__risk_tier, edge_event_count, edge_amount_usd_total]
+  rows:
+    - ["high", 1, 20]
+    - ["low", 1, 10]
+    - [null, 1, 5]
+
+- name: unique_entity_join
+  about: "Join on a unique key that is not the table's primary key. An unknown meter keeps its row."
+  metrics: [parking_txns_via_unique_meter]
+  group_by: [parking_meter_post_unique__meter_vendor]
+  columns: [parking_meter_post_unique__meter_vendor, parking_txns_via_unique_meter]
+  rows:
+    - ["IPS", 1]
+    - ["MacKay", 2]
+    - [null, 1]
+
+- name: closing_balance
+  about: "Backlog on the last day of each month. Castro has no row that day in January."
+  metrics: [ending_open_311_backlog]
+  group_by: [metric_time__month]
+  columns: [metric_time__month, ending_open_311_backlog]
+  rows:
+    - [2026-01-01, 6]
+    - [2026-02-01, 12]
+
+- name: opening_balance_by_place
+  about: "Backlog on each place's own first day of the month. In February, Castro's is a day after Mission's."
+  metrics: [opening_open_311_backlog_by_geo]
+  group_by: [metric_time__month]
+  columns: [metric_time__month, opening_open_311_backlog_by_geo]
+  rows:
+    - [2026-01-01, 7]
+    - [2026-02-01, 13]
+
+- name: median_and_percentiles
+  about: "A missing response time is ignored."
+  metrics: [median_fire_response_seconds, fire_response_seconds_p90]
+  columns: [median_fire_response_seconds, fire_response_seconds_p90]
+  rows:
+    - [180, 696]
+
+- name: discrete_percentile
+  about: "The result is one of the response times, and not a value between two of them."
+  metrics: [fire_response_seconds_p90_discrete]
+  columns: [fire_response_seconds_p90_discrete]
+  rows:
+    - [1000]
+
+- name: min_max_average
+  metrics: [min_fire_response_seconds, max_fire_response_seconds, avg_fire_response_seconds_direct]
+  group_by: [fire_dispatch__unit_type]
+  columns: [fire_dispatch__unit_type, min_fire_response_seconds, max_fire_response_seconds, avg_fire_response_seconds_direct]
+  rows:
+    - ["ENGINE", 120, 1000, 560]
+    - ["MEDIC", 60, 240, 160]
+
+- name: sum_of_a_condition
+  metrics: [cases_311_closed_bool, median_311_resolution_hours]
+  columns: [cases_311_closed_bool, median_311_resolution_hours]
+  rows:
+    - [3, 10]
+
+- name: ratio
+  metrics: [cases_311_closure_rate, avg_311_resolution_hours]
+  columns: [cases_311_closure_rate, avg_311_resolution_hours]
+  rows:
+    - [0.75, 12]
+
+- name: ratio_with_filters_on_both_sides
+  metrics: [severe_crash_share_of_dark_crashes]
+  columns: [severe_crash_share_of_dark_crashes]
+  rows:
+    - [0.666667]
+
+- name: ratio_across_tables
+  about: "Crashes per square mile. Marina has land but no crashes."
+  metrics: [crashes_per_sq_mile]
+  group_by: [geo__neighborhood__neighborhood_name]
+  columns: [geo__neighborhood__neighborhood_name, crashes_per_sq_mile]
+  rows:
+    - ["Castro", 2.0]
+    - ["Marina", null]
+    - ["Mission", 0.5]
+
+- name: metric_built_from_metrics
+  about: "Three levels of metrics built on metrics."
+  metrics: [ebike_spread_per_classic_ride, net_ebike_minus_classic_rides]
+  columns: [ebike_spread_per_classic_ride, net_ebike_minus_classic_rides]
+  rows:
+    - [0.5, 1]
+
+- name: metrics_from_different_tables
+  about: "Each table is added up before the join, so nothing is counted twice."
+  metrics: [traffic_crashes, cases_311_opened, bike_rides]
+  group_by: [geo__neighborhood__neighborhood_name]
+  columns: [geo__neighborhood__neighborhood_name, traffic_crashes, cases_311_opened, bike_rides]
+  rows:
+    - ["Castro", 1, 1, 2]
+    - ["Mission", 2, 2, 2]
+    - [null, 2, 1, 1]
+
+- name: filter_inside_a_metric
+  metrics: [rainy_day_bike_ride_share, bike_rides]
+  columns: [rainy_day_bike_ride_share, bike_rides]
+  rows:
+    - [0.6, 5]
+
+- name: filter_on_another_metric
+  about: "Only crashes in places with at least two crashes."
+  metrics: [high_volume_geo_crashes]
+  columns: [high_volume_geo_crashes]
+  rows:
+    - [2]
+
+- name: rolling_seven_days
+  about: "Every day gets a value, including days without requests."
+  metrics: [rolling_7d_cases_311]
+  group_by: [metric_time__day]
+  time_range: [2026-02-01, 2026-02-10]
+  columns: [metric_time__day, rolling_7d_cases_311]
+  rows:
+    - [2026-02-01, 3]
+    - [2026-02-02, 4]
+    - [2026-02-03, 4]
+    - [2026-02-04, 4]
+    - [2026-02-05, 4]
+    - [2026-02-06, 3]
+    - [2026-02-07, 2]
+    - [2026-02-08, 1]
+
+- name: month_to_date
+  about: "Restarts on February 1."
+  metrics: [mtd_parking_revenue_usd]
+  group_by: [metric_time__day]
+  time_range: [2026-01-30, 2026-02-03]
+  columns: [metric_time__day, mtd_parking_revenue_usd]
+  rows:
+    - [2026-01-30, 10.0]
+    - [2026-01-31, 15.5]
+    - [2026-02-01, 4.25]
+    - [2026-02-02, 5.5]
+    - [2026-02-03, 5.5]
+
+- name: running_total
+  metrics: [all_time_parking_revenue_usd]
+  group_by: [metric_time__month]
+  columns: [metric_time__month, all_time_parking_revenue_usd]
+  rows:
+    - [2026-01-01, 15.5]
+    - [2026-02-01, 21.0]
+    - [2026-03-01, 21.0]
+
+- name: previous_month
+  about: "Revenue moves to the month after it."
+  metrics: [parking_revenue_usd, parking_revenue_prev_month, parking_revenue_mom_change]
+  group_by: [metric_time__month]
+  columns: [metric_time__month, parking_revenue_usd, parking_revenue_prev_month, parking_revenue_mom_change]
+  rows:
+    - [2026-01-01, 15.5, null, null]
+    - [2026-02-01, 5.5, 15.5, -10]
+    - [2026-03-01, null, 5.5, null]
+
+- name: start_of_month
+  about: "Each day next to the first day of its month."
+  metrics: [parking_revenue_month_start]
+  group_by: [metric_time__day]
+  time_range: [2026-02-01, 2026-02-03]
+  columns: [metric_time__day, parking_revenue_month_start]
+  rows:
+    - [2026-02-01, 4.25]
+    - [2026-02-02, 4.25]
+    - [2026-02-03, 4.25]
+
+- name: days_without_rows
+  about: "Days without evictions are listed, and the metric's definition fills them with 0."
+  metrics: [eviction_notices_timespine_filled]
+  group_by: [metric_time__day]
+  time_range: [2026-01-30, 2026-02-02]
+  columns: [metric_time__day, eviction_notices_timespine_filled]
+  rows:
+    - [2026-01-30, 1]
+    - [2026-01-31, 0]
+    - [2026-02-01, 1]
+    - [2026-02-02, 0]
+
+- name: conversion_rate
+  about: "Filed, then issued within 30 days."
+  metrics: [permit_30d_conversion_rate]
+  columns: [permit_30d_conversion_rate]
+  rows:
+    - [0.6]
+
+- name: conversion_in_a_known_place
+  about: "Three permits are issued within 30 days, and one of them has no place. The metric also needs the same place at both dates, but that can't differ here, as both dates are in one row."
+  metrics: [permit_30d_conversions_same_geo]
+  columns: [permit_30d_conversions_same_geo]
+  rows:
+    - [2]
+
+- name: fiscal_quarter
+  about: "December is in the city's second fiscal quarter."
+  metrics: [permits_filed]
+  group_by: [metric_time__sf_fiscal_quarter]
+  columns: [metric_time__sf_fiscal_quarter, permits_filed]
+  rows:
+    - [2025-10-01, 1]
+    - [2026-01-01, 4]
+
+- name: fiscal_year_by_join
+  about: "The fiscal calendar as an ordinary joined table."
+  metrics: [permits_filed]
+  group_by: [fiscal_day__fiscal_year, fiscal_day__fiscal_quarter]
+  columns: [fiscal_day__fiscal_year, fiscal_day__fiscal_quarter, permits_filed]
+  rows:
+    - [2026, 2, 1]
+    - [2026, 3, 4]
+
+- name: hourly
+  metrics: [hourly_bike_rides]
+  group_by: [metric_time__hour]
+  columns: [metric_time__hour, hourly_bike_rides]
+  rows:
+    - [2026-01-30 08:00:00, 2]
+    - [2026-01-31 10:00:00, 1]
+    - [2026-02-01 09:00:00, 1]
+    - [2026-02-02 09:00:00, 1]
+
+- name: limit
+  about: "The saved query for the busiest 311 service. There are two."
+  saved_query: sq_311_top_service
+  columns: [case_311__service_name, cases_311_opened]
+  rows:
+    - ["Graffiti", 3]
+
+- name: order
+  about: "The saved query for the busiest 311 services. In the order of their names, the other one would be first."
+  saved_query: sq_311_top_services
+  rows_are_ordered: true
+  columns: [case_311__service_name, cases_311_opened]
+  rows:
+    - ["Graffiti", 3]
+    - ["Abandoned Vehicles", 1]
+
+- name: saved_query_with_history_table
+  saved_query: sq_conformance_edge_scd2_daily
+  columns: [metric_time__day, tenant, conformance_biz__risk_tier, conformance_biz__sector_code, edge_event_count, edge_amount_usd_total, edge_latency_ms_avg, edge_latency_ms_max]
+  rows:
+    - [2026-01-31, "tenant_south", "low", "retail", 1, 10, 100, 100]
+    - [2026-02-01, "tenant_central", null, null, 1, 5, 200, 200]
+    - [2026-02-01, "tenant_south", "high", "retail", 1, 20, 300, 300]
+
+- name: dimension_values
+  about: "A query without metrics."
+  group_by: [neighborhood__neighborhood_name]
+  columns: [neighborhood__neighborhood_name]
+  rows:
+    - ["Castro"]
+    - ["Marina"]
+    - ["Mission"]
+
+- name: previous_fiscal_quarter
+  about: "A shift by a custom calendar period. The December permit moves to the January quarter."
+  metrics: [permits_filed, permits_filed_prev_fiscal_quarter]
+  group_by: [metric_time__sf_fiscal_quarter]
+  columns: [metric_time__sf_fiscal_quarter, permits_filed, permits_filed_prev_fiscal_quarter]
+  rows:
+    - [2025-10-01, 1, null]
+    - [2026-01-01, 4, 1]
+
+- name: previous_fiscal_quarter_by_day
+  about: "December 20 is day 81 of its quarter, and so is March 22."
+  metrics: [permits_filed_prev_fiscal_quarter]
+  group_by: [metric_time__day]
+  columns: [metric_time__day, permits_filed_prev_fiscal_quarter]
+  rows:
+    - [2026-03-22, 1]
+
+- name: previous_month_by_day
+  about: "February 28 is the last day that can look back to January 28, so the January 30 and 31 payments have no day to land on in February."
+  metrics: [parking_revenue_prev_month]
+  group_by: [metric_time__day]
+  columns: [metric_time__day, parking_revenue_prev_month]
+  rows:
+    - [2026-03-01, 4.25]
+    - [2026-03-02, 1.25]
+
+- name: rolling_28_days_by_week
+  about: "The value on the last day of each week."
+  metrics: [rolling_28d_bike_rides]
+  group_by: [metric_time__week]
+  time_range: [2026-01-26, 2026-02-22]
+  columns: [metric_time__week, rolling_28d_bike_rides]
+  rows:
+    - [2026-01-26, 4]
+    - [2026-02-02, 5]
+    - [2026-02-09, 5]
+    - [2026-02-16, 5]
+
+- name: average_over_days
+  about: "The average of the daily backlog over the days that have one."
+  metrics: [average_daily_311_backlog]
+  group_by: [metric_time__month]
+  columns: [metric_time__month, average_daily_311_backlog]
+  rows:
+    - [2026-01-01, 6.5]
+    - [2026-02-01, 8.0]
+
+- name: running_total_by_place
+  about: "Each place keeps its own total."
+  metrics: [all_time_parking_revenue_usd]
+  group_by: [metric_time__month, geo__neighborhood__neighborhood_name]
+  columns: [metric_time__month, geo__neighborhood__neighborhood_name, all_time_parking_revenue_usd]
+  rows:
+    - [2026-01-01, "Castro", 5.5]
+    - [2026-01-01, "Mission", 10.0]
+    - [2026-02-01, "Castro", 5.5]
+    - [2026-02-01, "Mission", 14.25]
+    - [2026-02-01, null, 1.25]
+    - [2026-03-01, "Castro", 5.5]
+    - [2026-03-01, "Mission", 14.25]
+    - [2026-03-01, null, 1.25]
+
+- name: running_total_by_fiscal_quarter
+  metrics: [all_time_parking_revenue_usd]
+  group_by: [metric_time__sf_fiscal_quarter]
+  columns: [metric_time__sf_fiscal_quarter, all_time_parking_revenue_usd]
+  rows:
+    - [2026-01-01, 21]
+
+- name: running_total_without_dates
+  metrics: [all_time_parking_revenue_usd]
+  columns: [all_time_parking_revenue_usd]
+  rows:
+    - [21]
+
+- name: hours_without_rows
+  about: "Every hour is listed, and hours without rides show 0."
+  metrics: [hourly_bike_rides_timespine_filled]
+  group_by: [metric_time__hour]
+  where:
+    - "{{ TimeDimension('metric_time', 'hour') }} >= '2026-01-30 07:00:00'"
+    - "{{ TimeDimension('metric_time', 'hour') }} < '2026-01-30 10:00:00'"
+  columns: [metric_time__hour, hourly_bike_rides_timespine_filled]
+  rows:
+    - [2026-01-30 07:00:00, 0]
+    - [2026-01-30 08:00:00, 2]
+    - [2026-01-30 09:00:00, 0]
+
+- name: metrics_with_different_filters
+  about: "One table read once, with a filter that applies to only one metric."
+  metrics: [traffic_crashes, fatal_or_severe_crashes]
+  group_by: [metric_time__month]
+  columns: [metric_time__month, traffic_crashes, fatal_or_severe_crashes]
+  rows:
+    - [2026-01-01, 2, 2]
+    - [2026-02-01, 3, 1]
+
+- name: conversion_rate_by_month
+  about: "Counted in the month the permit was filed."
+  metrics: [permit_30d_conversion_rate]
+  group_by: [metric_time__month]
+  columns: [metric_time__month, permit_30d_conversion_rate]
+  rows:
+    - [2025-12-01, 1.0]
+    - [2026-01-01, 0.5]
+    - [2026-02-01, 0.5]
+
+- name: part_of_a_date
+  about: "The month number, not the month."
+  metrics: [traffic_crashes]
+  group_by: ["TimeDimension('metric_time', date_part_name='month')"]
+  columns: [metric_time__extract_month, traffic_crashes]
+  rows:
+    - [1, 2]
+    - [2, 3]
+
+- name: first_and_last_value
+  about: "The smallest and largest value, as a date picker would ask for."
+  group_by: [permit__filed_date__day]
+  min_max_only: true
+  columns: [permit__filed_date__day__min, permit__filed_date__day__max]
+  rows:
+    - [2025-12-20, 2026-02-10]
+
+- name: filter_on_history_table
+  about: "The tier on the day of the event decides, not today's tier."
+  metrics: [edge_event_count]
+  where:
+    - "{{ Dimension('conformance_biz__risk_tier') }} = 'high'"
+  columns: [edge_event_count]
+  rows:
+    - [1]
+
+- name: metrics_stored_by_week_and_month
+  about: "The tables behind these metrics have no daily rows. A week belongs to the month of its Monday."
+  metrics: [weekly_pulse_bike_rides, monthly_active_businesses]
+  group_by: [metric_time__month]
+  columns: [metric_time__month, weekly_pulse_bike_rides, monthly_active_businesses]
+  rows:
+    - [2026-01-01, 3, 30]
+    - [2026-02-01, 4, 43]

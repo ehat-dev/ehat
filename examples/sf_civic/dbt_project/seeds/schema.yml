@@ -1,0 +1,26 @@
+version: 2
+
+seeds:
+  - name: sf_neighborhood_precincts
+    description: "Static 41-row mapping of official SF Analysis Neighborhoods to primary SFPD police precincts (keeps dim_neighborhoods deterministic across light suites and --as-of time-machine replays)."
+    columns:
+      - name: neighborhood_name
+        description: '{{ doc("neighborhood_name") }}'
+        data_tests: [unique, not_null]
+      - name: primary_precinct_name
+        description: '{{ doc("precinct_name") }} Canonical primary SFPD precinct assigned to this neighborhood.'
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - BAYVIEW
+                  - CENTRAL
+                  - INGLESIDE
+                  - MISSION
+                  - NORTHERN
+                  - PARK
+                  - RICHMOND
+                  - SOUTHERN
+                  - TARAVAL
+                  - TENDERLOIN

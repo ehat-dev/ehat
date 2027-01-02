@@ -1,0 +1,213 @@
+version: 2
+sources:
+- name: sf_civic_raw
+  tables:
+  - name: raw_city_budget
+    description: DataSF `xdgd-c79v` (PDDL-1.0, https://data.sf.gov/resource/xdgd-c79v.json). SF Annual Appropriation Ordinance budget by fiscal year and chart-of-accounts
+      line (whole dollars; Revenue and Spending). All columns are raw strings.
+    columns:
+    - name: fiscal_year
+      description: San Francisco fiscal year (1 July of the year before to 30 June), as a number.
+    - name: revenue_or_spending
+      description: 'Side of the ledger: `Revenue` or `Spending`. Never add the two together.'
+    - name: organization_group_code
+      description: Code of the organization group (parent of department).
+    - name: organization_group
+      description: Organization group name.
+    - name: department_code
+      description: Department code.
+    - name: department
+      description: Department name.
+    - name: program_code
+      description: 'Program code: a citywide activity type, not a child of department.'
+    - name: program
+      description: Program name.
+    - name: character_code
+      description: Character code (top of the object hierarchy).
+    - name: character
+      description: Character name.
+    - name: object_code
+      description: Object code (child of character).
+    - name: object
+      description: Object name.
+    - name: sub_object_code
+      description: Sub-object code (child of object).
+    - name: sub_object
+      description: Sub-object name.
+    - name: fund_type_code
+      description: Fund type code (parent of fund).
+    - name: fund_type
+      description: Fund type name.
+    - name: fund_code
+      description: Fund code.
+    - name: fund
+      description: Fund name; a few budget funds have none.
+    - name: fund_category_code
+      description: Fund category code.
+    - name: fund_category
+      description: Fund category name.
+    - name: budget
+      description: Adopted budget in dollars; negative rows are mostly transfer adjustments, which take out money moved between departments or funds.
+  - name: raw_city_spending_revenue
+    description: DataSF `bpnb-jwfb` (PDDL-1.0, https://data.sf.gov/resource/bpnb-jwfb.json). SF actual spending and revenue by fiscal year and chart-of-accounts line
+      (refreshed weekly; a year still running holds what had been posted at download). All columns are raw strings.
+    columns:
+    - name: fiscal_year
+      description: San Francisco fiscal year (1 July of the year before to 30 June), as a number.
+    - name: revenue_or_spending
+      description: 'Side of the ledger: `Revenue` or `Spending`. Never add the two together.'
+    - name: related_govt_units
+      description: '`YES` marks fiduciary funds and component units: money the city holds for others or in separate legal entities. The publisher''s flag; it follows
+        the fund type.'
+    - name: organization_group_code
+      description: Code of the organization group (parent of department).
+    - name: organization_group
+      description: Organization group name.
+    - name: department_code
+      description: Department code.
+    - name: department
+      description: Department name.
+    - name: program_code
+      description: 'Program code: a citywide activity type, not a child of department.'
+    - name: program
+      description: Program name.
+    - name: character_code
+      description: Character code (top of the object hierarchy).
+    - name: character
+      description: Character name.
+    - name: object_code
+      description: Object code (child of character).
+    - name: object
+      description: Object name.
+    - name: sub_object_code
+      description: Sub-object code (child of object).
+    - name: sub_object
+      description: Sub-object name.
+    - name: fund_type_code
+      description: Fund type code (parent of fund).
+    - name: fund_type
+      description: Fund type name.
+    - name: fund_code
+      description: Fund code.
+    - name: fund
+      description: Fund name; a few budget funds have none.
+    - name: fund_category_code
+      description: Fund category code.
+    - name: fund_category
+      description: Fund category name.
+    - name: amount
+      description: Actual spending or revenue in dollars, net of credits and transfer adjustments.
+  - name: raw_vendor_payments_monthly
+    description: DataSF `n9pm-xkyq` (PDDL-1.0, https://data.sf.gov/resource/n9pm-xkyq.json). SF vendor vouchers aggregated server-side to fiscal year x month
+      of last voucher activity (not a payment date) x chart-of-accounts line; no vendor names, voucher numbers or contract titles downloaded. All columns are raw strings.
+    columns:
+    - name: fiscal_year
+      description: San Francisco fiscal year (1 July of the year before to 30 June), as a number.
+    - name: voucher_month
+      description: Month of last voucher activity (YYYY-MM). It is not a payment date and can fall outside the fiscal year.
+    - name: related_govt_units
+      description: '`YES` marks fiduciary funds and component units: money the city holds for others or in separate legal entities. The publisher''s flag; it follows
+        the fund type.'
+    - name: organization_group_code
+      description: Code of the organization group (parent of department).
+    - name: organization_group
+      description: Organization group name.
+    - name: department_code
+      description: Department code.
+    - name: department
+      description: Department name.
+    - name: program_code
+      description: 'Program code: a citywide activity type, not a child of department.'
+    - name: program
+      description: Program name.
+    - name: character_code
+      description: Character code (top of the object hierarchy).
+    - name: character
+      description: Character name.
+    - name: object_code
+      description: Object code (child of character).
+    - name: object
+      description: Object name.
+    - name: fund_type_code
+      description: Fund type code (parent of fund).
+    - name: fund_type
+      description: Fund type name.
+    - name: fund_code
+      description: Fund code.
+    - name: fund
+      description: Fund name; a few budget funds have none.
+    - name: fund_category_code
+      description: Fund category code.
+    - name: fund_category
+      description: Fund category name.
+    - name: voucher_line_count
+      description: Number of voucher lines in the group. Additive.
+    - name: voucher_count
+      description: 'Distinct vouchers in this group only. Not additive: a voucher can span groups.'
+    - name: vendor_count
+      description: 'Distinct vendors in this group only. Not additive: one vendor appears in many groups. Half of the groups hold one vendor; vendor names are never
+        fetched.'
+    - name: paid_amount
+      description: Amount paid on vouchers, net of credits.
+    - name: pending_amount
+      description: Amount approved but not yet paid.
+    - name: pending_retainage_amount
+      description: Retainage held back and not yet paid.
+    - name: credit_amount
+      description: Sum of the negative paid amounts.
+    - name: nonprofit_paid_amount
+      description: Paid to vendors flagged as non-profit when the source was published.
+    - name: contract_paid_amount
+      description: Paid on lines that carry a contract number.
+  - name: raw_employee_compensation_agg
+    description: DataSF `88g8-5mnd` (PDDL-1.0, https://data.sf.gov/resource/88g8-5mnd.json). SF employee compensation aggregated server-side to fiscal year x department
+      x union x job family x job class; groups under 5 distinct people are pooled on the server and labelled SUPPRESSED; headcount counts distinct employee names in the row and job_assignment_count the person and job pairs behind it, counted before pooling. All columns are raw strings.
+    columns:
+    - name: fiscal_year
+      description: San Francisco fiscal year (1 July of the year before to 30 June), as a number.
+    - name: organization_group_code
+      description: Code of the organization group (parent of department).
+    - name: organization_group
+      description: Organization group name.
+    - name: department_code
+      description: Department code.
+    - name: department
+      description: Department name.
+    - name: union_code
+      description: Union code; `SUPPRESSED` on pooled rows.
+    - name: union_name
+      description: Union name; `SUPPRESSED` on pooled rows.
+    - name: job_family_code
+      description: Job family code; `SUPPRESSED` on rows pooled across job families.
+    - name: job_family
+      description: Job family name.
+    - name: job_code
+      description: Job class code; `SUPPRESSED` on pooled rows.
+    - name: job
+      description: Job class title.
+    - name: source_row_count
+      description: Publisher rows summed into this row.
+    - name: headcount
+      description: 'Distinct employee names in this row, never under 5. Not additive and not a count of employees: a person paid in two job groups is in two rows.'
+    - name: job_assignment_count
+      description: Person and job pairs behind the row, counted before small groups are pooled.
+    - name: salaries
+      description: Base salaries.
+    - name: overtime
+      description: Overtime pay.
+    - name: other_salaries
+      description: Other salary payments.
+    - name: total_salary
+      description: Salaries plus overtime plus other salaries.
+    - name: retirement
+      description: Retirement contributions.
+    - name: health_and_dental
+      description: Health and dental, an average the publisher assigns rather than a per-person cost.
+    - name: other_benefits
+      description: Other benefits.
+    - name: total_benefits
+      description: Retirement plus health and dental plus other benefits.
+    - name: total_compensation
+      description: Total salary plus total benefits.
+    - name: hours
+      description: Paid hours.

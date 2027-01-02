@@ -1,0 +1,691 @@
+version: 2
+
+sources:
+  - name: sf_civic_raw
+    schema: sf_civic_raw
+    description: '{{ doc("sf_civic_overview") }} All raw tables are loaded as uniform `Nullable(String)` (ClickHouse) / `VARCHAR` (DuckDB) columns from Parquet snapshots in gitignored `data/raw/<preset>/` to preserve exact upstream fidelity before dbt typing.'
+    tables:
+      - name: _sf_civic_precinct_assignments
+        description: "Point-in-polygon lookup derived locally at load time from precinct, parcel, street and address snapshots. No coordinates or addresses are retained here."
+        columns:
+          - name: point_kind
+            description: "Block, assessor parcel or fallback address."
+          - name: point_key
+            description: "Street CNN, block and lot, or EAS address key."
+          - name: election_precinct_id
+            description: "DataSF prec_2022."
+          - name: assignment_method
+            description: "Input point with a suffix for district-resolved boundaries, unresolved ambiguity or points outside the map."
+      - name: raw_street_blocks
+        description: "DataSF Streets Active and Retired (`3psu-pn9h`, PDDL-1.0, https://data.sf.gov/resource/3psu-pn9h.json). Every active and retired SF street segment between two intersections keyed by `cnn`. In `scripts/fetch_raw.py`, the GeoJSON `line` geometry is flattened into polyline-interpolated `mid_lat`/`mid_lon` plus `from_lat`/`from_lon`/`to_lat`/`to_lon`."
+        columns:
+          - name: cnn
+            description: "Street Centerline Network Number (block primary key)."
+          - name: streetname
+            description: "Full street name including street type (e.g., `MARKET ST`)."
+          - name: street
+            description: "Base street name without street type suffix."
+          - name: st_type
+            description: "Street type suffix (e.g., `ST`, `AVE`, `BLVD`)."
+          - name: f_node_cnn
+            description: "CNN of the starting intersection node."
+          - name: t_node_cnn
+            description: "CNN of the ending intersection node."
+          - name: f_st
+            description: "Cross-street name at the `from` intersection."
+          - name: t_st
+            description: "Cross-street name at the `to` intersection."
+          - name: classcode
+            description: "SFMTA/DPW functional street class code (1=Freeway, 2=Highway, 3=Major arterial, 4=Secondary arterial, 5=Local street, 6=Alley/ramp)."
+          - name: oneway
+            description: "One-way traffic direction indicator (`F`=from->to, `T`=to->from, `B`=both/two-way)."
+          - name: lf_fadd
+            description: "Left-side starting house number on the block."
+          - name: lf_toadd
+            description: "Left-side ending house number on the block."
+          - name: rt_fadd
+            description: "Right-side starting house number on the block."
+          - name: rt_toadd
+            description: "Right-side ending house number on the block."
+          - name: nhood
+            description: "Legacy SF neighborhood label (fallback when `analysis_neighborhood` is null)."
+          - name: analysis_neighborhood
+            description: "Official SF Analysis Neighborhood boundary name."
+          - name: supervisor_district
+            description: "SF Board of Supervisors district number (1-11)."
+          - name: zip_code
+            description: "5-digit USPS ZIP code."
+          - name: accepted
+            description: "Whether the street segment is accepted by the City for maintenance (`Y`/`N`)."
+          - name: active
+            description: "Whether the street segment is active (`T`/`TRUE`) or retired."
+          - name: layer
+            description: "Cartographic street layer classification (e.g., `STREETS`, `FREEWAYS`, `PARKS`)."
+          - name: mid_lat
+            description: "WGS84 latitude at the cumulative 50% arc-length midpoint of the GeoJSON centerline polyline (extracted in `fetch_raw.py`)."
+          - name: mid_lon
+            description: "WGS84 longitude at the cumulative 50% arc-length midpoint of the GeoJSON centerline polyline."
+          - name: from_lat
+            description: "WGS84 latitude of the first vertex of the centerline polyline (`from` node)."
+          - name: from_lon
+            description: "WGS84 longitude of the first vertex of the centerline polyline."
+          - name: to_lat
+            description: "WGS84 latitude of the last vertex of the centerline polyline (`to` node)."
+          - name: to_lon
+            description: "WGS84 longitude of the last vertex of the centerline polyline."
+
+      - name: raw_traffic_signals
+        description: "DataSF SFMTA Traffic Signals (`ybh5-27n2`, PDDL-1.0, https://data.sf.gov/resource/ybh5-27n2.json). Signalized intersections keyed by `objectid` and intersection `cnn`, with pedestrian signal and Accessible Pedestrian Signal (APS) flags."
+        columns:
+          - name: objectid
+            description: "SFMTA GIS feature object ID (source primary key)."
+          - name: cnn
+            description: "Intersection Centerline Network Number."
+          - name: analysis_neighborhood
+            description: "Official SF Analysis Neighborhood."
+          - name: aps
+            description: "Accessible Pedestrian Signal (audible/vibrotactile) status string."
+          - name: ped_signal
+            description: "Pedestrian signal head presence (`ALL`, `SOME PHASES`, etc.)."
+          - name: ped_actuat
+            description: "Pedestrian push-button actuation status."
+          - name: caltrans
+            description: "Whether the signal is operated/maintained by Caltrans."
+          - name: ic_make
+            description: "Intersection traffic controller manufacturer."
+          - name: model
+            description: "Intersection traffic controller hardware model."
+
+      - name: raw_addresses
+        description: "DataSF Enterprise Addressing System (EAS) (`3mea-di5p`, PDDL-1.0, https://data.sf.gov/resource/3mea-di5p.json). Paginated in full (uncapped across all presets) mapping street addresses to `cnn` (block CNN), parcel, neighborhood, and supervisor district."
+        columns:
+          - name: eas_address_id
+            description: "Unique EAS address record ID (source primary key)."
+          - name: eas_baseid
+            description: "Base address ID shared across unit sub-addresses."
+          - name: address
+            description: "Full formatted SF street address."
+          - name: address_number
+            description: "Numeric street house number."
+          - name: street_name
+            description: "Street base name."
+          - name: street_type
+            description: "Street type suffix."
+          - name: street_full_street_name
+            description: "Concatenated street name and suffix."
+          - name: cnn
+            description: "Street block CNN associated with the address."
+          - name: parcel_number
+            description: "SF Assessor block-lot parcel number."
+          - name: nhood
+            description: "Official SF Analysis Neighborhood."
+          - name: supdistpad
+            description: "Zero-padded SF Supervisor District code (`01`-`11`)."
+          - name: zip_code
+            description: "5-digit USPS ZIP code."
+          - name: latitude
+            description: "WGS84 latitude of the address point."
+          - name: longitude
+            description: "WGS84 longitude of the address point."
+
+      - name: raw_neighborhoods
+        description: "DataSF Analysis Neighborhoods (`ajp5-b2md`, PDDL-1.0, https://data.sf.gov/resource/ajp5-b2md.json). Official 41 SF Planning / DPH Analysis Neighborhood polygons with land area."
+        columns:
+          - name: nhood
+            description: "Official SF Analysis Neighborhood name (primary key)."
+          - name: sum_acres
+            description: "Total neighborhood land area in acres."
+          - name: sum_sqmi
+            description: "Total neighborhood land area in square miles."
+
+      - name: raw_supervisor_districts
+        description: "DataSF Current Supervisor Districts (`26cr-cadq`, PDDL-1.0, https://data.sf.gov/resource/26cr-cadq.json). 11 SF Board of Supervisors districts (personal supervisor name fields stripped at ingest)."
+        columns:
+          - name: supdist
+            description: "Human-readable district label (e.g., `Supervisorial District 6`)."
+          - name: supdistpad
+            description: "Zero-padded district number (`01`-`11`, primary key)."
+          - name: supervisor
+            description: "Numeric supervisor district code (`1`-`11`)."
+
+      - name: raw_police_precincts
+        description: "DataSF Current Police Districts (`qgnn-b9vv`, PDDL-1.0, https://data.sf.gov/resource/qgnn-b9vv.json). 10 SFPD Police Districts (precincts) and company codes."
+        columns:
+          - name: district
+            description: "SFPD police district (precinct) name (primary key)."
+          - name: company
+            description: "SFPD station company code (e.g., `Co. A`, `Co. B`)."
+          - name: shape_area
+            description: "Polygon area in projected GIS coordinate units."
+
+      - name: raw_bike_network
+        description: "DataSF SFMTA Bikeway Network (`ygmz-vaxd`, PDDL-1.0, https://data.sf.gov/resource/ygmz-vaxd.json). Linear bike facilities (Class I-IV, buffered, raised, greenwave, sharrow, contraflow) keyed to block `cnn`. Note: upstream `length` is in miles and converted to feet (`* 5280.0`) in `stg_bike_network`."
+        columns:
+          - name: objectid
+            description: "SFMTA bike network segment object ID (primary key)."
+          - name: cnn
+            description: "Street block CNN carrying the bike facility."
+          - name: streetname
+            description: "Street name of the bikeway segment."
+          - name: from_st
+            description: "Starting cross street."
+          - name: to_st
+            description: "Ending cross street."
+          - name: facility_t
+            description: "California/SFMTA bikeway class (`CLASS I` path, `CLASS II` lane, `CLASS III` route/sharrow, `CLASS IV` separated/protected bikeway)."
+          - name: buffered
+            description: "Painted buffer indicator (`YES`/`NO`)."
+          - name: raised
+            description: "Raised cycletrack indicator."
+          - name: greenwave
+            description: "Signal-timed bike greenwave corridor indicator."
+          - name: sharrow
+            description: "Shared-lane marking (sharrow) indicator."
+          - name: contraflow
+            description: "Contraflow bike lane indicator."
+          - name: double
+            description: "Two-way / bilateral facility indicator."
+          - name: length
+            description: "Segment length in miles as published by DataSF."
+          - name: install_yr
+            description: "Calendar year the bikeway segment was installed."
+          - name: symbology
+            description: "SFMTA cartographic symbology description."
+
+      - name: raw_muni_stops
+        description: "DataSF SFMTA Muni Stops (`i28k-bkz6`, PDDL-1.0, https://data.sf.gov/resource/i28k-bkz6.json). Bus, trolley, light-rail, and cable-car stop locations with coordinates and accessibility mask."
+        columns:
+          - name: objectid
+            description: "GIS object ID."
+          - name: stopid
+            description: "SFMTA Muni stop ID (primary key)."
+          - name: stopname
+            description: "Public Muni stop name."
+          - name: onstreet
+            description: "Primary street the stop sits on."
+          - name: atstreet
+            description: "Nearest cross street."
+          - name: latitude
+            description: "WGS84 stop latitude."
+          - name: longitude
+            description: "WGS84 stop longitude."
+          - name: supervisor_district
+            description: "SF Supervisor District number (1-11)."
+          - name: serviceplanningstoptype
+            description: "SFMTA service-planning stop classification."
+          - name: accessibilitymask
+            description: "Bitmask encoding boarding accessibility attributes."
+          - name: orientation
+            description: "Stop placement orientation (near-side, far-side, mid-block, etc.)."
+
+      - name: raw_muni_routes
+        description: "DataSF SFMTA Muni Simple Routes (`9exe-acju`, PDDL-1.0, https://data.sf.gov/resource/9exe-acju.json). Transit lines, directions, and route patterns."
+        columns:
+          - name: objectid
+            description: "GIS feature object ID (primary key)."
+          - name: route_name
+            description: "Full Muni route name."
+          - name: lineabbr
+            description: "Short Muni line code (e.g., `14R`, `38`, `N`, `T`)."
+          - name: direction
+            description: "Route travel direction (`I`/`O` or `IB`/`OB`)."
+          - name: patternid
+            description: "SFMTA route pattern ID."
+          - name: pattern
+            description: "Route pattern alphanumeric code."
+          - name: pattern_type
+            description: "Pattern service type."
+          - name: sub_type
+            description: "Transit mode / service sub-type."
+
+      - name: raw_parking_meters
+        description: "DataSF SFMTA Parking Meters (`8vzz-qzz9`, PDDL-1.0, https://data.sf.gov/resource/8vzz-qzz9.json). Parking meter inventory keyed by `post_id` and natively linked to `street_seg_ctrln_id` (block CNN)."
+        columns:
+          - name: objectid
+            description: "GIS feature object ID."
+          - name: post_id
+            description: "Unique SFMTA parking meter post identifier (primary key)."
+          - name: street_seg_ctrln_id
+            description: "Block CNN (`dim_street_blocks.block_cnn`)."
+          - name: street_name
+            description: "Street name where the meter is installed."
+          - name: street_num
+            description: "Nearest street address number."
+          - name: analysis_neighborhood
+            description: "SF Analysis Neighborhood."
+          - name: supervisor_district
+            description: "SF Supervisor District (1-11)."
+          - name: cap_color
+            description: "Meter cap color indicating parking regulation (e.g., `GREY` general, `YELLOW` commercial, `GREEN` short-term)."
+          - name: meter_type
+            description: "Single-space (`SS`) vs multi-space (`MS`) meter type."
+          - name: meter_vendor
+            description: "Hardware vendor name."
+          - name: active_meter_flag
+            description: "Meter operational status (`M` = active/metered, `U` = unmetered, `T` = temporarily inactive, etc.)."
+          - name: on_offstreet_type
+            description: "`ON` (curbside on-street) vs `OFF` (lot/garage off-street)."
+          - name: pm_district_id
+            description: "SFMTA Parking Management District code."
+          - name: latitude
+            description: "WGS84 latitude."
+          - name: longitude
+            description: "WGS84 longitude."
+
+      - name: raw_businesses
+        description: "DataSF Registered Business Locations (`g8m3-pdis`, PDDL-1.0, https://data.sf.gov/resource/g8m3-pdis.json). Paginated in full (no row-cap truncation) for San Francisco businesses overlapping `[start_date, end_date]`. Personal PII (`ownership_name`, `dba_name`, `mailing_address_1`) is stripped at ingest in `scripts/fetch_raw.py`, and GeoJSON `location` is flattened to `latitude`/`longitude`. Supports real SCD2 time-travel via `--as-of`."
+        columns:
+          - name: uniqueid
+            description: "Unique registered business location record ID (primary key)."
+          - name: certificate_number
+            description: "SF Treasurer & Tax Collector business registration certificate number."
+          - name: ttxid
+            description: "Business account tax ID."
+          - name: full_business_address
+            description: "Street address of the registered business location."
+          - name: city
+            description: "City name (filtered to `San Francisco` at fetch)."
+          - name: state
+            description: "Two-letter state code."
+          - name: business_zip
+            description: "5-digit ZIP code."
+          - name: neighborhoods_analysis_boundaries
+            description: "SF Analysis Neighborhood."
+          - name: supervisor_district
+            description: "SF Supervisor District (1-11)."
+          - name: dba_start_date
+            description: "Start date of the DBA registration."
+          - name: dba_end_date
+            description: "End date of the DBA registration (null if open)."
+          - name: location_start_date
+            description: "Start date at this physical location."
+          - name: location_end_date
+            description: "End date at this physical location (null if open)."
+          - name: self_reported_naics_code
+            description: "Self-reported NAICS industry sector code range."
+          - name: parking_tax
+            description: "Whether the business collects SF parking tax."
+          - name: transient_occupancy_tax
+            description: "Whether the business collects SF hotel/transient occupancy tax."
+          - name: administratively_closed
+            description: "Non-null string (e.g., `***Administratively Closed`) when closed administratively by the City."
+          - name: latitude
+            description: "WGS84 latitude flattened from DataSF `location` point."
+          - name: longitude
+            description: "WGS84 longitude flattened from DataSF `location` point."
+
+      - name: raw_weather_daily
+        description: "NOAA NCEI daily weather observed at SFO Airport (station USW00023234), US Government Works, https://www.ncei.noaa.gov/access/services/data/v1. Days are midnight to midnight local standard time (PST) all year."
+        columns:
+          - name: weather_date
+            description: "NOAA observation day (`YYYY-MM-DD`, local standard time, primary key)."
+          - name: temp_max_c
+            description: "Daily maximum air temperature at SFO Airport in degrees Celsius."
+          - name: temp_min_c
+            description: "Daily minimum air temperature at SFO Airport in degrees Celsius; NULL when not reported."
+          - name: precipitation_mm
+            description: "Daily total precipitation at SFO Airport in millimeters."
+          - name: wind_speed_max_kmh
+            description: "Fastest 2-minute wind speed of the day at SFO Airport in km/h; NULL when not reported."
+          - name: cloud_cover_mean_pct
+            description: "Mean of hourly sky cover percentages (0-100) from SFO Airport METAR reports; NULL on days with no reading."
+
+      - name: raw_traffic_crashes
+        description: "DataSF Vision Zero Traffic Crashes Resulting in Injury (`ubvf-ztfx`, PDDL-1.0, https://data.sf.gov/resource/ubvf-ztfx.json). Unsubsampled full fetch within `[start_date, end_date]` on `collision_datetime`. Under `--as-of`, rows after the cursor are excluded and post-cursor `data_updated_at` values are clamped to `collision_datetime`."
+        columns:
+          - name: unique_id
+            description: "Unique Vision Zero crash ID (primary key)."
+          - name: case_id_pkey
+            description: "SFPD / SWITRS collision case ID."
+          - name: cnn_intrsctn_fkey
+            description: "Nearest intersection CNN."
+          - name: collision_datetime
+            description: "San Francisco local collision timestamp."
+          - name: collision_date
+            description: "Collision date string."
+          - name: collision_time
+            description: "Collision time string."
+          - name: collision_severity
+            description: "Injury severity classification (e.g., `Injury (Other Visible)`, `Injury (Severe)`, `Fatal`)."
+          - name: number_injured
+            description: "Count of people injured in the collision."
+          - name: number_killed
+            description: "Count of fatalities in the collision."
+          - name: type_of_collision
+            description: "Collision maneuver type (e.g., `Broadside`, `Rear End`, `Vehicle/Pedestrian`)."
+          - name: dph_col_grp
+            description: "SFDPH collision party-combination code."
+          - name: dph_col_grp_description
+            description: "SFDPH collision party-combination description (used for pedestrian/cyclist flags)."
+          - name: party1_type
+            description: "Primary party transport mode (`Driver`, `Pedestrian`, `Bicyclist`, etc.)."
+          - name: party2_type
+            description: "Secondary party transport mode."
+          - name: party_at_fault
+            description: "Party determined at fault."
+          - name: ped_action
+            description: "Pedestrian action at time of collision."
+          - name: lighting
+            description: "Ambient lighting condition (`Daylight`, `Dark - Street Lights`, etc.)."
+          - name: weather_1
+            description: "Officer-recorded crash weather condition."
+          - name: road_surface
+            description: "Road surface condition (`Dry`, `Wet`, etc.)."
+          - name: control_device
+            description: "Traffic control device presence/functioning status."
+          - name: primary_rd
+            description: "Primary street name."
+          - name: secondary_rd
+            description: "Cross street name."
+          - name: intersection
+            description: "Formatted intersection label."
+          - name: analysis_neighborhood
+            description: "SF Analysis Neighborhood."
+          - name: police_district
+            description: "SFPD Police District."
+          - name: supervisor_district
+            description: "SF Supervisor District (1-11)."
+          - name: tb_latitude
+            description: "Geocoded WGS84 latitude."
+          - name: tb_longitude
+            description: "Geocoded WGS84 longitude."
+          - name: data_updated_at
+            description: "Upstream Socrata row update timestamp (drives incremental entity-mart watermark)."
+
+      - name: raw_sfpd_incidents
+        description: "DataSF Police Department Incident Reports: 2018 to Present (`wg3w-h783`, PDDL-1.0, https://data.sf.gov/resource/wg3w-h783.json). One row per offense code (`row_id`); multiple rows can share one `incident_id`. Unsubsampled within `[start_date, end_date]` on `incident_datetime`. Under `--as-of`, rows are gated on `coalesce(report_datetime, incident_datetime) <= as_of` to reproduce genuine late-filed police reports."
+        columns:
+          - name: row_id
+            description: "Unique offense-row identifier (primary key)."
+          - name: incident_id
+            description: "SFPD incident report ID (distinct count = distinct police reports)."
+          - name: incident_number
+            description: "SFPD CAD/case number."
+          - name: incident_datetime
+            description: "San Francisco local timestamp when the incident occurred."
+          - name: incident_date
+            description: "Incident date string."
+          - name: report_datetime
+            description: "San Francisco local timestamp when the report was filed."
+          - name: incident_category
+            description: "High-level offense category (e.g., `Larceny Theft`, `Assault`, `Malicious Mischief`)."
+          - name: incident_subcategory
+            description: "Detailed offense subcategory."
+          - name: incident_description
+            description: "Specific penal/municipal offense description."
+          - name: resolution
+            description: "Case disposition (`Open or Active`, `Cite or Arrest Adult`, `Unfounded`, etc.)."
+          - name: report_type_code
+            description: "Initial (`II`) vs Supplemental (`IS`) vs Vehicle (`VI`) report code."
+          - name: filed_online
+            description: "Boolean indicator for online self-filed reports."
+          - name: cnn
+            description: "Intersection or street block CNN assigned by SFPD."
+          - name: intersection
+            description: "Nearest intersection label."
+          - name: analysis_neighborhood
+            description: "SF Analysis Neighborhood."
+          - name: police_district
+            description: "SFPD Police District."
+          - name: supervisor_district
+            description: "SF Supervisor District (1-11)."
+          - name: latitude
+            description: "WGS84 latitude."
+          - name: longitude
+            description: "WGS84 longitude."
+
+      - name: raw_311_cases
+        description: "DataSF 311 Cases (`vw6y-z8j6`, PDDL-1.0, https://data.sf.gov/resource/vw6y-z8j6.json). Deterministically subsampled by minute-of-hour (`dev`: `minute < 8`; `medium`: `minute < 16`; `full`: `minute < 32`) in `scripts/fetch_raw.py` so every calendar day is evenly covered without hitting Socrata row caps. Under `--as-of`, post-cursor `closed_date` values are nulled, `status_description` reverts to `Open`, and `updated_datetime` is clamped."
+        columns:
+          - name: service_request_id
+            description: "Unique 311 service request ID (primary key)."
+          - name: requested_datetime
+            description: "San Francisco local timestamp when the case was opened."
+          - name: closed_date
+            description: "San Francisco local timestamp when the case was closed (null if open)."
+          - name: updated_datetime
+            description: "San Francisco local timestamp of last case status update."
+          - name: status_description
+            description: "Case status (`Open`, `Closed`)."
+          - name: agency_responsible
+            description: "City agency queue assigned to resolve the request (e.g., `DPW Ops Queue`, `SFMTA`)."
+          - name: service_name
+            description: "Top-level 311 service category (e.g., `Street and Sidewalk Cleaning`, `Graffiti`)."
+          - name: service_subtype
+            description: "Sub-category within `service_name`."
+          - name: service_details
+            description: "Granular issue detail string."
+          - name: address
+            description: "Reported street address string (often includes `, SAN FRANCISCO, CA`)."
+          - name: street
+            description: "Street name extracted by 311."
+          - name: analysis_neighborhood
+            description: "SF Analysis Neighborhood."
+          - name: police_district
+            description: "SFPD Police District."
+          - name: supervisor_district
+            description: "SF Supervisor District (1-11)."
+          - name: source
+            description: "Intake channel (`Mobile/Open311`, `Phone`, `Web`, `Twitter`, etc.)."
+          - name: lat
+            description: "WGS84 latitude."
+          - name: long
+            description: "WGS84 longitude."
+
+      - name: raw_fire_ems_calls
+        description: "DataSF Fire Department Calls for Service (`nuek-vuh3`, PDDL-1.0, https://data.sf.gov/resource/nuek-vuh3.json). One row per dispatched unit (`rowid`). Deterministically subsampled by minute-of-hour (`dev`: `minute < 15`; `medium`: `minute < 30`; `full`: unsubsampled) in `scripts/fetch_raw.py`, flattening GeoJSON `case_location` to `latitude`/`longitude`. Under `--as-of`, post-cursor dispatch/on-scene/available timestamps are nulled."
+        columns:
+          - name: rowid
+            description: "Unique unit-dispatch row ID (primary key)."
+          - name: call_number
+            description: "911 dispatch call number (shared by all units dispatched to the same call)."
+          - name: incident_number
+            description: "SFFD incident number."
+          - name: unit_id
+            description: "Dispatched apparatus/unit callsign (e.g., `E01`, `M36`, `T03`)."
+          - name: unit_type
+            description: "Apparatus type (`MEDIC`, `ENGINE`, `TRUCK`, `CHIEF`, `PRIVATE`, etc.)."
+          - name: call_type
+            description: "Specific call type (`Medical Incident`, `Alarms`, `Structure Fire`, etc.)."
+          - name: call_type_group
+            description: "High-level call group (`Potentially Life-Threatening`, `Non Life-threatening`, `Fire`, `Alarm`)."
+          - name: priority
+            description: "Initial CAD dispatch priority code."
+          - name: final_priority
+            description: "Final dispatch priority code (`2` non-emergency, `3` emergency)."
+          - name: call_date
+            description: "Call date string."
+          - name: received_dttm
+            description: "Timestamp when 911 call was received."
+          - name: entry_dttm
+            description: "Timestamp when call was entered in CAD."
+          - name: dispatch_dttm
+            description: "Timestamp when unit was dispatched."
+          - name: response_dttm
+            description: "Timestamp when unit acknowledged en-route."
+          - name: on_scene_dttm
+            description: "Timestamp when unit arrived on scene."
+          - name: transport_dttm
+            description: "Timestamp when patient transport began (EMS)."
+          - name: hospital_dttm
+            description: "Timestamp when unit arrived at hospital (EMS)."
+          - name: available_dttm
+            description: "Timestamp when unit cleared back to service."
+          - name: address
+            description: "Incident block/intersection address."
+          - name: battalion
+            description: "SFFD battalion code (`B01`-`B10`)."
+          - name: station_area
+            description: "SFFD fire station district number."
+          - name: neighborhoods_analysis_boundaries
+            description: "SF Analysis Neighborhood."
+          - name: supervisor_district
+            description: "SF Supervisor District (1-11)."
+          - name: zipcode_of_incident
+            description: "5-digit incident ZIP code."
+          - name: als_unit
+            description: "Whether the unit carries Advanced Life Support equipment (`true`/`false`)."
+          - name: number_of_alarms
+            description: "Alarm level (`1`-`5`)."
+          - name: latitude
+            description: "WGS84 latitude flattened from `case_location`."
+          - name: longitude
+            description: "WGS84 longitude flattened from `case_location`."
+
+      - name: raw_parking_transactions
+        description: "DataSF SFMTA Parking Meter Detailed Revenue Transactions (`imvp-dq3v`, PDDL-1.0, https://data.sf.gov/resource/imvp-dq3v.json). Deterministically subsampled by minute/second (`dev`: `mm = 17, ss 1..15`; `medium`: `mm IN (17, 47), ss 1..15`; `full`: `mm IN (7, 17, 27, 37, 47, 57), ss 1..15`), covering 88/90 dev days and 727/731 full days (due to unmetered Sundays/holidays and 15-second-per-hour sampling; verified with a <= 3-day internet endpoint tolerance and full-row duplicate/page-repeat checks). Under `--as-of`, post-cursor `session_end_dt` values are nulled. Target of the `empty_partition` surgical tick on `2025-02-10`."
+        columns:
+          - name: transmission_datetime
+            description: "Transaction transmission timestamp string (combined with post_id, session_start_dt, gross_paid_amt, payment_type, meter_event_type, and ordinal into a composite SHA-256 `txn_id` surrogate key in `stg_parking_transactions`)."
+          - name: post_id
+            description: "Parking meter post ID joining to `dim_parking_meters.post_id`."
+          - name: street_block
+            description: "Human-readable block label recorded by meter system."
+          - name: payment_type
+            description: "Payment tender (`CREDIT CARD`, `CASH`, `PAY BY PHONE`, `SMART CARD`, etc.)."
+          - name: meter_event_type
+            description: "Meter event code (`NS` new session, `AT` add time, etc.)."
+          - name: session_start_dt
+            description: "San Francisco local parking session start timestamp."
+          - name: session_end_dt
+            description: "San Francisco local paid parking session expiration timestamp."
+          - name: gross_paid_amt
+            description: "Gross revenue paid in USD."
+
+      - name: raw_building_permits
+        description: "DataSF Department of Building Inspection Building Permits (`i98e-djp9`, PDDL-1.0, https://data.sf.gov/resource/i98e-djp9.json). Unsubsampled fetch within `[start_date, end_date]` on `filed_date` (observed coverage: 648/731 full days; verified with a <= 3-day internet endpoint tolerance); omits personal contact fields and flattens `location` to `latitude`/`longitude`. Under `--as-of`, post-cursor `status`, `status_date`, `approved_date`, `issued_date`, `last_permit_activity_date`, and `revised_cost` are masked."
+        columns:
+          - name: record_id
+            description: "Unique DBI permit record ID (primary key)."
+          - name: permit_number
+            description: "DBI permit application number."
+          - name: permit_type
+            description: "Numeric DBI permit type code (`1`/`2` new construction, `3` alterations with plans, `6` demolition, `8` OTC alterations, etc.)."
+          - name: permit_type_definition
+            description: "Human-readable permit type description."
+          - name: status
+            description: "Current permit workflow status (`filed`, `approved`, `issued`, `complete`, `withdrawn`, etc.)."
+          - name: status_date
+            description: "Date of most recent status transition."
+          - name: filed_date
+            description: "Date the permit application was filed."
+          - name: approved_date
+            description: "Date the permit application was approved."
+          - name: issued_date
+            description: "Date the permit was issued."
+          - name: last_permit_activity_date
+            description: "Date of most recent permit inspection/administrative activity."
+          - name: estimated_cost
+            description: "Initial applicant-estimated construction cost (USD)."
+          - name: revised_cost
+            description: "DBI-revised construction cost upon plan review/issuance (USD)."
+          - name: existing_use
+            description: "Existing building occupancy use."
+          - name: proposed_use
+            description: "Proposed building occupancy use."
+          - name: existing_units
+            description: "Existing residential dwelling unit count."
+          - name: proposed_units
+            description: "Proposed residential dwelling unit count."
+          - name: adu
+            description: "Accessory Dwelling Unit indicator."
+          - name: street_number
+            description: "Street house number."
+          - name: street_name
+            description: "Street base name."
+          - name: street_suffix
+            description: "Abbreviated DBI street suffix (normalized to USPS standard in `stg_building_permits`)."
+          - name: block
+            description: "SF Assessor block number."
+          - name: lot
+            description: "SF Assessor lot number."
+          - name: neighborhoods_analysis_boundaries
+            description: "SF Analysis Neighborhood."
+          - name: supervisor_district
+            description: "SF Supervisor District (1-11)."
+          - name: zipcode
+            description: "5-digit ZIP code."
+          - name: latitude
+            description: "WGS84 latitude flattened from `location`."
+          - name: longitude
+            description: "WGS84 longitude flattened from `location`."
+
+      - name: raw_evictions
+        description: "DataSF Rent Board Eviction Notices (`5cei-gny5`, PDDL-1.0, https://data.sf.gov/resource/5cei-gny5.json). Unsubsampled fetch within `[start_date, end_date]` on `file_date` (observed coverage: 473/731 full days due to Rent Board weekday filing cadence; verified with a <= 3-day internet endpoint tolerance); flattens `client_location` to `latitude`/`longitude`."
+        columns:
+          - name: eviction_id
+            description: "Unique Rent Board eviction notice ID (primary key)."
+          - name: address
+            description: "Block-level anonymized address string."
+          - name: city
+            description: "City name."
+          - name: state
+            description: "State code."
+          - name: zip
+            description: "5-digit ZIP code."
+          - name: file_date
+            description: "Date the eviction notice was filed with the SF Rent Board."
+          - name: non_payment
+            description: "Boolean flag: non-payment of rent ground."
+          - name: breach
+            description: "Boolean flag: breach of lease ground."
+          - name: nuisance
+            description: "Boolean flag: nuisance ground."
+          - name: illegal_use
+            description: "Boolean flag: illegal use ground."
+          - name: failure_to_sign_renewal
+            description: "Boolean flag: failure to sign lease renewal ground."
+          - name: access_denial
+            description: "Boolean flag: denial of landlord access ground."
+          - name: unapproved_subtenant
+            description: "Boolean flag: unapproved subtenant ground."
+          - name: owner_move_in
+            description: "Boolean flag: Owner Move-In (OMI) ground."
+          - name: demolition
+            description: "Boolean flag: demolition ground."
+          - name: capital_improvement
+            description: "Boolean flag: capital improvement ground."
+          - name: substantial_rehab
+            description: "Boolean flag: substantial rehabilitation ground."
+          - name: ellis_act_withdrawal
+            description: "Boolean flag: Ellis Act withdrawal ground."
+          - name: condo_conversion
+            description: "Boolean flag: condominium conversion ground."
+          - name: neighborhood
+            description: "SF Analysis Neighborhood."
+          - name: supervisor_district
+            description: "SF Supervisor District (1-11)."
+          - name: latitude
+            description: "WGS84 latitude flattened from `client_location`."
+          - name: longitude
+            description: "WGS84 longitude flattened from `client_location`."
+
+      - name: raw_bike_trips
+        description: "Bay Wheels public S3 trip data (`https://s3.amazonaws.com/baywheels-data`, Lyft Bike License Agreement — downloaded on demand at test time into gitignored `data/raw/`, never committed to git). Filtered to San Francisco bounding box (`37.70 <= start_lat <= 37.82`, `-122.52 <= start_lng <= -122.35`) and deterministically sampled per month via `crc32(ride_id)` ordering (`15k/mo` dev, `25k/mo` medium, `100k/mo` full) so every day is evenly represented. Under `--as-of`, post-cursor `ended_at` and destination station/coord columns are nulled."
+        columns:
+          - name: ride_id
+            description: "Unique Bay Wheels ride ID (primary key)."
+          - name: rideable_type
+            description: "Bike type (`electric_bike`, `classic_bike`)."
+          - name: started_at
+            description: "San Francisco local trip start timestamp."
+          - name: ended_at
+            description: "San Francisco local trip end timestamp."
+          - name: start_station_name
+            description: "Origin dock station name (null for dockless e-bike starts)."
+          - name: start_station_id
+            description: "Origin dock station ID."
+          - name: end_station_name
+            description: "Destination dock station name."
+          - name: end_station_id
+            description: "Destination dock station ID."
+          - name: start_lat
+            description: "Origin WGS84 latitude."
+          - name: start_lng
+            description: "Origin WGS84 longitude."
+          - name: end_lat
+            description: "Destination WGS84 latitude."
+          - name: end_lng
+            description: "Destination WGS84 longitude."
+          - name: member_casual
+            description: "Rider membership status (`member` vs `casual`)."

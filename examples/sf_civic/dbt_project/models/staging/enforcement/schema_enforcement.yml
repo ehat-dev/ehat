@@ -1,0 +1,251 @@
+version: 2
+models:
+- name: stg_building_inspections
+  description: Typed DBI inspection lines with a row id.
+  columns:
+  - name: inspection_id
+    description: 'Row id: hash of the raw values plus a sequence number for identical rows.'
+    data_tests:
+    - unique
+    - not_null
+  - name: duplicate_seq
+    description: Sequence number among rows with identical raw values.
+  - name: reference_number
+    description: Permit or complaint number the inspection was booked against; blank for address rows.
+  - name: reference_number_type
+    description: permit, complaint or address.
+  - name: parcel_number
+    description: Assessor block and lot. Location data.
+  - name: eas_base_id
+    description: Enterprise Addressing System base address id.
+  - name: inspection_code
+    description: DBI inspection code.
+  - name: inspection_description
+    description: Label of the inspection code.
+  - name: result
+    description: PASSED or FAILED; recorded only on permit inspections, and blank on some of those.
+  - name: am_pm
+    description: Scheduled half of day.
+  - name: scheduled_date
+    description: Date first scheduled.
+  - name: rescheduled_date
+    description: Date rescheduled to.
+  - name: appointment_date
+    description: Appointment date, the event date; may be a scheduled line rather than a completed visit.
+  - name: request_date
+    description: Requested date.
+  - name: request_taken_date
+    description: Date the request was recorded.
+  - name: bid_district
+    description: DBI building inspection district.
+  - name: zip_code
+    description: ZIP code.
+  - name: neighborhood_name
+    description: Normalized SF Analysis Neighborhood.
+  - name: district_num
+    description: Publisher supervisor district.
+  - name: latitude
+    description: WGS84 latitude. Location data.
+  - name: longitude
+    description: WGS84 longitude. Location data.
+- name: stg_dbi_complaints
+  description: Typed DBI complaints.
+  columns:
+  - name: complaint_number
+    description: DBI complaint number.
+    data_tests:
+    - unique
+    - not_null
+  - name: date_filed
+    description: Complaint filing date.
+  - name: first_notice_date
+    description: First notice of violation date; often blank even when violation items exist.
+  - name: second_notice_date
+    description: Second notice date.
+  - name: final_warning_date
+    description: Final warning letter date.
+  - name: city_attorney_referral_date
+    description: City Attorney referral date.
+  - name: director_hearing_date
+    description: Director's hearing date.
+  - name: last_inspection_date
+    description: Most recent inspection date.
+  - name: abated_date
+    description: Abatement date.
+  - name: closed_date
+    description: Closing date.
+  - name: parcel_number
+    description: Assessor block and lot. Location data.
+  - name: complaint_status
+    description: Publisher status when the data was downloaded (Active or Not Active).
+  - name: notice_type
+    description: Notice type.
+  - name: receiving_division
+    description: DBI division that received the complaint.
+  - name: assigned_division
+    description: DBI division assigned.
+  - name: zip_code
+    description: ZIP code.
+  - name: neighborhood_name
+    description: Normalized SF Analysis Neighborhood.
+  - name: district_num
+    description: Publisher supervisor district.
+  - name: latitude
+    description: WGS84 latitude. Location data.
+  - name: longitude
+    description: WGS84 longitude. Location data.
+  - name: source_as_of_date
+    description: Date of the publisher's copy the row was downloaded from.
+    data_tests:
+    - not_null
+- name: stg_dbi_violations
+  description: Typed violation line items with a row id.
+  columns:
+  - name: violation_id
+    description: 'Row id: hash of the raw values plus a sequence number for identical rows.'
+    data_tests:
+    - unique
+    - not_null
+  - name: duplicate_seq
+    description: Sequence number among rows with identical raw values.
+  - name: complaint_number
+    description: DBI complaint number.
+  - name: item_sequence_number
+    description: Publisher item number; often blank and not unique.
+  - name: complaint_filed_date
+    description: The parent complaint's filing date (not the notice date).
+  - name: violation_status
+    description: Item status.
+  - name: receiving_division
+    description: DBI division that received the complaint.
+  - name: assigned_division
+    description: DBI division assigned.
+  - name: notice_category
+    description: Violation category.
+  - name: is_work_without_permit
+    description: 1 when flagged work without permit.
+  - name: is_work_beyond_permit
+    description: 1 when flagged work beyond permit.
+  - name: is_expired_permit
+    description: 1 when flagged expired permit.
+  - name: is_cancelled_permit
+    description: 1 when flagged cancelled permit.
+  - name: is_unsafe_building
+    description: 1 when flagged unsafe building.
+- name: stg_health_inspections
+  description: Typed health inspections without facility identity.
+  columns:
+  - name: health_inspection_id
+    description: 'Row id: hash of the raw values plus a sequence number for identical rows.'
+    data_tests:
+    - unique
+    - not_null
+  - name: duplicate_seq
+    description: Sequence number among rows with identical raw values.
+  - name: inspection_date
+    description: Inspection date.
+  - name: health_district
+    description: Health department zone, normally 1-5 (some rows say 'No District'); not a supervisor district. Blank unless the permit type names a fixed place.
+  - name: health_subdistrict
+    description: Health department sub-zone. Blank unless the permit type names a fixed place.
+  - name: facility_type
+    description: Facility permit type when it names a fixed place, such as a restaurant or school cafeteria. All other types share the label 'Other or unknown premises' and carry no location.
+  - name: inspection_type
+    description: Inspection type. Older downloads leave it blank from 2025-07-01.
+  - name: inspection_frequency_type
+    description: Publisher frequency class.
+  - name: total_time_reported
+    description: Reported time on site, including negative values.
+  - name: outcome
+    description: Pass, Conditional Pass, Closure or blank.
+  - name: violation_count
+    description: Violations recorded, never 0 in the source; a blank is read as none recorded, which the publisher does not confirm.
+  - name: neighborhood_name
+    description: Normalized SF Analysis Neighborhood.
+  - name: district_num
+    description: Publisher supervisor district.
+- name: stg_parking_citations
+  description: Typed parking citations, Muni fare citations excluded. Only citations whose number has certain second-to-last characters are loaded (1 in 10 on dev and recent, 3 in 10 on medium, 5 in 10 on full and full_through_2026; a custom window follows the preset it was fetched with), so counts and fines are sample totals, not city totals.
+  columns:
+  - name: citation_id
+    description: 'Row id: hash of the raw values plus a sequence number for identical rows.'
+    data_tests:
+    - unique
+    - not_null
+  - name: duplicate_seq
+    description: Sequence number among rows with identical raw values.
+  - name: citation_suffix
+    description: Last two characters of the citation number; the first of them decides the sample.
+  - name: issued_ts
+    description: Issue time in UTC. Use issued_date and issued_local_hour for San Francisco time.
+  - name: issued_date
+    description: Local issue date.
+  - name: issued_local_hour
+    description: Local hour of day, 0-23.
+  - name: violation_code
+    description: Violation code; codes changed during 2024.
+  - name: violation_desc
+    description: Violation short description; stable across the code change.
+  - name: block_start
+    description: First number of the hundred block, for example 2400. Null when the location has no house number.
+  - name: street_side
+    description: odd or even.
+  - name: street_name
+    description: Street, spelled as in dim_street_blocks.
+  - name: plate_state
+    description: Plate state; the plate is never downloaded.
+  - name: fine_amount_usd
+    description: Fine set at issue, not money collected.
+  - name: neighborhood_name
+    description: Normalized SF Analysis Neighborhood.
+  - name: district_num
+    description: Publisher supervisor district.
+  - name: latitude
+    description: WGS84 latitude rounded to a 0.0005 degree grid (about 50 m) at download. Location data.
+  - name: longitude
+    description: WGS84 longitude rounded to a 0.0005 degree grid (about 50 m) at download. Location data.
+- name: stg_speed_camera_citations
+  description: Typed speed camera site-days. Empty in dev and medium.
+  columns:
+  - name: enforcement_date
+    description: Calendar day.
+  - name: site_id
+    description: Camera direction id.
+  - name: camera_location
+    description: Direction and hundred block. Location data.
+  - name: block_start
+    description: Start of the hundred block.
+  - name: street_side
+    description: Odd or even side of the street.
+  - name: street_name
+    description: Street part of the location text, spelled as in dim_street_blocks. Location data.
+  - name: enforcement_type
+    description: Publisher enforcement type.
+  - name: warnings_issued
+    description: Warnings that day.
+  - name: citations_issued
+    description: Citations that day; none before 2025-08-05.
+  - name: posted_speed_mph
+    description: Posted limit.
+  - name: avg_issued_speed_mph
+    description: Average speed of warned or cited vehicles only.
+  - name: over_11_15_mph
+    description: Events 11-15 mph over.
+  - name: over_16_20_mph
+    description: Events 16-20 mph over.
+  - name: over_21_plus_mph
+    description: Events 21+ mph over.
+  - name: neighborhood_name
+    description: Normalized SF Analysis Neighborhood.
+  - name: district_num
+    description: Publisher supervisor district.
+  - name: latitude
+    description: WGS84 latitude. Location data.
+  - name: longitude
+    description: WGS84 longitude. Location data.
+  data_tests:
+  - unique_combination:
+      arguments:
+        combination_of_columns:
+        - enforcement_date
+        - site_id

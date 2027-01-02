@@ -1,0 +1,532 @@
+semantic_models:
+  - name: traffic_crashes
+    description: "Vision Zero injury traffic crashes keyed to intersection_cnn, 2-hop geo_id (block/neighborhood/precinct/district), tenant & weather."
+    model: ref('fct_traffic_crashes')
+    defaults:
+      agg_time_dimension: collision_date
+    entities:
+      - name: crash
+        type: primary
+        expr: crash_id
+      - name: intersection
+        type: foreign
+        expr: intersection_cnn
+      - name: geo
+        type: foreign
+        expr: geo_id
+      - name: tenant
+        type: foreign
+        expr: tenant_id
+      - name: weather_day
+        type: foreign
+        expr: weather_date
+      - name: fiscal_day
+        type: foreign
+        expr: collision_date
+    dimensions:
+      - name: collision_date
+        type: time
+        type_params: { time_granularity: day }
+      - name: collision_severity
+        type: categorical
+      - name: collision_type
+        type: categorical
+      - name: lighting_condition
+        type: categorical
+      - name: road_surface
+        type: categorical
+      - name: party1_type
+        type: categorical
+      - name: party2_type
+        type: categorical
+      - name: tenant_id
+        type: categorical
+    measures:
+      - name: crash_count
+        agg: count
+        expr: crash_id
+      - name: injuries_total
+        agg: sum
+        expr: number_injured
+      - name: fatalities_total
+        agg: sum
+        expr: number_killed
+      - name: pedestrian_crashes
+        agg: sum
+        expr: involves_pedestrian
+      - name: cyclist_crashes
+        agg: sum
+        expr: involves_cyclist
+
+  - name: sfpd_incidents
+    description: "SFPD incident reports (count_distinct on incident_id) with multi-date incident_date & report_date."
+    model: ref('fct_sfpd_incidents')
+    defaults:
+      agg_time_dimension: incident_date
+    entities:
+      - name: sfpd_incident
+        type: primary
+        expr: incident_row_id
+      - name: intersection
+        type: foreign
+        expr: intersection_cnn
+      - name: geo
+        type: foreign
+        expr: geo_id
+      - name: tenant
+        type: foreign
+        expr: tenant_id
+      - name: weather_day
+        type: foreign
+        expr: weather_date
+      - name: fiscal_day
+        type: foreign
+        expr: incident_date
+      - name: city_department
+        type: foreign
+        expr: department_code
+    dimensions:
+      - name: incident_date
+        type: time
+        type_params: { time_granularity: day }
+      - name: report_date
+        type: time
+        type_params: { time_granularity: day }
+      - name: incident_category
+        type: categorical
+      - name: incident_subcategory
+        type: categorical
+      - name: resolution
+        type: categorical
+      - name: is_filed_online
+        type: categorical
+      - name: tenant_id
+        type: categorical
+    measures:
+      - name: sfpd_incident_count
+        agg: count_distinct
+        expr: incident_id
+
+  - name: cases_311
+    description: "SF 311 service requests with opened/closed/updated lifecycle timestamps."
+    model: ref('fct_311_cases')
+    defaults:
+      agg_time_dimension: opened_date
+    entities:
+      - name: case_311
+        type: primary
+        expr: case_id
+      - name: geo
+        type: foreign
+        expr: geo_id
+      - name: tenant
+        type: foreign
+        expr: tenant_id
+      - name: weather_day
+        type: foreign
+        expr: weather_date
+      - name: fiscal_day
+        type: foreign
+        expr: opened_date
+      - name: city_department
+        type: foreign
+        expr: department_code
+    dimensions:
+      - name: opened_date
+        type: time
+        type_params: { time_granularity: day }
+      - name: closed_date
+        type: time
+        type_params: { time_granularity: day }
+      - name: updated_date
+        type: time
+        type_params: { time_granularity: day }
+      - name: status_description
+        type: categorical
+      - name: agency_responsible
+        type: categorical
+      - name: service_name
+        type: categorical
+      - name: service_subtype
+        type: categorical
+      - name: intake_source
+        type: categorical
+      - name: tenant_id
+        type: categorical
+    measures:
+      - name: cases_311_opened_count
+        agg: count
+        expr: case_id
+      - name: cases_311_closed_count
+        agg: sum
+        expr: is_closed
+      - name: cases_311_resolution_seconds_sum
+        agg: sum
+        expr: resolution_seconds
+      - name: cases_311_resolved_with_hours_count
+        agg: count
+        expr: resolution_hours
+
+  - name: open_311_backlog
+    description: "Semi-additive daily snapshot of currently open 311 cases at (snapshot_date, geo_id, tenant_id) grain normalized via dim_geo_hierarchy (preset minute-subsampled cohort + 365-day pre-window carry-in)."
+    model: ref('fct_311_open_backlog')
+    defaults:
+      agg_time_dimension: snapshot_date
+    entities:
+      - name: backlog_snapshot
+        type: primary
+        expr: backlog_snapshot_key
+      - name: geo
+        type: foreign
+        expr: geo_id
+      - name: tenant
+        type: foreign
+        expr: tenant_id
+      - name: weather_day
+        type: foreign
+        expr: weather_date
+      - name: fiscal_day
+        type: foreign
+        expr: snapshot_date
+      - name: city_department
+        type: foreign
+        expr: department_code
+    dimensions:
+      - name: snapshot_date
+        type: time
+        type_params: { time_granularity: day }
+      - name: tenant_id
+        type: categorical
+    measures:
+      # One row per day and geography, including zeros. The cumulative
+      # metric sums across geography for one day before averaging dates.
+      - name: daily_311_backlog_count
+        agg: sum
+        expr: open_case_backlog_count
+      - name: open_311_cases_snapshot
+        agg: sum
+        expr: open_case_backlog_count
+        non_additive_dimension:
+          name: snapshot_date
+          window_choice: max
+
+  - name: fire_ems_calls
+    description: "SF Fire & EMS dispatched calls with response-time SLAs."
+    model: ref('fct_fire_ems_calls')
+    defaults:
+      agg_time_dimension: call_date
+    entities:
+      - name: fire_dispatch
+        type: primary
+        expr: dispatch_row_id
+      - name: geo
+        type: foreign
+        expr: geo_id
+      - name: tenant
+        type: foreign
+        expr: tenant_id
+      - name: weather_day
+        type: foreign
+        expr: weather_date
+      - name: fiscal_day
+        type: foreign
+        expr: call_date
+      - name: city_department
+        type: foreign
+        expr: department_code
+    dimensions:
+      - name: call_date
+        type: time
+        type_params: { time_granularity: day }
+      - name: call_type
+        type: categorical
+      - name: call_type_group
+        type: categorical
+      - name: priority
+        type: categorical
+      - name: unit_type
+        type: categorical
+      - name: battalion
+        type: categorical
+      - name: is_als_unit
+        type: categorical
+      - name: tenant_id
+        type: categorical
+    measures:
+      - name: fire_ems_dispatch_count
+        agg: count
+        expr: dispatch_row_id
+      - name: fire_response_seconds_sum
+        agg: sum
+        expr: response_time_seconds
+      - name: fire_response_timed_count
+        agg: count
+        expr: response_time_seconds
+      - name: fire_response_seconds_avg_direct
+        agg: average
+        expr: response_time_seconds
+      - name: fire_response_seconds_min
+        agg: min
+        expr: response_time_seconds
+      - name: fire_response_seconds_max
+        agg: max
+        expr: response_time_seconds
+      - name: fire_response_seconds_p90
+        agg: percentile
+        expr: response_time_seconds
+        agg_params:
+          percentile: 0.9
+          use_discrete_percentile: false
+          use_approximate_percentile: false
+
+  - name: parking_transactions
+    description: "SFMTA parking meter revenue transactions linked via parking_meter and 2-hop geo_id -> geo_hierarchy."
+    model: ref('fct_parking_transactions')
+    defaults:
+      agg_time_dimension: session_date
+    entities:
+      - name: parking_txn
+        type: primary
+        expr: txn_id
+      - name: parking_meter
+        type: foreign
+        expr: post_id
+      - name: geo
+        type: foreign
+        expr: geo_id
+      - name: tenant
+        type: foreign
+        expr: tenant_id
+      - name: weather_day
+        type: foreign
+        expr: weather_date
+      - name: fiscal_day
+        type: foreign
+        expr: session_date
+      - name: city_department
+        type: foreign
+        expr: department_code
+    dimensions:
+      - name: session_date
+        type: time
+        type_params: { time_granularity: day }
+      - name: payment_type
+        type: categorical
+      - name: meter_event_type
+        type: categorical
+      - name: tenant_id
+        type: categorical
+    measures:
+      - name: parking_txn_count
+        agg: count
+        expr: txn_id
+      - name: parking_revenue_usd_sum
+        agg: sum
+        expr: gross_paid_usd
+
+  - name: building_permits
+    description: "SF building permits with multi-date filed/issued lifecycle and estimated vs revised cost."
+    model: ref('fct_building_permits')
+    defaults:
+      agg_time_dimension: filed_date
+    entities:
+      - name: parcel
+        type: foreign
+        expr: "tenant_id || '|' || upper(replace(parcel_number, '-', ''))"
+      - name: permit
+        type: primary
+        expr: permit_record_id
+      - name: geo
+        type: foreign
+        expr: geo_id
+      - name: tenant
+        type: foreign
+        expr: tenant_id
+      - name: weather_day
+        type: foreign
+        expr: weather_date
+      - name: fiscal_day
+        type: foreign
+        expr: filed_date
+      - name: city_department
+        type: foreign
+        expr: department_code
+    dimensions:
+      - name: filed_date
+        type: time
+        type_params: { time_granularity: day }
+      - name: issued_date
+        type: time
+        type_params: { time_granularity: day }
+      - name: permit_status
+        type: categorical
+      - name: permit_type_desc
+        type: categorical
+      - name: proposed_use
+        type: categorical
+      - name: tenant_id
+        type: categorical
+    measures:
+      - name: permits_filed_count
+        agg: count
+        expr: permit_record_id
+      - name: permits_issued_30d_count
+        agg: sum
+        expr: is_issued_within_30d
+      - name: permit_effective_cost_sum
+        agg: sum
+        expr: effective_cost_usd
+
+  - name: evictions
+    description: "SF Rent Board eviction notices by neighborhood, block, and legal ground."
+    model: ref('fct_evictions')
+    defaults:
+      agg_time_dimension: file_date
+    entities:
+      - name: eviction
+        type: primary
+        expr: eviction_id
+      - name: geo
+        type: foreign
+        expr: geo_id
+      - name: tenant
+        type: foreign
+        expr: tenant_id
+      - name: weather_day
+        type: foreign
+        expr: weather_date
+      - name: fiscal_day
+        type: foreign
+        expr: file_date
+    dimensions:
+      - name: file_date
+        type: time
+        type_params: { time_granularity: day }
+      - name: tenant_id
+        type: categorical
+    measures:
+      - name: eviction_notice_count
+        agg: count
+        expr: eviction_id
+
+  - name: bike_trips
+    description: "Bay Wheels bike share trips snapped to SF start blocks, neighborhoods & daily weather."
+    model: ref('fct_bike_trips')
+    defaults:
+      agg_time_dimension: trip_date
+    entities:
+      - name: bike_ride
+        type: primary
+        expr: ride_id
+      - name: geo
+        type: foreign
+        expr: start_geo_id
+      - name: tenant
+        type: foreign
+        expr: tenant_id
+      - name: weather_day
+        type: foreign
+        expr: weather_date
+      - name: fiscal_day
+        type: foreign
+        expr: trip_date
+    dimensions:
+      - name: trip_date
+        type: time
+        type_params: { time_granularity: day }
+      - name: ended_date
+        type: time
+        type_params: { time_granularity: day }
+      - name: rideable_type
+        type: categorical
+      - name: rider_type
+        type: categorical
+      - name: start_station_name
+        type: categorical
+      - name: end_station_name
+        type: categorical
+      - name: tenant_id
+        type: categorical
+    measures:
+      - name: bike_ride_count
+        agg: count
+        expr: ride_id
+      - name: electric_bike_ride_count
+        agg: sum
+        expr: is_electric_bike
+      - name: member_bike_ride_count
+        agg: sum
+        expr: is_member_ride
+      - name: bike_duration_seconds_max
+        agg: max
+        expr: duration_seconds
+
+  - name: permit_issuance_events
+    description: "Permit issuance timestamps (`issued_date`) supporting bounded 30-day conversion metrics (`permits_filed -> permits_issued`)."
+    model: ref('fct_building_permits')
+    defaults:
+      agg_time_dimension: issued_date
+    entities:
+      - name: parcel
+        type: foreign
+        expr: "tenant_id || '|' || upper(replace(parcel_number, '-', ''))"
+      - name: fiscal_day
+        type: foreign
+        expr: issued_date
+      - name: permit_issuance
+        type: primary
+        expr: permit_record_id
+      - name: permit
+        type: foreign
+        expr: permit_record_id
+      - name: tenant
+        type: foreign
+        expr: tenant_id
+      - name: city_department
+        type: foreign
+        expr: department_code
+    dimensions:
+      - name: issued_date
+        type: time
+        type_params: { time_granularity: day }
+    measures:
+      - name: permit_issued_conversion_count
+        agg: count
+        expr: case when is_issued = 1 then permit_record_id else null end
+
+  - name: conformance_edge_events
+    description: "Conformance torture fact table exercising NULL vs 1970-01-01 dates, Date32 extremes, large DECIMAL(18,2) overflow sums, special-character escaping, and SCD2 temporal joins."
+    model: ref('fct_conformance_edge_cases')
+    defaults:
+      agg_time_dimension: event_date
+    entities:
+      - name: edge_event
+        type: primary
+        expr: edge_event_id
+      - name: conformance_biz
+        type: foreign
+        expr: biz_key
+      - name: tenant
+        type: foreign
+        expr: tenant_id
+    dimensions:
+      - name: event_date
+        type: time
+        type_params: { time_granularity: day }
+      - name: label_text
+        type: categorical
+      - name: tenant_id
+        type: categorical
+    measures:
+      - name: edge_event_count
+        agg: count
+        expr: edge_event_id
+      - name: edge_amount_usd_sum
+        agg: sum
+        expr: amount_usd
+      - name: edge_latency_ms_avg
+        agg: average
+        expr: latency_ms
+      - name: edge_latency_ms_max
+        agg: max
+        expr: latency_ms

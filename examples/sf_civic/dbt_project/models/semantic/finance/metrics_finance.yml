@@ -1,0 +1,282 @@
+metrics:
+- name: spending_budget_usd
+  label: Spending Budget ($)
+  description: Spending in the adopted budget, all fund units.
+  type: simple
+  type_params:
+    measure: spending_budget_usd
+- name: revenue_budget_usd
+  label: Revenue Budget ($)
+  description: Revenue in the adopted budget, all fund units.
+  type: simple
+  type_params:
+    measure: revenue_budget_usd
+- name: actual_spending_usd
+  label: Actual Spending ($)
+  description: Actual spending, all fund units, net of credits and transfer adjustments. A fiscal year still running holds what had been posted at download, not a full year.
+  type: simple
+  type_params:
+    measure: actual_spending_usd
+- name: actual_revenue_usd
+  label: Actual Revenue ($)
+  description: Actual revenue, all fund units, net of credits and transfer adjustments. A fiscal year still running holds what had been posted at download, not a full year.
+  type: simple
+  type_params:
+    measure: actual_revenue_usd
+- name: negative_spending_lines_usd
+  label: Negative Spending Lines ($)
+  description: 'Sum of negative spending lines: mostly transfer adjustments, which take out money moved between departments or funds, and some credits. Zero where
+    a group has none.'
+  type: simple
+  type_params:
+    measure:
+      name: negative_spending_lines_usd
+      fill_nulls_with: 0
+- name: departments_with_spending
+  label: Departments With Spending
+  description: Distinct departments with a non-zero spending line.
+  type: simple
+  type_params:
+    measure: departments_with_spending
+- name: compared_spending_budget_usd
+  label: Spending Budget, Comparable ($)
+  description: Adopted spending budget without fiduciary funds and component units, to set against comparable actuals.
+  type: simple
+  type_params:
+    measure: compared_spending_budget_usd
+- name: compared_spending_actual_usd
+  label: Actual Spending, Comparable ($)
+  description: Actual spending without fiduciary funds and component units. A fiscal year still running holds what had been posted at download, not a full year.
+  type: simple
+  type_params:
+    measure: compared_spending_actual_usd
+- name: compared_revenue_budget_usd
+  label: Revenue Budget, Comparable ($)
+  description: Adopted revenue budget without fiduciary funds and component units, to set against comparable actuals.
+  type: simple
+  type_params:
+    measure: compared_revenue_budget_usd
+- name: spending_budget_variance_usd
+  label: Spending Budget Remaining ($)
+  description: Comparable budget minus comparable actual. Negative means above the adopted budget, which leaves out later changes and money carried forward. In a fiscal year still running it is the budget not yet spent at download.
+  type: derived
+  type_params:
+    expr: compared_spending_budget_usd - compared_spending_actual_usd
+    metrics:
+    - name: compared_spending_budget_usd
+    - name: compared_spending_actual_usd
+- name: spending_budget_utilization
+  label: Spending Budget Utilization
+  description: Comparable actual spending divided by comparable budget (ratio of sums). In a fiscal year still running, the actuals posted at download stand against a full-year budget.
+  type: ratio
+  type_params:
+    numerator: compared_spending_actual_usd
+    denominator: compared_spending_budget_usd
+- name: vendor_paid_usd
+  label: Voucher Payments ($)
+  description: Voucher amounts paid, including balance-sheet movements. Not the same as spending.
+  type: simple
+  type_params:
+    measure: vendor_paid_usd
+- name: vendor_spending_paid_usd
+  label: Voucher Payments on Spending Accounts ($)
+  description: Voucher amounts on Spending characters without fiduciary funds and component units.
+  type: simple
+  type_params:
+    measure: vendor_paid_usd
+  filter: '{{ Dimension(''payment_group__payment_account_side'') }} = ''Spending'' AND {{ Dimension(''payment_group__payment_related_govt_units'') }} = ''NO'''
+- name: compared_revenue_actual_usd
+  label: Actual Revenue, Comparable ($)
+  description: Actual revenue without fiduciary funds and component units. A fiscal year still running holds what had been posted at download, not a full year.
+  type: simple
+  type_params:
+    measure: compared_revenue_actual_usd
+- name: vendor_spending_nonprofit_paid_usd
+  label: Non-profit Voucher Payments on Spending Accounts ($)
+  description: Non-profit voucher amounts on Spending characters without fiduciary funds and component units.
+  type: simple
+  type_params:
+    measure: vendor_nonprofit_paid_usd
+  filter: '{{ Dimension(''payment_group__payment_account_side'') }} = ''Spending'' AND {{ Dimension(''payment_group__payment_related_govt_units'') }} = ''NO'''
+- name: vendor_pending_usd
+  label: Voucher Payments Pending ($)
+  description: Approved voucher amounts not yet paid.
+  type: simple
+  type_params:
+    measure: vendor_pending_usd
+- name: vendor_retainage_usd
+  label: Pending Retainage ($)
+  description: Retainage held back and not yet paid.
+  type: simple
+  type_params:
+    measure: vendor_retainage_usd
+- name: vendor_credits_usd
+  label: Voucher Credits ($)
+  description: Sum of negative paid amounts.
+  type: simple
+  type_params:
+    measure: vendor_credits_usd
+- name: vendor_nonprofit_paid_usd
+  label: Voucher Payments to Non-profits ($)
+  description: Paid to vendors flagged as non-profit.
+  type: simple
+  type_params:
+    measure: vendor_nonprofit_paid_usd
+- name: vendor_contract_paid_usd
+  label: Voucher Payments Under Contract ($)
+  description: Paid on lines that carry a contract number.
+  type: simple
+  type_params:
+    measure: vendor_contract_paid_usd
+- name: voucher_lines
+  label: Voucher Lines
+  description: Number of voucher lines.
+  type: simple
+  type_params:
+    measure: voucher_lines
+- name: vendors_in_largest_group
+  label: Vendors in Largest Payment Group
+  description: Most distinct vendors in any one payment group. A lower bound on the number of vendors, not a total; the total cannot be derived because vendor names
+    are never fetched.
+  type: simple
+  type_params:
+    measure: vendors_in_largest_group
+- name: vendor_nonprofit_share
+  label: Non-profit Share of Voucher Payments
+  description: Payments to vendors flagged as non-profit divided by all voucher payments, balance-sheet movements included.
+  type: ratio
+  type_params:
+    numerator: vendor_nonprofit_paid_usd
+    denominator: vendor_paid_usd
+- name: vendor_contract_share
+  label: Contract Share of Voucher Payments
+  description: Payments under a contract number divided by all voucher payments.
+  type: ratio
+  type_params:
+    numerator: vendor_contract_paid_usd
+    denominator: vendor_paid_usd
+- name: salaries_usd
+  label: Salaries ($)
+  description: Base salaries.
+  type: simple
+  type_params:
+    measure: salaries_usd
+- name: overtime_usd
+  label: Overtime ($)
+  description: Overtime pay.
+  type: simple
+  type_params:
+    measure: overtime_usd
+- name: total_salary_usd
+  label: Total Salary ($)
+  description: Salaries, overtime and other salary payments.
+  type: simple
+  type_params:
+    measure: total_salary_usd
+- name: total_benefits_usd
+  label: Total Benefits ($)
+  description: Retirement, health and dental and other benefits.
+  type: simple
+  type_params:
+    measure: total_benefits_usd
+- name: total_compensation_usd
+  label: Total Compensation ($)
+  description: Total salary plus total benefits.
+  type: simple
+  type_params:
+    measure: total_compensation_usd
+- name: paid_hours
+  label: Paid Hours
+  description: Paid hours.
+  type: simple
+  type_params:
+    measure: paid_hours
+- name: job_assignments
+  label: Job Assignments
+  description: 'People counted once for each department, union and job group they were paid in during the year; more than the number of employees. Not summed over
+    years: only the latest fiscal year in the data counts, also when grouping by fiscal_day__fiscal_year. For a value per year, group by metric_time__year or use
+    job_assignment_years.'
+  type: simple
+  type_params:
+    measure: job_assignments
+  config:
+    meta:
+      ehat_server:
+        non_additive_dims:
+        - metric_time
+        - metric_time__day
+        - metric_time__week
+        - metric_time__month
+        - metric_time__quarter
+        - metric_time__year
+        - metric_time__sf_fiscal_quarter
+        - metric_time__sf_fiscal_year
+        - compensation_group__fiscal_year_end
+        - compensation_group__fiscal_year_end__day
+        - compensation_group__fiscal_year_end__week
+        - compensation_group__fiscal_year_end__month
+        - compensation_group__fiscal_year_end__quarter
+        - compensation_group__fiscal_year_end__year
+        - compensation_group__fiscal_year_end__sf_fiscal_quarter
+        - compensation_group__fiscal_year_end__sf_fiscal_year
+- name: job_assignment_years
+  label: Job Assignment-Years
+  description: Job assignments added up over fiscal years. Within one fiscal year it equals job_assignments; the denominator for pay per assignment.
+  type: simple
+  type_params:
+    measure: job_assignment_years
+- name: overtime_share_of_salary
+  label: Overtime Share of Salary
+  description: Overtime divided by total salary.
+  type: ratio
+  type_params:
+    numerator: overtime_usd
+    denominator: total_salary_usd
+- name: compensation_per_job_assignment
+  label: Compensation per Job Assignment ($)
+  description: Total compensation divided by job assignments, added up over the fiscal years in the question. An average per assignment-year, not per employee or
+    full-time position.
+  type: ratio
+  type_params:
+    numerator: total_compensation_usd
+    denominator: job_assignment_years
+- name: cumulative_actual_spending_usd
+  label: Cumulative Actual Spending ($)
+  description: Actual spending added up from the first fiscal year loaded, so the level depends on the data loaded. Group by metric_time__year; years after the last
+    one loaded repeat its value.
+  type: cumulative
+  type_params:
+    measure: actual_spending_usd
+    cumulative_type_params:
+      period_agg: last
+  config:
+    meta:
+      ehat_server:
+        summable: false
+        non_additive_dims:
+        - metric_time
+        - metric_time__year
+        - metric_time__sf_fiscal_quarter
+        - metric_time__sf_fiscal_year
+- name: actual_spending_prior_year_usd
+  label: Actual Spending, Prior Fiscal Year ($)
+  description: Actual spending one fiscal year earlier. Group by metric_time__year, whose year number is the fiscal year; the row after the last loaded year has a
+    prior value only.
+  type: derived
+  type_params:
+    expr: prior_year
+    metrics:
+    - name: actual_spending_usd
+      alias: prior_year
+      offset_window: 1 year
+- name: actual_spending_yoy_change_usd
+  label: Actual Spending Year-over-Year Change ($)
+  description: Change from the prior fiscal year. Null without both years. For a fiscal year still running it sets part of a year against a whole one.
+  type: derived
+  type_params:
+    expr: actual_spending_usd - prior_year
+    metrics:
+    - name: actual_spending_usd
+    - name: actual_spending_usd
+      alias: prior_year
+      offset_window: 1 year

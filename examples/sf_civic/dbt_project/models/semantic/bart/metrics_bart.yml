@@ -1,0 +1,284 @@
+metrics:
+- name: bart_selected_pair_trips
+  label: BART Trips (Selected Pairs)
+  description: 'Trips between the station pairs loaded for the preset, not all BART or San Francisco ridership. dev and
+    recent: a downtown station (EMBR, MONT, POWL, CIVC) and an outer San Francisco station (16TH, 24TH, GLEN, BALB), both
+    directions; medium: any two of these 8 stations; full: also between them and SFO airport or 12th Street Oakland.'
+  type: simple
+  type_params:
+    measure: bart_pair_trips_sum
+- name: bart_selected_pair_sf_internal_trips
+  label: BART Trips Within San Francisco (Selected Pairs)
+  description: Trips between two different San Francisco stations. medium and full load every such pair; dev and recent leave out
+    downtown to downtown and outer to outer pairs.
+  type: simple
+  type_params:
+    measure: bart_sf_internal_trips_sum
+- name: bart_selected_pair_downtown_inbound_trips
+  label: BART Trips Into Downtown (Selected Pairs)
+  description: Trips to EMBR, MONT, POWL or CIVC from a loaded station outside downtown. Regional coverage is limited.
+    Full presets include SFO Airport and 12th Street Oakland. Other pairs outside the selected SF stations are absent. Only valid without a tenant filter and without grouping by tenant or geography, because a trip belongs to
+    its origin station, or to its destination station when it starts outside San Francisco.
+  type: simple
+  type_params:
+    measure: bart_downtown_inbound_trips_sum
+- name: bart_selected_pair_downtown_outbound_trips
+  label: BART Trips Out of Downtown (Selected Pairs)
+  description: Trips from EMBR, MONT, POWL or CIVC to a loaded station outside downtown. Regional coverage is limited.
+    Full presets include SFO Airport and 12th Street Oakland. Other pairs outside the selected SF stations are absent. Only valid without a tenant filter and without grouping by tenant or geography, because a trip belongs to
+    its origin station, or to its destination station when it starts outside San Francisco.
+  type: simple
+  type_params:
+    measure: bart_downtown_outbound_trips_sum
+- name: bart_selected_pair_downtown_inbound_outbound_ratio
+  label: BART Downtown Inbound / Outbound Ratio (Selected Pairs)
+  description: Downtown inbound trips divided by downtown outbound trips; NULL only when there are no outbound trips. Covers
+    only the station pairs loaded for the preset (see bart_selected_pair_trips), not all BART or San Francisco ridership.
+    Only valid without a tenant filter and without grouping by tenant or geography, because a trip belongs to its origin
+    station, or to its destination station when it starts outside San Francisco, so a tenant holds only part of each direction.
+  type: ratio
+  type_params:
+    numerator: bart_selected_pair_downtown_inbound_trips
+    denominator: bart_selected_pair_downtown_outbound_trips
+- name: bart_selected_pair_am_peak_trips
+  label: BART AM-Peak Trips (Selected Pairs)
+  description: Trips that ended Monday-Friday in hours 7-9. Covers only the station pairs loaded for the preset (see bart_selected_pair_trips),
+    not all BART or San Francisco ridership.
+  type: simple
+  type_params:
+    measure: bart_am_peak_pair_trips_sum
+- name: bart_selected_pair_pm_peak_trips
+  label: BART PM-Peak Trips (Selected Pairs)
+  description: Trips that ended Monday-Friday in hours 16-18. Covers only the station pairs loaded for the preset (see bart_selected_pair_trips),
+    not all BART or San Francisco ridership.
+  type: simple
+  type_params:
+    measure: bart_pm_peak_pair_trips_sum
+- name: bart_selected_pair_weekend_trips
+  label: BART Weekend Trips (Selected Pairs)
+  description: Trips on Saturday or Sunday service days; a service day runs to 02:59 of the next date. Covers only the station
+    pairs loaded for the preset (see bart_selected_pair_trips), not all BART or San Francisco ridership.
+  type: simple
+  type_params:
+    measure: bart_weekend_pair_trips_sum
+- name: bart_selected_pair_weekend_share
+  label: BART Weekend Share of Trips (Selected Pairs)
+  description: Weekend trips divided by all trips. Covers only the station pairs loaded for the preset (see bart_selected_pair_trips),
+    not all BART or San Francisco ridership.
+  type: ratio
+  type_params:
+    numerator: bart_selected_pair_weekend_trips
+    denominator: bart_selected_pair_trips
+- name: bart_selected_pair_sf_to_outside_trips
+  label: BART Trips From San Francisco to SFO Airport or 12th Street Oakland
+  description: Trips from the 8 San Francisco stations to SFO airport or 12th Street Oakland, the only outside stations
+    loaded. NULL in dev, recent and medium, which hold no such pair.
+  type: simple
+  type_params:
+    measure: bart_sf_to_outside_trips_sum
+- name: bart_selected_pair_outside_to_sf_trips
+  label: BART Trips Into San Francisco From SFO Airport or 12th Street Oakland
+  description: Trips from SFO airport or 12th Street Oakland, the only outside stations loaded, to the 8 San Francisco stations.
+    NULL in dev, recent and medium, which hold no such pair.
+  type: simple
+  type_params:
+    measure: bart_outside_to_sf_trips_sum
+- name: bart_selected_pair_sfo_trips
+  label: BART Trips Between San Francisco and SFO Airport
+  description: Trips between SFO airport and the 8 San Francisco stations, not all SFO airport ridership. NULL in dev, recent
+    and medium, which hold no such pair.
+  type: simple
+  type_params:
+    measure: bart_pair_sfo_trips_sum
+- name: bart_active_selected_pairs
+  label: BART Selected Pairs With Trips
+  description: Distinct origin-destination pairs with at least one trip, among the pairs loaded for the preset. Does not
+    add up across days.
+  type: simple
+  type_params:
+    measure: bart_active_pairs_distinct
+- name: bart_hourly_selected_pair_trips
+  label: BART Hourly Trips (Selected Pairs)
+  description: 'bart_selected_pair_trips at hour grain, with the same station pairs. The hour is the exit hour as a UTC
+    instant: 17:00 in San Francisco is 00:00 or 01:00 UTC of the next date, and day or month grain of this metric is UTC.
+    Hours without trips have no row.'
+  type: simple
+  type_params:
+    measure: bart_hourly_pair_trips_sum
+- name: bart_station_entries
+  label: BART Station Entries
+  description: 'Trips that started at the station, to every destination, counted in the hour they ended: the publisher does
+    not record entry time. Covers the loaded stations: the 8 San Francisco stations in dev and recent, all 50 in medium
+    and full. Trips that enter and exit at one station count; their share of system trips was 0.6-0.7% in January-July 2025 and about 3% in August 2026 (0.6% and 2.7% at the San Francisco stations), so part of the growth between those dates is that change. BART labels its newest months provisional and replaces them later.'
+  type: simple
+  type_params:
+    measure: bart_station_entries_sum
+- name: bart_station_exits
+  label: BART Station Exits
+  description: 'Trips that ended at the station, from every origin. Covers the loaded stations: the 8 San Francisco stations
+    in dev and recent, all 50 in medium and full. Against BART''s published daily exits, 2024 is 3.0% higher and March 2025
+    2.0% lower (1.9% higher and 4.5% lower at the San Francisco stations). Trips that enter and exit at one station count; their share of system trips was 0.6-0.7% in January-July 2025 and about 3% in August 2026 (0.6% and 2.7% at the San Francisco stations), so part of the growth between those dates is that change. BART labels its newest months provisional and replaces them later.'
+  type: simple
+  type_params:
+    measure: bart_station_exits_sum
+- name: bart_downtown_station_exits
+  label: BART Downtown Station Exits
+  description: Trips that ended at EMBR, MONT, POWL or CIVC, from every origin on the BART system. The measure of BART
+    arrivals downtown; bart_selected_pair_downtown_inbound_trips covers only selected pairs.
+  type: simple
+  type_params:
+    measure: bart_station_exits_sum
+  filter: |
+    {{ Dimension('bart_station__is_downtown_station') }} = 1
+- name: bart_station_net_exits
+  label: BART Station Net Exits
+  description: 'Exits minus entries; positive where more riders arrive than leave. Covers the loaded stations: the 8 San
+    Francisco stations in dev and recent, all 50 in medium and full.'
+  type: simple
+  type_params:
+    measure: bart_station_net_exits_sum
+- name: bart_weekend_station_exits
+  label: BART Weekend Station Exits
+  description: Exits on Saturday or Sunday service days; a service day runs to 02:59 of the next date.
+  type: simple
+  type_params:
+    measure: bart_weekend_station_exits_sum
+- name: bart_am_peak_station_exits
+  label: BART AM-Peak Station Exits
+  description: Exits Monday-Friday in hours 7-9.
+  type: simple
+  type_params:
+    measure: bart_am_peak_station_exits_sum
+- name: bart_pm_peak_station_entries
+  label: BART PM-Peak Station Entries
+  description: Trips from the station that ended Monday-Friday in hours 16-18.
+  type: simple
+  type_params:
+    measure: bart_pm_peak_station_entries_sum
+- name: bart_am_peak_exit_share
+  label: BART AM-Peak Share of Exits
+  description: AM-peak exits divided by all exits.
+  type: ratio
+  type_params:
+    numerator: bart_am_peak_station_exits
+    denominator: bart_station_exits
+- name: bart_active_stations
+  label: BART Stations With Activity
+  description: Distinct stations with any entry or exit, among the loaded stations. Does not add up across days.
+  type: simple
+  type_params:
+    measure: bart_active_stations_distinct
+- name: bart_station_days
+  label: BART Days Observed
+  description: Distinct calendar days with at least one entry or exit.
+  type: simple
+  type_params:
+    measure: bart_station_days_distinct
+- name: bart_avg_daily_station_exits
+  label: BART Average Daily Station Exits
+  description: Exits of all grouped stations together, divided by days observed. Group by station for an average per station.
+  type: ratio
+  type_params:
+    numerator: bart_station_exits
+    denominator: bart_station_days
+- name: bart_median_station_hour_exits
+  label: BART Median Exits per Station-Hour
+  description: Median exits over station-hours that had at least one exit. Medians cannot be added or averaged.
+  type: simple
+  type_params:
+    measure: bart_station_hour_exits_median
+- name: bart_p95_station_hour_exits
+  label: BART 95th Percentile Exits per Station-Hour
+  description: 95th percentile of exits over station-hours that had at least one exit, interpolated linearly between the
+    two nearest values (R-7), so it can be a value no hour had. Cannot be added or averaged.
+  type: simple
+  type_params:
+    measure: bart_station_hour_exits_p95
+- name: bart_station_exits_trailing_7d
+  label: BART Station Exits, Trailing 7 Days
+  description: Exits over the 7 days ending on the date. The first 6 days of the loaded window, and up to 6 days after it, cover fewer than 7 days of data.
+  type: cumulative
+  type_params:
+    measure: bart_station_exits_sum
+    cumulative_type_params:
+      window: 7 days
+      period_agg: last
+  config:
+    meta:
+      ehat_server:
+        summable: false
+        non_additive_dims:
+        - metric_time
+        - metric_time__day
+        - metric_time__week
+        - metric_time__month
+        - metric_time__quarter
+        - metric_time__year
+        - metric_time__sf_fiscal_quarter
+        - metric_time__sf_fiscal_year
+- name: bart_station_exits_mtd
+  label: BART Station Exits, Month to Date
+  description: Exits from the first of the month to the date. NULL on a date without exits, which includes every date after
+    the loaded window. When the window starts after the first of a month (a custom window), that month counts from the
+    window start and is not a full month to date.
+  type: derived
+  type_params:
+    expr: case when exits_on_date is not null then bart_station_exits_mtd_running end
+    metrics:
+    - name: bart_station_exits_mtd_running
+    - name: bart_station_exits
+      alias: exits_on_date
+- name: bart_station_exits_mtd_running
+  label: BART Station Exits, Month to Date (Building Block)
+  description: Input of bart_station_exits_mtd. It repeats the last total up to the end of a month that the loaded window
+    does not cover, so use bart_station_exits_mtd.
+  type: cumulative
+  type_params:
+    measure: bart_station_exits_sum
+    cumulative_type_params:
+      grain_to_date: month
+      period_agg: last
+  config:
+    meta:
+      ehat_server:
+        summable: false
+        non_additive_dims:
+        - metric_time
+        - metric_time__day
+        - metric_time__week
+        - metric_time__month
+        - metric_time__quarter
+        - metric_time__year
+        - metric_time__sf_fiscal_quarter
+        - metric_time__sf_fiscal_year
+- name: bart_station_exits_wow_change
+  label: BART Station Exits, Change vs 7 Days Earlier
+  description: Exits on a day minus exits 7 days earlier. NULL when either day is outside the loaded window.
+  type: derived
+  type_params:
+    expr: bart_station_exits - exits_7d_earlier
+    metrics:
+    - name: bart_station_exits
+    - name: bart_station_exits
+      alias: exits_7d_earlier
+      offset_window: 7 days
+- name: bart_hourly_station_exits
+  label: BART Hourly Station Exits
+  description: 'Station exits at hour grain. The hour is a UTC instant: 17:00 in San Francisco is 00:00 or 01:00 UTC of
+    the next date, and day or month grain of this metric is UTC. Use bart_station_exits for local dates and the exit-hour
+    dimension for local hours.'
+  type: simple
+  type_params:
+    measure: bart_hourly_exits_sum
+- name: bart_hourly_station_exits_filled
+  label: BART Hourly Station Exits (Empty Hours as 0)
+  description: Exits of all loaded stations together on the hourly UTC time spine, with 0 for hours without rows. Do not
+    group it by station, tenant or geography, because an hour without rows then has no group to put the 0 in; filter to one
+    station instead. The zeros include closed hours, hours outside the loaded window, the repeated 01:00 hour of the
+    autumn DST day, and 2025-01-01 00:00-02:59 local time, which the publisher files omit (no data, not zero riders). Filter to the loaded window before averaging.
+  type: simple
+  type_params:
+    measure:
+      name: bart_hourly_exits_sum
+      join_to_timespine: true
+      fill_nulls_with: 0

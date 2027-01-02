@@ -1,0 +1,244 @@
+version: 2
+models:
+- name: stg_parcel_locations
+  description: Parcel reference points and shared map lots from Public Works.
+  columns:
+  - name: parcel_number
+    description: Assessor block and lot with letters and leading zeros retained.
+    data_tests: [unique, not_null]
+  - name: map_parcel_number
+    description: Shared lot for units with the same footprint.
+  - name: latitude
+    description: Parcel centroid latitude.
+  - name: longitude
+    description: Parcel centroid longitude.
+  - name: supervisor_district_num
+    description: Published district, used to break ties on precinct boundaries.
+  - name: neighborhood_name
+    description: Published analysis neighborhood.
+- name: stg_property_tax_rolls
+  description: Typed assessment roll rows; with an as-of date, only rolls that had started.
+  columns:
+  - name: roll_row_id
+    description: Roll year followed by parcel number; identifies the parcel, so it is treated as PII.
+    data_tests:
+    - unique
+    - not_null
+  - name: closed_roll_year
+    description: Calendar year in which the roll's fiscal year starts.
+  - name: parcel_number
+    description: Assessor block followed by lot (PII).
+  - name: block
+    description: Assessor block (PII).
+  - name: lot
+    description: Assessor lot (PII).
+  - name: use_code
+    description: Use category code.
+  - name: use_definition
+    description: Use category name.
+  - name: property_class_code
+    description: Detailed property class code.
+  - name: property_class_desc
+    description: Detailed property class name.
+  - name: year_built
+    description: Year built; null when unknown.
+  - name: number_of_units
+    description: Recorded units as published; 0 often means unknown and a few values are entry errors.
+  - name: property_area_sqft
+    description: Floor area in square feet; 0 means unknown.
+  - name: lot_area_sqft
+    description: Lot area in square feet; 0 on most condominium lots.
+  - name: zoning_code
+    description: Zoning district code.
+  - name: exemption_code
+    description: Exemption code; `NA` when none.
+  - name: misc_exemption_usd
+    description: Exemptions other than the homeowner exemption, dollars.
+  - name: homeowner_exemption_usd
+    description: Homeowner exemption, dollars (PII).
+  - name: last_transfer_date
+    description: Most recent recorded transfer date. Not a sale and carries no price (PII).
+  - name: assessed_land_usd
+    description: Assessed land value, dollars.
+  - name: assessed_improvement_usd
+    description: Assessed improvement value, dollars.
+  - name: assessed_fixtures_usd
+    description: Assessed fixtures value, dollars.
+  - name: assessed_personal_property_usd
+    description: Assessed personal property value, dollars.
+  - name: neighborhood_name
+    description: Official analysis neighborhood name.
+  - name: supervisor_district_num
+    description: Supervisor district number.
+- name: stg_development_pipeline
+  description: Typed development pipeline snapshot; empty with an as-of date before the publication date.
+  columns:
+  - name: project_key
+    description: Planning case number, or permit number when there is no case.
+    data_tests:
+    - unique
+    - not_null
+  - name: case_no
+    description: Planning case number.
+  - name: permit_number
+    description: Building permit application number.
+  - name: parcel_number
+    description: Assessor block followed by lot (PII).
+  - name: pipeline_status
+    description: Pipeline stage, with the publisher's `BP BP Issued` typo corrected.
+  - name: status_date
+    description: Date of the current stage.
+  - name: planning_approved_date
+    description: Planning approval date.
+  - name: has_approved_entitlement
+    description: 1, 0, or null when unknown.
+  - name: net_pipeline_units
+    description: Net units not yet completed, after demolitions; can be negative.
+  - name: new_pipeline_units
+    description: New units not yet completed, before subtracting demolished units.
+  - name: proposed_units
+    description: Units proposed.
+  - name: completed_new_units
+    description: Units already completed; can be negative.
+  - name: affordable_units
+    description: Affordable units not yet completed; part of new_pipeline_units.
+  - name: is_adu
+    description: 1, 0, or null when unknown.
+  - name: is_state_density_bonus
+    description: 1, 0, or null when unknown.
+  - name: has_development_agreement
+    description: Flag for a recorded agreement on this project row. Other phases may differ.
+  - name: non_residential_net_sqft
+    description: Net change in non-residential gross square feet.
+  - name: zoning_district
+    description: Zoning district code.
+  - name: neighborhood_name
+    description: Official analysis neighborhood name.
+  - name: supervisor_district_num
+    description: Supervisor district number.
+  - name: latitude
+    description: Latitude (PII).
+  - name: longitude
+    description: Longitude (PII).
+  - name: snapshot_date
+    description: Quarter end before the publisher's last update; the same on every row. There is no history.
+    data_tests: [not_null]
+- name: stg_affordable_housing_pipeline
+  description: Typed affordable housing pipeline snapshot; empty with an as-of date before the snapshot.
+  columns:
+  - name: project_id
+    description: MOHCD project identifier.
+    data_tests:
+    - unique
+    - not_null
+  - name: project_status
+    description: Stage and project type as published.
+  - name: construction_status
+    description: Numbered construction stage.
+  - name: block
+    description: Assessor block (PII).
+  - name: lot
+    description: Assessor lot (PII); null when several lots are listed.
+  - name: planning_case_number
+    description: Planning case number or a not-applicable note.
+  - name: lead_agency
+    description: Agency leading the project.
+  - name: housing_program
+    description: Housing program group.
+  - name: project_type
+    description: New construction or rehabilitation.
+  - name: housing_tenure
+    description: Rental or ownership.
+  - name: building_permit_issued_date
+    description: Building permit issue date.
+  - name: estimated_completion_date
+    description: Completion date, planned or actual.
+  - name: total_units
+    description: All units in the project.
+  - name: affordable_units
+    description: Income-restricted units.
+  - name: family_units
+    description: Family units.
+  - name: senior_units
+    description: Senior units.
+  - name: homeless_units
+    description: Units for homeless households.
+  - name: units_ami_20
+    description: Affordable units at 20% of area median income.
+  - name: units_ami_30
+    description: Affordable units at 30% of area median income.
+  - name: units_ami_40
+    description: Affordable units at 40% of area median income.
+  - name: units_ami_50
+    description: Affordable units at 50% of area median income.
+  - name: units_ami_55
+    description: Affordable units at 55% of area median income.
+  - name: units_ami_60
+    description: Affordable units at 60% of area median income.
+  - name: units_ami_80
+    description: Affordable units at 80% of area median income.
+  - name: units_ami_90
+    description: Affordable units at 90% of area median income.
+  - name: units_ami_100
+    description: Affordable units at 100% of area median income.
+  - name: units_ami_105
+    description: Affordable units at 105% of area median income.
+  - name: units_ami_110
+    description: Affordable units at 110% of area median income.
+  - name: units_ami_120
+    description: Affordable units at 120% of area median income.
+  - name: units_ami_130
+    description: Affordable units at 130% of area median income.
+  - name: units_ami_150
+    description: Affordable units at 150% of area median income.
+  - name: units_ami_undeclared
+    description: Affordable units with no income tier.
+  - name: neighborhood_name
+    description: Official analysis neighborhood name.
+  - name: supervisor_district_num
+    description: Supervisor district number.
+  - name: latitude
+    description: Latitude (PII).
+  - name: longitude
+    description: Longitude (PII).
+  - name: snapshot_date
+    description: Date the portal last updated the table; the same on every row. The publisher does not state a reliable as-of date. There is no history.
+    data_tests: [not_null]
+- name: stg_housing_production
+  description: Typed housing completions, up to the as-of date if one is set.
+  columns:
+  - name: completion_id
+    description: Building permit number, or a neutral key when the published label is not a permit number.
+    data_tests:
+    - unique
+    - not_null
+  - name: parcel_number
+    description: Assessor block followed by lot (PII).
+  - name: permit_type
+    description: Site permit or full building permit.
+  - name: authorization_date
+    description: Date construction was authorized; can follow the issue date on site permits.
+  - name: issued_date
+    description: Permit issue date.
+  - name: first_completion_date
+    description: First completion date.
+  - name: completion_date
+    description: Latest completion date; all of the permit's units are dated here.
+  - name: net_units
+    description: Net units of the permit; negative for demolitions and mergers.
+  - name: net_units_completed
+    description: Net units completed.
+  - name: affordable_units
+    description: Income-restricted units.
+  - name: market_rate_units
+    description: Market-rate units.
+  - name: adu_units
+    description: Accessory dwelling and legalized units.
+  - name: is_affordable_estimate
+    description: 1 when the affordable count is an estimate.
+  - name: affordability_type
+    description: How the project provides affordability; blank for most permits.
+  - name: neighborhood_name
+    description: Official analysis neighborhood name.
+  - name: supervisor_district_num
+    description: Supervisor district number.

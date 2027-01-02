@@ -1,0 +1,84 @@
+version: 2
+models:
+- name: int_election_precincts
+  description: Precincts joined to analysis neighborhoods. Precincts nest exactly in current supervisor districts
+    but not in neighborhoods, so the neighborhood is an approximate roll-up. Ballot votes in this warehouse are
+    citywide, so there are no vote results and no turnout by precinct, neighborhood or district, and citywide votes
+    must never be divided over precincts.
+  columns:
+  - name: election_precinct_id
+    description: Precinct code.
+    data_tests:
+    - unique
+    - not_null
+  - name: supervisor_district_num
+    description: Supervisor district.
+  - name: neighborhood_id
+    description: Analysis neighborhood key; null for two unpopulated precincts.
+  - name: neighborhood_name
+    description: Analysis neighborhood (approximate).
+  - name: historic_neighborhood_name
+    description: Historic neighborhood name.
+  - name: assembly_district_num
+    description: State assembly district.
+  - name: congressional_district_num
+    description: Congressional district.
+  - name: bart_district_num
+    description: BART director district.
+  - name: state_senate_district_num
+    description: State senate district.
+  - name: board_of_equalization_district_num
+    description: State Board of Equalization district.
+- name: int_street_use_permits
+  description: Permit segments with geography and tenant. Under `--as-of`, later approval and end dates are masked;
+    `permit_status` cannot be rewound and shows the status at fetch time.
+  columns:
+  - name: permit_segment_id
+    description: Permit number and CNN.
+    data_tests:
+    - unique
+    - not_null
+  - name: permit_number
+    description: Permit number.
+    data_tests:
+    - not_null
+  - name: permit_type
+    description: Permit type code.
+  - name: permit_category
+    description: Grouped permit type.
+  - name: permit_status
+    description: Status at fetch time.
+  - name: is_dropped
+    description: 1 for void, cancelled, withdrawn or denied permits.
+  - name: is_approved
+    description: 1 when the permit has an approval date and was not dropped.
+  - name: approved_date
+    description: Approval date, masked after the as-of date.
+  - name: permit_start_date
+    description: Start date.
+    data_tests:
+    - not_null
+  - name: permit_end_date
+    description: Scheduled end date, masked when later than the as-of date.
+  - name: is_end_date_after_as_of
+    description: 1 when the end date was masked.
+  - name: location_type
+    description: '`street_block`, `intersection` or `unmatched` CNN.'
+  - name: block_cnn
+    description: Matched block, or nearest block by coordinates.
+  - name: neighborhood_id
+    description: Neighborhood key.
+  - name: precinct_id
+    description: Police precinct of the neighborhood or block.
+  - name: supervisor_district_num
+    description: Supervisor district.
+  - name: tenant_id
+    description: Regional tenant.
+    data_tests:
+    - not_null
+  - name: zip_code
+    description: ZIP code.
+  - name: latitude
+    description: Latitude.
+  - name: longitude
+    description: Longitude.

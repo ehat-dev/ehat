@@ -1,0 +1,60 @@
+pack: elections_events
+description: 2022 precincts, 2024 to 2026 CA election results for San Francisco, local ballot measures 1907 to March 2024, street-use permits (mostly construction, not events) and Bay Area seismic events.
+models:
+  dim_election_precincts:
+  - raw_election_precincts
+  dim_ballot_propositions:
+  - raw_ballot_propositions
+  fct_street_use_permits:
+  - raw_street_use_permits
+  fct_street_use_permit_active_daily:
+  - raw_street_use_permits
+  fct_earthquakes:
+  - raw_earthquakes
+  fct_seismic_days:
+  - raw_earthquakes
+  legacy_mart_street_permits_monthly:
+  - raw_street_use_permits
+  dim_sov_districts:
+  - raw_ca_election_results
+  - raw_election_precincts
+  fct_sov_district_results:
+  - raw_ca_election_results
+geo_intermediate_models:
+- int_street_use_permits
+geo_consumers:
+- fct_street_use_permits
+- fct_street_use_permit_active_daily
+tenant_tables:
+- fct_street_use_permits
+- fct_street_use_permit_active_daily
+public_tables:
+- dim_election_precincts
+- dim_ballot_propositions
+- fct_earthquakes
+- fct_seismic_days
+- dim_sov_districts
+- fct_sov_district_results
+pii_columns:
+  fct_street_use_permits:
+  - latitude
+  - longitude
+  fct_earthquakes:
+  - latitude
+  - longitude
+saved_queries:
+  sq_ee_ballot_outcomes_by_year:
+  - raw_ballot_propositions
+  sq_export_street_permits_monthly:
+  - raw_street_use_permits
+  sq_ee_seismic_monthly:
+  - raw_earthquakes
+  sq_sov_county_measures: [raw_ca_election_results]
+  sq_sov_measures_by_supervisor_district:
+  - raw_ca_election_results
+  - raw_election_precincts
+  sq_sov_congressional_votes_by_district:
+  - raw_ca_election_results
+  - raw_election_precincts
+# Count contributions to the warehouse as zero before publication. Only empty
+# sets use this identity. NULL sums on nonempty sets must still fail.

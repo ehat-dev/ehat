@@ -1,0 +1,44 @@
+version: 2
+models:
+- name: legacy_mart_finance_department_year
+  description: 'Analyst-style department x fiscal year table: budget, actuals, vendor payments and pay side by side. Budget and actuals leave out fiduciary funds
+    and component units. Vendor payments are not a subset of actuals, and pay columns are null where no compensation rows exist. A replay with `sf_civic_as_of` leaves out years that start after that day. In the year then running only the voucher columns are cut by month; budget, actuals
+    and pay keep their published totals from the download, and the year is flagged as partial.'
+  columns:
+  - name: fiscal_year
+    description: San Francisco fiscal year (1 July of the year before to 30 June), as a number.
+  - name: department_code
+    description: Department code; `SUPPRESSED` on compensation pooled across departments.
+  - name: department_name
+    description: Department name.
+  - name: organization_group_name
+    description: Organization group name.
+  - name: is_partial_fiscal_year
+    description: 1 while the fiscal year ends after the day the files were fetched, or after `sf_civic_as_of` if that is earlier. Actuals, vouchers and pay of such a year are
+      not final, and annual figures are not cut to the replay day.
+  - name: spending_budget
+    description: Adopted spending budget without fiduciary funds and component units.
+  - name: spending_actual
+    description: Actual spending without fiduciary funds and component units.
+  - name: spending_remaining
+    description: Spending budget minus actual; negative where actuals exceed the adopted budget.
+  - name: revenue_budget
+    description: Adopted revenue budget without fiduciary funds and component units.
+  - name: revenue_actual
+    description: Actual revenue without fiduciary funds and component units.
+  - name: vendor_paid_on_spending
+    description: Voucher payments on Spending characters, excluding fiduciary funds and component units; null if the department has no such vouchers.
+  - name: nonprofit_paid_on_spending
+    description: Part of vendor_paid_on_spending paid to non-profits.
+  - name: total_salary
+    description: Salaries plus overtime plus other salaries.
+  - name: overtime
+    description: Overtime pay.
+  - name: total_compensation
+    description: Total salary plus total benefits.
+  data_tests:
+  - unique_combination:
+      arguments:
+        combination_of_columns:
+        - fiscal_year
+        - department_code

@@ -1,0 +1,26 @@
+# BART stations. The airport is outside San Francisco, so it has no place.
+table_snapshot:
+  table_name: dim_bart_stations
+  column_definitions:
+    - name: station_code
+      type: STRING
+    - name: station_name
+      type: STRING
+    - name: county
+      type: STRING
+    - name: station_neighborhood
+      type: STRING
+    - name: flow_area
+      type: STRING
+    - name: is_sf_station
+      type: INT
+    - name: is_downtown_station
+      type: INT
+    - name: is_sfo_airport
+      type: INT
+    - name: geo_id
+      type: STRING
+  rows:
+    - ["16TH", "16th Street / Mission", "San Francisco", "Mission", "Mission", "1", "0", "0", "geo_mission"]
+    - ["GLEN", "Glen Park", "San Francisco", "Castro", "Castro", "1", "0", "0", "geo_castro"]
+    - ["SFIA", "San Francisco International Airport", "San Mateo", null, "SFO airport", "0", "0", "1", null]

@@ -1,0 +1,316 @@
+version: 2
+models:
+- name: int_property_tax_rolls
+  description: Assessment rolls with geography, turnover and reassessment flags.
+  columns:
+  - name: roll_row_id
+    description: Roll year followed by parcel number; identifies the parcel, so it is treated as PII.
+    data_tests:
+    - unique
+    - not_null
+  - name: closed_roll_year
+    description: Calendar year in which the roll's fiscal year starts.
+  - name: fiscal_year
+    description: San Francisco fiscal year of the roll, named for the calendar year it ends in.
+  - name: roll_start_date
+    description: July 1 on which the roll's fiscal year starts.
+  - name: is_latest_roll
+    description: 1 for the latest roll loaded.
+  - name: parcel_number
+    description: Assessor block followed by lot (PII).
+  - name: block
+    description: Assessor block (PII).
+  - name: lot
+    description: Assessor lot (PII).
+  - name: use_code
+    description: Use category code.
+  - name: use_definition
+    description: Use category name.
+  - name: property_class_code
+    description: Detailed property class code.
+  - name: property_class_desc
+    description: Detailed property class name.
+  - name: year_built
+    description: Year built; null when unknown.
+  - name: number_of_units
+    description: Recorded units; values above 3000 are removed as entry errors and 0 often means unknown.
+  - name: property_area_sqft
+    description: Floor area in square feet; null when unknown.
+  - name: lot_area_sqft
+    description: Lot area in square feet; null when zero, as on most condominium lots.
+  - name: zoning_code
+    description: Zoning district code.
+  - name: exemption_code
+    description: Exemption code; `NA` when none. `11` marks a homeowner exemption, so it is treated as PII.
+  - name: assessed_land_usd
+    description: Assessed land value, dollars.
+  - name: assessed_improvement_usd
+    description: Assessed improvement value, dollars.
+  - name: assessed_fixtures_usd
+    description: Assessed fixtures value, dollars.
+  - name: assessed_personal_property_usd
+    description: Assessed personal property value, dollars.
+  - name: land_improvement_usd
+    description: Assessed land plus improvements, dollars.
+  - name: assessed_total_usd
+    description: Land, improvements, fixtures and personal property, dollars. Never add across rolls.
+  - name: homeowner_exemption_usd
+    description: Homeowner exemption, dollars (PII).
+  - name: misc_exemption_usd
+    description: Exemptions other than the homeowner exemption, dollars.
+  - name: exemption_total_usd
+    description: Homeowner plus other exemptions, dollars.
+  - name: net_assessed_usd
+    description: Assessed total less exemptions, dollars.
+  - name: positive_land_improvement_usd
+    description: Land plus improvements where positive; null for zero-value parcels. Used for medians and percentiles.
+  - name: area_covered_value_usd
+    description: Land plus improvements for parcels with a known floor area and a positive value.
+  - name: has_homeowner_exemption
+    description: 1 when a homeowner exemption is claimed (PII); published only by group, in fct_property_exemptions.
+  - name: is_timeshare
+    description: 1 for timeshare interests, whose removal lowers parcel counts between rolls.
+  - name: last_transfer_date
+    description: Most recent recorded transfer date. Not a sale and carries no price (PII).
+  - name: is_implied_turnover
+    description: 1 when the latest recorded transfer is dated in the calendar year before the roll year (roll 2025 covers 2024).
+  - name: has_prior_value
+    description: 1 when the parcel's previous roll is loaded in the same tenant with a positive value.
+  - name: is_reassessed_above_cap
+    description: 1 when land plus improvements rose more than 2.01% over the previous roll; not evidence of a transfer.
+  - name: address_count
+    description: City address records on the parcel within the same tenant; 0 when none. A current list, not one per roll.
+  - name: permits_filed_count
+    description: Distinct building permits filed on the parcel within the same tenant in the loaded permit window; the same on every roll of the parcel.
+  - name: block_cnn
+    description: Street block; null because the source carries no coordinates.
+  - name: neighborhood_id
+    description: Surrogate neighborhood key.
+  - name: precinct_id
+    description: Surrogate police precinct key.
+  - name: supervisor_district_num
+    description: Supervisor district number.
+  - name: geo_id
+    description: Surrogate geography key into dim_geo_hierarchy.
+  - name: tenant_id
+    description: Regional tenant used for row-level security.
+    data_tests:
+    - not_null
+- name: int_development_pipeline
+  description: Development pipeline snapped to geography.
+  columns:
+  - name: project_key
+    description: Planning case number, or permit number when there is no case.
+    data_tests:
+    - unique
+    - not_null
+  - name: case_no
+    description: Planning case number.
+  - name: permit_number
+    description: Building permit application number.
+  - name: permit_record_id
+    description: The one permit record of the same tenant with this permit number whose parcel does not contradict the project's, else null.
+  - name: parcel_number
+    description: Assessor block followed by lot (PII).
+  - name: pipeline_status
+    description: Pipeline stage, with the publisher's `BP BP Issued` typo corrected.
+  - name: status_order
+    description: Stage order from 1 (PL Filed) to 6 (Construction).
+  - name: snapshot_date
+    description: Quarter end before the publisher's last update; the same on every row. There is no history.
+  - name: status_date
+    description: Date of the current stage.
+  - name: planning_approved_date
+    description: Planning approval date.
+  - name: has_approved_entitlement
+    description: 1, 0, or null when unknown.
+  - name: net_pipeline_units
+    description: Net units not yet completed, after demolitions; can be negative.
+  - name: new_pipeline_units
+    description: New units not yet completed, before subtracting demolished units.
+  - name: proposed_units
+    description: Units proposed.
+  - name: completed_new_units
+    description: Units already completed; can be negative.
+  - name: affordable_units
+    description: Affordable units not yet completed; part of new_pipeline_units.
+  - name: is_adu
+    description: 1, 0, or null when unknown.
+  - name: is_state_density_bonus
+    description: 1, 0, or null when unknown.
+  - name: has_development_agreement
+    description: Flag for a recorded agreement on this project row. Other phases may differ.
+  - name: is_master_project
+    description: 1 for a development-agreement parent case holding units not yet split into permits.
+  - name: non_residential_net_sqft
+    description: Net change in non-residential gross square feet.
+  - name: zoning_district
+    description: Zoning district code.
+  - name: block_cnn
+    description: Nearest street block to the project coordinates.
+  - name: neighborhood_id
+    description: Surrogate neighborhood key.
+  - name: precinct_id
+    description: Surrogate police precinct key.
+  - name: supervisor_district_num
+    description: Supervisor district number.
+  - name: geo_id
+    description: Surrogate geography key into dim_geo_hierarchy.
+  - name: tenant_id
+    description: Regional tenant used for row-level security.
+    data_tests:
+    - not_null
+  - name: latitude
+    description: Latitude (PII).
+  - name: longitude
+    description: Longitude (PII).
+- name: int_affordable_housing_pipeline
+  description: Affordable pipeline with geography and overlap flags.
+  columns:
+  - name: project_id
+    description: MOHCD project identifier.
+    data_tests:
+    - unique
+    - not_null
+  - name: project_status
+    description: Stage and project type as published.
+  - name: construction_status
+    description: Numbered construction stage.
+  - name: construction_stage
+    description: Construction stage number.
+  - name: parcel_number
+    description: Assessor block followed by lot (PII).
+  - name: planning_case_number
+    description: Planning case number or a not-applicable note.
+  - name: lead_agency
+    description: Agency leading the project.
+  - name: housing_program
+    description: Housing program group.
+  - name: project_type
+    description: New construction or rehabilitation.
+  - name: housing_tenure
+    description: Rental or ownership.
+  - name: snapshot_date
+    description: Date the portal last updated the table; the same on every row. The publisher does not state a reliable as-of date. There is no history.
+  - name: building_permit_issued_date
+    description: Building permit issue date.
+  - name: estimated_completion_date
+    description: Completion date, planned or actual.
+  - name: total_units
+    description: All units in the project.
+  - name: affordable_units
+    description: Income-restricted units.
+  - name: family_units
+    description: Family units.
+  - name: senior_units
+    description: Senior units.
+  - name: homeless_units
+    description: Units for homeless households.
+  - name: units_ami_20
+    description: Affordable units at 20% of area median income.
+  - name: units_ami_30
+    description: Affordable units at 30% of area median income.
+  - name: units_ami_40
+    description: Affordable units at 40% of area median income.
+  - name: units_ami_50
+    description: Affordable units at 50% of area median income.
+  - name: units_ami_55
+    description: Affordable units at 55% of area median income.
+  - name: units_ami_60
+    description: Affordable units at 60% of area median income.
+  - name: units_ami_80
+    description: Affordable units at 80% of area median income.
+  - name: units_ami_90
+    description: Affordable units at 90% of area median income.
+  - name: units_ami_100
+    description: Affordable units at 100% of area median income.
+  - name: units_ami_105
+    description: Affordable units at 105% of area median income.
+  - name: units_ami_110
+    description: Affordable units at 110% of area median income.
+  - name: units_ami_120
+    description: Affordable units at 120% of area median income.
+  - name: units_ami_130
+    description: Affordable units at 130% of area median income.
+  - name: units_ami_150
+    description: Affordable units at 150% of area median income.
+  - name: units_ami_undeclared
+    description: Affordable units with no income tier.
+  - name: is_in_development_pipeline
+    description: 1 when the case number or parcel also appears in the same tenant's development pipeline, so the two must not be added.
+  - name: has_identical_unit_twin
+    description: 1 when another project without a parcel reports identical unit counts in the same neighborhood and district; a possible double listing that is kept.
+  - name: block_cnn
+    description: Nearest street block to the project coordinates.
+  - name: neighborhood_id
+    description: Surrogate neighborhood key.
+  - name: precinct_id
+    description: Surrogate police precinct key.
+  - name: supervisor_district_num
+    description: Supervisor district number.
+  - name: geo_id
+    description: Surrogate geography key into dim_geo_hierarchy.
+  - name: tenant_id
+    description: Regional tenant used for row-level security.
+    data_tests:
+    - not_null
+  - name: latitude
+    description: Latitude (PII).
+  - name: longitude
+    description: Longitude (PII).
+- name: int_housing_production
+  description: Housing completions with geography.
+  columns:
+  - name: completion_id
+    description: Building permit number, or a neutral key when the published label is not a permit number.
+    data_tests:
+    - unique
+    - not_null
+  - name: permit_record_id
+    description: The one permit record of the same tenant with this permit number whose parcel does not contradict the row's, else null.
+  - name: parcel_number
+    description: Assessor block followed by lot (PII).
+  - name: is_on_tax_roll
+    description: 1 when the parcel is on any loaded roll of the same tenant. A 0 mostly means the site was split into new lots or, in sampled presets, not sampled.
+  - name: permit_type
+    description: Site permit or full building permit.
+  - name: authorization_date
+    description: Date construction was authorized; can follow the issue date on site permits.
+  - name: issued_date
+    description: Permit issue date.
+  - name: first_completion_date
+    description: First completion date.
+  - name: completion_date
+    description: Latest completion date; all of the permit's units are dated here.
+  - name: completion_fiscal_year
+    description: San Francisco fiscal year of the completion date.
+  - name: days_issue_to_completion
+    description: Days from permit issue to first completion; null when the dates are out of order.
+  - name: net_units
+    description: Net units of the permit; negative for demolitions and mergers.
+  - name: net_units_completed
+    description: Net units completed.
+  - name: affordable_units
+    description: Income-restricted units.
+  - name: market_rate_units
+    description: Market-rate units.
+  - name: adu_units
+    description: Accessory dwelling and legalized units.
+  - name: is_affordable_estimate
+    description: 1 when the affordable count is an estimate.
+  - name: affordability_type
+    description: How the project provides affordability; blank for most permits.
+  - name: block_cnn
+    description: Street block; null because the source carries no coordinates.
+  - name: neighborhood_id
+    description: Surrogate neighborhood key.
+  - name: precinct_id
+    description: Surrogate police precinct key.
+  - name: supervisor_district_num
+    description: Supervisor district number.
+  - name: geo_id
+    description: Surrogate geography key into dim_geo_hierarchy.
+  - name: tenant_id
+    description: Regional tenant used for row-level security.
+    data_tests:
+    - not_null

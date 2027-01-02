@@ -1,0 +1,307 @@
+semantic_models:
+- name: election_precincts
+  description: '2022 voting precincts with their districts on the 2022 maps. Reference dimension only: no vote or
+    turnout measure exists by precinct.'
+  model: ref('dim_election_precincts')
+  entities:
+  - name: election_precinct
+    type: primary
+    expr: election_precinct_id
+  - name: neighborhood
+    type: foreign
+    expr: neighborhood_id
+  - name: supervisor_district
+    type: foreign
+    expr: supervisor_district_num
+  - name: assembly_district
+    type: foreign
+    expr: assembly_district_id
+  - name: congressional_district
+    type: foreign
+    expr: congressional_district_id
+  - name: state_senate_district
+    type: foreign
+    expr: state_senate_district_id
+  - name: board_of_equalization_district
+    type: foreign
+    expr: board_of_equalization_district_id
+  - name: city_department
+    type: foreign
+    expr: department_code
+  dimensions:
+  - name: historic_neighborhood_name
+    type: categorical
+  - name: assembly_district_num
+    type: categorical
+  - name: congressional_district_num
+    type: categorical
+- name: ballot_measures
+  description: Local ballot measures 1907 to March 2024, citywide votes. Election dates are mostly before the time
+    spine; group by election_year, election_decade or metric_time.
+  model: ref('dim_ballot_propositions')
+  defaults:
+    agg_time_dimension: election_date
+  entities:
+  - name: ballot_measure
+    type: primary
+    expr: ballot_measure_id
+  - name: city_department
+    type: foreign
+    expr: department_code
+  - name: fiscal_day
+    type: foreign
+    expr: election_date
+  dimensions:
+  - name: election_date
+    type: time
+    type_params:
+      time_granularity: day
+  - name: election_year
+    type: categorical
+  - name: election_decade
+    type: categorical
+  - name: proposition_letter
+    type: categorical
+  - name: measure_type
+    type: categorical
+  - name: outcome
+    type: categorical
+  - name: threshold_type
+    type: categorical
+  measures:
+  # Nullable indicators keep unpublished snapshots distinct from a ballot
+  # on which no measures passed, including on ClickHouse.
+  - name: ballot_measure_count
+    agg: sum
+    expr: case when ballot_measure_id is not null then is_on_ballot end
+  - name: ballot_measure_passed_count
+    agg: sum
+    expr: case when ballot_measure_id is not null then is_passed end
+  - name: ballot_measure_decided_count
+    agg: sum
+    expr: case when ballot_measure_id is not null then has_recorded_outcome end
+  - name: ballot_majority_but_failed_count
+    agg: sum
+    expr: case when ballot_measure_id is not null then is_majority_but_failed end
+  - name: ballot_yes_vote_sum
+    agg: sum
+    expr: consistent_yes_votes
+  - name: ballot_total_vote_sum
+    agg: sum
+    expr: consistent_total_votes
+  - name: ballot_yes_share_median
+    agg: median
+    expr: yes_share
+  - name: ballot_election_count
+    agg: count_distinct
+    expr: case when is_on_ballot = 1 then election_date end
+- name: street_permits
+  description: Street-use permit and CNN rows by scheduled start date. Mostly construction (excavation and temporary
+    occupancy); not events or closures.
+  model: ref('fct_street_use_permits')
+  defaults:
+    agg_time_dimension: permit_start_date
+  entities:
+  - name: street_permit_block
+    type: primary
+    expr: permit_segment_id
+  - &id001
+    name: geo
+    type: foreign
+    expr: geo_id
+  - &id002
+    name: tenant
+    type: foreign
+    expr: tenant_id
+  - name: fiscal_day
+    type: foreign
+    expr: permit_start_date
+  - name: weather_day
+    type: foreign
+    expr: permit_start_date
+  - name: city_department
+    type: foreign
+    expr: department_code
+  dimensions:
+  - name: permit_start_date
+    type: time
+    type_params:
+      time_granularity: day
+  - name: permit_type
+    type: categorical
+  - name: permit_category
+    type: categorical
+  - name: permit_status
+    type: categorical
+  - name: location_type
+    type: categorical
+  measures:
+  - name: street_permit_row_count
+    agg: count
+    expr: permit_segment_id
+  - name: street_permit_block_sum
+    agg: sum
+    expr: is_approved
+  - name: street_permit_dropped_block_sum
+    agg: sum
+    expr: is_dropped
+  - name: street_permit_unapproved_block_sum
+    agg: sum
+    expr: 1 - is_approved - is_dropped
+  - name: street_permit_excavation_block_sum
+    agg: sum
+    expr: case when permit_category = 'excavation' then is_approved else 0 end
+  - name: street_permit_distinct_count
+    agg: count_distinct
+    expr: case when is_approved = 1 then permit_number end
+  - name: street_permit_duration_median
+    agg: median
+    expr: case when is_approved = 1 then duration_days end
+  - name: street_permit_duration_p90
+    agg: percentile
+    expr: case when is_approved = 1 then duration_days end
+    agg_params:
+      percentile: 0.9
+      use_discrete_percentile: false
+      use_approximate_percentile: false
+- name: street_permits_in_force
+  description: Approved permit blocks per day of their scheduled period. Semi-additive over time; only permits that
+    started inside the loaded window, so the level climbs through the window.
+  model: ref('fct_street_use_permit_active_daily')
+  defaults:
+    agg_time_dimension: date_day
+  entities:
+  - name: street_permit_active_day
+    type: primary
+    expr: active_day_id
+  - *id001
+  - *id002
+  - name: city_department
+    type: foreign
+    expr: department_code
+  - name: fiscal_day
+    type: foreign
+    expr: date_day
+  dimensions:
+  - name: date_day
+    type: time
+    type_params:
+      time_granularity: day
+  - name: active_permit_category
+    type: categorical
+    expr: permit_category
+  measures:
+  - name: street_permit_active_block_sum
+    agg: sum
+    expr: active_permit_block_count
+    non_additive_dimension:
+      name: date_day
+      window_choice: max
+  - name: street_permit_active_block_day_sum
+    agg: sum
+    expr: active_permit_block_count
+  - name: street_permit_active_day_count
+    agg: count_distinct
+    expr: case when active_permit_block_count > 0 then date_day end
+- name: seismic_events
+  description: Bay Area seismic events by San Francisco calendar date, including quarry blasts and explosions.
+  model: ref('fct_earthquakes')
+  defaults:
+    agg_time_dimension: event_date
+  entities:
+  - name: seismic_event
+    type: primary
+    expr: seismic_event_id
+  - name: fiscal_day
+    type: foreign
+    expr: event_date
+  dimensions:
+  - name: event_date
+    type: time
+    type_params:
+      time_granularity: day
+  - name: event_type
+    type: categorical
+  - name: magnitude_type
+    type: categorical
+  - name: review_status
+    type: categorical
+  measures:
+  - name: seismic_event_count
+    agg: count
+    expr: seismic_event_id
+  - name: earthquake_count_sum
+    agg: sum
+    expr: is_earthquake
+  - name: non_earthquake_count_sum
+    agg: sum
+    expr: 1 - is_earthquake
+  - name: significant_earthquake_sum
+    agg: sum
+    expr: is_significant_earthquake
+  - name: earthquake_magnitude_max
+    agg: max
+    expr: earthquake_magnitude
+  - name: earthquake_magnitude_median
+    agg: median
+    expr: earthquake_magnitude
+- name: seismic_events_hourly
+  description: Seismic events at hour grain. Hours and metric_time are UTC; use local_event_date for San Francisco
+    days.
+  model: ref('fct_earthquakes')
+  defaults:
+    agg_time_dimension: event_hour_utc
+  entities:
+  - name: seismic_event_hr
+    type: primary
+    expr: seismic_event_id
+  dimensions:
+  - name: event_hour_utc
+    type: time
+    type_params:
+      time_granularity: hour
+  - name: local_event_date
+    type: time
+    expr: event_date
+    type_params:
+      time_granularity: day
+  - name: hourly_event_type
+    type: categorical
+    expr: event_type
+  measures:
+  - name: hourly_earthquake_count_sum
+    agg: sum
+    expr: is_earthquake
+- name: seismic_days
+  description: One row per complete local day. A day with no earthquakes counts as zero. An incomplete day is absent.
+  model: ref('fct_seismic_days')
+  defaults:
+    agg_time_dimension: date_day
+  primary_entity: seismic_day
+  entities: []
+  dimensions:
+  - name: date_day
+    type: time
+    type_params:
+      time_granularity: day
+  measures:
+  # Count complete days even when the series is empty. Nullable inputs keep
+  # ClickHouse from returning zero or NaN for aggregates over no days.
+  - name: seismic_day_count
+    agg: count_distinct
+    expr: date_day
+  - name: quiet_day_sum
+    agg: sum
+    expr: case when date_day is not null then is_quiet_day end
+  - name: daily_earthquake_sum
+    agg: sum
+    expr: case when date_day is not null then earthquake_count end
+  - name: daily_significant_earthquake_sum
+    agg: sum
+    expr: case when date_day is not null then significant_earthquake_count end
+  - name: daily_earthquake_peak
+    agg: max
+    expr: case when date_day is not null then earthquake_count end
+  - name: daily_earthquake_median
+    agg: median
+    expr: case when date_day is not null then earthquake_count end

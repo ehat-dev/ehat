@@ -1,0 +1,34 @@
+# Police reports. inc_1 has two rows because it has two offenses.
+table_snapshot:
+  table_name: fct_sfpd_incidents
+  column_definitions:
+    - name: incident_row_id
+      type: STRING
+    - name: incident_id
+      type: STRING
+    - name: incident_date
+      type: TIME
+    - name: report_date
+      type: TIME
+    - name: weather_date
+      type: TIME
+    - name: intersection_cnn
+      type: INT
+    - name: geo_id
+      type: STRING
+    - name: tenant_id
+      type: STRING
+    - name: department_code
+      type: STRING
+    - name: incident_category
+      type: STRING
+    - name: incident_subcategory
+      type: STRING
+    - name: resolution
+      type: STRING
+    - name: is_filed_online
+      type: INT
+  rows:
+    - ["row_1", "inc_1", "2026-01-30", "2026-01-30", "2026-01-30", "201", "geo_mission", "tenant_south", "POL", "Theft", "Theft", "Open", "0"]
+    - ["row_2", "inc_1", "2026-01-30", "2026-01-30", "2026-01-30", "201", "geo_mission", "tenant_south", "POL", "Assault", "Assault", "Open", "0"]
+    - ["row_3", "inc_2", "2026-02-01", "2026-02-02", "2026-02-01", "202", "geo_castro", "tenant_central", "POL", "Theft", "Theft", "Open", "1"]

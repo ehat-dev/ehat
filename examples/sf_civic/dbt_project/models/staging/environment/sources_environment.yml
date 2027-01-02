@@ -1,0 +1,101 @@
+version: 2
+sources:
+- name: sf_civic_environment_raw
+  schema: sf_civic_raw
+  description: Raw environment-pack tables, all strings.
+  tables:
+  - name: raw_sfo_passengers
+    description: DataSF Air Traffic Passenger Statistics (`rkru-6vcg`, PDDL-1.0). Monthly counts; data ended 2026-08 when fetched, so `recent` is partial.
+    columns:
+    - name: activity_period
+      description: Reporting month as `YYYYMM`.
+    - name: activity_period_start_date
+      description: First day of the reporting month.
+    - name: operating_airline
+      description: Airline that flew the aircraft. Spelling can differ between the passenger and landing datasets.
+    - name: operating_airline_iata_code
+      description: IATA code of the operating airline; null for a few operators.
+    - name: published_airline
+      description: Airline that sells the ticket or publishes the flight.
+    - name: published_airline_iata_code
+      description: IATA code of the published airline.
+    - name: geo_summary
+      description: '`Domestic` or `International`.'
+    - name: geo_region
+      description: World region of the other endpoint. Passenger and landing files assign some airlines to different regions, so do not join on it.
+    - name: activity_type_code
+      description: '`Enplaned`, `Deplaned` or `Thru / Transit` (stays on board; neither an arrival nor a departure).'
+    - name: price_category_code
+      description: '`Low Fare` or `Other`.'
+    - name: terminal
+      description: SFO terminal.
+    - name: boarding_area
+      description: SFO boarding area within the terminal.
+    - name: passenger_count
+      description: Passengers in the month.
+  - name: raw_sfo_landings
+    description: DataSF Air Traffic Landings Statistics (`fpux-q53t`, PDDL-1.0). Monthly, with no unique key; data ended 2026-08 when fetched.
+    columns:
+    - name: activity_period
+      description: Reporting month as `YYYYMM`.
+    - name: activity_period_start_date
+      description: First day of the reporting month.
+    - name: operating_airline
+      description: Airline that flew the aircraft. Spelling can differ between the passenger and landing datasets.
+    - name: operating_airline_iata_code
+      description: IATA code of the operating airline; null for a few operators.
+    - name: published_airline
+      description: Airline that sells the ticket or publishes the flight.
+    - name: published_airline_iata_code
+      description: IATA code of the published airline.
+    - name: geo_summary
+      description: '`Domestic` or `International`.'
+    - name: geo_region
+      description: World region of the other endpoint. Passenger and landing files assign some airlines to different regions, so do not join on it.
+    - name: landing_aircraft_type
+      description: '`Passenger` or `Freighter` landing.'
+    - name: aircraft_body_type
+      description: Body type such as wide body, narrow body or regional jet.
+    - name: aircraft_manufacturer
+      description: Aircraft manufacturer.
+    - name: aircraft_model
+      description: Aircraft model.
+    - name: landing_count
+      description: Aircraft landings in the month.
+    - name: total_landed_weight
+      description: Total landed weight in pounds.
+  - name: raw_street_trees
+    description: DataSF Street Tree List (`tkzw-k3nq`, PDDL-1.0). The current Public Works inventory, loaded whole in every preset; overwritten daily with no history. Trees removed in an emergency can still be listed.
+    columns:
+    - name: treeid
+      description: Public Works tree identifier.
+    - name: legalstatus
+      description: Legal status of the tree, for example `DPW Maintained` or `Significant Tree`.
+    - name: species
+      description: 'Species text as published: `Latin name :: Common name`. Spelling and case drift.'
+    - name: siteinfo
+      description: Planting site description.
+    - name: planttype
+      description: Plant type (`Tree`).
+    - name: planter
+      description: Agency or group that planted the tree, or `Private`.
+    - name: planteddate
+      description: Planting date; blank for most trees.
+    - name: mapdbh
+      description: Trunk diameter at breast height in inches. Low values look like a default and a few are data-entry errors.
+    - name: dbhrange
+      description: Publisher's diameter band code.
+    - name: plotsize
+      description: Planting plot size as free text.
+    - name: latitude
+      description: Latitude of the tree.
+    - name: longitude
+      description: Longitude of the tree.
+    - name: supervisordistrict
+      description: Supervisor district published with the tree.
+    - name: analysis_neighborhood
+      description: Analysis neighborhood published with the tree.
+    - name: cnn
+      description: Street centerline number of the tree's block, zero-padded by the publisher.
+    - name: zip_code
+      description: ZIP code.

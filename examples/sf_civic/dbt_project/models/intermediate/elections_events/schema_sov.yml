@@ -1,0 +1,34 @@
+version: 2
+models:
+- name: int_sov_district_results
+  description: State election results with the district key and contest type. `--as-of` drops results certified after the cutoff.
+  columns:
+  - name: result_id
+    description: Row key.
+    data_tests:
+    - unique
+    - not_null
+  - name: certified_date
+    description: Signature date of the statement or district supplement that contains this result.
+  - name: election_date
+    description: Election date.
+  - name: district_type
+    description: Kind of district.
+  - name: district_num
+    description: District number.
+  - name: district_vintage
+    description: Year of the district map.
+  - name: sov_district_id
+    description: District type, map year and number, such as `assembly_2022_17`.
+    data_tests:
+    - not_null
+  - name: contest_code
+    description: Code of the office or proposition.
+  - name: choice_code
+    description: '`YES`, `NO`, `WRITE_IN` or a published column position.'
+  - name: contest_type
+    description: '`ballot_measure` for yes/no contests, otherwise `candidate_contest`.'
+  - name: votes
+    description: Votes for the choice.
+  - name: source_file
+    description: File name of the published workbook.

@@ -1,0 +1,19 @@
+# Eviction notices. Most days have none.
+table_snapshot:
+  table_name: fct_evictions
+  column_definitions:
+    - name: eviction_id
+      type: STRING
+    - name: file_date
+      type: TIME
+    - name: weather_date
+      type: TIME
+    - name: geo_id
+      type: STRING
+    - name: tenant_id
+      type: STRING
+    - name: is_non_payment
+      type: INT
+  rows:
+    - ["evict_1", "2026-01-30", "2026-01-30", "geo_mission", "tenant_south", "1"]
+    - ["evict_2", "2026-02-01", "2026-02-01", "geo_castro", "tenant_central", "0"]

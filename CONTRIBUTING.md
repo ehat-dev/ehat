@@ -29,6 +29,23 @@ Some tests compare their output with a saved snapshot. If a change to a snapshot
 The query tests in [tests_ehat/integration/test_cases](tests_ehat/integration/test_cases/) compare the result of a query
 with the result of handwritten SQL on the same [test data](tests_ehat/fixtures/source_table_snapshots/).
 
+### End-to-end tests
+
+[tests_ehat/sf_civic](tests_ehat/sf_civic/) tests ehat against a realistic project, the [SF Civic example](examples/sf_civic/README.md).
+
+- `expected_results.yaml` lists queries and the rows they must return for the made-up rows in `tables/`. To add a case,
+  work out the rows yourself or with separate SQL. Don't copy them from ehat's output.
+- CI runs the queries on DuckDB, PostgreSQL, ClickHouse and Spark (for Databricks). If an engine can't compute a metric, ehat must refuse it.
+- Every metric and saved query must compile on all seven engines, apart from listed exceptions.
+- `metricflow_v2_differences.yaml` lists where MetricFlow v2 returns something else for the same query, and why.
+
+After adding a case or changing a definition, update the files that come from them. This needs [uv](https://docs.astral.sh/uv/):
+
+```bash
+(cd examples/sf_civic && uv run dbt parse --project-dir dbt_project --profiles-dir dbt_project --target duckdb && uv run python scripts/export_semantic_manifest.py)
+uv run --project examples/sf_civic/metricflow_v2 python examples/sf_civic/metricflow_v2/compile_cases.py
+```
+
 ## Open a pull request
 
 - Do one thing in each pull request.

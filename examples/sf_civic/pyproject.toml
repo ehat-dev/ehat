@@ -1,0 +1,23 @@
+[project]
+name = "sf-civic-warehouse"
+version = "0.2.0"
+description = "San Francisco open data as a dbt project with a semantic layer, used as the ehat example"
+requires-python = ">=3.12,<3.13"
+license = { text = "Apache-2.0" }
+dependencies = [
+    # Apache-2.0 dbt-core + Apache-2.0 adapters
+    "dbt-core>=1.9.0,<1.11.0",
+    "dbt-clickhouse>=1.9.0",
+    "dbt-duckdb>=1.9.0",
+    "dbt-postgres>=1.9.0,<1.11.0",
+    # Data fetch, spatial/Parquet transforms & multi-engine warehouse loading
+    "duckdb>=1.2.0",
+    "pyarrow>=19.0.0",
+    "clickhouse-connect>=0.8.15",
+    "psycopg[binary]>=3.2.0",
+    "httpx>=0.28.0",
+    "pyyaml>=6.0.2",
+]
+
+[tool.uv]
+package = false

@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""Compile every case in `tests_ehat/sf_civic/expected_results.yaml` with MetricFlow v2, and save the SQL.
+
+MetricFlow v2's own converter turns our definitions into its format, so there is no second copy to keep up to date.
+`tests_ehat/sf_civic/test_metricflow_v2_differences.py` runs the saved SQL and compares the rows with ehat's.
+
+    uv run --project examples/sf_civic/metricflow_v2 python examples/sf_civic/metricflow_v2/compile_cases.py
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import logging
+import tempfile
+from pathlib import Path
+from typing import Any
+
+import yaml
+from metricflow_sql.compiler.catalog.cluster import Cluster
+from metricflow_sql.compiler.catalog.semantic import SemanticCatalog
+from metricflow_sql.compiler.compiler import Compiler
+from metricflow_sql.converters.legacy import Converter
+from metricflow_sql.objects.base import DEFAULT_NAMESPACE
+from metricflow_sql.registry.memory import InMemoryRegistry
+from metricflow_sql.registry.operation import Batch, Insert
+from metricflow_sql.schemas.bundle import Bundle, bundle_dialect, bundle_normalization_strategy, load_bundle
+
+logger = logging.getLogger(__name__)
+
+TEST_DIRECTORY = Path(__file__).resolve().parents[3] / "tests_ehat" / "sf_civic"
+# The test replaces this name with the schema that holds the made-up rows.
+SCHEMA = "sf_civic_source"
+DIALECT = "duckdb"
+
+
+def _group_by_item(name: str) -> str:
+    """Write a group-by item the way a saved query does, e.g. `metric_time__day` -> `TimeDimension('metric_time', 'day')`."""
+    if "(" in name:
+        return name
+    prefix, _, grain = name.partition("__")
+    return f"TimeDimension('metric_time', '{grain}')" if prefix == "metric_time" else f"Dimension('{name}')"
+
+
+def _as_saved_query(case: dict[str, Any], saved_queries: dict[str, Any]) -> dict[str, Any]:
+    """The case as a saved query, which is the only kind of query the converter reads."""
+    if "saved_query" in case:
+        return {**copy.deepcopy(saved_queries[case["saved_query"]]), "name": case["name"]}
+    filters = list(case.get("where", ()))
+    if "time_range" in case:
+        start, end = case["time_range"]
+        day = "{{ TimeDimension('metric_time', 'day') }}"
+        filters += [f"{day} >= '{start}'", f"{day} <= '{end}'"]
+    return {
+        "name": case["name"],
+        "exports": [],
+        "tags": [],
+        "query_params": {
+            "metrics": case.get("metrics", []),
+            "group_by": [_group_by_item(name) for name in case.get("group_by", ())],
+            "order_by": [],
+            "limit": None,
+            "where": {"where_filters": [{"where_sql_template": f} for f in filters]} if filters else None,
+        },
+    }
+
+
+def _build_compiler(fragment: dict[str, Any]) -> Compiler:
+    with tempfile.TemporaryDirectory() as directory:
+        (Path(directory) / "fragment.json").write_text(json.dumps(fragment))
+        bundle = Bundle.from_directory(Path(directory))
+        strategy = bundle_normalization_strategy(bundle)
+        registry = InMemoryRegistry(dialect=bundle_dialect(bundle), normalization_strategy=strategy)
+        registry.apply(Batch([Insert(item) for item in load_bundle(bundle, strategy)]))
+    return Compiler(
+        cluster=Cluster({"metrics": SemanticCatalog(registry)}, normalization_strategy=strategy),
+        catalog="metrics",
+        db=DEFAULT_NAMESPACE,
+        normalization_strategy=strategy,
+    )
+
+
+def compile_cases() -> dict[str, dict[str, str]]:
+    """Return each case's SQL, or the reason there isn't any."""
+    manifest = json.loads((TEST_DIRECTORY / "semantic_manifest.json").read_text())
+    cases = yaml.safe_load((TEST_DIRECTORY / "expected_results.yaml").read_text())
+    for item in (*manifest["semantic_models"], *manifest["project_configuration"]["time_spines"]):
+        alias = item["node_relation"]["alias"]
+        item["node_relation"] = {"alias": alias, "schema_name": SCHEMA, "relation_name": f"{SCHEMA}.{alias}"}
+
+    saved_queries = {query["name"]: query for query in manifest["saved_queries"]}
+    # A saved query has no way to ask for only the first and last value.
+    convertible_cases = [case for case in cases if not case.get("min_max_only")]
+    manifest["saved_queries"] = [_as_saved_query(case, saved_queries) for case in convertible_cases]
+    conversion = Converter(manifest, "sf_civic", DIALECT, convert_saved_queries=True).convert()
+    compiler = _build_compiler(conversion.fragment)
+
+    reasons = {warning.path: warning.message for warning in conversion.warnings}
+
+    results: dict[str, dict[str, str]] = {}
+    for case in cases:
+        name = case["name"]
+        if name not in conversion.queries:
+            results[name] = {"not_compiled": reasons.get(f"saved query '{name}'", "A saved query can't express this case.")}
+            continue
+        try:
+            compiled = compiler.compile(conversion.queries[name], input_dialect=DIALECT, output_dialect=DIALECT)
+            results[name] = {"sql": compiled.out_sql}
+        except Exception as error:  # Any failure is a result to record here, not a reason to stop.
+            results[name] = {"not_compiled": " ".join(str(error).split())[:300]}
+    return results
+
+
+def main() -> None:
+    """Write the compiled cases next to the tests."""
+    logging.basicConfig(level=logging.ERROR)
+    results = compile_cases()
+    output_path = TEST_DIRECTORY / "metricflow_v2_sql.json"
+    output_path.write_text(json.dumps(results, indent=2) + "\n")
+    compiled_count = sum("sql" in result for result in results.values())
+    print(f"MetricFlow v2 compiled {compiled_count} of {len(results)} cases. Wrote {output_path}")
+
+
+if __name__ == "__main__":
+    main()

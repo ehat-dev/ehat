@@ -102,7 +102,7 @@ def test_dry_run(ehat_test_configuration: EhatTestConfiguration, sql_client: Sql
     with pytest.raises(expected_exception=Exception) as excinfo:
         sql_client.execute(stmt=f"SELECT * FROM {test_table.sql}")
 
-    exception_message = repr(excinfo.value)
+    exception_message = str(excinfo.value)
     match = (
         test_table.table_name
         if sql_client.sql_engine_type is not SqlEngine.SNOWFLAKE

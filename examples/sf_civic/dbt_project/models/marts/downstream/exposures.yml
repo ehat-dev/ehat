@@ -1,0 +1,39 @@
+version: 2
+
+exposures:
+  - name: sf_civic_executive_pulse_dashboard
+    type: dashboard
+    maturity: high
+    description: "Citywide weekly safety, transit, and 311 SLA dashboard consuming sf_civic marts."
+    owner:
+      name: SF Civic Analytics
+      email: analytics@example.com
+    depends_on:
+      - ref('exec_city_pulse_weekly')
+      - ref('legacy_mart_311_sla_weekly')
+      - ref('legacy_mart_open_backlog_monthly')
+      - ref('legacy_mart_crashes_enriched')
+
+  - name: sf_civic_housing_econ_dashboard
+    type: dashboard
+    maturity: high
+    description: "Monthly neighborhood housing supply, eviction displacement, business openings, and 311 backlog executive dashboard."
+    owner:
+      name: SF Civic Executive BI
+      email: exec-bi@sf-civic.local
+    depends_on:
+      - ref('exec_housing_and_economic_pulse_monthly')
+      - ref('legacy_mart_housing_displacement_monthly')
+      - ref('legacy_mart_permit_conversion')
+
+  - name: sf_civic_public_safety_sla_dashboard
+    type: dashboard
+    maturity: high
+    description: "Weekly police-precinct public safety SLA dashboard uniting Vision Zero crashes, Fire/EMS response times, SFPD incidents, and 311 SLA."
+    owner:
+      name: SF Civic Executive BI
+      email: exec-bi@sf-civic.local
+    depends_on:
+      - ref('exec_public_safety_sla_weekly')
+      - ref('legacy_mart_fire_ems_sla_daily')
+      - ref('legacy_mart_sfpd_precinct_daily')

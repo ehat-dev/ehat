@@ -1,0 +1,222 @@
+metrics:
+  # --- Feature #1: agg: median ---
+  - name: median_fire_response_seconds
+    label: "Median Fire/EMS Response Time (Seconds)"
+    description: "Exact continuous median (50th percentile) Fire/EMS response time in seconds via agg: median."
+    type: simple
+    type_params:
+      measure: fire_response_seconds_median
+
+  - name: median_311_resolution_hours
+    label: "Median 311 Resolution Time (Hours)"
+    description: "Exact continuous median (50th percentile) 311 case resolution time in hours via agg: median."
+    type: simple
+    type_params:
+      measure: cases_311_resolution_hours_median
+
+  # --- Feature #2: agg: sum_boolean ---
+  - name: cases_311_closed_bool
+    label: "311 Closed Cases (sum_boolean)"
+    description: "Count of closed 311 cases computed via MetricFlow agg: sum_boolean on cross-engine boolean predicate (is_closed = 1)."
+    type: simple
+    type_params:
+      measure: cases_311_closed_bool_sum
+
+  # --- Feature #3: Discrete percentile (use_discrete_percentile: true) ---
+  - name: fire_response_seconds_p90_discrete
+    label: "P90 Fire/EMS Response Time (Discrete)"
+    description: "Discrete 90th-percentile Fire/EMS response time. Uses native PERCENTILE_DISC on DuckDB and Postgres, and the civic example renderer on ClickHouse."
+    type: simple
+    type_params:
+      measure: fire_response_seconds_p90_disc
+
+  # --- Feature #4: non_additive_dimension with window_choice: min AND window_groupings ---
+  - name: opening_open_311_backlog_by_geo
+    label: "Opening Open 311 Backlog (Min Snapshot per Geo)"
+    description: "Semi-additive period-start (window_choice: min) open 311 backlog partitioned by window_groupings: [geo] (geo_id grain, including unmapped-neighborhood rows)."
+    type: simple
+    type_params:
+      measure: opening_311_cases_snapshot
+
+  # --- Feature #5: offset_to_grain (month-start & week-start comparison) ---
+  - name: permits_filed_prev_fiscal_quarter
+    label: "Building Permits Filed in the Previous Fiscal Quarter"
+    description: "Building permits filed one San Francisco fiscal quarter earlier. Grouped by day, each day shows the same day of the previous quarter."
+    type: derived
+    type_params:
+      expr: "prev_quarter_permits"
+      metrics:
+        - name: permits_filed
+          alias: prev_quarter_permits
+          offset_window: 1 sf_fiscal_quarter
+
+  - name: parking_revenue_month_start
+    label: "Month-Start Parking Revenue ($)"
+    description: "Parking meter revenue anchored at the first day of the current calendar month via offset_to_grain: month."
+    type: derived
+    type_params:
+      expr: "month_start_rev"
+      metrics:
+        - name: parking_revenue_usd
+          alias: month_start_rev
+          offset_to_grain: month
+
+  - name: parking_revenue_vs_month_start
+    label: "Parking Revenue Delta vs Month Start ($)"
+    description: "Difference between current-day parking revenue and the first day of its month using offset_to_grain: month."
+    type: derived
+    type_params:
+      expr: "parking_revenue_usd - month_start_rev"
+      metrics:
+        - name: parking_revenue_usd
+        - name: parking_revenue_usd
+          alias: month_start_rev
+          offset_to_grain: month
+
+  # --- Feature #6: fill_nulls_with: 0 ---
+  - name: eviction_notices_zero_filled
+    label: "Eviction Notices (Zero-Filled)"
+    description: "Eviction notice count with fill_nulls_with: 0 so sparse date/group buckets return 0 instead of NULL."
+    type: simple
+    type_params:
+      measure:
+        name: eviction_notice_count
+        fill_nulls_with: 0
+
+  # --- Feature #7: join_to_timespine: true (+ fill_nulls_with: 0) ---
+  - name: eviction_notices_timespine_filled
+    label: "Eviction Notices (Time-Spine Outer Joined, Zero-Filled)"
+    description: "Eviction notice count forced onto dim_time_spine via join_to_timespine: true with fill_nulls_with: 0 so empty days appear as 0."
+    type: simple
+    type_params:
+      measure:
+        name: eviction_notice_count
+        join_to_timespine: true
+        fill_nulls_with: 0
+
+  # --- Feature #9: Conversion metric with constant_properties AND calculation: conversions ---
+  - name: permit_30d_conversions_same_geo
+    label: "30-Day Building Permit Conversions (Same Located Geo, Raw Count)"
+    description: "Bounded 30-day conversion count (calculation: conversions) from permit filing to issuance enforcing constant_properties on geo (geo_id) and excluding unlocated `citywide_unknown` rows."
+    type: conversion
+    type_params:
+      conversion_type_params:
+        base_measure: permit_filing_cov_count
+        conversion_measure: permit_issuance_cov_count
+        entity: permit_cov
+        window: 30 days
+        calculation: conversions
+        constant_properties:
+          - base_property: geo
+            conversion_property: geo
+    filter: |
+      {{ Dimension('geo__geo_grain') }} != 'citywide_unknown'
+
+  # --- Feature #10: Metric exercising type: unique entity join ---
+  - name: parking_txns_via_unique_meter
+    label: "Parking Transactions (Unique Meter Entity)"
+    description: "Count of SFMTA parking transactions linked to parking_meters_unique_ext through its type: unique entity."
+    type: simple
+    type_params:
+      measure: parking_txn_unique_join_count
+
+  # --- Feature #12: Non-day native time granularities (hour, week, month) ---
+  - name: hourly_bike_rides
+    label: "Bay Wheels Rides (Native Hourly)"
+    description: "Bay Wheels ride count at native hour granularity backed by dim_time_spine_hourly."
+    type: simple
+    type_params:
+      measure: hourly_bike_ride_count
+
+  - name: hourly_bike_rides_timespine_filled
+    label: "Bay Wheels Rides (Hourly Time-Spine Zero-Filled)"
+    description: "Native hour-granularity Bay Wheels rides outer-joined to dim_time_spine_hourly with fill_nulls_with: 0."
+    type: simple
+    type_params:
+      measure:
+        name: hourly_bike_ride_count
+        join_to_timespine: true
+        fill_nulls_with: 0
+
+  - name: weekly_pulse_crashes
+    label: "Weekly City Pulse Crashes (Native Weekly)"
+    description: "Weekly traffic crash total at native week granularity over exec_city_pulse_weekly."
+    type: simple
+    type_params:
+      measure: weekly_pulse_crashes_sum
+
+  - name: weekly_pulse_bike_rides
+    label: "Weekly City Pulse Bike Rides (Native Weekly)"
+    description: "Weekly Bay Wheels ride total at native week granularity over exec_city_pulse_weekly."
+    type: simple
+    type_params:
+      measure: weekly_pulse_bike_rides_sum
+
+  - name: monthly_active_businesses
+    label: "Monthly Active Businesses (Native Monthly)"
+    description: "Month-end active SF businesses at native month granularity over legacy_mart_open_backlog_monthly."
+    type: simple
+    type_params:
+      measure: monthly_active_businesses_sum
+
+  # --- Feature #13: Nested derived-of-derived metrics ---
+  - name: net_ebike_minus_classic_rides
+    label: "Net E-Bike Minus Classic Rides (Derived of Derived)"
+    description: "Derived metric referencing another derived metric (classic_bike_rides): electric_bike_rides - classic_bike_rides."
+    type: derived
+    type_params:
+      expr: "electric_bike_rides - classic_bike_rides"
+      metrics:
+        - name: electric_bike_rides
+        - name: classic_bike_rides
+
+  - name: safety_311_pressure_index
+    label: "Safety + Unclosed 311 Pressure Index (Derived of Derived)"
+    description: "Cross-domain derived metric referencing derived metric cases_311_unclosed plus traffic_crashes."
+    type: derived
+    type_params:
+      expr: "cases_311_unclosed + traffic_crashes"
+      metrics:
+        - name: cases_311_unclosed
+        - name: traffic_crashes
+
+  - name: ebike_spread_per_classic_ride
+    label: "E-Bike Spread per Classic Ride (2-Level Derived of Derived)"
+    description: "Two-level nested derived metric dividing derived-of-derived net_ebike_minus_classic_rides by derived classic_bike_rides."
+    type: derived
+    type_params:
+      expr: "1.0 * net_ebike_minus_classic_rides / nullif(classic_bike_rides, 0)"
+      metrics:
+        - name: net_ebike_minus_classic_rides
+        - name: classic_bike_rides
+
+  # --- Feature #14: Filtered ratio numerator and/or denominator ---
+  - name: rainy_day_bike_ride_share
+    label: "Rainy-Day Share of Bay Wheels Rides (Filtered Ratio Numerator)"
+    description: "Rides on rainy days divided by all rides. A dry period with rides has a zero share."
+    type: ratio
+    type_params:
+      numerator:
+        name: bike_rides
+        alias: rainy_bike_rides_num
+        filter: |
+          {{ Dimension('weather_day__is_rainy_day') }} = 1
+      denominator:
+        name: bike_rides
+
+  - name: severe_crash_share_of_dark_crashes
+    label: "Severe/Fatal Share of Dark-Lighting Crashes (Filtered Numerator & Denominator)"
+    description: "Ratio metric applying distinct MetricFlow filters to BOTH numerator (Fatal/Severe in Dark conditions) and denominator (all Dark-lighting crashes)."
+    type: ratio
+    type_params:
+      numerator:
+        name: traffic_crashes
+        alias: severe_dark_crashes_num
+        filter: |
+          {{ Dimension('crash__collision_severity') }} IN ('Fatal', 'Injury (Severe)')
+          AND {{ Dimension('crash__lighting_condition') }} LIKE 'Dark%'
+      denominator:
+        name: traffic_crashes
+        alias: dark_crashes_den
+        filter: |
+          {{ Dimension('crash__lighting_condition') }} LIKE 'Dark%'

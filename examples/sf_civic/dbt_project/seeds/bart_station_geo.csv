@@ -1,0 +1,51 @@
+station_code,county,neighborhood_name,supervisor_district_num,police_precinct_name,block_cnn
+12TH,Alameda,,,,
+19TH,Alameda,,,,
+MCAR,Alameda,,,,
+WOAK,Alameda,,,,
+EMBR,San Francisco,Financial District,3,CENTRAL,8739201
+MONT,San Francisco,Financial District,3,CENTRAL,8743201
+POWL,San Francisco,Financial District,6,TENDERLOIN,8747203
+CIVC,San Francisco,South of Market,6,TENDERLOIN,8751101
+16TH,San Francisco,Mission,9,MISSION,726000
+24TH,San Francisco,Mission,9,MISSION,1346000
+GLEN,San Francisco,West of Twin Peaks,8,INGLESIDE,3026101
+BALB,San Francisco,Outer Mission,11,INGLESIDE,6130101
+DALY,San Mateo,,,,
+LAKE,Alameda,,,,
+FTVL,Alameda,,,,
+COLS,Alameda,,,,
+SANL,Alameda,,,,
+BAYF,Alameda,,,,
+HAYW,Alameda,,,,
+SHAY,Alameda,,,,
+UCTY,Alameda,,,,
+FRMT,Alameda,,,,
+ROCK,Alameda,,,,
+ORIN,Contra Costa,,,,
+LAFY,Contra Costa,,,,
+WCRK,Contra Costa,,,,
+PHIL,Contra Costa,,,,
+CONC,Contra Costa,,,,
+NCON,Contra Costa,,,,
+PITT,Contra Costa,,,,
+ASHB,Alameda,,,,
+DBRK,Alameda,,,,
+NBRK,Alameda,,,,
+PLZA,Contra Costa,,,,
+DELN,Contra Costa,,,,
+RICH,Contra Costa,,,,
+CAST,Alameda,,,,
+WDUB,Alameda,,,,
+DUBL,Alameda,,,,
+COLM,San Mateo,,,,
+SSAN,San Mateo,,,,
+SBRN,San Mateo,,,,
+MLBR,San Mateo,,,,
+SFIA,San Mateo,,,,
+OAKL,Alameda,,,,
+PCTR,Contra Costa,,,,
+ANTC,Contra Costa,,,,
+WARM,Alameda,,,,
+MLPT,Santa Clara,,,,
+BERY,Santa Clara,,,,

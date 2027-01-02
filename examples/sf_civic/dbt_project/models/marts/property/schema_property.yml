@@ -1,0 +1,33 @@
+version: 2
+models:
+- name: legacy_mart_assessment_roll_neighborhood
+  description: 'Wide pre-aggregated roll table by year, neighborhood, use category and tenant. Stocks: never add across roll years. Exemptions and net value are in fct_property_exemptions, because small cells here would show who claims a homeowner exemption.'
+  columns:
+  - name: closed_roll_year
+    description: Calendar year in which the roll's fiscal year starts.
+    data_tests:
+    - not_null
+  - name: roll_year_start
+    description: January 1 of the roll year, the key that matches yearly metric time.
+  - name: neighborhood_name
+    description: Official analysis neighborhood name.
+  - name: use_definition
+    description: Use category name.
+  - name: tenant_id
+    description: Regional tenant used for row-level security.
+    data_tests:
+    - not_null
+  - name: parcel_count
+    description: Parcels on the roll; cells with one parcel show that parcel's values.
+  - name: housing_units
+    description: Recorded housing units.
+  - name: assessed_total_usd
+    description: Land, improvements, fixtures and personal property, dollars. Never add across rolls.
+  - name: implied_turnover_parcels
+    description: Parcels with implied turnover.
+  - name: implied_turnover_rate
+    description: Implied turnover parcels divided by parcels.
+  - name: comparable_parcels
+    description: Parcels with a previous roll value.
+  - name: reassessed_above_cap_parcels
+    description: Parcels reassessed above the cap.

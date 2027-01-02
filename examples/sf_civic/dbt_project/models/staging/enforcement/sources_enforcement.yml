@@ -1,0 +1,241 @@
+version: 2
+sources:
+- name: sf_civic_raw
+  schema: sf_civic_raw
+  tables:
+  - name: raw_building_inspections
+    description: DBI building-division inspections, one row per scheduled inspection line, linked to a building permit or complaint number (inspector and staff names, notes and street address omitted at ingest).
+    columns:
+    - name: reference_number
+      description: Permit or complaint number the inspection belongs to; blank for address rows.
+    - name: reference_number_type
+      description: Whether reference_number is a permit, complaint or address.
+    - name: parcel_number
+      description: Assessor parcel (block + lot); location data.
+    - name: block
+      description: Assessor block.
+    - name: lot
+      description: Assessor lot.
+    - name: eas_baseid
+      description: Enterprise Addressing System base address id.
+    - name: code
+      description: Inspection code (500, 800 and 802 are administrative rows).
+    - name: inspection_description
+      description: Publisher label of the inspection code.
+    - name: result
+      description: PASSED or FAILED; blank on non-permit rows.
+    - name: ampm
+      description: Scheduled half of day.
+    - name: scheduled_date
+      description: Date first scheduled.
+    - name: rescheduled_date
+      description: Date rescheduled to, if any.
+    - name: appointment_date
+      description: Inspection appointment date (event date).
+    - name: request_date
+      description: Requested date.
+    - name: request_taken_date
+      description: When the request was recorded.
+    - name: bid_district
+      description: DBI building inspection district.
+    - name: zip_code
+      description: ZIP code.
+    - name: analysis_neighborhood
+      description: Publisher SF Analysis Neighborhood.
+    - name: supervisor_district
+      description: Supervisor district number.
+    - name: data_as_of
+      description: Publisher refresh timestamp.
+    - name: latitude
+      description: WGS84 latitude; location data.
+    - name: longitude
+      description: WGS84 longitude; location data.
+  - name: raw_dbi_complaints
+    description: DBI complaints for all divisions, one row per complaint, with notice of violation, hearing, abatement and closing dates (free-text description and street address omitted at ingest).
+    columns:
+    - name: complaint_number
+      description: DBI complaint number.
+    - name: date_filed
+      description: Complaint filing date (on violation rows it is the parent complaint's date, not the notice date).
+    - name: date_1st_nov_issued
+      description: First notice of violation date.
+    - name: date_2nd_nov_issued
+      description: Second notice of violation date.
+    - name: date_final_warning_letter_issued
+      description: Final warning letter date.
+    - name: date_referred_to_city_attorney
+      description: City Attorney referral date.
+    - name: director_hearing_date
+      description: Director's hearing date.
+    - name: last_inspection_date
+      description: Most recent inspection date.
+    - name: date_abated
+      description: Abatement date.
+    - name: closed_date
+      description: Closing date.
+    - name: parcel_number
+      description: Assessor parcel (block + lot); location data.
+    - name: block
+      description: Assessor block.
+    - name: lot
+      description: Assessor lot.
+    - name: status
+      description: Active or Not Active.
+    - name: nov_type
+      description: Notice type.
+    - name: receiving_division
+      description: Division that received the complaint.
+    - name: assigned_division
+      description: Division assigned.
+    - name: zip_code
+      description: ZIP code.
+    - name: analysis_neighborhood
+      description: Publisher SF Analysis Neighborhood.
+    - name: supervisor_district
+      description: Supervisor district number.
+    - name: data_as_of
+      description: Publisher refresh timestamp.
+    - name: latitude
+      description: WGS84 latitude; location data.
+    - name: longitude
+      description: WGS84 longitude; location data.
+  - name: raw_dbi_violations
+    description: DBI notice of violation line items, one row per cited item, child of raw_dbi_complaints on complaint_number (all inspector free text and street address omitted at ingest).
+    columns:
+    - name: complaint_number
+      description: DBI complaint number.
+    - name: item_sequence_number
+      description: Publisher item number; often blank and not unique.
+    - name: date_filed
+      description: Complaint filing date (on violation rows it is the parent complaint's date, not the notice date).
+    - name: block
+      description: Assessor block.
+    - name: lot
+      description: Assessor lot.
+    - name: status
+      description: Active or Not Active.
+    - name: receiving_division
+      description: Division that received the complaint.
+    - name: assigned_division
+      description: Division assigned.
+    - name: nov_category_description
+      description: Violation category.
+    - name: work_without_permit
+      description: Y when work was done without a permit.
+    - name: additional_work_beyond_permit
+      description: Y when work exceeded the permit.
+    - name: expired_permit
+      description: Y when the permit had expired.
+    - name: cancelled_permit
+      description: Y when the permit was cancelled.
+    - name: unsafe_building
+      description: Y when flagged unsafe building.
+    - name: neighborhoods_analysis_boundaries
+      description: Publisher SF Analysis Neighborhood.
+    - name: supervisor_district
+      description: Supervisor district number.
+    - name: zipcode
+      description: ZIP code.
+    - name: data_as_of
+      description: Publisher refresh timestamp.
+  - name: raw_parking_citations
+    description: SFMTA, police and sheriff parking citations, one row per citation, deterministic sample by the second-to-last character of the citation number (licence plate omitted; citation number cut to its last two characters, street address to its hundred-block and side, coordinates to a 0.0005 degree grid; Muni fare citations, numbers ending in T, excluded).
+    columns:
+    - name: citation_suffix
+      description: Last two characters of the citation number, which is not stored. The first of them decides the sample; the last is never T (Muni fare citation).
+    - name: citation_issued_datetime
+      description: Local time the citation was issued.
+    - name: violation
+      description: Violation code (codes changed during 2024).
+    - name: violation_desc
+      description: Violation short description; group on this.
+    - name: block_start
+      description: First number of the hundred block; the house number is not stored. Blank when the location text has no house number.
+    - name: street_side
+      description: odd or even, from the house number.
+    - name: street_name
+      description: Street part of the location text.
+    - name: vehicle_plate_state
+      description: Plate state (the plate itself is never downloaded).
+    - name: fine_amount
+      description: Fine set at issue in USD, not money collected.
+    - name: date_added
+      description: Publisher load date; not usable for lateness.
+    - name: analysis_neighborhood
+      description: Publisher SF Analysis Neighborhood.
+    - name: supervisor_districts
+      description: Supervisor district number.
+    - name: latitude
+      description: WGS84 latitude rounded to a 0.0005 degree grid (about 50 m) at download. Location data.
+    - name: longitude
+      description: WGS84 longitude rounded to a 0.0005 degree grid (about 50 m) at download. Location data.
+    - name: data_as_of
+      description: Publisher refresh timestamp.
+  - name: raw_speed_camera_citations
+    description: SFMTA automated speed enforcement, one row per camera direction per day with warnings, citations, average speed and over-limit buckets (program data starts 2025-04-01).
+    columns:
+    - name: enforcement_date
+      description: Calendar day.
+    - name: site_id
+      description: Camera direction id.
+    - name: direction
+      description: Two-letter direction of travel.
+    - name: block_start
+      description: Start of the hundred block. The house number is never stored.
+    - name: street_side
+      description: Odd or even side of the street.
+    - name: street_name
+      description: Street only, without the address number.
+    - name: enforcement_type
+      description: Publisher enforcement type.
+    - name: issued_warnings
+      description: Warnings issued that day.
+    - name: issued_citations
+      description: Citations issued that day.
+    - name: posted_speed
+      description: Posted limit in mph.
+    - name: avg_issued_speed
+      description: Average speed of warned or cited vehicles only.
+    - name: over_11_15_mph
+      description: Events 11-15 mph over.
+    - name: over_16_20_mph
+      description: Events 16-20 mph over.
+    - name: over_21_plus_mph
+      description: Events 21+ mph over.
+    - name: latitude
+      description: WGS84 latitude; location data.
+    - name: longitude
+      description: WGS84 longitude; location data.
+    - name: analysis_neighborhood
+      description: Publisher SF Analysis Neighborhood.
+    - name: supervisor_district
+      description: Supervisor district number.
+    - name: data_as_of
+      description: Publisher refresh timestamp.
+  - name: raw_health_inspections
+    description: SF Public Health facility inspections since 2024, one row per inspection record with pass, conditional pass or closure outcome and violation count (only permit types that name a fixed place keep their type and location; inspector, business name, address, coordinates, permit number and all violation text omitted at ingest).
+    columns:
+    - name: inspection_date
+      description: Health inspection date.
+    - name: district
+      description: Health department zone (1-5), not a supervisor district. Blank unless the permit type names a fixed place.
+    - name: subdistrict
+      description: Health department sub-zone. Blank unless the permit type names a fixed place.
+    - name: facility_type
+      description: Facility permit type when it names a fixed place; all others read 'Other or unknown premises'.
+    - name: inspection_type
+      description: Inspection type. Older downloads leave it blank from 2025-07-01.
+    - name: inspection_frequency_type
+      description: Publisher inspection frequency class.
+    - name: total_time
+      description: Reported time on site; some values are negative.
+    - name: facility_rating_status
+      description: Pass, Conditional Pass, Closure or blank.
+    - name: violation_count
+      description: Number of violations; blank when none is recorded (assumption).
+    - name: analysis_neighborhood
+      description: Publisher SF Analysis Neighborhood. Blank unless the permit type names a fixed place.
+    - name: supervisor_district
+      description: Supervisor district number. Blank unless the permit type names a fixed place.
+    - name: data_as_of
+      description: Publisher refresh timestamp.
