@@ -1,0 +1,19 @@
+# Dimensions that are calculated from many rows, e.g. whether a permit ever failed an inspection. See the section "Calculate one
+# value for each order" in ehat's README. dbt doesn't know the field `aggregation`, so `scripts/export_semantic_manifest.py` adds
+# these to the semantic models with the rows.
+
+dbi_inspection_lines:
+  - name: has_failed_inspection
+    type: categorical
+    expr: is_failed = 1
+    aggregation: { per: permit, agg: any }
+  - name: latest_inspection_result
+    description: "The result of the last line on the calendar. It's empty if that one has no result."
+    type: categorical
+    expr: result
+    aggregation: { per: permit, agg: max_by, order_by: appointment_date }
+  - name: first_inspection_date
+    type: time
+    type_params: { time_granularity: day }
+    expr: appointment_date
+    aggregation: { per: permit, agg: min }

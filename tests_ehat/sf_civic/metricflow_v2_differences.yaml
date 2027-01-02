@@ -145,3 +145,19 @@
 - name: first_and_last_value
   cause: converter
   about: "Saved queries can't ask for only the first and last value, and the converter reads only saved queries."
+
+- name: value_from_many_rows
+  cause: converter
+  about: "MetricFlow v2 has no dimension that is calculated from the rows of another table."
+
+- name: date_from_many_rows
+  cause: converter
+  about: "As in value_from_many_rows."
+
+- name: value_from_many_rows_in_filter
+  cause: converter
+  about: "As in value_from_many_rows."
+
+- name: value_from_many_rows_without_metric
+  cause: converter
+  about: "As in value_from_many_rows."

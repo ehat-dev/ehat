@@ -160,5 +160,17 @@
   },
   "metrics_stored_by_week_and_month": {
     "sql": "SELECT\n  \"metrics\".\"metric_time__month\" AS \"metric_time__month\",\n  \"metrics\".\"msr_weekly_pulse_bike_rides_sum\" AS \"weekly_pulse_bike_rides\",\n  \"metrics\".\"msr_monthly_active_businesses_sum\" AS \"monthly_active_businesses\"\nFROM (\n  SELECT\n    COALESCE(\n      \"city_pulse_weekly_mf\".\"metric_time__month\",\n      \"open_backlog_monthly_mf\".\"metric_time__month\"\n    ) AS \"metric_time__month\",\n    MAX(\"city_pulse_weekly_mf\".\"msr_weekly_pulse_bike_rides_sum\") AS \"msr_weekly_pulse_bike_rides_sum\",\n    MAX(\"open_backlog_monthly_mf\".\"msr_monthly_active_businesses_sum\") AS \"msr_monthly_active_businesses_sum\"\n  FROM (\n    SELECT\n      DATE_TRUNC('MONTH', \"city_pulse_weekly_mf\".\"report_week\") AS \"metric_time__month\",\n      SUM(\"city_pulse_weekly_mf\".\"weekly_bike_rides\") AS \"msr_weekly_pulse_bike_rides_sum\"\n    FROM \"sf_civic_source\".\"exec_city_pulse_weekly\" AS \"city_pulse_weekly_mf\"\n    GROUP BY\n      DATE_TRUNC('MONTH', \"city_pulse_weekly_mf\".\"report_week\")\n  ) AS \"city_pulse_weekly_mf\"\n  FULL OUTER JOIN (\n    SELECT\n      DATE_TRUNC('MONTH', \"open_backlog_monthly_mf\".\"metric_month\") AS \"metric_time__month\",\n      SUM(\"open_backlog_monthly_mf\".\"ending_active_businesses\") AS \"msr_monthly_active_businesses_sum\"\n    FROM \"sf_civic_source\".\"legacy_mart_open_backlog_monthly\" AS \"open_backlog_monthly_mf\"\n    GROUP BY\n      DATE_TRUNC('MONTH', \"open_backlog_monthly_mf\".\"metric_month\")\n  ) AS \"open_backlog_monthly_mf\"\n    ON \"open_backlog_monthly_mf\".\"metric_time__month\" = \"city_pulse_weekly_mf\".\"metric_time__month\"\n  GROUP BY\n    COALESCE(\n      \"city_pulse_weekly_mf\".\"metric_time__month\",\n      \"open_backlog_monthly_mf\".\"metric_time__month\"\n    )\n) AS \"metrics\""
+  },
+  "value_from_many_rows": {
+    "not_compiled": "its `permit__has_failed_inspection` isn't a dimension"
+  },
+  "date_from_many_rows": {
+    "not_compiled": "its `permit__first_inspection_date` isn't a dimension"
+  },
+  "value_from_many_rows_in_filter": {
+    "not_compiled": "its `permit__has_failed_inspection` isn't a dimension"
+  },
+  "value_from_many_rows_without_metric": {
+    "not_compiled": "its `dbi_inspection` isn't a role of the constellation"
   }
 }

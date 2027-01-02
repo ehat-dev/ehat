@@ -495,3 +495,46 @@
   rows:
     - [2026-01-01, 3, 30]
     - [2026-02-01, 4, 43]
+
+- name: value_from_many_rows
+  about: "One value for each permit from its inspections. permit_0 failed one and then passed, permit_1 passed, and three have no result."
+  metrics: [permits_filed]
+  group_by: [permit__has_failed_inspection, permit__latest_inspection_result]
+  columns: [permit__has_failed_inspection, permit__latest_inspection_result, permits_filed]
+  rows:
+    - [false, null, 3]
+    - [false, "PASSED", 1]
+    - [true, "PASSED", 1]
+
+- name: date_from_many_rows
+  about: "The month of the first inspection. Two permits have none."
+  metrics: [permits_filed]
+  group_by: [permit__first_inspection_date__month]
+  columns: [permit__first_inspection_date__month, permits_filed]
+  rows:
+    - [2026-01-01, 2]
+    - [2026-03-01, 1]
+    - [null, 2]
+
+- name: value_from_many_rows_in_filter
+  about: "The three inspections of the permits that failed one, including the one that passed, and those of permit_9."
+  metrics: [dbi_inspection_lines_total]
+  where:
+    - "{{ Dimension('permit__has_failed_inspection') }}"
+  columns: [dbi_inspection_lines_total]
+  rows:
+    - [3]
+
+- name: value_from_many_rows_without_metric
+  about: "All permits and inspections. permit_9 has only inspections, and still has its own value. The complaint has no permit."
+  group_by: [dbi_inspection, permit, permit__has_failed_inspection]
+  columns: [dbi_inspection, permit, permit__has_failed_inspection]
+  rows:
+    - ["inspection_0", "permit_0", true]
+    - ["inspection_1", "permit_0", true]
+    - ["inspection_2", "permit_1", false]
+    - ["inspection_3", "permit_2", false]
+    - ["inspection_4", "permit_9", true]
+    - ["inspection_5", null, false]
+    - [null, "permit_3", false]
+    - [null, "permit_4", false]
