@@ -45,6 +45,12 @@ class MeasureAggregationParameters(Protocol):
     def use_approximate_percentile(self) -> bool:  # noqa: D102
         pass
 
+    @property
+    @abstractmethod
+    def order_by(self) -> Optional[str]:
+        """Chooses the row for `min_by` and `max_by`. This is SQL on the columns of the table, and NULL is the last choice."""
+        pass
+
 
 class Measure(Protocol):
     """Describes a measure.
@@ -76,6 +82,12 @@ class Measure(Protocol):
     @property
     @abstractmethod
     def agg_params(self) -> Optional[MeasureAggregationParameters]:  # noqa: D102
+        pass
+
+    @property
+    @abstractmethod
+    def where(self) -> Optional[str]:
+        """If set, only the rows that meet this condition are used. This is SQL on the columns of the table."""
         pass
 
     @property

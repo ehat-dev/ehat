@@ -133,10 +133,8 @@ class MeasureFeaturesToMetricNameMapper:
             measure=measure,
             semantic_model_name=semantic_model_name,
         )
-        # Measures without an expr fall back to using the measure name as the column name,
-        # so we need to enable mimicking that behavior here.
         if metric.type_params.expr is None:
-            metric.type_params.expr = measure.expr or measure.name
+            metric.type_params.expr = measure.metric_expr
 
         filters = measure_input_filters.where_filters if measure_input_filters else []
         if metric.filter is not None:

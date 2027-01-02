@@ -4,18 +4,21 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
+from typing import Optional
 
 import pytest
 
-from ehat_semantic_interfaces.implementations.elements.dimension import PydanticDimensionAggregation
+from ehat_semantic_interfaces.implementations.elements.measure import PydanticMeasureAggregationParameters
 from ehat_semantic_interfaces.implementations.semantic_manifest import PydanticSemanticManifest
 from ehat_semantic_interfaces.parsing.dir_to_model import (
     SemanticManifestBuildResult,
     parse_yaml_files_to_validation_ready_semantic_manifest,
 )
 from ehat_semantic_interfaces.parsing.objects import YamlConfigFile
-from ehat_semantic_interfaces.type_enums import DimensionAggregationType
+from ehat_semantic_interfaces.transformations.semantic_manifest_transformer import PydanticSemanticManifestTransformer
+from ehat_semantic_interfaces.type_enums import AggregationType
 from ehat_semantic_interfaces.validations.aggregated_dimensions import AggregatedDimensionRule
+from ehat_semantic_interfaces.validations.measures import MeasureAggregationRule
 from ehat_semantic_interfaces.validations.semantic_manifest_validator import SemanticManifestValidator
 from ehat_semantic_interfaces.validations.validator_helpers import SemanticManifestValidationException
 from tests_ehat_semantic_interfaces.example_project_configuration import (
@@ -24,7 +27,8 @@ from tests_ehat_semantic_interfaces.example_project_configuration import (
 
 logger = logging.getLogger(__name__)
 
-_IS_GIFT = "{name: is_gift, type: categorical, expr: tag_name = 'gift', aggregation: {per: order, agg: any}}"
+_GIFT_TAGS = "{name: some_measure, agg: any, expr: tag_name = 'gift'}"
+_IS_GIFT = "{name: is_gift, type: categorical, measure: some_measure, entity: order}"
 _TIME = "type: time, type_params: {time_granularity: day}"
 _YAML = """
 semantic_model:
@@ -35,6 +39,8 @@ semantic_model:
     - {name: tag, type: primary, expr: tag_id}
     - {name: order, type: foreign, expr: order_id}
     - {name: customer, role: buyer, type: foreign, expr: buyer_id}
+  measures:
+    - $measure
   dimensions:
     - {name: tagged_at, type: time, type_params: {time_granularity: day}}
     - $dimension
@@ -58,8 +64,10 @@ metric:
 """
 
 
-def _build(dimension: str, old: str = "", new: str = "") -> SemanticManifestBuildResult:
-    yaml = _YAML.replace("$dimension", dimension)
+def _build(
+    measure: str, dimension: str, old: str = "", new: str = "", is_transformed: bool = False
+) -> SemanticManifestBuildResult:
+    yaml = _YAML.replace("$measure", measure).replace("$dimension", dimension)
     if old not in yaml:
         pytest.fail(f"{old} isn't in the YAML")
     return parse_yaml_files_to_validation_ready_semantic_manifest(
@@ -67,167 +75,400 @@ def _build(dimension: str, old: str = "", new: str = "") -> SemanticManifestBuil
             EXAMPLE_PROJECT_CONFIGURATION_YAML_CONFIG_FILE,
             YamlConfigFile(filepath="shop.yaml", contents=yaml.replace(old, new) if old else yaml),
         ],
-        apply_transformations=False,
+        apply_transformations=is_transformed,
     )
 
 
 def _find_problems(manifest: PydanticSemanticManifest) -> Sequence[str]:
     """Return the messages of the rule, which also have to be errors in the full validation."""
-    messages = [issue.message for issue in AggregatedDimensionRule.validate_manifest(manifest)]
+    messages = [
+        issue.message
+        for issue in (
+            *AggregatedDimensionRule.validate_manifest(manifest),
+            *MeasureAggregationRule.validate_manifest(manifest),
+        )
+    ]
     result = SemanticManifestValidator[PydanticSemanticManifest]().validate_semantic_manifest(manifest)
     assert set(messages) <= {error.message for error in result.errors}
     return messages
 
 
 @pytest.mark.parametrize(
-    "dimension",
+    "measure, dimension",
     (
-        _IS_GIFT,
-        "{name: number_of_tags, type: categorical, aggregation: {per: order, agg: count}}",
-        "{name: gifts, type: categorical, aggregation: {per: order, agg: count, where: tag_name = 'gift'}}",
-        "{name: names, type: categorical, expr: tag_name, aggregation: {per: order, agg: count_distinct}}",
+        ("agg: any, expr: tag_name = 'gift'", "type: categorical, entity: order"),
+        ("agg: count", "type: categorical, entity: order"),
+        ("agg: count, where: tag_name = 'gift'", "type: categorical, entity: order"),
+        ("agg: count, expr: tag_name", "type: categorical, entity: order"),
+        ("agg: count_distinct, expr: tag_name", "type: categorical, entity: order"),
         # The `expr` is the name by default.
-        "{name: weight, type: categorical, aggregation: {per: order, agg: sum}}",
-        "{name: average_weight, type: categorical, expr: weight, aggregation: {per: order, agg: average}}",
-        "{name: median_weight, type: categorical, expr: weight, aggregation: {per: order, agg: median}}",
-        "{name: p90, type: categorical, expr: weight, aggregation: {per: order, agg: percentile, percentile: 0.9}}",
-        f"{{name: first_tagged_at, {_TIME}, expr: tagged_at, aggregation: {{per: order, agg: min}}}}",
-        f"{{name: last_tagged_at, {_TIME}, expr: tagged_at, aggregation: {{per: order, agg: MAX}}}}",
-        "{name: first_tag, type: categorical, expr: tag_name, aggregation: {per: order, agg: min_by, order_by: tagged_at}}",
-        f"{{name: last_time, {_TIME}, expr: seen_at, aggregation: {{per: order, agg: max_by, order_by: tagged_at}}}}",
+        ("agg: sum", "type: categorical, entity: order"),
+        ("agg: average, expr: weight", "type: categorical, entity: order"),
+        ("agg: median, expr: weight", "type: categorical, entity: order"),
+        ("agg: percentile, expr: weight, agg_params: {percentile: 0.9}", "type: categorical, entity: order"),
+        ("agg: min, expr: tagged_at", f"{_TIME}, entity: order"),
+        ("agg: MAX, expr: tagged_at", f"{_TIME}, entity: order"),
+        ("agg: min_by, expr: tag_name, agg_params: {order_by: tagged_at}", "type: categorical, entity: order"),
+        ("agg: max_by, expr: seen_at, agg_params: {order_by: tagged_at}", f"{_TIME}, entity: order"),
         # A role, and another case.
-        "{name: has_tag, type: categorical, expr: true, aggregation: {per: Buyer, agg: any}}",
+        ("agg: any, expr: true", "type: categorical, entity: Buyer"),
+        # The date isn't used.
+        ("agg: count, agg_time_dimension: tagged_at", "type: categorical, entity: order"),
     ),
 )
-def test_valid_dimensions(dimension: str) -> None:
-    """There are no issues, also after a round trip through JSON."""
-    manifest = _build(dimension).semantic_manifest
+@pytest.mark.parametrize("is_transformed", (False, True))
+@pytest.mark.parametrize("has_date", (False, True))
+def test_valid_dimensions(measure: str, dimension: str, is_transformed: bool, has_date: bool) -> None:
+    """There are no issues, also after a round trip through JSON, and no metric is added."""
+    old, new = ("", "") if has_date else ("  defaults: {agg_time_dimension: tagged_at}\n", "")
+    manifest = _build(
+        f"{{name: some_measure, {measure}}}",
+        f"{{name: some_value, {dimension}, measure: Some_measure}}",
+        old,
+        new,
+        is_transformed,
+    ).semantic_manifest
     loaded_manifest = PydanticSemanticManifest.parse_raw(manifest.json())
     assert loaded_manifest == manifest
-    assert loaded_manifest.semantic_models[0].dimensions[1].aggregation is not None
+    assert [metric.name for metric in loaded_manifest.metrics] == ["tag_count"]
     result = SemanticManifestValidator[PydanticSemanticManifest]().validate_semantic_manifest(loaded_manifest)
     assert result.all_issues == ()
 
 
-def test_loaded_fields() -> None:  # noqa: D103
-    dimension = (
-        "{name: last_tag, type: categorical, expr: tag_name, "
-        "aggregation: {per: order, agg: max_by, order_by: tagged_at, where: weight > 1}}"
-    )
-    (_, loaded_dimension) = _build(dimension).semantic_manifest.semantic_models[0].dimensions
-    assert loaded_dimension.expr == "tag_name"
-    assert loaded_dimension.aggregation == PydanticDimensionAggregation(
-        per="order", agg=DimensionAggregationType.MAX_BY, order_by="tagged_at", where="weight > 1"
-    )
+@pytest.mark.parametrize("is_transformed", (False, True))
+def test_loaded_fields(is_transformed: bool) -> None:
+    """The rules for loading don't change the measure of a dimension, e.g. to a `sum` or a `percentile`."""
+    for measure, agg, expr, where, agg_params in (
+        ("agg: count", AggregationType.COUNT, None, None, None),
+        ("agg: count, expr: tag_name", AggregationType.COUNT, "tag_name", None, None),
+        ("agg: median, expr: weight", AggregationType.MEDIAN, "weight", None, None),
+        ("agg: sum_boolean, expr: weight > 1", AggregationType.SUM_BOOLEAN, "weight > 1", None, None),
+        (
+            "agg: max_by, expr: tag_name, where: weight > 1, agg_params: {order_by: tagged_at}",
+            AggregationType.MAX_BY,
+            "tag_name",
+            "weight > 1",
+            PydanticMeasureAggregationParameters(order_by="tagged_at"),
+        ),
+        (
+            "agg: percentile, expr: weight, agg_params: {percentile: 0.9}",
+            AggregationType.PERCENTILE,
+            "weight",
+            None,
+            PydanticMeasureAggregationParameters(percentile=0.9),
+        ),
+    ):
+        (tags, *_) = _build(
+            f"{{name: some_measure, {measure}}}", _IS_GIFT, is_transformed=is_transformed
+        ).semantic_manifest.semantic_models
+        (loaded_measure,) = tags.measures
+        assert (loaded_measure.agg, loaded_measure.expr, loaded_measure.where, loaded_measure.agg_params) == (
+            agg,
+            expr,
+            where,
+            agg_params,
+        )
+        (_, loaded_dimension) = tags.dimensions
+        assert (loaded_dimension.measure, loaded_dimension.entity) == ("some_measure", "order")
 
-    dimension = (
-        "{name: p90, type: categorical, expr: weight, aggregation: {per: order, agg: percentile, percentile: 0.9}}"
-    )
-    (_, loaded_dimension) = _build(dimension).semantic_manifest.semantic_models[0].dimensions
-    assert loaded_dimension.aggregation == PydanticDimensionAggregation(
-        per="order", agg=DimensionAggregationType.PERCENTILE, percentile=0.9
-    )
 
-
-_START = "The `aggregation` of dimension `some_value` in semantic model `tags` isn't valid. "
+_TAG_METRIC = """
+---
+metric:
+  name: some_metric
+  type: simple
+  type_params: {measure: some_measure}
+"""
+_TO_DATE_METRIC = """
+---
+metric:
+  name: some_metric
+  type: cumulative
+  type_params: {measure: some_measure}
+"""
+_CONVERSION_METRIC = """
+---
+metric:
+  name: some_metric
+  type: conversion
+  type_params:
+    conversion_type_params: {base_measure: some_measure, conversion_measure: some_measure, entity: order}
+"""
+_LAST_LINE = "agg: count, agg_time_dimension: tagged_at}\n"
 
 
 @pytest.mark.parametrize(
-    "dimension, message",
+    "measure, expected_agg, expected_expr",
+    (
+        ("agg: count", AggregationType.SUM, "1"),
+        ("agg: count, expr: 1", AggregationType.SUM, "1"),
+        ("agg: count, expr: tag_name", AggregationType.SUM, "CASE WHEN tag_name IS NOT NULL THEN 1 ELSE 0 END"),
+        ("agg: median, expr: weight", AggregationType.PERCENTILE, "weight"),
+        ("agg: sum", AggregationType.SUM, "some_measure"),
+    ),
+)
+@pytest.mark.parametrize("metric_yaml", (_TAG_METRIC, _TO_DATE_METRIC, None))
+def test_metric_with_same_measure(
+    measure: str, expected_agg: AggregationType, expected_expr: str, metric_yaml: Optional[str]
+) -> None:
+    """A metric doesn't depend on whether a dimension uses the measure, also if the manifest is loaded again."""
+    suffix = ", create_metric: true" if metric_yaml is None else ""
+    metrics = []
+    for dimension in (_IS_GIFT, "{name: tag_name, type: categorical}"):
+        manifest = _build(
+            f"{{name: some_measure, {measure}{suffix}}}",
+            dimension,
+            _LAST_LINE,
+            f"{_LAST_LINE}{metric_yaml or ''}",
+            is_transformed=True,
+        ).semantic_manifest
+        loaded_manifest = PydanticSemanticManifest.parse_raw(manifest.json())
+        loaded_twice = PydanticSemanticManifestTransformer.transform(loaded_manifest.copy(deep=True))
+        assert loaded_twice == loaded_manifest
+        result = SemanticManifestValidator[PydanticSemanticManifest]().validate_semantic_manifest(loaded_twice)
+        # A cumulative metric always has a warning, as loading adds an input metric next to the measure.
+        assert [issue for issue in result.all_issues if "both a measure and a metric" not in issue.message] == []
+        metrics.append([metric.copy(update={"metadata": None}) for metric in loaded_twice.metrics])
+    assert metrics[0] == metrics[1]
+    (params, expr) = next(
+        (metric.type_params.metric_aggregation_params, metric.type_params.expr)
+        for metric in metrics[0]
+        if metric.name != "tag_count" and metric.type_params.metric_aggregation_params is not None
+    )
+    assert params is not None
+    assert (params.agg, expr) == (expected_agg, expected_expr)
+
+
+@pytest.mark.parametrize("is_transformed", (False, True))
+def test_metric_needs_date(is_transformed: bool) -> None:
+    """A measure needs a date if a metric uses it. `create_metric` adds one when the manifest is loaded."""
+    for create_metric, metric_yaml in (("false", _TAG_METRIC), ("false", _TO_DATE_METRIC), ("true", "")):
+        if create_metric == "true" and not is_transformed:
+            continue
+        yaml_measure = f"{{name: some_measure, agg: count, create_metric: {create_metric}}}"
+        manifest = _build(
+            yaml_measure, _IS_GIFT, _LAST_LINE, f"{_LAST_LINE}{metric_yaml}", is_transformed
+        ).semantic_manifest
+        manifest.semantic_models[0].defaults = None
+        result = SemanticManifestValidator[PydanticSemanticManifest]().validate_semantic_manifest(manifest)
+        assert any("measure 'some_measure' needs an aggregation time dimension" in x.message for x in result.errors)
+
+
+_START = "Dimension `some_value` in semantic model `tags` isn't valid. "
+_MEASURE_START = "Measure `some_measure` in semantic model `tags` isn't valid. "
+
+
+@pytest.mark.parametrize(
+    "measure, dimension, message",
     (
         (
-            "type: categorical, expr: tag_name, aggregation: {per: order, agg: max_by}",
-            "`max_by` needs an `order_by`, such as the column with the time of the row.",
+            "agg: count",
+            "type: categorical, measure: some_measure",
+            "With a `measure`, it also needs an `entity` that the value is for, such as `entity: order`.",
         ),
         (
-            "type: categorical, expr: tag_name, aggregation: {per: order, agg: max, order_by: tagged_at}",
-            "`max` can't have an `order_by`. That's only for `min_by` and `max_by`.",
+            "agg: count",
+            "type: categorical, entity: order",
+            "With an `entity`, it also needs a `measure`. Without both, it describes the primary entity.",
         ),
         (
-            "type: categorical, expr: tag_name, aggregation: {per: order, agg: count}",
-            "`count` counts rows, so it can't have an `expr`. Use `where` to count some of them.",
+            "agg: count",
+            "type: categorical, expr: tag_name, measure: some_measure, entity: order",
+            "It can't have an `expr` next to `measure`. Put the SQL in the measure.",
         ),
         (
-            "type: categorical, aggregation: {per: order, agg: any}",
-            "`any` needs an `expr` with a condition, such as `tag_name = 'gift'`.",
+            "agg: count",
+            "type: categorical, measure: other, entity: order",
+            "Semantic model `tags` has no measure `other`.",
+        ),
+        (
+            "agg: count",
+            "type: categorical, measure: order_count, entity: order",
+            "Semantic model `tags` has no measure `order_count`. It's in `orders`, but a dimension can only use a measure of "
+            "the same semantic model.",
+        ),
+        (
+            "agg: sum_boolean, expr: weight > 1",
+            "type: categorical, measure: some_measure, entity: order",
+            "Measure `some_measure` has `agg: sum_boolean`. Use a measure with `agg: count` and a `where` instead.",
         ),
         *(
             (
-                f"{_TIME}, {expr}aggregation: {{per: order, agg: {agg}}}",
-                f"`{agg}` isn't a time. Use `type: categorical`, or one of `min`, `max`, `min_by` and `max_by`.",
+                f"{measure}, expr: weight",
+                "type: categorical, measure: some_measure, entity: order",
+                f"Measure `some_measure` has `{setting}`, which only works for metrics. Use another measure.",
             )
-            for agg, expr in (
-                ("any", "expr: true, "),
-                ("count", ""),
-                ("count_distinct", ""),
-                ("sum", ""),
-                ("average", ""),
-                ("median", ""),
+            for measure, setting in (
+                ("agg: sum, non_additive_dimension: {name: tagged_at}", "non_additive_dimension"),
+                (
+                    "agg: percentile, agg_params: {percentile: 0.9, use_discrete_percentile: true}",
+                    "use_discrete_percentile",
+                ),
+                (
+                    "agg: percentile, agg_params: {percentile: 0.9, use_approximate_percentile: true}",
+                    "use_approximate_percentile",
+                ),
+                ("agg: median, agg_params: {use_approximate_percentile: true}", "use_approximate_percentile"),
             )
-        ),
-        (
-            f"{_TIME}, aggregation: {{per: order, agg: percentile, percentile: 0.5}}",
-            "`percentile` isn't a time. Use `type: categorical`, or one of `min`, `max`, `min_by` and `max_by`.",
-        ),
-        (
-            "type: categorical, expr: weight, aggregation: {per: order, agg: percentile}",
-            "`percentile` needs a `percentile`, such as `percentile: 0.9`.",
         ),
         *(
             (
-                f"type: categorical, expr: weight, aggregation: {{per: order, agg: percentile, percentile: {percentile}}}",
-                f"The `percentile` is {float(percentile)}, but it has to be more than 0 and less than 1, such as 0.9. Use "
-                "`min` or `max` for the lowest or highest value.",
+                f"agg: {agg}",
+                f"{_TIME}, measure: some_measure, entity: order",
+                f"Measure `some_measure` has `agg: {agg.split(',')[0]}`, which isn't a time. Use `type: categorical`, or a "
+                "measure with `min`, `max`, `min_by` or `max_by`.",
             )
-            for percentile in ("0", "1", "-0.1", "90")
-        ),
-        *(
-            (
-                f"type: categorical, {settings}, percentile: 0.5}}",
-                f"`{agg}` can't have a `percentile`. That's only for `agg: percentile`.",
-            )
-            for agg, settings in (
-                ("median", "expr: weight, aggregation: {per: order, agg: median"),
-                ("average", "expr: weight, aggregation: {per: order, agg: average"),
-                ("count", "aggregation: {per: order, agg: count"),
-                ("max_by", "expr: weight, aggregation: {per: order, agg: max_by, order_by: tagged_at"),
+            for agg in (
+                "any, expr: true",
+                "count",
+                "count_distinct",
+                "sum",
+                "average",
+                "median",
+                "percentile, agg_params: {percentile: 0.5}",
             )
         ),
         (
-            "type: categorical, expr: tag_name, aggregation: {per: tag, agg: min}",
-            "`per: tag` has to be a foreign entity of semantic model `tags`, or its role. It has `order`, `buyer`.",
+            "agg: min, expr: tag_name",
+            "type: categorical, measure: some_measure, entity: tag",
+            "`entity: tag` has to be a foreign entity of semantic model `tags`, or its role. It has `order`, `buyer`.",
         ),
         # An entity with a role only has that name.
         (
-            "type: categorical, expr: tag_name, aggregation: {per: customer, agg: min}",
-            "`per: customer` has to be a foreign entity of semantic model `tags`, or its role. It has `order`, `buyer`.",
+            "agg: min, expr: tag_name",
+            "type: categorical, measure: some_measure, entity: customer",
+            "`entity: customer` has to be a foreign entity of semantic model `tags`, or its role. It has `order`, `buyer`.",
+        ),
+        (
+            "agg: min, expr: tag_name",
+            "type: categorical, is_partition: true, measure: some_measure, entity: order",
+            "With a `measure`, it can't be a partition or a part of a validity window.",
+        ),
+        (
+            "agg: min, expr: tagged_at",
+            "type: time, type_params: {time_granularity: day, validity_params: {is_start: true}}, measure: some_measure, "
+            "entity: order",
+            "With a `measure`, it can't be a partition or a part of a validity window.",
         ),
     ),
 )
-def test_invalid_settings(dimension: str, message: str) -> None:  # noqa: D103
-    assert _find_problems(_build(f"{{name: some_value, {dimension}}}").semantic_manifest) == [f"{_START}{message}"]
+@pytest.mark.parametrize("is_transformed", (False, True))
+def test_invalid_dimensions(measure: str, dimension: str, message: str, is_transformed: bool) -> None:
+    """The message says what to change, before and after the transformations."""
+    manifest = _build(
+        f"{{name: some_measure, {measure}}}",
+        f"{{name: some_value, {dimension}}}",
+        _ORDERS,
+        f"{_ORDERS}\n  measures: [{{name: order_count, agg: count}}]",
+        is_transformed,
+    ).semantic_manifest
+    assert f"{_START}{message}" in _find_problems(manifest)
 
 
-def test_partition_or_validity_window() -> None:
-    """Such a dimension would be a date or partition of the entity, and its rows would have many versions."""
-    dimension = (
-        "{name: some_value, type: categorical, is_partition: true, expr: tag_name, aggregation: {per: order, agg: min}}"
-    )
-    assert f"{_START}The dimension can't be a partition or a part of a validity window." in _find_problems(
-        _build(dimension).semantic_manifest
-    )
-    dimension = (
-        "{name: some_value, type: time, type_params: {time_granularity: day, validity_params: {is_start: true}}, "
-        "expr: tagged_at, aggregation: {per: order, agg: min}}"
-    )
-    assert f"{_START}The dimension can't be a partition or a part of a validity window." in _find_problems(
-        _build(dimension).semantic_manifest
-    )
-
-
-_SOME_VALUE = (
-    "{name: some_value, type: categorical, expr: tag_name, aggregation: {per: order, agg: min_by, order_by: tagged_at}}"
+@pytest.mark.parametrize("dimension", (_IS_GIFT, "{name: tag_name, type: categorical}"))
+@pytest.mark.parametrize(
+    "measure, message",
+    (
+        (
+            "agg: max_by, expr: tag_name",
+            "`max_by` needs an `order_by` in `agg_params`, such as the column with the time of the row.",
+        ),
+        (
+            "agg: max, expr: tag_name, agg_params: {order_by: tagged_at}",
+            "`max` can't have an `order_by`. That's only for `min_by` and `max_by`.",
+        ),
+        ("agg: any", "`any` needs an `expr` with a condition, such as `tag_name = 'gift'`."),
+    ),
 )
+def test_invalid_measures(dimension: str, measure: str, message: str) -> None:
+    """These are errors whether or not a dimension uses the measure."""
+    manifest = _build(f"{{name: some_measure, {measure}}}", dimension, is_transformed=True).semantic_manifest
+    assert _find_problems(manifest) == [f"{_MEASURE_START}{message}"]
+
+
+@pytest.mark.parametrize("percentile", ("0", "1", "-0.1", "90"))
+def test_invalid_percentile(percentile: str) -> None:
+    """The rules for the percentile of a measure are the same for dimensions."""
+    measure = f"{{name: some_measure, agg: percentile, expr: weight, agg_params: {{percentile: {percentile}}}}}"
+    manifest = _build(measure, _IS_GIFT, is_transformed=True).semantic_manifest
+    result = SemanticManifestValidator[PydanticSemanticManifest]().validate_semantic_manifest(manifest)
+    (error,) = result.errors
+    assert "must be between 0 and 1 (non-inclusive)" in error.message
+
+
+def test_same_name_as_measure() -> None:
+    """A measure and a dimension can't have the same name, also in different semantic models."""
+    dimension = _IS_GIFT.replace("is_gift", "some_measure")
+    (problem,) = _find_problems(_build(_GIFT_TAGS, dimension).semantic_manifest)
+    assert problem == (
+        "Dimension `some_measure` in semantic model `tags` isn't valid. Semantic model `tags` has a measure with the same "
+        "name. Rename one of them."
+    )
+    new = f"{_ORDERS}\n  measures: [{{name: is_gift, agg: count}}]"
+    (problem,) = _find_problems(_build(_GIFT_TAGS, _IS_GIFT, _ORDERS, new).semantic_manifest)
+    assert "Semantic model `orders` has a measure with the same name." in problem
+
+
+_ANY = "`any` is true or false, and the value of a metric has to be a number."
+
+
+@pytest.mark.parametrize("is_transformed", (False, True))
+@pytest.mark.parametrize("metric_yaml", (_TAG_METRIC, _TO_DATE_METRIC, _CONVERSION_METRIC))
+@pytest.mark.parametrize(
+    "measure, message",
+    (
+        ("agg: any, expr: true", _ANY),
+        (
+            "agg: min_by, expr: weight, agg_params: {order_by: tagged_at}",
+            "`min_by` isn't available for metrics yet, only for dimensions.",
+        ),
+        (
+            "agg: max_by, expr: weight, agg_params: {order_by: tagged_at}",
+            "`max_by` isn't available for metrics yet, only for dimensions.",
+        ),
+        (
+            "agg: count, where: weight > 1",
+            "A measure with a `where` isn't available for metrics yet, only for dimensions. Use a `filter` in the metric "
+            "instead.",
+        ),
+    ),
+)
+def test_measure_without_metrics(measure: str, message: str, metric_yaml: str, is_transformed: bool) -> None:
+    """A metric would ignore these settings, so it's an error."""
+    manifest = _build(
+        f"{{name: some_measure, {measure}}}", _IS_GIFT, _LAST_LINE, f"{_LAST_LINE}{metric_yaml}", is_transformed
+    ).semantic_manifest
+    assert f"Metric `some_metric` can't use measure `some_measure`. {message}" in _find_problems(manifest)
+
+
+def test_measure_with_create_metric() -> None:  # noqa: D103
+    measure = "{name: some_measure, agg: any, expr: true, create_metric: true}"
+    manifest = _build(measure, _IS_GIFT, is_transformed=True).semantic_manifest
+    assert _find_problems(manifest) == [f"Metric `some_measure` can't use measure `some_measure`. {_ANY}"]
+
+
+@pytest.mark.parametrize("is_transformed", (False, True))
+@pytest.mark.parametrize(
+    "aggregation, message",
+    (
+        ("agg: any", _ANY),
+        ("agg: min_by", "`min_by` isn't available for metrics yet, only for dimensions."),
+        (
+            "agg: max_by, agg_params: {order_by: tagged_at}",
+            "`max_by` isn't available for metrics yet, only for dimensions.",
+        ),
+        ("agg: sum, agg_params: {order_by: tagged_at}", "`sum` can't have an `order_by`."),
+    ),
+)
+def test_metric_with_own_aggregation(aggregation: str, message: str, is_transformed: bool) -> None:  # noqa: D103
+    manifest = _build(
+        _GIFT_TAGS, _IS_GIFT, _LAST_LINE, f"{aggregation}, agg_time_dimension: tagged_at}}\n", is_transformed
+    ).semantic_manifest
+    assert _find_problems(manifest) == [f"Metric `tag_count` isn't valid. {message}"]
+
+
+_FIRST_TAG = "{name: some_measure, agg: min_by, expr: tag_name, agg_params: {order_by: tagged_at}}"
+_SOME_VALUE = "{name: some_value, type: categorical, measure: some_measure, entity: order}"
 
 
 @pytest.mark.parametrize(
@@ -254,13 +495,16 @@ _SOME_VALUE = (
     ),
 )
 def test_rows_that_cannot_be_used(old: str, new: str, message: str) -> None:  # noqa: D103
-    assert f"{_START}{message}" in _find_problems(_build(_SOME_VALUE, old, new).semantic_manifest)
+    assert f"{_START}{message}" in _find_problems(_build(_FIRST_TAG, _SOME_VALUE, old, new).semantic_manifest)
 
 
 def test_unique_entity_for_ties() -> None:  # noqa: D103
     yaml_change = ("    - {name: tag, type: primary, expr: tag_id}\n", "    - {name: tag_row, type: unique}\n")
     manifest = _build(
-        _SOME_VALUE, "  entities:\n" + yaml_change[0], "  primary_entity: tag\n  entities:\n" + yaml_change[1]
+        _FIRST_TAG,
+        _SOME_VALUE,
+        "  entities:\n" + yaml_change[0],
+        "  primary_entity: tag\n  entities:\n" + yaml_change[1],
     )
     assert _find_problems(manifest.semantic_manifest) == []
 
@@ -274,25 +518,33 @@ def test_unique_entity_for_ties() -> None:  # noqa: D103
 )
 def test_date_of_metric(old: str, new: str) -> None:
     """A metric needs a date of each row."""
-    dimension = f"{{name: first_tagged_at, {_TIME}, expr: tagged_at, aggregation: {{per: order, agg: min}}}}"
-    manifest = _build(dimension, old, new).semantic_manifest
+    dimension = f"{{name: first_tagged_at, {_TIME}, measure: some_measure, entity: order}}"
+    manifest = _build("{name: some_measure, agg: min, expr: tagged_at}", dimension, old, new).semantic_manifest
     result = SemanticManifestValidator[PydanticSemanticManifest]().validate_semantic_manifest(manifest)
     assert any("first_tagged_at" in error.message for error in result.errors)
 
 
 @pytest.mark.parametrize(
-    "aggregation, message",
+    "measure, dimension, message",
     (
-        ("{agg: any}", "'per' is a required property"),
-        ("{per: order}", "'agg' is a required property"),
-        ("{per: order, agg: mode}", "'mode' is not one of"),
-        ("{per: order, agg: percentile, percentile: half}", "'half' is not of type 'number'"),
-        ("{per: order, agg: any, filter: a}", "'filter' was unexpected"),
+        ("{name: some_measure}", _IS_GIFT, "'agg' is a required property"),
+        ("{name: some_measure, agg: mode}", _IS_GIFT, "'mode' is not one of"),
+        ("{name: some_measure, agg: max_by, order_by: a}", _IS_GIFT, "'order_by' was unexpected"),
+        (
+            "{name: some_measure, agg: percentile, agg_params: {percentile: half}}",
+            _IS_GIFT,
+            "'half' is not of type 'number'",
+        ),
+        (
+            _GIFT_TAGS,
+            "{name: some_value, type: categorical, aggregation: {per: order, agg: any}}",
+            "'aggregation' was unexpected",
+        ),
     ),
 )
-def test_schema(aggregation: str, message: str) -> None:  # noqa: D103
+def test_schema(measure: str, dimension: str, message: str) -> None:  # noqa: D103
     with pytest.raises(SemanticManifestValidationException, match=message):
-        _build(f"{{name: some_value, type: categorical, expr: a, aggregation: {aggregation}}}")
+        _build(measure, dimension)
 
 
 _ORDERS = "entities: [{name: order, type: primary, expr: order_id}]"
@@ -306,16 +558,18 @@ _DIMENSION = "dimensions: [{name: is_gift, type: categorical}]"
         f"primary_entity: order\n  entities: [{{name: note, type: unique}}]\n  {_DIMENSION}",
         f"entities: [{{name: note, type: primary}}, {{name: order, type: unique}}]\n  {_DIMENSION}",
         "entities: [{name: note, type: primary}, {name: order, type: foreign}]\n"
-        "  dimensions: [{name: is_gift, type: categorical, expr: a, aggregation: {per: order, agg: max}}]",
+        "  measures: [{name: other_measure, agg: max, expr: a}]\n"
+        "  dimensions: [{name: is_gift, type: categorical, measure: other_measure, entity: order}]",
         # Another role is the same entity.
         "entities: [{name: note, type: primary}, {name: order, role: first_order, type: foreign}]\n"
-        "  dimensions: [{name: is_gift, type: categorical, expr: a, aggregation: {per: first_order, agg: max}}]",
+        "  measures: [{name: other_measure, agg: max, expr: a}]\n"
+        "  dimensions: [{name: is_gift, type: categorical, measure: other_measure, entity: first_order}]",
     ),
-    ids=("primary", "primary_entity", "unique", "aggregation", "role"),
+    ids=("primary", "primary_entity", "unique", "measure", "role"),
 )
 def test_second_definition(new: str) -> None:
     """The name of an order's dimension is for any table with the key of an order, so it can't have two meanings."""
-    (problem,) = _find_problems(_build(_IS_GIFT, _ORDERS, new).semantic_manifest)
+    (problem,) = _find_problems(_build(_GIFT_TAGS, _IS_GIFT, _ORDERS, new).semantic_manifest)
     assert problem.startswith("The name `order__is_gift` has more than one definition: in semantic model ")
     assert "`tags`" in problem and "`orders`" in problem
 
@@ -330,5 +584,5 @@ def test_second_definition(new: str) -> None:
     ),
 )
 def test_entity_without_other_definition(new: str) -> None:  # noqa: D103
-    manifest = _build(_IS_GIFT, _ORDERS, new).semantic_manifest
+    manifest = _build(_GIFT_TAGS, _IS_GIFT, _ORDERS, new).semantic_manifest
     assert SemanticManifestValidator[PydanticSemanticManifest]().validate_semantic_manifest(manifest).all_issues == ()

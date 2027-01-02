@@ -1,16 +1,18 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import DefaultDict, Dict, Generic, List, Sequence, Set
+from typing import DefaultDict, Dict, Generic, Iterable, List, Mapping, Optional, Sequence, Set
 
 from more_itertools import bucket
 
 from ehat_semantic_interfaces.protocols import (
+    Measure,
     Metric,
     SemanticManifest,
     SemanticManifestT,
 )
 from ehat_semantic_interfaces.references import MeasureReference, MetricModelReference
+from ehat_semantic_interfaces.type_enums import AggregationType
 from ehat_semantic_interfaces.validations.shared_measure_and_metric_helpers import (
     SharedMeasureAndMetricHelpers,
 )
@@ -234,7 +236,10 @@ class MeasuresNonAdditiveDimensionRule(SemanticManifestValidationRule[SemanticMa
         for semantic_model in semantic_manifest.semantic_models or []:
             for measure in semantic_model.measures:
                 non_additive_dimension = measure.non_additive_dimension
-                if non_additive_dimension is None:
+                if (
+                    non_additive_dimension is None
+                    or SharedMeasureAndMetricHelpers.find_agg_time_dimension_name(semantic_model, measure) is None
+                ):
                     continue
                 agg_time_dimension_reference = semantic_model.checked_agg_time_dimension_for_measure(measure.reference)
                 issues.extend(
@@ -251,11 +256,11 @@ class MeasuresNonAdditiveDimensionRule(SemanticManifestValidationRule[SemanticMa
 
 
 class CountAggregationExprRule(SemanticManifestValidationRule[SemanticManifestT], Generic[SemanticManifestT]):
-    """Checks that COUNT measures have an expr provided."""
+    """Checks that the expr of COUNT measures isn't a DISTINCT."""
 
     @staticmethod
     @validate_safely(
-        whats_being_done="running model validation ensuring expr exist for measures with count aggregation"
+        whats_being_done="running model validation ensuring the expr is valid for measures with count aggregation"
     )
     def validate_manifest(semantic_manifest: SemanticManifestT) -> Sequence[ValidationIssue]:  # noqa: D102
         issues: List[ValidationIssue] = []
@@ -311,6 +316,97 @@ class PercentileAggregationRule(SemanticManifestValidationRule[SemanticManifestT
                     )
                 )
         return issues
+
+
+class MeasureAggregationRule(SemanticManifestValidationRule[SemanticManifestT], Generic[SemanticManifestT]):
+    """Checks the settings for `any`, `min_by` and `max_by`, and that metrics only use what they support.
+
+    Dimensions support all of them, see `AggregatedDimensionRule`.
+    """
+
+    @staticmethod
+    @validate_safely(whats_being_done="checking the aggregations of measures and metrics")
+    def validate_manifest(semantic_manifest: SemanticManifestT) -> Sequence[ValidationIssue]:  # noqa: D102
+        issues: List[ValidationIssue] = []
+        reference_to_measure: Dict[MeasureReference, Measure] = {}
+        for semantic_model in semantic_manifest.semantic_models:
+            for measure in semantic_model.measures:
+                reference_to_measure[measure.reference] = measure
+                issues.extend(
+                    ValidationError(
+                        context=SemanticModelElementContext(
+                            file_context=FileContext.from_metadata(metadata=semantic_model.metadata),
+                            semantic_model_element=SemanticModelElementReference(
+                                semantic_model_name=semantic_model.name, element_name=measure.name
+                            ),
+                            element_type=SemanticModelElementType.MEASURE,
+                        ),
+                        message=f"Measure `{measure.name}` in semantic model `{semantic_model.name}` isn't valid. {problem}",
+                    )
+                    for problem in MeasureAggregationRule._find_problems_with_settings(measure)
+                )
+
+        for metric in semantic_manifest.metrics:
+            issues.extend(
+                ValidationError(
+                    context=MetricContext(
+                        file_context=FileContext.from_metadata(metadata=metric.metadata),
+                        metric=MetricModelReference(metric_name=metric.name),
+                    ),
+                    message=f"Metric `{metric.name}` {problem}",
+                )
+                for problem in MeasureAggregationRule._find_problems_with_metric(metric, reference_to_measure)
+            )
+        return issues
+
+    @staticmethod
+    def _find_problems_with_settings(measure: Measure) -> Iterable[str]:
+        agg = measure.agg
+        has_order_by = measure.agg_params is not None and measure.agg_params.order_by is not None
+        if agg.uses_one_row and not has_order_by:
+            yield f"`{agg.value}` needs an `order_by` in `agg_params`, such as the column with the time of the row."
+        if not agg.uses_one_row and has_order_by:
+            yield f"`{agg.value}` can't have an `order_by`. That's only for `min_by` and `max_by`."
+        if agg is AggregationType.ANY and measure.expr is None:
+            yield "`any` needs an `expr` with a condition, such as `tag_name = 'gift'`."
+
+    @staticmethod
+    def _find_problems_with_metric(
+        metric: Metric, reference_to_measure: Mapping[MeasureReference, Measure]
+    ) -> Iterable[str]:
+        # A measure that doesn't exist is an error in `MetricMeasuresRule`.
+        measures = tuple(
+            reference_to_measure[reference]
+            for reference in SharedMeasureAndMetricHelpers.get_direct_measure_references(metric)
+            if reference in reference_to_measure
+        )
+        for measure in measures:
+            problem = MeasureAggregationRule._find_problem_with_aggregation(measure.agg)
+            if problem is not None:
+                yield f"can't use measure `{measure.name}`. {problem}"
+            if measure.where is not None:
+                yield (
+                    f"can't use measure `{measure.name}`. A measure with a `where` isn't available for metrics yet, only for "
+                    "dimensions. Use a `filter` in the metric instead."
+                )
+
+        aggregation_params = metric.type_params.metric_aggregation_params
+        # If it's from a measure, that was checked above.
+        if aggregation_params is None or len(measures) > 0:
+            return
+        problem = MeasureAggregationRule._find_problem_with_aggregation(aggregation_params.agg)
+        if problem is not None:
+            yield f"isn't valid. {problem}"
+        elif aggregation_params.agg_params is not None and aggregation_params.agg_params.order_by is not None:
+            yield f"isn't valid. `{aggregation_params.agg.value}` can't have an `order_by`."
+
+    @staticmethod
+    def _find_problem_with_aggregation(agg: AggregationType) -> Optional[str]:
+        if agg is AggregationType.ANY:
+            return "`any` is true or false, and the value of a metric has to be a number."
+        if agg.uses_one_row:
+            return f"`{agg.value}` isn't available for metrics yet, only for dimensions."
+        return None
 
 
 def _get_measure_names_from_semantic_manifest(semantic_manifest: SemanticManifest) -> Set[str]:

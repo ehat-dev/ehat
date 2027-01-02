@@ -791,7 +791,7 @@ class EhatEngine(AbstractEhatEngine):
                         semantic_model=semantic_model, dimension_reference=dimension_reference
                     )
                     entity_references: Sequence[EntityReference]
-                    if manifest_dimension.aggregation is None:
+                    if manifest_dimension.measure is None:
                         entity_references = (SemanticModelHelper.resolved_primary_entity(semantic_model),)
                     else:
                         entity_references = aggregated_dimension_lookup.get_query_entities(
@@ -916,7 +916,7 @@ class EhatEngine(AbstractEhatEngine):
                     *semantic_model.entities,
                 )
                 (element,) = (item for item in elements if item.reference.element_name == field.element_name)
-                name_to_aggregation = {dimension.name: dimension.aggregation for dimension in semantic_model.dimensions}
+                name_to_measure = {dimension.name: dimension.measure for dimension in semantic_model.dimensions}
                 each_text = f"EACH({name}.{field.name})"
                 dimensions.append(
                     Dimension(
@@ -930,7 +930,7 @@ class EhatEngine(AbstractEhatEngine):
                         semantic_model_reference=field.model_reference,
                         config=element.config,
                         expr=element.expr,
-                        aggregation=name_to_aggregation.get(field.element_name),
+                        measure=name_to_measure.get(field.element_name),
                         label=element.label,
                         groups_can_overlap=True,
                     )

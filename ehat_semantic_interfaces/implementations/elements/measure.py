@@ -34,6 +34,7 @@ class PydanticMeasureAggregationParameters(HashableBaseModel):
     percentile: Optional[float] = None
     use_discrete_percentile: bool = False
     use_approximate_percentile: bool = False
+    order_by: Optional[str] = None
 
 
 class PydanticMeasure(HashableBaseModel, ModelWithMetadataParsing):
@@ -45,6 +46,7 @@ class PydanticMeasure(HashableBaseModel, ModelWithMetadataParsing):
     create_metric: Optional[bool]
     expr: Optional[str] = None
     agg_params: Optional[PydanticMeasureAggregationParameters]
+    where: Optional[str] = None
     metadata: Optional[PydanticMetadata]
     non_additive_dimension: Optional[PydanticNonAdditiveDimensionParameters] = None
     agg_time_dimension: Optional[str] = None
@@ -54,3 +56,8 @@ class PydanticMeasure(HashableBaseModel, ModelWithMetadataParsing):
     @property
     def reference(self) -> MeasureReference:  # noqa: D102
         return MeasureReference(element_name=self.name)
+
+    @property
+    def metric_expr(self) -> str:
+        """The `expr` for a metric on this measure. Without one, it's a count of the rows or the column with this name."""
+        return self.expr or ("1" if self.agg is AggregationType.COUNT else self.name)
