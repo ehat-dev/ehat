@@ -8,6 +8,7 @@ import pytest
 from ehat_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 
 from ehat.engine.ehat_engine import EhatEngine, EhatQueryRequest
+from ehat.protocols.sql_client import SqlEngine
 from ehat.sql.optimizer.optimization_levels import SqlOptimizationLevel
 from ehat_semantic_interfaces.implementations.elements.entity import PydanticEntity
 from ehat_semantic_interfaces.implementations.semantic_manifest import PydanticSemanticManifest
@@ -43,5 +44,9 @@ def test_entity_named_like_sql_word(
     if result is None:
         pytest.fail("Expected a result")
     expected_rows = (("u0005432", 2), ("u0004114", 3))
-    if result.column_names != (entity_name, "visits") or result.rows != expected_rows:
-        pytest.fail(f"{result.column_names=} {result.rows=} {expected_rows=}")
+    column_names = tuple(result.column_names)
+    if it_helpers.sql_client.sql_engine_type is SqlEngine.SNOWFLAKE:
+        # For a word that is reserved in Snowflake, SQLAlchemy gives the name in upper case.
+        column_names = (column_names[0].lower(), *column_names[1:])
+    if column_names != (entity_name, "visits") or result.rows != expected_rows:
+        pytest.fail(f"{column_names=} {result.rows=} {expected_rows=}")

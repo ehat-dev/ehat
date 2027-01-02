@@ -1,0 +1,90 @@
+# BigQuery and Snowflake only run in the cloud and cost money, so these tests don't run for pull requests. They run on a
+# schedule, and with "Run workflow" in the Actions tab. See CONTRIBUTING.md.
+name: BigQuery and Snowflake Tests
+on:
+  schedule:
+    # BigQuery, each day. The daily limit starts again at midnight in California, which is 7:00 or 8:00 UTC.
+    - cron: "17 9 * * *"
+    # Snowflake, each Sunday.
+    - cron: "17 10 * * 0"
+  workflow_dispatch:
+    inputs:
+      warehouse:
+        description: "Warehouse"
+        type: choice
+        options:
+          - both
+          - bigquery
+          - snowflake
+        default: both
+      tests:
+        description: "Only tests with this in their name, such as: offset or conversion. Leave it empty for all tests"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+# A second run waits, so that two runs don't use the warehouses at the same time.
+concurrency:
+  group: warehouse-tests
+
+env:
+  TESTS: ${{ inputs.tests }}
+  # Pytest reads its options from here. As an argument in a command, the text would be run by the shell.
+  PYTEST_ADDOPTS: "-k '${{ inputs.tests }}'"
+
+jobs:
+  bigquery:
+    name: ehat Tests (BigQuery)
+    if: ${{ inputs.warehouse != 'snowflake' && github.event.schedule != '17 10 * * 0' }}
+    runs-on: ubuntu-latest
+    environment: warehouses
+    timeout-minutes: 30
+    steps:
+      # Anything else could add options for pytest, and some of those run commands that can read the keys.
+      - name: Check that the text to select tests only has letters, digits, underscores and spaces
+        run: '[[ "$TESTS" =~ ^[A-Za-z0-9_\ ]*$ ]]'
+
+      - name: Check-out the repo
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # actions/checkout@v4
+
+      - uses: ./.github/actions/run-ehat-tests
+        with:
+          ehat_sql_engine_url: "bigquery://"
+          ehat_sql_engine_password: ${{ secrets.BIGQUERY_KEY }}
+          make-target: "test-bigquery"
+          parallelism: "8"
+          hatch-environment-cache-config-json: >-
+            {
+              "configs": [
+                {"hatch_project_directory": ".", "hatch_environment_name": "bigquery-env"}
+              ]
+            }
+
+  snowflake:
+    name: ehat Tests (Snowflake)
+    if: ${{ inputs.warehouse != 'bigquery' && github.event.schedule != '17 9 * * *' }}
+    runs-on: ubuntu-latest
+    environment: warehouses
+    timeout-minutes: 30
+    steps:
+      # Anything else could add options for pytest, and some of those run commands that can read the keys.
+      - name: Check that the text to select tests only has letters, digits, underscores and spaces
+        run: '[[ "$TESTS" =~ ^[A-Za-z0-9_\ ]*$ ]]'
+
+      - name: Check-out the repo
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # actions/checkout@v4
+
+      - uses: ./.github/actions/run-ehat-tests
+        with:
+          ehat_sql_engine_url: ${{ secrets.SNOWFLAKE_URL }}
+          ehat_sql_engine_password: ${{ secrets.SNOWFLAKE_KEY }}
+          make-target: "test-snowflake"
+          parallelism: "8"
+          hatch-environment-cache-config-json: >-
+            {
+              "configs": [
+                {"hatch_project_directory": ".", "hatch_environment_name": "snowflake-env"}
+              ]
+            }
