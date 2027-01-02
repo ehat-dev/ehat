@@ -29,6 +29,10 @@ permissions:
 concurrency:
   group: warehouse-tests
 
+env:
+  # Pytest reads its options from here. As an argument in a command, the text would be run by the shell.
+  PYTEST_ADDOPTS: "-k '${{ inputs.tests }}'"
+
 jobs:
   bigquery:
     name: ehat Tests (BigQuery)
@@ -46,7 +50,6 @@ jobs:
           ehat_sql_engine_password: ${{ secrets.BIGQUERY_KEY }}
           make-target: "test-bigquery"
           parallelism: "8"
-          additional-pytest-options: "-k '${{ inputs.tests }}'"
           hatch-environment-cache-config-json: >-
             {
               "configs": [
@@ -70,7 +73,6 @@ jobs:
           ehat_sql_engine_password: ${{ secrets.SNOWFLAKE_KEY }}
           make-target: "test-snowflake"
           parallelism: "8"
-          additional-pytest-options: "-k '${{ inputs.tests }}'"
           hatch-environment-cache-config-json: >-
             {
               "configs": [
