@@ -64,6 +64,18 @@ class AggregatedDimensionLookup:
         """Similar to `find`, given the semantic model with the rows."""
         return self._element_to_dimension.get(element)
 
+    def get_query_entities(self, element: SemanticModelElementReference) -> Tuple[EntityReference, ...]:
+        """Return the entities that have the dimension in queries. These are only names that a semantic model has.
+
+        e.g. `customer` and the role `payer`, or only `payer` if no semantic model has a plain `customer`.
+        """
+        aggregated_dimension = self._element_to_dimension[element]
+        return tuple(
+            EntityReference(query_name)
+            for (query_name, _), other_dimension in self._name_to_dimension.items()
+            if other_dimension is aggregated_dimension
+        )
+
     def get_for_entity(self, entity_name: str) -> Tuple[AggregatedDimension, ...]:
         """Return the dimensions of the entity with this `name`, e.g. `customer` for the role `buyer`."""
         return tuple(

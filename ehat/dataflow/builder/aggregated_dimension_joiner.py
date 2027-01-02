@@ -4,7 +4,7 @@ import logging
 from collections.abc import Sequence
 from typing import Dict, Tuple
 
-from ehat_semantics.errors.error_classes import UnableToSatisfyQueryError
+from ehat_semantics.errors.error_classes import MissingMetricError
 from ehat_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 from ehat_semantics.specs.entity_spec import EntitySpec
 from ehat_semantics.specs.instance_spec import LinkableInstanceSpec
@@ -82,6 +82,7 @@ class AggregatedDimensionJoiner:
         With a metric, its rows are the ones that get the values. Otherwise, it's not known which orders to use if there isn't
         exactly one table for them, so that's an error.
         """
+        entity_to_node: Dict[EntityReference, DataflowPlanNode] = {}
         node_to_marked_node: Dict[DataflowPlanNode, DataflowPlanNode] = {}
         role_to_node: Dict[EntityReference, DataflowPlanNode] = {}
         marker_specs: Dict[EntitySpec, None] = {}
@@ -90,9 +91,17 @@ class AggregatedDimensionJoiner:
             (entity_link,) = spec.entity_links
             aggregated_dimension = self._get_aggregated_dimension(spec)
             entity_reference = EntityReference(aggregated_dimension.entity_name)
-            node = self._find_primary_node(nodes, entity_reference, f"{entity_link.element_name}__{spec.element_name}")
             # This has the name of the entity, so that it's never the key of something else in the same table.
             marker_name = f"ehat__row_of_{entity_reference.element_name}"
+            marker_spec = EntitySpec(marker_name, (entity_link,))
+            if marker_spec in marker_specs:
+                continue
+            marker_specs[marker_spec] = None
+            if entity_reference not in entity_to_node:
+                entity_to_node[entity_reference] = self._find_primary_node(
+                    nodes, entity_reference, f"{entity_link.element_name}__{spec.element_name}"
+                )
+            node = entity_to_node[entity_reference]
             key_spec = EntitySpec.create_from_reference(entity_reference)
             node_to_marked_node[node] = AliasSpecsNode.create(
                 node,
@@ -105,8 +114,6 @@ class AggregatedDimensionJoiner:
                     )
                 ),
             )
-            marker_spec = EntitySpec(marker_name, (entity_link,))
-            marker_specs[marker_spec] = None
             if entity_link != entity_reference:
                 # The customers are also the ones to list for a role such as `payer`, if nothing else is in the query.
                 role_to_node[entity_link] = AliasSpecsNode.create(
@@ -137,10 +144,11 @@ class AggregatedDimensionJoiner:
                 else "there is none"
             )
             entity_name = entity_reference.element_name
-            raise UnableToSatisfyQueryError(
+            raise MissingMetricError(
                 f"`{dimension_name}` is calculated for each `{entity_name}`. Without a metric, this needs exactly one semantic "
                 f"model with `{entity_name}` as the primary entity, to know which ones to list, but {found}. Add a metric to "
-                f"the query."
+                f"the query.",
+                dimension_name=dimension_name,
             )
         (node,) = model_name_to_node.values()
         return node
@@ -161,16 +169,17 @@ class AggregatedDimensionJoiner:
         assert aggregated_dimension is not None, f"{spec} isn't for a dimension with an aggregation"
         return aggregated_dimension
 
-    def create_no_join_error(self, specs: Sequence[LinkableInstanceSpec]) -> UnableToSatisfyQueryError:
+    def create_no_join_error(self, specs: Sequence[LinkableInstanceSpec]) -> MissingMetricError:
         """The error for a query without a metric, if there's no way to get everything."""
-        descriptions = []
+        name_to_description: Dict[str, str] = {}
         for spec in specs:
             aggregated_dimension = self._get_aggregated_dimension(spec)
             name = "__".join((*(link.element_name for link in spec.entity_links), spec.element_name))
-            descriptions.append(f"`{name}` (calculated from `{aggregated_dimension.semantic_model.name}`)")
-        return UnableToSatisfyQueryError(
-            f"There is no way to get {', '.join(dict.fromkeys(descriptions))} together with the rest of the query without a "
-            f"metric. Add a metric to the query."
+            name_to_description[name] = f"`{name}` (calculated from `{aggregated_dimension.semantic_model.name}`)"
+        return MissingMetricError(
+            f"There is no way to get {', '.join(name_to_description.values())} together with the rest of the query without a "
+            f"metric. Add a metric to the query.",
+            dimension_name=next(iter(name_to_description)) if len(name_to_description) == 1 else None,
         )
 
     def _join(self, node: DataflowPlanNode, specs: Sequence[LinkableInstanceSpec]) -> DataflowPlanNode:

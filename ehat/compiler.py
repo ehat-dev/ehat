@@ -10,7 +10,7 @@ from functools import cached_property
 from typing import Optional, Union
 
 from ehat_semantics.dag.sequential_id import SequentialIdGenerator
-from ehat_semantics.errors.error_classes import EhatException, UnableToSatisfyQueryError
+from ehat_semantics.errors.error_classes import EhatException
 from ehat_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 from ehat_semantics.model.semantics.metric_lookup import MetricLookup
 from ehat_semantics.model.semantics.semantic_model_helper import SemanticModelHelper
@@ -76,6 +76,7 @@ from ehat_semantic_interfaces.implementations.project_configuration import Pydan
 from ehat_semantic_interfaces.implementations.semantic_manifest import PydanticSemanticManifest
 from ehat_semantic_interfaces.naming.keywords import METRIC_TIME_ELEMENT_NAME
 from ehat_semantic_interfaces.protocols import SavedQuery
+from ehat_semantic_interfaces.references import SemanticModelElementReference
 from ehat_semantic_interfaces.transformations.semantic_manifest_transformer import PydanticSemanticManifestTransformer
 from ehat_semantic_interfaces.type_enums import AggregationType, DimensionType, MetricType, TimeGranularity
 from ehat_semantic_interfaces.validations.semantic_manifest_validator import SemanticManifestValidator
@@ -146,35 +147,27 @@ class _Planner:
         optimizations = DataflowPlanOptimization.default_optimizations(sql_engine.features)
         if query_spec.metric_specs:
             return self._plan_builder().build_plan(query_spec, optimizations=optimizations)
-        try:
-            return self._plan_builder().build_plan_for_distinct_values(query_spec, optimizations=optimizations)
-        except UnableToSatisfyQueryError:
-            dimension_names = self._get_aggregated_dimension_names(query_spec)
-            if not dimension_names:
-                raise
-        # Raised after the `except` block so that `__context__` doesn't refer to the other exception.
-        raise EhatQueryError("INVALID_QUERY", dimension_names[0])
+        return self._plan_builder().build_plan_for_distinct_values(query_spec, optimizations=optimizations)
 
+    @literal_free_errors
     def check_query_without_metrics(self, query_spec: EhatQuerySpec, sql_engine: SqlEngine) -> None:
-        """Raise the same error as `build_plan`, for the queries that only work with a metric.
+        """Raise an error for a query that only works with a metric.
 
         That's for dimensions with an `aggregation`. e.g. for `order__is_gift`, there has to be a table with the orders to list.
         The query parser doesn't check this. For other queries, this does nothing.
         """
-        if not query_spec.metric_specs and self._get_aggregated_dimension_names(query_spec):
-            self.build_plan(query_spec, sql_engine)
-
-    def _get_aggregated_dimension_names(self, query_spec: EhatQuerySpec) -> Sequence[str]:
+        if query_spec.metric_specs:
+            return
         filter_specs = (
             resolution.resolved_spec.spec
             for resolution in query_spec.filter_spec_resolution_lookup.spec_resolutions
             if resolution.resolved_spec is not None
         )
-        return tuple(
-            _kind_and_name(spec)[1]
+        if any(
+            self.lookup.aggregated_dimension_lookup.find_for_spec(spec) is not None
             for spec in (*query_spec.linkable_specs.as_tuple, *filter_specs)
-            if self.lookup.aggregated_dimension_lookup.find_for_spec(spec) is not None
-        )
+        ):
+            self.build_plan(query_spec, sql_engine)
 
     def bucket_mapper(self, query_spec: EhatQuerySpec) -> AffectedBucketMapper:
         """The mapper needs the filters and joins that the optimizers can merge."""
@@ -290,16 +283,18 @@ class EhatCompiler:
             if entity.role:
                 entity_to_roles.setdefault(entity.name, set()).add(entity.role)
 
+        aggregated_dimension_lookup = self._planner.lookup.aggregated_dimension_lookup
         dimension_names: set[str] = set()
         time_dimension_to_grain = {METRIC_TIME_ELEMENT_NAME: TimeGranularity.DAY.value}
         for model in models:
             model_links = {link.element_name for link in SemanticModelHelper.entity_links_for_local_elements(model)}
             for dimension in model.dimensions:
-                links = model_links
-                if dimension.aggregation is not None:
-                    links = {SemanticModelHelper.get_entity_of_dimension(model, dimension).element_name}
-                links_and_roles = links.union(*(entity_to_roles.get(link, ()) for link in links))
-                for name in (f"{link}__{dimension.name}" for link in links_and_roles):
+                if dimension.aggregation is None:
+                    links = model_links.union(*(entity_to_roles.get(link, ()) for link in model_links))
+                else:
+                    element = SemanticModelElementReference(model.name, dimension.name)
+                    links = {link.element_name for link in aggregated_dimension_lookup.get_query_entities(element)}
+                for name in (f"{link}__{dimension.name}" for link in links):
                     if dimension.type_params is None:
                         dimension_names.add(name)
                     else:

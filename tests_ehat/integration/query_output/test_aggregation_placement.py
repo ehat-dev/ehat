@@ -8,7 +8,7 @@ from __future__ import annotations
 import collections
 import datetime
 import logging
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Sequence, Set
 
 import duckdb
 import pytest
@@ -19,10 +19,13 @@ from ehat_semantics.semantic_graph.lookups.manifest_object_lookup import Manifes
 from ehat_semantics.test_helpers.config_helpers import EhatTestConfiguration
 
 from ehat import EhatCompiler, EhatQueryError
+from ehat.dataflow.builder.aggregated_dimension_joiner import AggregatedDimensionJoiner
+from ehat.dataflow.dataflow_plan import DataflowPlanNode
 from ehat.engine.ehat_engine import EhatEngine, EhatQueryRequest
 from ehat.engine.models import Dimension
 from ehat_semantic_interfaces.implementations.semantic_manifest import PydanticSemanticManifest
 from ehat_semantic_interfaces.protocols.dimension import DimensionAggregation
+from ehat_semantic_interfaces.references import EntityReference
 from ehat_semantic_interfaces.validations.semantic_manifest_validator import SemanticManifestValidator
 from tests_ehat.fixtures.manifest_fixtures import EhatEngineTestFixture
 from tests_ehat.fixtures.sql_clients.ddl_sql_client import SqlClientWithDDLMethods
@@ -518,6 +521,57 @@ def test_compiler_without_metrics(yaml_documents: Sequence[str], is_valid: bool)
             pytest.fail(f"Unexpected result with {metric_names}: {result}")
 
 
+@pytest.mark.parametrize(
+    "group_by_names, expected_item",
+    (
+        # Only the customers are missing.
+        (("order__is_gift", "customer__amount_paid"), "customer__amount_paid"),
+        # It isn't only one of them, as each works on its own.
+        (("order__is_gift", "product__times_sold"), None),
+    ),
+)
+def test_name_in_error(group_by_names: Sequence[str], expected_item: str | None) -> None:
+    """The error has the name of the dimension that needs a metric, and not the first one in the query."""
+    group_by = ", ".join(f"\"Dimension('{name}')\"" for name in group_by_names)
+    saved_query = f"saved_query: {{name: some_query, query_params: {{metrics: [], group_by: [{group_by}]}}}}"
+    manifest = _load_manifest(_SEPARATOR.join((_without("customers"), saved_query)), "shop", is_transformed=False)
+    compiler = EhatCompiler(manifest, "duckdb")
+    compiler.compile((), ("order__is_gift",))
+    (resolved_query,) = compiler.saved_queries()
+    with pytest.raises(EhatQueryError) as error_info:
+        compiler.compile((), group_by_names)
+    error = error_info.value
+    if error.code != "INVALID_QUERY" or error.offending_item != expected_item:
+        pytest.fail(f"Expected {expected_item}, got {error.code} {error.offending_item}")
+    if resolved_query.unsupported_reason != error.message:
+        pytest.fail(f"Expected {error.message}, got {resolved_query.unsupported_reason}")
+
+
+def test_primary_model_is_found_once(engine: EhatEngine, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
+    """Several dimensions of an entity, also through a role, have the same table with its rows."""
+    entity_names = []
+    find_primary_node = AggregatedDimensionJoiner._find_primary_node
+
+    def _find_and_record(
+        self: AggregatedDimensionJoiner,
+        nodes: Sequence[DataflowPlanNode],
+        entity_reference: EntityReference,
+        dimension_name: str,
+    ) -> DataflowPlanNode:
+        entity_names.append(entity_reference.element_name)
+        return find_primary_node(self, nodes, entity_reference, dimension_name)
+
+    monkeypatch.setattr(AggregatedDimensionJoiner, "_find_primary_node", _find_and_record)
+    for group_by_names, expected_entity_names in (
+        (("order__is_gift", "order__number_of_tags", "order__total_weight"), ["order"]),
+        (("customer__amount_paid", "customer__first_order_at", "payer__amount_paid"), ["customer"]),
+    ):
+        entity_names.clear()
+        engine.explain(EhatQueryRequest.create(group_by_names=("order", *group_by_names)))
+        if sorted(entity_names) != expected_entity_names:
+            pytest.fail(f"Expected {expected_entity_names} for {group_by_names}, got {entity_names}")
+
+
 def test_filter_keeps_rows_without_an_order(
     engine_factory: _EngineFactory, reference_database: duckdb.DuckDBPyConnection  # noqa: F811
 ) -> None:
@@ -532,34 +586,69 @@ def test_filter_keeps_rows_without_an_order(
         )
 
 
-def test_listed_names(engine_factory: _EngineFactory) -> None:
-    """A dimension is listed with the name of its entity, and not with the one of the table that it's calculated from."""
-    yaml = _without("orders", "customers")
-    queryable_names = EhatCompiler(_load_manifest(yaml, "shop", is_transformed=False), "duckdb").queryable_names()
+# Only the `payer` of an order is known, and no semantic model has a plain `customer`.
+_ONLY_ROLE = (
+    _without("customers")
+    .replace("    - {name: customer, type: foreign, expr: customer_id}\n", "")
+    .replace("per: customer", "per: payer")
+)
+
+
+@pytest.mark.parametrize(
+    "yaml, expected_names, unexpected_names",
+    (
+        (
+            _YAML,
+            {"order__is_gift", "customer__amount_paid", "payer__amount_paid", "referrer__first_order_at"},
+            {"tag__is_gift", "order__first_order_at"},
+        ),
+        (_without("orders", "customers"), {"order__is_gift"}, {"tag__is_gift"}),
+        (_ONLY_ROLE, {"payer__amount_paid", "payer__first_order_at"}, {"customer__amount_paid"}),
+    ),
+    ids=("all", "no_orders_or_customers", "only_role"),
+)
+def test_listed_names(
+    engine_factory: _EngineFactory, yaml: str, expected_names: Set[str], unexpected_names: Set[str]
+) -> None:
+    """Each way to list the names has the ones that a query accepts, and no others."""
     other_engine = engine_factory.create(yaml)
-    listed_names = {dimension.dunder_name for dimension in other_engine.list_dimensions()}
-    for names in (queryable_names.dimension_names, listed_names):
-        if "order__is_gift" not in names or "tag__is_gift" in names:
-            pytest.fail(f"Unexpected names: {names}")
-    for name, is_expected in (("order__is_gift", True), ("tag__is_gift", False)):
-        if other_engine.group_by_exists(StructuredLinkableSpecName.from_name(name, ())) is not is_expected:
-            pytest.fail(f"Expected {is_expected} for {name}")
+    manifest = _load_manifest(yaml, "shop", is_transformed=False)
+    compiler = EhatCompiler(manifest, "duckdb")
+    element_names = {
+        dimension.name for model in manifest.semantic_models for dimension in model.dimensions if dimension.aggregation
+    }
+    entity_names = compiler.queryable_names().entity_names | {"customer"}
+    possible_names = {f"{entity_name}__{name}" for entity_name in entity_names for name in element_names}
 
-    # A role has the dimensions of the entity.
-    queryable_names = EhatCompiler(_load_manifest(_YAML, "shop", is_transformed=False), "duckdb").queryable_names()
+    accepted_names: set[str] = set()
+    for metric_names in ((), *((metric.name,) for metric in manifest.metrics)):
+        for name in possible_names - accepted_names:
+            try:
+                compiler.compile(metric_names, (name,))
+            except EhatQueryError:
+                continue
+            accepted_names.add(name)
+    if not expected_names <= accepted_names or unexpected_names & accepted_names:
+        pytest.fail(f"Unexpected names: {accepted_names}")
+
+    queryable_names = compiler.queryable_names()
     time_names = {name_and_grain.name for name_and_grain in queryable_names.time_dimension_grains}
-    if not {"customer__first_order_at", "payer__first_order_at"} <= time_names or "order__first_order_at" in time_names:
-        pytest.fail(f"Unexpected names: {time_names}")
-
-    # Also if the rows that it's calculated from have a role, as the `payer` of the orders.
-    other_engine = engine_factory.create(_YAML)
-    listed_names = {dimension.dunder_name for dimension in other_engine.list_dimensions()}
-    names = {"customer__amount_paid", "payer__amount_paid", "referrer__amount_paid"}
-    if not names <= queryable_names.dimension_names or "customer__amount_paid" not in listed_names:
-        pytest.fail(f"Unexpected names: {queryable_names.dimension_names}, {listed_names}")
-    for name in names:
-        if not other_engine.group_by_exists(StructuredLinkableSpecName.from_name(name, ())):
-            pytest.fail(f"{name} isn't found")
+    name_lists = {
+        "queryable_names": possible_names & (queryable_names.dimension_names | time_names),
+        "list_dimensions": {
+            dimension.dunder_name for dimension in other_engine.list_dimensions() if dimension.aggregation is not None
+        },
+        "group_by_exists": {
+            name
+            for name in possible_names
+            if other_engine.group_by_exists(StructuredLinkableSpecName.from_name(name, ()))
+        },
+    }
+    for function_name, names in name_lists.items():
+        if names != accepted_names:
+            pytest.fail(
+                f"{function_name} has {names - accepted_names}, which no query accepts, and lacks {accepted_names - names}"
+            )
 
 
 def test_one_name_for_each_value(engine: EhatEngine) -> None:  # noqa: F811
