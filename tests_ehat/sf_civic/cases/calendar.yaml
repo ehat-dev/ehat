@@ -1,0 +1,77 @@
+# Hours, parts of dates, custom periods, and periods without rows.
+
+- name: hourly
+  metrics: [hourly_bike_rides]
+  group_by: [metric_time__hour]
+  columns: [metric_time__hour, hourly_bike_rides]
+  rows:
+    - [2026-01-30 08:00:00, 2]
+    - [2026-01-31 10:00:00, 1]
+    - [2026-02-01 09:00:00, 1]
+    - [2026-02-02 09:00:00, 1]
+
+- name: part_of_a_date
+  about: "The month number, not the month."
+  metrics: [traffic_crashes]
+  group_by: ["TimeDimension('metric_time', date_part_name='month')"]
+  columns: [metric_time__extract_month, traffic_crashes]
+  rows:
+    - [1, 2]
+    - [2, 3]
+
+- name: fiscal_quarter
+  about: "December is in the city's second fiscal quarter."
+  metrics: [permits_filed]
+  group_by: [metric_time__sf_fiscal_quarter]
+  columns: [metric_time__sf_fiscal_quarter, permits_filed]
+  rows:
+    - [2025-10-01, 1]
+    - [2026-01-01, 4]
+  metricflow_v2:
+    cause: converter
+    about: "Custom calendar periods aren't converted."
+
+- name: fiscal_year_by_join
+  about: "The fiscal calendar as an ordinary joined table."
+  metrics: [permits_filed]
+  group_by: [fiscal_day__fiscal_year, fiscal_day__fiscal_quarter]
+  columns: [fiscal_day__fiscal_year, fiscal_day__fiscal_quarter, permits_filed]
+  rows:
+    - [2026, 2, 1]
+    - [2026, 3, 4]
+
+- name: days_without_rows
+  about: "Days without evictions are listed, and the metric's definition fills them with 0."
+  metrics: [eviction_notices_timespine_filled]
+  group_by: [metric_time__day]
+  time_range: [2026-01-30, 2026-02-02]
+  columns: [metric_time__day, eviction_notices_timespine_filled]
+  rows:
+    - [2026-01-30, 1]
+    - [2026-01-31, 0]
+    - [2026-02-01, 1]
+    - [2026-02-02, 0]
+  metricflow_v2:
+    cause: converter
+    about: "The converter drops `join_to_timespine`, so days without evictions are missing."
+    rows:
+      - [2026-01-30, 1]
+      - [2026-02-01, 1]
+
+- name: hours_without_rows
+  about: "Every hour is listed, and hours without rides show 0."
+  metrics: [hourly_bike_rides_timespine_filled]
+  group_by: [metric_time__hour]
+  where:
+    - "{{ TimeDimension('metric_time', 'hour') }} >= '2026-01-30 07:00:00'"
+    - "{{ TimeDimension('metric_time', 'hour') }} < '2026-01-30 10:00:00'"
+  columns: [metric_time__hour, hourly_bike_rides_timespine_filled]
+  rows:
+    - [2026-01-30 07:00:00, 0]
+    - [2026-01-30 08:00:00, 2]
+    - [2026-01-30 09:00:00, 0]
+  metricflow_v2:
+    cause: converter
+    about: "The converter drops `join_to_timespine`, so hours without rides are missing."
+    rows:
+      - [2026-01-30 08:00:00, 2]

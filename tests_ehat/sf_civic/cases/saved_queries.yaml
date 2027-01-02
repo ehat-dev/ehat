@@ -1,0 +1,24 @@
+# Queries that are in the definitions.
+
+- name: order
+  about: "The saved query for the busiest 311 services. In the order of their names, the other one would be first."
+  saved_query: sq_311_top_services
+  columns: [case_311__service_name, cases_311_opened]
+  rows:
+    - ["Graffiti", 3]
+    - ["Abandoned Vehicles", 1]
+
+- name: limit
+  about: "The saved query for the busiest 311 service. There are two."
+  saved_query: sq_311_top_service
+  columns: [case_311__service_name, cases_311_opened]
+  rows:
+    - ["Graffiti", 3]
+
+- name: saved_query_with_history_table
+  saved_query: sq_conformance_edge_scd2_daily
+  columns: [metric_time__day, tenant, conformance_biz__risk_tier, conformance_biz__sector_code, edge_event_count, edge_amount_usd_total, edge_latency_ms_avg, edge_latency_ms_max]
+  rows:
+    - [2026-01-31, "tenant_south", "low", "retail", 1, 10, 100, 100]
+    - [2026-02-01, "tenant_central", null, null, 1, 5, 200, 200]
+    - [2026-02-01, "tenant_south", "high", "retail", 1, 20, 300, 300]

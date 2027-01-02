@@ -14,6 +14,9 @@ This project uses **hatch** for dependency management and testing:
     `hatch run dev-env:pytest --overwrite-snapshots <Path to Test File>` to 
     generate snapshots instead of editing snapshot files directly.
   - Use `make test` to run all tests once all changes have been made.
+  - A change to what ehat returns needs a test in `tests_ehat/sf_civic/` that
+    fails without the change. See "End-to-end tests" in
+    [CONTRIBUTING.md](CONTRIBUTING.md).
 - When refactoring, if the variable type changes and the variable name 
   previously reflected the type, rename the variable appropriately to 
   reflect the new type.

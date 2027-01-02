@@ -1,0 +1,135 @@
+# Dimensions with an `aggregation`, such as one value for each permit that is calculated from its inspections.
+
+- name: value_from_many_rows
+  about: "One value for each permit from its inspections. permit_0 failed one and then passed, permit_1 passed, and three have no result."
+  metrics: [permits_filed]
+  group_by: [permit__has_failed_inspection, permit__latest_inspection_result]
+  columns: [permit__has_failed_inspection, permit__latest_inspection_result, permits_filed]
+  rows:
+    - [false, null, 3]
+    - [false, "PASSED", 1]
+    - [true, "PASSED", 1]
+  metricflow_v2:
+    cause: converter
+    about: "MetricFlow v2 has no dimension that is calculated from the rows of another table."
+
+- name: date_from_many_rows
+  about: "The month of the first inspection. Two permits have none."
+  metrics: [permits_filed]
+  group_by: [permit__first_inspection_date__month]
+  columns: [permit__first_inspection_date__month, permits_filed]
+  rows:
+    - [2026-01-01, 2]
+    - [2026-03-01, 1]
+    - [null, 2]
+  metricflow_v2:
+    cause: converter
+    about: "As in value_from_many_rows."
+
+- name: value_from_many_rows_in_filter
+  about: "The three inspections of the permits that failed one, including the one that passed, and those of permit_9."
+  metrics: [dbi_inspection_lines_total]
+  where:
+    - "{{ Dimension('permit__has_failed_inspection') }}"
+  columns: [dbi_inspection_lines_total]
+  rows:
+    - [3]
+  metricflow_v2:
+    cause: converter
+    about: "As in value_from_many_rows."
+
+- name: value_from_many_rows_without_metric
+  about: "All permits and inspections. permit_9 has only inspections, and still has its own value. The complaint has no permit."
+  group_by: [dbi_inspection, permit, permit__has_failed_inspection]
+  columns: [dbi_inspection, permit, permit__has_failed_inspection]
+  rows:
+    - ["inspection_0", "permit_0", true]
+    - ["inspection_1", "permit_0", true]
+    - ["inspection_2", "permit_1", false]
+    - ["inspection_3", "permit_2", false]
+    - ["inspection_4", "permit_9", true]
+    - ["inspection_5", null, false]
+    - [null, "permit_3", false]
+    - [null, "permit_4", false]
+  metricflow_v2:
+    cause: converter
+    about: "As in value_from_many_rows."
+
+- name: count_of_some_rows
+  about: "Only site visits count. permit_2 has one line that isn't a visit, so it has 0, like the two permits without inspections."
+  metrics: [permits_filed]
+  group_by: [permit__first_known_result, permit__number_of_site_visits]
+  columns: [permit__first_known_result, permit__number_of_site_visits, permits_filed]
+  rows:
+    - ["FAILED", 2, 1]
+    - ["PASSED", 1, 1]
+    - [null, 0, 3]
+  metricflow_v2:
+    cause: converter
+    about: "As in value_from_many_rows."
+
+- name: value_from_many_rows_through_another_table
+  about: "Mission has one parking meter, and Marina has none. One crash has no intersection, so its number is empty and not 0."
+  metrics: [traffic_crashes]
+  group_by: [intersection__neighborhood__number_of_parking_meters]
+  columns: [intersection__neighborhood__number_of_parking_meters, traffic_crashes]
+  rows:
+    - [0, 2]
+    - [1, 2]
+    - [null, 1]
+  metricflow_v2:
+    cause: converter
+    about: "As in value_from_many_rows."
+
+- name: value_from_many_rows_for_two_tables
+  about: "Permits and inspections have the same value for the same permit. The complaint has no permit, so it's false."
+  metrics: [permits_filed, dbi_inspection_lines_total]
+  group_by: [permit__has_failed_inspection]
+  columns: [permit__has_failed_inspection, permits_filed, dbi_inspection_lines_total]
+  rows:
+    - [false, 4, 3]
+    - [true, 1, 3]
+  metricflow_v2:
+    cause: converter
+    about: "As in value_from_many_rows."
+
+- name: value_from_many_rows_in_exists
+  about: "The permits in places with a permit that failed an inspection. That's Castro, because of permit_0."
+  metrics: [permits_filed]
+  group_by: [permit]
+  where:
+    - "EXISTS(geo__building_permits WHERE has_failed_inspection)"
+  columns: [permit, permits_filed]
+  rows:
+    - ["permit_0", 1]
+    - ["permit_3", 1]
+  metricflow_v2:
+    cause: converter
+    about: "MetricFlow v2 has no `EXISTS` for the rows of another table."
+
+- name: value_from_many_rows_next_to_another_field
+  about: "The permits in places with an inspection of an issued permit that never failed one. That's Mission, because of permit_1."
+  metrics: [permits_filed]
+  group_by: [permit]
+  where:
+    - "EXISTS(geo__dbi_inspection_lines WHERE permit__permit_status = 'issued' AND NOT permit__has_failed_inspection)"
+  columns: [permit, permits_filed]
+  rows:
+    - ["permit_1", 1]
+    - ["permit_2", 1]
+  metricflow_v2:
+    cause: converter
+    about: "As in value_from_many_rows_in_exists."
+
+- name: value_from_many_rows_in_each
+  about: "Crashes by the permits in the same place. Castro has permits with and without a failed inspection, so its crash counts in both groups. Two crashes have no place with permits."
+  metrics: [traffic_crashes]
+  group_by: ["EACH(geo__building_permits.has_failed_inspection)"]
+  columns: [each_geo__building_permits__has_failed_inspection, traffic_crashes]
+  rows:
+    - [false, 3]
+    - [true, 1]
+    - [null, 2]
+  metricflow_v2:
+    cause: converter
+    about: "MetricFlow v2 has no `EACH` for the rows of another table."

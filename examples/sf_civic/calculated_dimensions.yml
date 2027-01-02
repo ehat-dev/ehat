@@ -17,3 +17,15 @@ dbi_inspection_lines:
     type_params: { time_granularity: day }
     expr: appointment_date
     aggregation: { per: permit, agg: min }
+  - name: number_of_site_visits
+    type: categorical
+    aggregation: { per: permit, agg: count, where: is_site_visit = 1 }
+  - name: first_known_result
+    type: categorical
+    expr: result
+    aggregation: { per: permit, agg: min_by, order_by: appointment_date, where: result IS NOT NULL }
+
+parking_meters:
+  - name: number_of_parking_meters
+    type: categorical
+    aggregation: { per: neighborhood, agg: count }

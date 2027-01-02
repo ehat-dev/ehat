@@ -1,0 +1,48 @@
+# Ratios and other metrics built from metrics, and metrics of several tables in one query.
+
+- name: ratio
+  metrics: [cases_311_closure_rate, avg_311_resolution_hours]
+  columns: [cases_311_closure_rate, avg_311_resolution_hours]
+  rows:
+    - [0.75, 12]
+
+- name: ratio_with_filters_on_both_sides
+  metrics: [severe_crash_share_of_dark_crashes]
+  columns: [severe_crash_share_of_dark_crashes]
+  rows:
+    - [0.666667]
+
+- name: ratio_across_tables
+  about: "Crashes per square mile. Marina has land but no crashes."
+  metrics: [crashes_per_sq_mile]
+  group_by: [geo__neighborhood__neighborhood_name]
+  columns: [geo__neighborhood__neighborhood_name, crashes_per_sq_mile]
+  rows:
+    - ["Castro", 2.0]
+    - ["Marina", null]
+    - ["Mission", 0.5]
+  metricflow_v2:
+    cause: design
+    about: "v2 counts no crashes as 0, so Marina is 0 instead of empty. It also keeps an empty row for crashes without a place, which the metric's filter excludes."
+    rows:
+      - ["Castro", 2.0]
+      - ["Marina", 0.0]
+      - ["Mission", 0.5]
+      - [null, null]
+
+- name: metric_built_from_metrics
+  about: "Three levels of metrics built on metrics."
+  metrics: [ebike_spread_per_classic_ride, net_ebike_minus_classic_rides]
+  columns: [ebike_spread_per_classic_ride, net_ebike_minus_classic_rides]
+  rows:
+    - [0.5, 1]
+
+- name: metrics_from_different_tables
+  about: "Each table is added up before the join, so nothing is counted twice."
+  metrics: [traffic_crashes, cases_311_opened, bike_rides]
+  group_by: [geo__neighborhood__neighborhood_name]
+  columns: [geo__neighborhood__neighborhood_name, traffic_crashes, cases_311_opened, bike_rides]
+  rows:
+    - ["Castro", 1, 1, 2]
+    - ["Mission", 2, 2, 2]
+    - [null, 2, 1, 1]

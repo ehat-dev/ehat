@@ -3,6 +3,7 @@ sqlalchemy>=2.0.0, <2.1.0
 # DuckDB engine for DuckDB-backed, SqlAlchemy-based client
 duckdb-engine>=0.17.0, <0.18.0
 duckdb >=2.0, <2.1
+coverage>=7.10, <8
 graphviz>=0.18.2, <0.21
 tomli >=2.3.0, <3
 varname >=0.15.1, < 1
