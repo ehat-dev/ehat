@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import Optional, Tuple
 
+from ehat_semantics.model.semantics.aggregated_dimension_lookup import AggregatedDimensionLookup
 from ehat_semantics.model.semantics.linkable_element_set_base import AnnotatedSpec
 from ehat_semantics.model.semantics.semantic_model_helper import SemanticModelHelper
 from ehat_semantics.model.semantics.semantic_model_join_evaluator import SemanticModelJoinEvaluator
@@ -41,7 +42,8 @@ class CollectionField(SerializableDataclass):
     element_name: str
     # The model that defines the element.
     model_reference: SemanticModelReference
-    # If the element is one link further, the entity of the collection's model that links to it. e.g. `product`.
+    # If the element is one link further, the entity of the collection's model that links to it. e.g. `product`. This is also set
+    # for a dimension that is calculated from the rows of `model_reference` for the entity.
     link: Optional[EntityReference] = None
 
 
@@ -76,10 +78,16 @@ class Collection:
 class CollectionLookup:
     """Finds the collections of an entity."""
 
-    def __init__(self, semantic_models: Sequence[SemanticModel], semantic_model_lookup: SemanticModelLookup) -> None:
+    def __init__(
+        self,
+        semantic_models: Sequence[SemanticModel],
+        semantic_model_lookup: SemanticModelLookup,
+        aggregated_dimension_lookup: AggregatedDimensionLookup,
+    ) -> None:
         """Initializer."""
         self._semantic_models = semantic_models
         self._semantic_model_lookup = semantic_model_lookup
+        self._aggregated_dimension_lookup = aggregated_dimension_lookup
         self._join_evaluator = SemanticModelJoinEvaluator(semantic_model_lookup)
 
     @cached_property
@@ -102,7 +110,7 @@ class CollectionLookup:
 
     def _create_fields(self, model: SemanticModel, entity_reference: EntityReference) -> Iterable[CollectionField]:
         element_references = (
-            *(dimension.reference for dimension in model.dimensions),
+            *(dimension.reference for dimension in model.dimensions if dimension.aggregation is None),
             *(entity.reference for entity in model.entities),
         )
         for element_reference in element_references:
@@ -116,6 +124,20 @@ class CollectionLookup:
             # A field of the order is the same for all of its tags, so a condition on it belongs outside of the `EXISTS`.
             if link.reference == entity_reference:
                 continue
+            for aggregated_dimension in self._aggregated_dimension_lookup.get_for_entity(link.name):
+                dimension_name = aggregated_dimension.dimension.name
+                yield CollectionField(
+                    # Like the other fields of a row, e.g. `is_gift` for the orders of a customer, and `order__is_gift` for the
+                    # items.
+                    name=(
+                        DUNDER.join((link.reference.element_name, dimension_name))
+                        if link.type is EntityType.FOREIGN
+                        else dimension_name
+                    ),
+                    element_name=dimension_name,
+                    model_reference=aggregated_dimension.semantic_model.reference,
+                    link=link.reference,
+                )
             for linked_model in self._semantic_model_lookup.entity_index.get(EntityReference(link.name), ()):
                 if (
                     # With a role, a link to the same model is to another row, e.g. to the manager of an employee.
@@ -128,6 +150,8 @@ class CollectionLookup:
                     )
                 ):
                     for dimension in linked_model.dimensions:
+                        if dimension.aggregation is not None:
+                            continue
                         yield CollectionField(
                             name=DUNDER.join((link.reference.element_name, dimension.name)),
                             element_name=dimension.name,
@@ -147,17 +171,6 @@ class CollectionLookup:
             else:
                 # The name can be for a role of the entity. e.g. `user` for the `buyer` in this semantic model.
                 joined_entities[EntityReference(entity.element_name)] = None
-        return self._get_collections_of_joined_entities(joined_entities)
-
-    def get_collections_in_models(self, elements: Sequence[SemanticModelElementReference]) -> Sequence[Collection]:
-        """Similar to `get_collections` for an entity as defined in the given semantic models."""
-        joined_entities: dict[EntityReference, None] = {}
-        for element in elements:
-            if self._semantic_model_lookup.get_entity_in_semantic_model(element) is not None:
-                joined_entities[self._semantic_model_lookup.get_joined_entity_reference(element)] = None
-        return self._get_collections_of_joined_entities(joined_entities)
-
-    def _get_collections_of_joined_entities(self, joined_entities: Iterable[EntityReference]) -> Sequence[Collection]:
         return tuple(
             itertools.chain.from_iterable(
                 self._joined_entity_to_collections.get(joined_entity, ()) for joined_entity in joined_entities
@@ -212,7 +225,9 @@ class CollectionLookup:
         model = self._semantic_model_lookup.get_by_reference(collection.model_reference)
         assert model is not None
         primary_entity_name = SemanticModelHelper.resolved_primary_entity(model).element_name
-        if field.link is not None or field.name == primary_entity_name:
+        if field.link is not None:
+            return DUNDER.join((field.link.element_name, field.element_name))
+        if field.name == primary_entity_name:
             return field.name
         return DUNDER.join((primary_entity_name, field.name))
 

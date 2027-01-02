@@ -246,3 +246,42 @@ def test_date_of_metric(old: str, new: str) -> None:
 def test_schema(aggregation: str, message: str) -> None:  # noqa: D103
     with pytest.raises(SemanticManifestValidationException, match=message):
         _build(f"{{name: some_value, type: categorical, expr: a, aggregation: {aggregation}}}")
+
+
+_ORDERS = "entities: [{name: order, type: primary, expr: order_id}]"
+_DIMENSION = "dimensions: [{name: is_gift, type: categorical}]"
+
+
+@pytest.mark.parametrize(
+    "new",
+    (
+        f"{_ORDERS}\n  {_DIMENSION}",
+        f"primary_entity: order\n  entities: [{{name: note, type: unique}}]\n  {_DIMENSION}",
+        f"entities: [{{name: note, type: primary}}, {{name: order, type: unique}}]\n  {_DIMENSION}",
+        "entities: [{name: note, type: primary}, {name: order, type: foreign}]\n"
+        "  dimensions: [{name: is_gift, type: categorical, expr: a, aggregation: {per: order, agg: max}}]",
+        # Another role is the same entity.
+        "entities: [{name: note, type: primary}, {name: order, role: first_order, type: foreign}]\n"
+        "  dimensions: [{name: is_gift, type: categorical, expr: a, aggregation: {per: first_order, agg: max}}]",
+    ),
+    ids=("primary", "primary_entity", "unique", "aggregation", "role"),
+)
+def test_second_definition(new: str) -> None:
+    """The name of an order's dimension is for any table with the key of an order, so it can't have two meanings."""
+    (problem,) = _find_problems(_build(_IS_GIFT, _ORDERS, new).semantic_manifest)
+    assert problem.startswith("The name `order__is_gift` has more than one definition: in semantic model ")
+    assert "`tags`" in problem and "`orders`" in problem
+
+
+@pytest.mark.parametrize(
+    "new",
+    (
+        # The same name in a query would be `note__is_gift`.
+        f"entities: [{{name: note, type: primary}}, {{name: order, type: foreign}}]\n  {_DIMENSION}",
+        # No other table has a row for each order.
+        "entities: [{name: note, type: primary}]",
+    ),
+)
+def test_entity_without_other_definition(new: str) -> None:  # noqa: D103
+    manifest = _build(_IS_GIFT, _ORDERS, new).semantic_manifest
+    assert SemanticManifestValidator[PydanticSemanticManifest]().validate_semantic_manifest(manifest).all_issues == ()

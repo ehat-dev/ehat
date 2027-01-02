@@ -19,6 +19,13 @@ class SemanticModelHelper:
     """Static helper methods for retrieving items from a semantic model."""
 
     @staticmethod
+    def get_entity_of_dimension(semantic_model: SemanticModel, dimension: Dimension) -> EntityReference:
+        """Return the entity that the dimension has one value for, e.g. the `order` of `is_gift` in the tags."""
+        if dimension.aggregation is not None:
+            return EntityReference(dimension.aggregation.per)
+        return SemanticModelHelper.resolved_primary_entity(semantic_model)
+
+    @staticmethod
     def resolved_primary_entity(semantic_model: SemanticModel) -> EntityReference:
         """Return the primary entity for dimensions in the model.
 

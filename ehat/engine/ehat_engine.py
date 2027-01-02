@@ -786,11 +786,12 @@ class EhatEngine(AbstractEhatEngine):
             semantic_model_lookup = self._semantic_manifest_lookup.semantic_model_lookup
             for dimension_reference in semantic_model_lookup.get_dimension_references():
                 for semantic_model in semantic_model_lookup.get_semantic_models_for_dimension(dimension_reference):
+                    manifest_dimension = SemanticModelHelper.get_dimension_from_semantic_model(
+                        semantic_model=semantic_model, dimension_reference=dimension_reference
+                    )
                     dimension = Dimension.from_pydantic(
-                        pydantic_dimension=SemanticModelHelper.get_dimension_from_semantic_model(
-                            semantic_model=semantic_model, dimension_reference=dimension_reference
-                        ),
-                        entity_links=(SemanticModelHelper.resolved_primary_entity(semantic_model),),
+                        pydantic_dimension=manifest_dimension,
+                        entity_links=(SemanticModelHelper.get_entity_of_dimension(semantic_model, manifest_dimension),),
                         semantic_model_reference=semantic_model.reference,
                     )
                     dimensions.append(dimension)

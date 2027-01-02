@@ -157,35 +157,13 @@ class _Planner:
     def collection_models(self, query_spec: EhatQuerySpec) -> Set[str]:
         """Return the names of the models that are read to find the rows of an `EXISTS` or `EACH`.
 
-        Dimensions are looked up by name in all models, so this can have a model too many if two models have a dimension with
-        the same name.
+        Models for dimensions with an `aggregation` are only included if such a row has them. Otherwise, they're in the plan.
         """
-        filter_lookup = query_spec.filter_spec_resolution_lookup
         matches = (
-            *(resolution.match for resolution in filter_lookup.exists_resolutions),
+            *(resolution.match for resolution in query_spec.filter_spec_resolution_lookup.exists_resolutions),
             *(each.rows for each in query_spec.each_group_bys),
         )
-        dimension_names = {
-            *(spec.element_name for spec in query_spec.dimension_specs),
-            *(
-                resolution.resolved_spec.element_name
-                for resolution in filter_lookup.spec_resolutions
-                if resolution.resolved_spec is not None
-            ),
-            *(field.element_name for match in matches for field in match.fields),
-        }
-        return {
-            reference.semantic_model_name
-            for references in (
-                *(match.model_references for match in matches),
-                *(
-                    self.lookup.exists_dimension_lookup.get_read_models(model.reference, name)
-                    for model in self.manifest.semantic_models
-                    for name in dimension_names
-                ),
-            )
-            for reference in references
-        }
+        return {reference.semantic_model_name for match in matches for reference in match.model_references}
 
 
 _LIVE_ONLY_REASON = "live_only_grouping"
@@ -287,10 +265,11 @@ class EhatCompiler:
         dimension_names: set[str] = set()
         time_dimension_to_grain = {METRIC_TIME_ELEMENT_NAME: TimeGranularity.DAY.value}
         for model in models:
-            links = {link.element_name for link in SemanticModelHelper.entity_links_for_local_elements(model)}
-            links.update(role for link in tuple(links) for role in entity_to_roles.get(link, ()))
+            model_links = {link.element_name for link in SemanticModelHelper.entity_links_for_local_elements(model)}
             for dimension in model.dimensions:
-                for name in (f"{link}__{dimension.name}" for link in links):
+                links = model_links if dimension.aggregation is None else {dimension.aggregation.per}
+                links_and_roles = links.union(*(entity_to_roles.get(link, ()) for link in links))
+                for name in (f"{link}__{dimension.name}" for link in links_and_roles):
                     if dimension.type_params is None:
                         dimension_names.add(name)
                     else:
@@ -629,7 +608,7 @@ class EhatCompiler:
             time_columns.setdefault(SqlTable.from_node_relation(model.node_relation).sql, set()).update(
                 dimension.expr or dimension.name
                 for dimension in model.dimensions
-                if dimension.type is DimensionType.TIME
+                if dimension.type is DimensionType.TIME and dimension.aggregation is None
             )
         fact_relations = {
             SqlTable.from_node_relation(model.node_relation).sql for model in (mapper.fact_models if mapper else ())

@@ -2,14 +2,12 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Collection
 from dataclasses import dataclass
 from typing import List, Optional, Sequence, Tuple
 
 from ehat_semantics.aggregation_properties import AggregationState
 from ehat_semantics.dag.id_prefix import DynamicIdPrefix, StaticIdPrefix
 from ehat_semantics.dag.sequential_id import SequentialIdGenerator
-from ehat_semantics.errors.error_classes import SemanticManifestConfigurationError
 from ehat_semantics.instances import (
     DimensionInstance,
     EntityInstance,
@@ -42,17 +40,18 @@ from ehat_semantics.sql.sql_exprs import (
     SqlIsNullExpression,
     SqlLogicalExpression,
     SqlLogicalOperator,
+    SqlNullExpression,
     SqlStringExpression,
     SqlWindowFunction,
     SqlWindowFunctionExpression,
     SqlWindowOrderByArgument,
 )
+from ehat_semantics.sql.sql_join_type import SqlJoinType
 from ehat_semantics.sql.sql_table import SqlTable
 from ehat_semantics.time.granularity import ExpandedTimeGranularity
 from ehat_semantics.time.time_spine_source import TimeSpineSource
 from ehat_semantics.toolkit.ehat_logging.lazy_formattable import LazyFormat
 
-from ehat.dataset.exists_match_sql import ExistsMatchSqlBuilder
 from ehat.dataset.semantic_model_adapter import SemanticModelDataSet
 from ehat.dataset.sql_dataset import SqlDataSet
 from ehat.sql.sql_plan import (
@@ -60,7 +59,8 @@ from ehat.sql.sql_plan import (
 )
 from ehat.sql.sql_select_node import SqlJoinDescription, SqlSelectStatementNode
 from ehat.sql.sql_table_node import SqlTableNode
-from ehat_semantic_interfaces.aggregated_dimensions import find_foreign_entity, find_row_key
+from ehat_semantic_interfaces.aggregated_dimensions import AggregatedDimension, find_foreign_entity, find_row_key
+from ehat_semantic_interfaces.enum_extension import assert_values_exhausted
 from ehat_semantic_interfaces.protocols.dimension import Dimension, DimensionAggregation, DimensionType
 from ehat_semantic_interfaces.protocols.entity import Entity
 from ehat_semantic_interfaces.protocols.semantic_model import SemanticModel
@@ -128,7 +128,6 @@ class SemanticModelToDataSetConverter:
         self._column_association_resolver = column_association_resolver
         self._manifest_lookup = manifest_lookup
         self._manifest_object_lookup = manifest_lookup.manifest_object_lookup
-        self._exists_dimension_lookup = manifest_lookup.exists_dimension_lookup
 
     def _create_dimension_instance(
         self,
@@ -296,49 +295,68 @@ class SemanticModelToDataSetConverter:
         entity_links: Tuple[EntityReference, ...],
         table_alias: str,
     ) -> DimensionConversionResult:
-        dimension_instances = []
-        time_dimension_instances = []
-        select_columns = []
+        dimension_instances: List[DimensionInstance] = []
+        time_dimension_instances: List[TimeDimensionInstance] = []
+        select_columns: List[SqlSelectColumn] = []
 
         for dimension in dimensions or []:
-            exists_dimension = self._exists_dimension_lookup.get(
-                SemanticModelReference(semantic_model_name), dimension.name
+            conversion_result = self._convert_dimension(
+                semantic_model_name=semantic_model_name,
+                dimension=dimension,
+                entity_links=entity_links,
+                dimension_select_expr=SemanticModelToDataSetConverter._make_element_sql_expr(
+                    table_alias=table_alias,
+                    element_name=dimension.reference.element_name,
+                    element_expr=dimension.expr,
+                ),
             )
-            dimension_select_expr = SemanticModelToDataSetConverter._make_element_sql_expr(
-                table_alias=table_alias,
-                element_name=dimension.reference.element_name,
-                element_expr=exists_dimension.sql_expr if exists_dimension is not None else dimension.expr,
-            )
-            if dimension.type == DimensionType.CATEGORICAL:
-                dimension_instance = self._create_dimension_instance(
-                    semantic_model_name=semantic_model_name,
-                    dimension=dimension,
-                    entity_links=entity_links,
-                )
-                dimension_instances.append(dimension_instance)
-                select_columns.append(
-                    SqlSelectColumn(
-                        expr=dimension_select_expr,
-                        column_alias=dimension_instance.associated_column.column_name,
-                    )
-                )
-            elif dimension.type == DimensionType.TIME:
-                derived_time_dimension_instances, time_select_columns = self._convert_time_dimension(
-                    dimension_select_expr=dimension_select_expr,
-                    dimension=dimension,
-                    semantic_model_name=semantic_model_name,
-                    entity_links=entity_links,
-                )
-                time_dimension_instances += derived_time_dimension_instances
-                select_columns += time_select_columns
-            else:
-                assert False, f"Unhandled dimension type: {dimension.type}"
+            dimension_instances.extend(conversion_result.dimension_instances)
+            time_dimension_instances.extend(conversion_result.time_dimension_instances)
+            select_columns.extend(conversion_result.select_columns)
 
         return DimensionConversionResult(
             dimension_instances=dimension_instances,
             time_dimension_instances=time_dimension_instances,
             select_columns=select_columns,
         )
+
+    def _convert_dimension(
+        self,
+        semantic_model_name: str,
+        dimension: Dimension,
+        entity_links: Tuple[EntityReference, ...],
+        dimension_select_expr: SqlExpressionNode,
+    ) -> DimensionConversionResult:
+        if dimension.type is DimensionType.CATEGORICAL:
+            dimension_instance = self._create_dimension_instance(
+                semantic_model_name=semantic_model_name,
+                dimension=dimension,
+                entity_links=entity_links,
+            )
+            return DimensionConversionResult(
+                dimension_instances=(dimension_instance,),
+                time_dimension_instances=(),
+                select_columns=(
+                    SqlSelectColumn(
+                        expr=dimension_select_expr,
+                        column_alias=dimension_instance.associated_column.column_name,
+                    ),
+                ),
+            )
+        elif dimension.type is DimensionType.TIME:
+            time_dimension_instances, select_columns = self._convert_time_dimension(
+                dimension_select_expr=dimension_select_expr,
+                dimension=dimension,
+                semantic_model_name=semantic_model_name,
+                entity_links=entity_links,
+            )
+            return DimensionConversionResult(
+                dimension_instances=(),
+                time_dimension_instances=time_dimension_instances,
+                select_columns=select_columns,
+            )
+        else:
+            assert_values_exhausted(dimension.type)
 
     def _convert_time_dimension(
         self,
@@ -487,31 +505,91 @@ class SemanticModelToDataSetConverter:
             )
         return entity_instances, select_columns
 
-    def _create_exists_joins(
-        self, semantic_model: SemanticModel, dimensions: Sequence[Dimension], table_alias: str
-    ) -> Tuple[SqlJoinDescription, ...]:
-        """Create a join for each of the `EXISTS` in the dimensions. See `ExistsDimension.sql_expr`."""
-        exists_dimensions = (
-            self._exists_dimension_lookup.get(semantic_model.reference, dimension.name) for dimension in dimensions
+    def join_aggregated_dimension(
+        self,
+        aggregated_dimension: AggregatedDimension,
+        key_expr: SqlExpressionNode,
+        possible_entity_links: Sequence[Tuple[EntityReference, ...]],
+    ) -> Tuple[SqlJoinDescription, Sequence[DimensionConversionResult]]:
+        """Return the join for a dimension that is calculated from many rows, and its columns for each of the entity links.
+
+        e.g. for items and `is_gift` with `{per: order, agg: any}` in `tags`:
+
+            LEFT OUTER JOIN (<the value for each order>) is_gift_src_5
+            ON subq_2.order = is_gift_src_5.ehat__key
+        """
+        dimension = aggregated_dimension.dimension
+        join_alias = _next_source_alias(dimension.name)
+        joined_key_expr = SqlColumnReferenceExpression.from_column_reference(join_alias, _KEY_COLUMN_NAME)
+        value_expr = self._make_value_sql_expr(
+            dimension,
+            value_expr=SqlColumnReferenceExpression.from_column_reference(
+                join_alias, _get_value_column_name(dimension)
+            ),
+            key_expr=key_expr,
+            joined_key_expr=joined_key_expr,
         )
-        matches = dict.fromkeys(
-            match for exists_dimension in exists_dimensions if exists_dimension for match in exists_dimension.matches
-        )
-        entity_reference_to_entity = {entity.reference: entity for entity in semantic_model.entities}
-        sql_builder = ExistsMatchSqlBuilder(
-            self._column_association_resolver, self._manifest_lookup, data_set_converter=self
-        )
-        return tuple(
-            sql_builder.create_optional_join(
-                match,
-                entity_expr=self._make_element_sql_expr(
-                    table_alias=table_alias,
-                    element_name=entity_reference_to_entity[match.row_entity.reference].name,
-                    element_expr=entity_reference_to_entity[match.row_entity.reference].expr,
+        return (
+            SqlJoinDescription(
+                right_source=self.select_value_for_each_entity(aggregated_dimension.semantic_model, dimension),
+                right_source_alias=join_alias,
+                join_type=SqlJoinType.LEFT_OUTER,
+                on_condition=SqlComparisonExpression.create(
+                    left_expr=key_expr, comparison=SqlComparison.EQUALS, right_expr=joined_key_expr
                 ),
-            )
-            for match in matches
+            ),
+            tuple(
+                self._convert_dimension(
+                    semantic_model_name=aggregated_dimension.semantic_model.name,
+                    dimension=dimension,
+                    entity_links=entity_links,
+                    dimension_select_expr=value_expr,
+                )
+                for entity_links in possible_entity_links
+            ),
         )
+
+    @staticmethod
+    def _make_value_sql_expr(
+        dimension: Dimension,
+        value_expr: SqlExpressionNode,
+        key_expr: SqlExpressionNode,
+        joined_key_expr: SqlExpressionNode,
+    ) -> SqlExpressionNode:
+        """Return the value of a dimension that is calculated from many rows, also if the join doesn't find a row.
+
+        Without any rows for the entity, a condition isn't true for any of them, and their number or sum is 0. In a row without
+        an entity, a condition is false as well, and other values are NULL. A sum of only NULL values is NULL, so this has to
+        check the key.
+        """
+        assert dimension.aggregation is not None, "Only for dimensions that are calculated from many rows"
+        match dimension.aggregation.agg:
+            case DimensionAggregationType.ANY:
+                return SqlCaseExpression.create(
+                    {
+                        SqlComparisonExpression.create(
+                            value_expr, SqlComparison.EQUALS, SqlIntegerExpression.create(1)
+                        ): SqlStringExpression.create("TRUE", used_columns=())
+                    },
+                    else_expr=SqlStringExpression.create("FALSE", used_columns=()),
+                )
+            case DimensionAggregationType.COUNT | DimensionAggregationType.COUNT_DISTINCT | DimensionAggregationType.SUM:
+                return SqlCaseExpression.create(
+                    {
+                        SqlIsNullExpression.create(key_expr): SqlNullExpression.create(),
+                        SqlIsNullExpression.create(joined_key_expr): SqlIntegerExpression.create(0),
+                    },
+                    else_expr=value_expr,
+                )
+            case (
+                DimensionAggregationType.MIN
+                | DimensionAggregationType.MAX
+                | DimensionAggregationType.MIN_BY
+                | DimensionAggregationType.MAX_BY
+            ):
+                return value_expr
+            case _:
+                assert_values_exhausted(dimension.aggregation.agg)
 
     def select_value_for_each_entity(
         self, semantic_model: SemanticModel, dimension: Dimension
@@ -660,13 +738,8 @@ class SemanticModelToDataSetConverter:
             ),
         )
 
-    def create_sql_source_data_set(
-        self, model_reference: SemanticModelReference, exists_dimension_names: Optional[Collection[str]] = None
-    ) -> SemanticModelDataSet:
-        """Create an SQL source data set from a semantic model in the model.
-
-        If `exists_dimension_names` is set, other dimensions that are defined with an `EXISTS` are left out.
-        """
+    def create_sql_source_data_set(self, model_reference: SemanticModelReference) -> SemanticModelDataSet:
+        """Create an SQL source data set from a semantic model in the model."""
         # Gather all instances and columns from all semantic models.
         all_simple_metric_input_instances: List[SimpleMetricInputInstance] = []
         all_dimension_instances: List[DimensionInstance] = []
@@ -702,21 +775,12 @@ class SemanticModelToDataSetConverter:
         for entity_link in SemanticModelHelper.entity_links_for_local_elements(semantic_model):
             possible_entity_links.append((entity_link,))
 
-        for dimension in semantic_model.dimensions:
-            # A query would get the value of a single row.
-            if dimension.aggregation is not None:
-                raise SemanticManifestConfigurationError(
-                    f"Dimension `{dimension.name}` in semantic model `{model_name}` has an `aggregation`, which can't be used "
-                    f"in queries yet."
-                )
-
         # Handle dimensions
         dimensions = tuple(
             dimension
             for dimension in semantic_model.dimensions
-            if exists_dimension_names is None
-            or dimension.name in exists_dimension_names
-            or self._exists_dimension_lookup.get(model_reference, dimension.name) is None
+            # Those aren't values of the rows, see `join_aggregated_dimension`.
+            if dimension.aggregation is None
         )
         conversion_results = [
             self._convert_dimensions(
@@ -771,7 +835,6 @@ class SemanticModelToDataSetConverter:
             select_columns=tuple(all_select_columns),
             from_source=from_source,
             from_source_alias=from_source_alias,
-            join_descs=self._create_exists_joins(semantic_model, dimensions, from_source_alias),
         )
 
         return SemanticModelDataSet(

@@ -13,7 +13,6 @@ from collections.abc import Iterator, Mapping, Sequence
 
 import duckdb
 import pytest
-from ehat_semantics.errors.error_classes import SemanticManifestConfigurationError
 from ehat_semantics.model.semantic_manifest_lookup import SemanticManifestLookup
 from ehat_semantics.specs.dunder_column_association_resolver import DunderColumnAssociationResolver
 from ehat_semantics.sql.sql_table import SqlTable
@@ -489,11 +488,3 @@ def test_sql_for_each_engine(renderer: SqlPlanRenderer) -> None:
     sql = " ".join(_render(_load_manifest("shop"), "tags", "is_gift", renderer).split())
     if "MAX(CASE WHEN tag_name = 'gift' THEN 1 ELSE 0 END)" not in sql:
         pytest.fail(f"Expected the condition as a number in {sql}")
-
-
-def test_queries_are_errors() -> None:
-    """A query would use the value of a single row, so it's an error until the values are joined to the entity."""
-    manifest_lookup = SemanticManifestLookup(_load_manifest("shop"))
-    converter = SemanticModelToDataSetConverter(DunderColumnAssociationResolver(), manifest_lookup)
-    with pytest.raises(SemanticManifestConfigurationError, match="`is_gift` in semantic model `tags`"):
-        converter.create_sql_source_data_set(SemanticModelReference("tags"))

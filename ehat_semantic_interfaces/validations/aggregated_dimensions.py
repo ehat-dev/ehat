@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import logging
-from typing import Generic, Iterable, List, Sequence
+from collections import defaultdict
+from typing import Dict, Generic, Iterable, List, Sequence, Set, Tuple
 
 from ehat_semantic_interfaces.aggregated_dimensions import (
+    find_aggregated_dimensions,
     find_foreign_entity,
     find_reason_for_many_versions,
     find_row_key,
@@ -44,18 +46,14 @@ class AggregatedDimensionRule(SemanticManifestValidationRule[SemanticManifestT],
                 )
                 issues.extend(
                     ValidationError(
-                        context=SemanticModelElementContext(
-                            file_context=FileContext.from_metadata(metadata=dimension.metadata),
-                            semantic_model_element=SemanticModelElementReference(
-                                semantic_model_name=semantic_model.name, element_name=dimension.name
-                            ),
-                            element_type=SemanticModelElementType.DIMENSION,
-                        ),
+                        context=AggregatedDimensionRule._create_context(dimension, semantic_model.name),
                         message=f"The `aggregation` of dimension `{dimension.name}` in semantic model `{semantic_model.name}` "
                         f"isn't valid. {problem}",
                     )
                     for problem in problems
                 )
+
+        issues.extend(AggregatedDimensionRule._find_repeated_names(semantic_manifest))
 
         # `SemanticModelDefaultsRule` and `AggregationTimeDimensionRule` check the defaults and the measures.
         for metric in semantic_manifest.metrics:
@@ -78,6 +76,45 @@ class AggregatedDimensionRule(SemanticManifestValidationRule[SemanticManifestT],
                     )
                 )
         return issues
+
+    @staticmethod
+    def _find_repeated_names(semantic_manifest: SemanticManifestT) -> Iterable[ValidationIssue]:
+        """Check that e.g. `order__is_gift` has one definition, as it's used for every table that has the key of an order."""
+        name_to_models: Dict[Tuple[str, str], Set[str]] = defaultdict(set)
+        for semantic_model in semantic_manifest.semantic_models:
+            # A foreign entity isn't in the names of the semantic model's own dimensions, and only those can have a role.
+            entity_names = {entity.name for entity in semantic_model.entities if entity.type is not EntityType.FOREIGN}
+            if semantic_model.primary_entity is not None:
+                entity_names.add(semantic_model.primary_entity)
+            for dimension in semantic_model.dimensions:
+                if dimension.aggregation is None:
+                    for entity_name in entity_names:
+                        name_to_models[(entity_name, dimension.name)].add(semantic_model.name)
+
+        for aggregated_dimension in find_aggregated_dimensions(semantic_manifest.semantic_models):
+            entity_name = aggregated_dimension.entity_name
+            dimension = aggregated_dimension.dimension
+            model_name = aggregated_dimension.semantic_model.name
+            other_model_names = name_to_models[(entity_name, dimension.name)]
+            if other_model_names:
+                others = " and ".join(f"`{other_model_name}`" for other_model_name in sorted(other_model_names))
+                yield ValidationError(
+                    context=AggregatedDimensionRule._create_context(dimension, model_name),
+                    message=f"The name `{entity_name}__{dimension.name}` has more than one definition: in semantic model "
+                    f"`{model_name}` with an `aggregation`, and in {others}. Use a different name for one of them.",
+                )
+            # Also compare the next ones to this one.
+            other_model_names.add(model_name)
+
+    @staticmethod
+    def _create_context(dimension: Dimension, model_name: str) -> SemanticModelElementContext:
+        return SemanticModelElementContext(
+            file_context=FileContext.from_metadata(metadata=dimension.metadata),
+            semantic_model_element=SemanticModelElementReference(
+                semantic_model_name=model_name, element_name=dimension.name
+            ),
+            element_type=SemanticModelElementType.DIMENSION,
+        )
 
     @staticmethod
     def _find_problems_with_settings(dimension: Dimension, aggregation: DimensionAggregation) -> Iterable[str]:

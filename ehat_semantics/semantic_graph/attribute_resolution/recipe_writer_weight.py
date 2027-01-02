@@ -16,6 +16,7 @@ from ehat_semantics.semantic_graph.attribute_resolution.recipe_writer_path impor
     AttributeRecipeWriterPath,
 )
 from ehat_semantics.semantic_graph.nodes.node_labels import (
+    AggregatedRowsLabel,
     GroupByAttributeLabel,
     JoinedModelLabel,
     TimeClusterLabel,
@@ -58,7 +59,10 @@ class AttributeRecipeWriterWeightFunction(
     """
 
     def __init__(  # noqa: D107
-        self, element_filter: Optional[GroupByItemSetFilter] = None, max_path_model_count: Optional[int] = None
+        self,
+        element_filter: Optional[GroupByItemSetFilter] = None,
+        max_path_model_count: Optional[int] = None,
+        always_allow_aggregated_rows: bool = False,
     ) -> None:
         """Initializer.
 
@@ -66,6 +70,8 @@ class AttributeRecipeWriterWeightFunction(
             element_filter: If specified, limits paths to align with the given filter.
             max_path_model_count: To handle some edge cases, this can be specified to limit the number of semantic
             models in the path.
+            always_allow_aggregated_rows: If set, the limit doesn't apply to semantic models that are only used to calculate a
+            dimension from many rows.
         """
         self._element_filter = element_filter
         self._group_by_attribute_label = GroupByAttributeLabel.get_instance()
@@ -73,6 +79,8 @@ class AttributeRecipeWriterWeightFunction(
         self._time_dimension_label = TimeDimensionLabel.get_instance()
         self._time_cluster_label = TimeClusterLabel.get_instance()
         self._max_path_model_count = max_path_model_count
+        self._always_allow_aggregated_rows = always_allow_aggregated_rows
+        self._aggregated_rows_label = AggregatedRowsLabel.get_instance()
 
         self._verbose_debug_logs = False
 
@@ -147,7 +155,11 @@ class AttributeRecipeWriterWeightFunction(
             return None
 
         # Check if this needs to limit joins.
-        if self._max_path_model_count is not None:
+        if (
+            self._max_path_model_count is not None
+            and (next_edge_step.add_model_join or next_node_step.add_model_join)
+            and not (self._always_allow_aggregated_rows and self._aggregated_rows_label in next_node.labels)
+        ):
             current_path_model_count = len(current_recipe.joined_model_ids)
             if next_edge_step.add_model_join:
                 current_path_model_count += 1

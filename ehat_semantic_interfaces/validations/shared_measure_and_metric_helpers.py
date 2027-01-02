@@ -78,7 +78,12 @@ class SharedMeasureAndMetricHelpers:
 
         # Validates that the non_additive_dimension exists as a time dimension in the semantic model
         matching_dimension = next(
-            (dim for dim in semantic_model.dimensions if non_additive_dimension.name == dim.name), None
+            (
+                dim
+                for dim in semantic_model.dimensions
+                if non_additive_dimension.name == dim.name and dim.aggregation is None
+            ),
+            None,
         )
         if matching_dimension is None:
             issues.append(

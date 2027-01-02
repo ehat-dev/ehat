@@ -12,6 +12,7 @@ from ehat_semantic_interfaces.protocols.dimension import (
     Dimension as SemanticManifestDimension,
 )
 from ehat_semantic_interfaces.protocols.dimension import (
+    DimensionAggregation,
     DimensionType,
     DimensionTypeParams,
 )
@@ -101,6 +102,8 @@ class Dimension(SearchableElement):
     config: Optional[SemanticLayerElementConfig] = None
     is_partition: bool = False
     expr: Optional[str] = None
+    # If set, the value is calculated from many rows, and `expr` is the value in each of them.
+    aggregation: Optional[DimensionAggregation] = None
     label: Optional[str] = None
     # Whether a row can be in many of the groups, so that they don't add up to the total. This is for group-bys such as
     # `EACH(order__tags.tag_name)`, which have this text as the name.
@@ -131,6 +134,7 @@ class Dimension(SearchableElement):
             config=pydantic_dimension.config,
             is_partition=pydantic_dimension.is_partition,
             expr=pydantic_dimension.expr,
+            aggregation=pydantic_dimension.aggregation,
             label=pydantic_dimension.label,
             entity_links=entity_links,
             semantic_model_reference=semantic_model_reference,

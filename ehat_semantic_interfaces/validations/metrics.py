@@ -737,7 +737,7 @@ class ConversionMetricRule(SemanticManifestValidationRule[SemanticManifestT], Ge
 
         def _elements_in_model(references: List[str], semantic_model: SemanticModel) -> None:
             linkable_elements = [entity.reference.element_name for entity in semantic_model.entities] + [
-                dimension.name for dimension in semantic_model.dimensions
+                dimension.name for dimension in semantic_model.dimensions if dimension.aggregation is None
             ]
             for reference in references:
                 if reference not in linkable_elements:

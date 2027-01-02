@@ -3,12 +3,38 @@
 from __future__ import annotations
 
 import logging
-from typing import Optional
+from dataclasses import dataclass
+from typing import Optional, Sequence, Tuple
 
-from ehat_semantic_interfaces.protocols import Entity, SemanticModel
+from ehat_semantic_interfaces.protocols import Dimension, Entity, SemanticModel
 from ehat_semantic_interfaces.type_enums import EntityType
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class AggregatedDimension:
+    """A dimension with an `aggregation`, e.g. `is_gift` for each `order`, which is calculated from the tags.
+
+    It belongs to the entity and not to a semantic model, so it can be used in every table that has the key of an order.
+    """
+
+    # The `name` of the entity, e.g. `customer` if the rows are linked to one with the role `buyer`.
+    entity_name: str
+    # Has the rows that the value is calculated from.
+    semantic_model: SemanticModel
+    dimension: Dimension
+
+
+def find_aggregated_dimensions(semantic_models: Sequence[SemanticModel]) -> Tuple[AggregatedDimension, ...]:
+    """Return all dimensions with an `aggregation`. Without a valid `per`, they're left out. See `AggregatedDimensionRule`."""
+    return tuple(
+        AggregatedDimension(entity_name=entity.name, semantic_model=semantic_model, dimension=dimension)
+        for semantic_model in semantic_models
+        for dimension in semantic_model.dimensions
+        if dimension.aggregation is not None
+        and (entity := find_foreign_entity(semantic_model, dimension.aggregation.per)) is not None
+    )
 
 
 def find_foreign_entity(semantic_model: SemanticModel, entity_name: str) -> Optional[Entity]:

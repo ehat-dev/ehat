@@ -48,9 +48,9 @@ class DimensionLookup:
                     )
 
                 self._dimension_reference_to_invariant[dimension_reference] = invariant
-                primary_entity = SemanticModelHelper.resolved_primary_entity(semantic_model)
+                entity_reference = SemanticModelHelper.get_entity_of_dimension(semantic_model, dimension)
                 structured_name = StructuredLinkableSpecName(
-                    entity_link_names=(primary_entity.element_name,), element_name=dimension.name
+                    entity_link_names=(entity_reference.element_name,), element_name=dimension.name
                 )
                 self.dimensions_by_dunder_name[structured_name.dunder_name] = dimension
 
