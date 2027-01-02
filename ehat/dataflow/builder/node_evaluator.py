@@ -350,9 +350,13 @@ class NodeEvaluatorForLinkableInstances:
                 *(join.node_to_join_dimension_spec for join in join_on_partition_dimensions),
                 *(join.node_to_join_time_dimension_spec for join in join_on_partition_time_dimensions),
             )
+            has_partition_further_along = any(spec.entity_links for spec in partition_specs) or (
+                # With more tables, there can also be such a condition inside of the node.
+                len(right_node.joined_model_names) > 2
+                and self._partition_resolver.has_shared_partition(spec_set_in_right_node)
+            )
             needs_all_models = len(validity_window_entity_links) > 0 or (
-                any(spec.entity_links for spec in partition_specs)
-                and not self._can_mix_partitions(right_node, partition_specs)
+                has_partition_further_along and not self._can_mix_partitions(right_node, partition_specs)
             )
 
             # For each unlinked entity in the data set, create a candidate for joining.

@@ -61,21 +61,16 @@ class JoinDescription:
             raise RuntimeError("`join_on_entity` is required unless using CROSS JOIN.")
 
     @property
-    def partition_join_depth(self) -> int:
-        """How many joins further along also have to match for a row of `join_node`, because of a partition.
+    def partition_match_count(self) -> int:
+        """How many semantic models all have to match for a row of `join_node`, because of a partition further along.
 
-        e.g. 1 if `join_node` has customers with their regions, and the region must be in the same partition as the left row.
+        e.g. 2 if `join_node` has customers with their regions, and the region must be in the same partition as the left row.
+        It's 0 if only the first one has to match.
         """
-        return max(
-            (
-                len(spec.entity_links)
-                for spec in (
-                    *(join.node_to_join_dimension_spec for join in self.join_on_partition_dimensions),
-                    *(join.node_to_join_time_dimension_spec for join in self.join_on_partition_time_dimensions),
-                )
-            ),
-            default=0,
-        )
+        has_partition_further_along = any(
+            join.node_to_join_dimension_spec.entity_links for join in self.join_on_partition_dimensions
+        ) or any(join.node_to_join_time_dimension_spec.entity_links for join in self.join_on_partition_time_dimensions)
+        return len(self.join_node.joined_model_names) if has_partition_further_along else 0
 
 
 @dataclass(frozen=True, eq=False)

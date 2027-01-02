@@ -54,6 +54,15 @@ class PartitionJoinResolver:
             time_dimension_specs=partition_time_dimension_specs,
         )
 
+    def has_shared_partition(self, spec_set: InstanceSpecSet) -> bool:
+        """Return whether multiple tables in a joined node have the same partition, as the tables are then joined by it."""
+        partitions = self._get_partitions(spec_set)
+        names_and_links = {
+            (spec.element_name, spec.entity_links)
+            for spec in (*partitions.dimension_specs, *partitions.time_dimension_specs)
+        }
+        return len({name for name, _ in names_and_links}) < len(names_and_links)
+
     @staticmethod
     def _get_simplest_dimension_spec(dimension_specs: Sequence[DimensionSpec]) -> DimensionSpec:
         """Return the time dimension spec with the fewest entity links."""
