@@ -14,7 +14,7 @@ FROM (
   SELECT DISTINCT
     subq_9.metric_time__week
     , subq_9.metric_time__quarter
-    , LAST_VALUE(subq_9.revenue_all_time) OVER (
+    , LAST_VALUE(subq_9.revenue_all_time) RESPECT NULLS OVER (
       PARTITION BY subq_9.metric_time__week, subq_9.metric_time__quarter
       ORDER BY subq_9.metric_time__day
       ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING

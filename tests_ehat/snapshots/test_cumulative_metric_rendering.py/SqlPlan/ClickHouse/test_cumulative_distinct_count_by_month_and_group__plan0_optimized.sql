@@ -69,7 +69,7 @@ WITH day_by_month_is_instant_and_has_no_rows AS (
 SELECT DISTINCT
   metric_time__month
   , booking__is_instant
-  , FIRST_VALUE(every_two_days_bookers) OVER (
+  , FIRST_VALUE(every_two_days_bookers) RESPECT NULLS OVER (
     PARTITION BY booking__is_instant, metric_time__month
     ORDER BY metric_time__day
     ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
