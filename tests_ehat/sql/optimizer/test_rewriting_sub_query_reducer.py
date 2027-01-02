@@ -7,11 +7,13 @@ import duckdb
 import pytest
 from _pytest.fixtures import FixtureRequest
 from ehat_semantics.sql.sql_exprs import (
+    SqlAddTimeExpression,
     SqlAggregateFunctionExpression,
     SqlColumnReference,
     SqlColumnReferenceExpression,
     SqlComparison,
     SqlComparisonExpression,
+    SqlDateTruncExpression,
     SqlExpressionNode,
     SqlFunction,
     SqlGenerateUuidExpression,
@@ -27,6 +29,7 @@ from ehat_semantics.test_helpers.config_helpers import EhatTestConfiguration
 
 from ehat.protocols.sql_client import SqlClient, SqlEngine
 from ehat.sql.optimizer.rewriting_sub_query_reducer import SqlRewritingSubQueryReducer
+from ehat.sql.render.big_query import BigQuerySqlPlanRenderer
 from ehat.sql.render.duckdb_renderer import DuckDbSqlPlanRenderer
 from ehat.sql.sql_plan import (
     SqlPlan,
@@ -34,6 +37,7 @@ from ehat.sql.sql_plan import (
 )
 from ehat.sql.sql_select_node import SqlJoinDescription, SqlOrderByDescription, SqlSelectStatementNode
 from ehat.sql.sql_table_node import SqlTableNode
+from ehat_semantic_interfaces.type_enums import TimeGranularity
 from tests_ehat.sql.compare_sql_plan import assert_default_rendered_sql_equal, assert_rendered_sql_equal
 
 _PAGE = SqlColumnReferenceExpression.from_column_reference("d", "page")
@@ -1421,3 +1425,52 @@ def test_filter_on_the_rows_of_a_window_function(distinct: bool) -> None:
         rows = connection.execute(sql).fetchall()
     if rows != [(15,)]:
         pytest.fail(f"Expected an average of 15, got {rows} from:\n{sql}")
+
+
+_DS = SqlColumnReferenceExpression.create(SqlColumnReference(table_alias="src", column_name="ds"))
+
+
+@pytest.mark.parametrize(
+    "expr",
+    (
+        SqlDateTruncExpression.create(time_granularity=TimeGranularity.DAY, arg=_DS),
+        SqlAddTimeExpression.create(
+            arg=_DS, count_expr=SqlIntegerExpression.create(1), granularity=TimeGranularity.DAY
+        ),
+    ),
+    ids=lambda expr: type(expr).__name__,
+)
+def test_group_by_renamed_column(expr: SqlExpressionNode) -> None:
+    """BigQuery groups by the name of an output column, so a new name in the outer SELECT has to be in the GROUP BY."""
+    grouped_column = SqlSelectColumn(expr=expr, column_alias="metric_time__day")
+    grouped_node = SqlSelectStatementNode.create(
+        description="grouped",
+        select_columns=(
+            grouped_column,
+            SqlSelectColumn(
+                expr=SqlAggregateFunctionExpression.create(SqlFunction.SUM, (SqlIntegerExpression.create(1),)),
+                column_alias="bookings",
+            ),
+        ),
+        from_source=SqlTableNode.create(sql_table=SqlTable(schema_name="demo", table_name="fct_bookings")),
+        from_source_alias="src",
+        group_bys=(grouped_column,),
+    )
+    renamed_node = SqlSelectStatementNode.create(
+        description="renamed",
+        select_columns=tuple(
+            SqlSelectColumn(
+                expr=SqlColumnReferenceExpression.create(
+                    SqlColumnReference(table_alias="subq", column_name=column_name)
+                ),
+                column_alias=column_alias,
+            )
+            for column_name, column_alias in (("metric_time__day", "booked_on"), ("bookings", "bookings"))
+        ),
+        from_source=grouped_node,
+        from_source_alias="subq",
+    )
+    reduced_node = SqlRewritingSubQueryReducer(use_column_alias_in_group_bys=True).optimize(renamed_node)
+    sql = BigQuerySqlPlanRenderer().render_sql_plan(SqlPlan(reduced_node)).sql
+    if not sql.endswith("GROUP BY booked_on") or sql.count("SELECT") != 1:
+        pytest.fail(f"Expected GROUP BY with the new name in:\n{sql}")

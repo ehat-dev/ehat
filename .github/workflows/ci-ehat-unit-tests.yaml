@@ -7,6 +7,9 @@ on:
       - opened
       - reopened
       - synchronize
+  schedule:
+    # Each day, to find problems that come from a new version of a dependency or database.
+    - cron: "17 8 * * *"
 jobs:
 
   ehat-unit-tests-duckdb:
