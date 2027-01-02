@@ -220,6 +220,21 @@ def test_count_of_rows_in_metric(
     assert sorted(ddl_sql_client.query(sql).rows) == [("tenant_central", 2, 2), ("tenant_south", 4, 4)]
 
 
+def test_measure_without_expr(
+    ddl_sql_client: SqlClient, sf_civic_engine: EhatEngine, sf_civic_manifest: PydanticSemanticManifest
+) -> None:
+    """It's for the column with the name of the measure, and not of the dimension."""
+    manifest = _copy_with_dimension(
+        sf_civic_manifest,
+        "fire_ems_calls",
+        {"name": "slowest_response", "type": "categorical", "measure": "response_time_seconds", "entity": "tenant"},
+        {"name": "response_time_seconds", "agg": "max"},
+    )
+    sql = EhatCompiler(manifest, SqlEngine.DUCKDB).compile((), ("tenant", "tenant__slowest_response")).sql
+    rows = {tenant: value for tenant, value in ddl_sql_client.query(sql).rows}
+    assert rows == {"tenant_south": 1000, "tenant_central": 240, "tenant_nw": None}
+
+
 _MEDIAN_MINUTES = {
     "name": "median_response_minutes",
     "type": "categorical",
