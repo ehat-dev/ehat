@@ -243,6 +243,43 @@ def test_same_name_for_another_entity(
     _check_rows(other_engine, rows, (), ("returned_item", *names))
 
 
+_ORDER_ENTITY = "    - {name: order, type: primary, expr: order_id}\n"
+_ORDER_AND_INVOICE = f"{_ORDER_ENTITY}    - {{name: invoice, type: unique, expr: order_id}}\n"
+
+
+@pytest.mark.parametrize("dimension_count", (1, 100))
+def test_rows_of_two_entities(
+    engine_factory: _EngineFactory,
+    reference_database: duckdb.DuckDBPyConnection,  # noqa: F811
+    dimension_count: int,
+) -> None:
+    """The invoices to list are the ones with `invoice` as the primary entity, also if the orders have a `unique` one.
+
+    If several tables can be used for a join, the one with the fewest dimensions comes first. So this has both cases.
+    """
+    dimensions = ", ".join(f"{{name: note_{i}, type: categorical, expr: note}}" for i in range(dimension_count))
+    _, invoice_tags_yaml, _, returned_items_yaml = _TWO_SUMMARIES.split(_SEPARATOR)
+    other_engine = engine_factory.create(
+        _YAML.replace(_ORDER_ENTITY, _ORDER_AND_INVOICE),
+        # Only the orders 1 and 4 have an invoice here.
+        _ORDER_NOTES.replace("$name", "invoices")
+        .replace("order, type: $type", "invoice, type: primary")
+        .replace("{name: note, type: categorical}", dimensions),
+        invoice_tags_yaml,
+        returned_items_yaml,
+    )
+    sql = f"""
+        SELECT item_id, COALESCE(items.order_id, notes.order_id), number_of_tags, summary
+        FROM items FULL JOIN orders ON items.order_id = orders.order_id
+        FULL JOIN order_notes notes ON items.order_id = notes.order_id
+        LEFT JOIN order_values v ON v.order_id = COALESCE(items.order_id, orders.order_id)
+        LEFT JOIN {_INVOICE_SUMMARIES} i ON i.order_id = COALESCE(items.order_id, notes.order_id)
+    """
+    names = ("returned_item", "invoice", "order__number_of_tags", "invoice__summary")
+    rows = list(set(reference_database.execute(sql).fetchall()))
+    _check_rows(other_engine, rows, (), names)
+
+
 def test_same_name_in_rows(
     engine_factory: _EngineFactory, reference_database: duckdb.DuckDBPyConnection  # noqa: F811
 ) -> None:
@@ -250,10 +287,9 @@ def test_same_name_in_rows(
     (invoice_tags_yaml,) = (
         document for document in _TWO_SUMMARIES.split(_SEPARATOR) if "name: invoice_tags\n" in document
     )
-    order_entity = "    - {name: order, type: primary, expr: order_id}\n"
     status = "    - {name: status, type: categorical}\n"
     other_engine = engine_factory.create(
-        _YAML.replace(order_entity, f"{order_entity}    - {{name: invoice, type: unique, expr: order_id}}\n").replace(
+        _YAML.replace(_ORDER_ENTITY, _ORDER_AND_INVOICE).replace(
             status,
             f"{status}    - {{name: summary, type: categorical, expr: status, aggregation: {{per: order, agg: max}}}}\n",
         ),
