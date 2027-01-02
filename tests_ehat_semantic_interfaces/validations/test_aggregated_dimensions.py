@@ -159,7 +159,9 @@ def test_loaded_fields(is_transformed: bool) -> None:
         ),
     ):
         (tags, *_) = _build(
-            f"{{name: some_measure, {measure}}}", _IS_GIFT, is_transformed=is_transformed
+            f"{{name: some_measure, {measure}}}",
+            "{name: is_gift, type: categorical, measure: Some_Measure, entity: Order}",
+            is_transformed=is_transformed,
         ).semantic_manifest.semantic_models
         (loaded_measure,) = tags.measures
         assert (loaded_measure.agg, loaded_measure.expr, loaded_measure.where, loaded_measure.agg_params) == (
@@ -169,7 +171,9 @@ def test_loaded_fields(is_transformed: bool) -> None:
             agg_params,
         )
         (_, loaded_dimension) = tags.dimensions
-        assert (loaded_dimension.measure, loaded_dimension.entity) == ("some_measure", "order")
+        assert (loaded_dimension.measure, loaded_dimension.entity) == (
+            ("some_measure", "order") if is_transformed else ("Some_Measure", "Order")
+        )
 
 
 _TAG_METRIC = """
@@ -242,14 +246,25 @@ def test_metric_with_same_measure(
 @pytest.mark.parametrize("is_transformed", (False, True))
 def test_metric_needs_date(is_transformed: bool) -> None:
     """A measure needs a date if a metric uses it. `create_metric` adds one when the manifest is loaded."""
-    for create_metric, metric_yaml in (("false", _TAG_METRIC), ("false", _TO_DATE_METRIC), ("true", "")):
+    for create_metric, metric_yaml in (
+        ("false", _TAG_METRIC),
+        ("false", _TO_DATE_METRIC),
+        ("false", _CONVERSION_METRIC.replace("base_measure: some_measure", "base_measure: other_measure")),
+        ("true", ""),
+    ):
         if create_metric == "true" and not is_transformed:
             continue
-        yaml_measure = f"{{name: some_measure, agg: count, create_metric: {create_metric}}}"
+        yaml_measures = (
+            f"{{name: some_measure, agg: count, create_metric: {create_metric}}}\n"
+            "    - {name: other_measure, agg: count}"
+        )
         manifest = _build(
-            yaml_measure, _IS_GIFT, _LAST_LINE, f"{_LAST_LINE}{metric_yaml}", is_transformed
+            yaml_measures, _IS_GIFT, _LAST_LINE, f"{_LAST_LINE}{metric_yaml}", is_transformed
         ).semantic_manifest
         manifest.semantic_models[0].defaults = None
+        # In the conversion metric, only the other measure has a date.
+        for measure in manifest.semantic_models[0].measures:
+            measure.agg_time_dimension = "tagged_at" if measure.name == "other_measure" else None
         result = SemanticManifestValidator[PydanticSemanticManifest]().validate_semantic_manifest(manifest)
         assert any("measure 'some_measure' needs an aggregation time dimension" in x.message for x in result.errors)
 
@@ -540,6 +555,8 @@ def test_date_of_metric(old: str, new: str) -> None:
             "{name: some_value, type: categorical, aggregation: {per: order, agg: any}}",
             "'aggregation' was unexpected",
         ),
+        (_GIFT_TAGS, _IS_GIFT.replace("some_measure", "[some_measure]"), "is not of type 'string'"),
+        (_GIFT_TAGS, _IS_GIFT.replace("order", "[order]"), "is not of type 'string'"),
     ),
 )
 def test_schema(measure: str, dimension: str, message: str) -> None:  # noqa: D103
