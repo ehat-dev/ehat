@@ -170,9 +170,16 @@ line-length = 120
 # Only used by `scripts/ci_tests/check_sf_civic_coverage.py`.
 [tool.coverage.run]
 source = ["ehat", "ehat_semantics", "ehat_semantic_interfaces"]
-omit = ["*/test_helpers/*", "ehat_semantic_interfaces/test_utils.py"]
+omit = [
+    "*/test_helpers/*",
+    "ehat_semantic_interfaces/test_utils.py",
+    # Which lines run depends on how long something takes.
+    "ehat_semantics/toolkit/performance_helpers.py",
+]
 
 [tool.coverage.report]
+# Some directories have no `__init__.py`.
+include_namespace_packages = true
 exclude_also = [
     # For code that a query can't run, with the reason after it.
     "# sf-civic: ",

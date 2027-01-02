@@ -5,13 +5,14 @@ import datetime
 import enum
 import logging
 from pathlib import Path
-from typing import Any, Optional, Tuple
+from typing import Any, Optional, Sequence, Tuple
 
 import yaml
 
 from ehat.engine.ehat_engine import EhatQueryRequest
 from ehat.sql.optimizer.optimization_levels import SqlOptimizationLevel
 from ehat_semantic_interfaces.implementations.base import FrozenBaseModel
+from ehat_semantic_interfaces.implementations.saved_query import PydanticSavedQueryQueryParams
 from ehat_semantic_interfaces.implementations.semantic_manifest import PydanticSemanticManifest
 
 logger = logging.getLogger(__name__)
@@ -102,10 +103,14 @@ class ExpectedResult(FrozenBaseModel):
 
     def has_order(self, manifest: PydanticSemanticManifest) -> bool:
         """Whether the query or its saved query says how to order the rows, so that another order is wrong."""
-        return bool(self.order_by) or any(
-            saved_query.name == self.saved_query and saved_query.query_params.order_by
-            for saved_query in manifest.saved_queries
-        )
+        return bool(self.order_by) or any(params.order_by for params in self._saved_query_params(manifest))
+
+    def has_limit(self, manifest: PydanticSemanticManifest) -> bool:
+        """Whether the query or its saved query has a limit."""
+        return self.limit is not None or any(params.limit is not None for params in self._saved_query_params(manifest))
+
+    def _saved_query_params(self, manifest: PydanticSemanticManifest) -> Sequence[PydanticSavedQueryQueryParams]:
+        return tuple(item.query_params for item in manifest.saved_queries if item.name == self.saved_query)
 
 
 def _start_of_day(day: datetime.date) -> datetime.datetime:

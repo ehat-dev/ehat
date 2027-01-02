@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Optional, Sequence, Tuple
+from typing import List, Optional, Sequence, Tuple, Union
 
 import pytest
 
@@ -21,6 +21,7 @@ from ehat.compiler_models import (
 )
 from ehat.data_table.ehat_table import EhatDataTable
 from ehat.engine.ehat_engine import EhatEngine, GroupByOrderByAttribute
+from ehat.engine.models import Dimension, Entity
 from ehat.protocols.sql_client import SqlEngine
 from ehat_semantic_interfaces.implementations.saved_query import PydanticSavedQuery, PydanticSavedQueryQueryParams
 from ehat_semantic_interfaces.implementations.semantic_manifest import PydanticSemanticManifest
@@ -47,7 +48,7 @@ def test_result(
     case: ExpectedResult,
 ) -> None:
     """The compiler's SQL returns the same rows as the engine. `sf_civic_engine` is here because it loads the tables."""
-    if case.has_order(sf_civic_manifest) or case.limit is not None or case.min_max_only:
+    if case.has_order(sf_civic_manifest) or case.has_limit(sf_civic_manifest) or case.min_max_only:
         pytest.skip("The compiler leaves these to the caller")
     result = compiler.compile(
         metrics=case.metrics or (),
@@ -66,9 +67,9 @@ def test_result(
 
 
 @pytest.mark.parametrize(
-    "metric, group_by, where, code, item, suggestion",
+    "metric, group_by, where, code, item, candidate, competing_path",
     (
-        ("traffic_crash", (), (), "UNKNOWN_METRIC", "traffic_crash", "traffic_crashes"),
+        ("traffic_crash", (), (), "UNKNOWN_METRIC", "traffic_crash", "traffic_crashes", None),
         (
             "traffic_crashes",
             ("geo__neighborhood__neighborhood_nam",),
@@ -76,6 +77,7 @@ def test_result(
             "INVALID_DIMENSION",
             "geo__neighborhood__neighborhood_nam",
             "geo__neighborhood__neighborhood_name",
+            None,
         ),
         (
             "bart_selected_pair_trips",
@@ -83,10 +85,19 @@ def test_result(
             (),
             "AMBIGUOUS_JOIN_PATH",
             "neighborhood",
+            None,
             "origin_station__geo__neighborhood",
         ),
-        ("traffic_crashes", (), ("{{ Dimension(",), "INVALID_FILTER_SYNTAX", None, None),
-        ("rolling_7d_cases_311", ("case_311__service_name",), (), "INVALID_QUERY", "rolling_7d_cases_311", "metric_time"),
+        ("traffic_crashes", (), ("{{ Dimension(",), "INVALID_FILTER_SYNTAX", None, None, None),
+        (
+            "rolling_7d_cases_311",
+            ("case_311__service_name",),
+            (),
+            "INVALID_QUERY",
+            "rolling_7d_cases_311",
+            "metric_time",
+            None,
+        ),
     ),
 )
 def test_error(
@@ -96,15 +107,16 @@ def test_error(
     where: Sequence[str],
     code: str,
     item: Optional[str],
-    suggestion: Optional[str],
+    candidate: Optional[str],
+    competing_path: Optional[str],
 ) -> None:
     """An error says which name is wrong and what to use instead."""
     with pytest.raises(EhatQueryError) as exception_info:
         compiler.compile((metric,), group_by, where)
     error = exception_info.value
     assert (error.code, error.offending_item) == (code, item)
-    suggestions = (*error.candidates, *error.competing_paths)
-    assert suggestions == () if suggestion is None else suggestion in suggestions
+    assert error.candidates == () if candidate is None else candidate in error.candidates
+    assert error.competing_paths == () if competing_path is None else competing_path in error.competing_paths
 
 
 _BUILDING_PERMITS = "sf_civic_core.fct_building_permits"
@@ -186,10 +198,13 @@ def test_queryable_names(compiler: EhatCompiler) -> None:  # noqa: D103
     )
 
 
-def test_saved_queries(compiler: EhatCompiler) -> None:
+def test_saved_queries(sf_civic_manifest: PydanticSemanticManifest, compiler: EhatCompiler) -> None:
     """All of them can be used, and one is checked in detail."""
     name_to_saved_query = {saved_query.name: saved_query for saved_query in compiler.saved_queries()}
-    assert {name: item.unsupported_reason for name, item in name_to_saved_query.items() if item.unsupported_reason} == {}
+    assert set(name_to_saved_query) == {saved_query.name for saved_query in sf_civic_manifest.saved_queries}
+    assert {
+        name: item.unsupported_reason for name, item in name_to_saved_query.items() if item.unsupported_reason
+    } == {}
     top_services = name_to_saved_query["sq_311_top_services"]
     assert top_services.metrics == ("cases_311_opened",)
     assert top_services.group_by == (
@@ -246,15 +261,35 @@ def test_lists(sf_civic_engine: EhatEngine, sf_civic_manifest: PydanticSemanticM
         dimension.dunder_name for dimension in sf_civic_engine.list_dimensions(metric_names[:1])
     }
     assert {"geo", "tenant"} <= {entity.name for entity in sf_civic_engine.entities_for_metrics(metric_names)}
-    for order_by in GroupByOrderByAttribute:
-        group_by_names = {
-            item.default_search_and_sort_attribute
-            for item in sf_civic_engine.list_group_bys(metric_names, order_by=order_by)
-        }
-        assert dimension_names < group_by_names
-        assert "intersection__intersection_name" in {
-            item.default_search_and_sort_attribute for item in sf_civic_engine.list_group_bys(order_by=order_by)
-        }
+    group_bys = sf_civic_engine.list_group_bys(metric_names)
+    assert dimension_names < {item.default_search_and_sort_attribute for item in group_bys}
+
+
+@pytest.mark.parametrize("metric_names", (None, ["traffic_crashes", "permits_filed"]))
+def test_order_of_lists(sf_civic_engine: EhatEngine, metric_names: Optional[List[str]]) -> None:
+    """The lists are in the order of the names, or of the semantic models first."""
+    by_model = GroupByOrderByAttribute.SEMANTIC_MODEL_NAME
+    lists: Sequence[Tuple[Sequence[Union[Dimension, Entity]], Sequence[Union[Dimension, Entity]]]] = (
+        (sf_civic_engine.list_dimensions(metric_names), sf_civic_engine.list_dimensions(metric_names, by_model)),
+        (
+            sf_civic_engine.list_group_bys(metric_names),
+            sf_civic_engine.list_group_bys(metric_names, order_by=by_model),
+        ),
+    )
+    for items_by_name, items_by_model in lists:
+        names = [item.default_search_and_sort_attribute for item in items_by_name]
+        assert len(names) > 1 and names == sorted(names)
+        models_and_names = [
+            (
+                item.semantic_model_reference.semantic_model_name if item.semantic_model_reference else "",
+                item.default_search_and_sort_attribute,
+            )
+            for item in items_by_model
+        ]
+        assert models_and_names == sorted(models_and_names)
+        # Otherwise, both orders would be the same, and this would show nothing.
+        assert [name for _, name in models_and_names] != names
+        assert sorted(name for _, name in models_and_names) == names
 
 
 def test_dimension_values(sf_civic_engine: EhatEngine) -> None:

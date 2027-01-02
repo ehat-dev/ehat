@@ -52,6 +52,8 @@ def _order_by_item(name: str, metric_names: list[str]) -> str:
 def _as_saved_query(case: dict[str, Any], saved_queries: dict[str, Any]) -> dict[str, Any]:
     """The case as a saved query, which is the only kind of query the converter reads."""
     if "saved_query" in case:
+        if {"where", "time_range", "order_by", "limit"} & case.keys():
+            raise ValueError(f"{case['name']}: changes to a saved query aren't passed on to MetricFlow v2 yet.")
         return {**copy.deepcopy(saved_queries[case["saved_query"]]), "name": case["name"]}
     filters = list(case.get("where", ()))
     if "time_range" in case:
@@ -111,7 +113,9 @@ def compile_cases() -> dict[str, dict[str, str]]:
     for case in cases:
         name = case["name"]
         if name not in conversion.queries:
-            results[name] = {"not_compiled": reasons.get(f"saved query '{name}'", "A saved query can't express this case.")}
+            results[name] = {
+                "not_compiled": reasons.get(f"saved query '{name}'", "A saved query can't express this case.")
+            }
             continue
         try:
             compiled = compiler.compile(conversion.queries[name], input_dialect=DIALECT, output_dialect=DIALECT)

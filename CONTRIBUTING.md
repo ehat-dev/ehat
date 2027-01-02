@@ -53,7 +53,7 @@ needs a test here that fails without the change. Show that in the pull request.
   `# sf-civic: <reason>`. To check it yourself:
 
   ```bash
-  git worktree add ../before origin/main
+  git worktree add ../before $(git merge-base origin/main HEAD)
   hatch run dev-env:python scripts/ci_tests/check_sf_civic_coverage.py ../before
   ```
 
