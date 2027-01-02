@@ -20,10 +20,10 @@ dbi_inspection_lines:
   - name: number_of_site_visits
     type: categorical
     aggregation: { per: permit, agg: count, where: is_site_visit = 1 }
-  - name: first_known_result
+  - name: first_passed_inspection
     type: categorical
-    expr: result
-    aggregation: { per: permit, agg: min_by, order_by: appointment_date, where: result IS NOT NULL }
+    expr: inspection_id
+    aggregation: { per: permit, agg: min_by, order_by: appointment_date, where: is_passed = 1 }
 
 parking_meters:
   - name: number_of_parking_meters

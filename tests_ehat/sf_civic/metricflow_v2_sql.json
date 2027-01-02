@@ -14,8 +14,11 @@
   "conversion_rate_by_month": {
     "not_compiled": "its metric 'permit_30d_conversion_rate' isn't converted"
   },
+  "count_for_rows_without_a_permit": {
+    "not_compiled": "its `permit__number_of_site_visits` isn't a dimension"
+  },
   "count_of_some_rows": {
-    "not_compiled": "its `permit__first_known_result` isn't a dimension"
+    "not_compiled": "its `permit__first_passed_inspection` isn't a dimension"
   },
   "date_from_many_rows": {
     "not_compiled": "its `permit__first_inspection_date` isn't a dimension"

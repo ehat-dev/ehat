@@ -56,14 +56,28 @@
     about: "As in value_from_many_rows."
 
 - name: count_of_some_rows
-  about: "Only site visits count. permit_2 has one line that isn't a visit, so it has 0, like the two permits without inspections."
+  about: "permit_0 passed its second site visit. permit_2 has one line that isn't a visit, so it has 0, like the two permits without inspections."
   metrics: [permits_filed]
-  group_by: [permit__first_known_result, permit__number_of_site_visits]
-  columns: [permit__first_known_result, permit__number_of_site_visits, permits_filed]
+  group_by: [permit__first_passed_inspection, permit__number_of_site_visits]
+  columns: [permit__first_passed_inspection, permit__number_of_site_visits, permits_filed]
   rows:
-    - ["FAILED", 2, 1]
-    - ["PASSED", 1, 1]
+    - ["inspection_1", 2, 1]
+    - ["inspection_2", 1, 1]
     - [null, 0, 3]
+  metricflow_v2:
+    cause: converter
+    about: "As in value_from_many_rows."
+
+- name: count_for_rows_without_a_permit
+  about: "permit_9 has one site visit, although it isn't in the permits. The complaint has no permit, so its number is empty and not 0."
+  metrics: [dbi_inspection_lines_total]
+  group_by: [permit__number_of_site_visits]
+  columns: [permit__number_of_site_visits, dbi_inspection_lines_total]
+  rows:
+    - [0, 1]
+    - [1, 2]
+    - [2, 2]
+    - [null, 1]
   metricflow_v2:
     cause: converter
     about: "As in value_from_many_rows."

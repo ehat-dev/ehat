@@ -86,26 +86,21 @@ def test_names(sf_civic_engine: EhatEngine, sf_civic_manifest: PydanticSemanticM
         assert sf_civic_engine.group_by_exists(StructuredLinkableSpecName.from_name(name, ())) is is_expected
 
 
-def test_changed_inspections(sf_civic_manifest: PydanticSemanticManifest) -> None:
-    """An inspection can change the group of a permit that was filed at any time, so everything is calculated again."""
+@pytest.mark.parametrize("has_dimension", (False, True))
+def test_changed_inspections(sf_civic_manifest: PydanticSemanticManifest, has_dimension: bool) -> None:
+    """A failed inspection also moves the permit's inspections in other months to another group."""
     manifest = sf_civic_manifest.copy(deep=True)
+    group_by = ["TimeDimension('metric_time', 'month')", *([f"Dimension('{_NAME}')"] if has_dimension else [])]
     manifest.saved_queries.append(
         PydanticSavedQuery(
             name="by_month",
-            query_params=PydanticSavedQueryQueryParams(
-                metrics=["permits_filed"],
-                group_by=["TimeDimension('metric_time', 'month')", f"Dimension('{_NAME}')"],
-            ),
+            query_params=PydanticSavedQueryQueryParams(metrics=["dbi_inspection_lines_total"], group_by=group_by),
         )
     )
     schema_name = manifest.semantic_models[0].node_relation.schema_name
-    compiler = EhatCompiler(manifest, SqlEngine.DUCKDB)
-    for table_name, time_column, is_everything in (
-        ("fct_building_inspections", "appointment_date", True),
-        ("fct_building_permits", "filed_date", False),
-    ):
-        changed_dates = ChangedDates(f"{schema_name}.{table_name}", time_column, ("2026-01-30",))
-        assert compiler.map_affected_buckets("by_month", (changed_dates,)).full_rebuild_required is is_everything
+    changed_dates = ChangedDates(f"{schema_name}.fct_building_inspections", "appointment_date", ("2026-01-30",))
+    result = EhatCompiler(manifest, SqlEngine.DUCKDB).map_affected_buckets("by_month", (changed_dates,))
+    assert result.full_rebuild_required is has_dimension
 
 
 @pytest.mark.parametrize(
