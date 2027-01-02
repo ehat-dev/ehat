@@ -818,7 +818,8 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
 
         # Build SQL join description, instance set, and select columns for each join target.
         output_instance_set = from_data_set_output_instance_set
-        select_columns: Tuple[SqlSelectColumn, ...] = ()
+        # The columns of joined tables, by whether the table has a validity window, and by how many others have to match.
+        joined_columns: List[Tuple[Tuple[bool, int], SqlSelectColumn]] = []
         sql_join_descs: List[SqlJoinDescription] = []
         # After a FULL OUTER JOIN, a row can be missing on the left side, and then the joined table has its ID. Maps the
         # column of an ID to all columns that can have it, e.g. `notes.order` to `notes.order` and `orders.order`.
@@ -953,7 +954,12 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                                 ),
                             )
                         new_instances += (new_instance,)
-                        select_columns += (select_column,)
+                        joined_columns.append(
+                            (
+                                (join_description.validity_window is not None, join_description.partition_match_count),
+                                select_column,
+                            )
+                        )
                 right_instance_set_after_join = group_instances_by_type(new_instances)
             else:
                 right_instance_set_after_join = right_data_set.instance_set
@@ -965,6 +971,12 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
                 for instance in output_instance_set.as_tuple + right_instance_set_after_join.as_tuple
             }
             output_instance_set = group_instances_by_type(tuple(spec_to_instance.values()))
+
+        # If a table is joined with one that has another partition, neither of them has a value. So for a name that is in
+        # several joins, like the partition column of the first table, prefer a join that depends on fewer tables.
+        select_columns: Tuple[SqlSelectColumn, ...] = tuple(
+            column for _, column in sorted(joined_columns, key=lambda item: item[0])
+        )
 
         # In queries without metrics, the left side can have no row too. e.g. for a customer without an order.
         if any(join_target.join_type is SqlJoinType.FULL_OUTER for join_target in node.join_targets):
