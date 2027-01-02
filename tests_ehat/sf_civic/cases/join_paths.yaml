@@ -1,0 +1,52 @@
+# Short names that could mean several join paths. `examples/sf_civic/default_paths.yml` has the decisions.
+
+- name: default_join_path
+  about: "The short name means the neighborhood of the place, and not the one of the intersection."
+  metrics: [traffic_crashes]
+  group_by: [neighborhood__neighborhood_name]
+  columns: [neighborhood__neighborhood_name, traffic_crashes]
+  rows:
+    - ["Castro", 1]
+    - ["Mission", 2]
+    - [null, 2]
+  metricflow_v2:
+    cause: v2_refuses
+    about: "v2 has no default join paths, so a query needs the full name."
+
+- name: default_join_path_filter
+  about: "No crash has a place in Marina, but two have an intersection there."
+  metrics: [traffic_crashes]
+  group_by: [intersection__neighborhood__neighborhood_name]
+  where:
+    - "{{ Dimension('neighborhood__neighborhood_name') }} = 'Mission'"
+  columns: [intersection__neighborhood__neighborhood_name, traffic_crashes]
+  rows:
+    - ["Marina", 1]
+    - ["Mission", 1]
+  metricflow_v2:
+    cause: v2_refuses
+    about: "As in default_join_path."
+
+- name: default_join_path_of_each_metric
+  about: "The neighborhood where trips out of the city start, and where trips into the city end."
+  metrics: [bart_selected_pair_sf_to_outside_trips, bart_selected_pair_outside_to_sf_trips]
+  group_by: [neighborhood]
+  columns: [neighborhood, bart_selected_pair_sf_to_outside_trips, bart_selected_pair_outside_to_sf_trips]
+  rows:
+    - ["castro", 5, 3]
+    - ["mission", 10, null]
+    - [null, null, null]
+  metricflow_v2:
+    cause: converter
+    about: "The converter leaves out a saved query that groups by the short name."
+
+- name: default_join_path_of_each_metric_filter
+  metrics: [bart_selected_pair_sf_to_outside_trips, bart_selected_pair_outside_to_sf_trips]
+  where:
+    - "{{ Entity('neighborhood') }} = 'castro'"
+  columns: [bart_selected_pair_sf_to_outside_trips, bart_selected_pair_outside_to_sf_trips]
+  rows:
+    - [5, 3]
+  metricflow_v2:
+    cause: v2_refuses
+    about: "As in default_join_path."

@@ -1,81 +1,32 @@
 from __future__ import annotations
 
-import datetime
 import logging
-from typing import Any, Optional, Tuple
 
 import pytest
-import yaml
 from ehat_semantics.errors.error_classes import InvalidQueryException, UnsupportedEngineFeatureError
 
 from ehat.data_table.ehat_table import EhatDataTable
 from ehat.engine.ehat_engine import EhatEngine, EhatQueryRequest
 from ehat.protocols.sql_client import SqlClient
-from ehat.sql.optimizer.optimization_levels import SqlOptimizationLevel
-from ehat_semantic_interfaces.implementations.base import FrozenBaseModel
 from ehat_semantic_interfaces.implementations.semantic_manifest import PydanticSemanticManifest
-from tests_ehat.sf_civic.conftest import SF_CIVIC_DIRECTORY, refused_metrics
+from tests_ehat.sf_civic.conftest import refused_metrics
+from tests_ehat.sf_civic.expected_results import ExpectedResult, load_expected_results
 from tests_ehat.sql.compare_data_table import check_data_tables_are_equal
 
 logger = logging.getLogger(__name__)
 
 
-class ExpectedResult(FrozenBaseModel):
-    """One case in `expected_results.yaml`."""
-
-    # Pydantic feature to throw errors on extra fields.
-    class Config:  # noqa: D106
-        extra = "forbid"
-
-    name: str
-    # What the case shows, if the name doesn't say it.
-    about: Optional[str] = None
-    # Either a saved query or metrics and group-by items.
-    saved_query: Optional[str] = None
-    metrics: Optional[Tuple[str, ...]] = None
-    group_by: Optional[Tuple[str, ...]] = None
-    where: Optional[Tuple[str, ...]] = None
-    # The first and last day to include.
-    time_range: Optional[Tuple[datetime.date, datetime.date]] = None
-    # Ask for only the smallest and largest value of the group-by item.
-    min_max_only: bool = False
-    rows_are_ordered: bool = False
-    columns: Tuple[str, ...]
-    # `Any` keeps the values as YAML reads them. With a union, pydantic can change them, e.g. 15.5 to 15.
-    rows: Tuple[Tuple[Any, ...], ...]  # type: ignore[misc]
-
-
-def _start_of_day(day: Optional[datetime.date]) -> Optional[datetime.datetime]:
-    return None if day is None else datetime.datetime.combine(day, datetime.time.min)
-
-
-def load_expected_results() -> Tuple[ExpectedResult, ...]:
-    """Read `expected_results.yaml`."""
-    with open(SF_CIVIC_DIRECTORY / "expected_results.yaml") as fp:
-        return tuple(ExpectedResult(**case) for case in yaml.safe_load(fp))
-
-
-@pytest.mark.parametrize("sql_optimization_level", (SqlOptimizationLevel.O0, SqlOptimizationLevel.default_level()))
+@pytest.mark.parametrize("is_optimized", (False, True))
 @pytest.mark.parametrize("case", load_expected_results(), ids=lambda case: case.name)
 def test_result(
     sql_client: SqlClient,
     sf_civic_manifest: PydanticSemanticManifest,
     sf_civic_engine: EhatEngine,
     case: ExpectedResult,
-    sql_optimization_level: SqlOptimizationLevel,
+    is_optimized: bool,
 ) -> None:
     """Ehat returns the right rows, whether or not the SQL is optimized, or refuses what the SQL engine can't do."""
-    start, end = case.time_range or (None, None)
-    request = EhatQueryRequest.create(
-        saved_query_name=case.saved_query,
-        metric_names=case.metrics,
-        group_by_names=case.group_by,
-        where_constraints=case.where,
-        time_constraint_start=_start_of_day(start),
-        time_constraint_end=_start_of_day(end),
-        min_max_only=case.min_max_only,
-        sql_optimization_level=sql_optimization_level,
-    )
+    request = case.create_request(is_optimized)
     if refused_metrics(sf_civic_manifest, sql_client.sql_engine_type) & frozenset(case.metrics or ()):
         with pytest.raises(UnsupportedEngineFeatureError):
             sf_civic_engine.query(request)
@@ -86,7 +37,7 @@ def test_result(
     check_data_tables_are_equal(
         expected_table=EhatDataTable.create_from_rows(column_names=case.columns, rows=case.rows),
         actual_table=actual,
-        ignore_order=not case.rows_are_ordered,
+        ignore_order=not case.has_order(sf_civic_manifest),
     )
 
 

@@ -10,6 +10,10 @@ on:
   schedule:
     # Each day, to find problems that come from a new version of a dependency or database.
     - cron: "17 8 * * *"
+  push:
+    # Two pull requests that each pass can fail together.
+    branches:
+      - main
 jobs:
 
   ehat-unit-tests-duckdb:
@@ -18,10 +22,19 @@ jobs:
     steps:
       - name: Check-out the repo
         uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # actions/checkout@v4
+        with:
+          # GitHub tests a merge commit, and the one before it is `main` without the pull request.
+          fetch-depth: 2
 
       - uses: ./.github/actions/run-ehat-tests
         with:
           make-target: "test-include-slow"
+
+      - name: Check that the SF Civic tests run the changed lines
+        if: github.event_name == 'pull_request'
+        run: |
+          git worktree add ../before HEAD^1
+          hatch run dev-env:python scripts/ci_tests/check_sf_civic_coverage.py ../before
 
   ehat-unit-tests-postgres:
     name: ehat Tests (PostgreSQL)

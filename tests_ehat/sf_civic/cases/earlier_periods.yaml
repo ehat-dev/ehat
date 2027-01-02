@@ -1,0 +1,64 @@
+# Metrics that look back to another date.
+
+- name: previous_month
+  about: "Revenue moves to the month after it."
+  metrics: [parking_revenue_usd, parking_revenue_prev_month, parking_revenue_mom_change]
+  group_by: [metric_time__month]
+  columns: [metric_time__month, parking_revenue_usd, parking_revenue_prev_month, parking_revenue_mom_change]
+  rows:
+    - [2026-01-01, 15.5, null, null]
+    - [2026-02-01, 5.5, 15.5, -10]
+    - [2026-03-01, null, 5.5, null]
+
+- name: previous_month_by_day
+  about: "February 28 is the last day that can look back to January 28, so the January 30 and 31 payments have no day to land on in February."
+  metrics: [parking_revenue_prev_month]
+  group_by: [metric_time__day]
+  columns: [metric_time__day, parking_revenue_prev_month]
+  rows:
+    - [2026-03-01, 4.25]
+    - [2026-03-02, 1.25]
+  metricflow_v2:
+    cause: design
+    about: "v2 moves each payment one month later, and January 30 and 31 both become February 28. Its days add up to the month's total. ehat looks back one month from each day, and no day in February looks back to January 30 or 31."
+    rows:
+      - [2026-02-28, 15.5]
+      - [2026-03-01, 4.25]
+      - [2026-03-02, 1.25]
+
+- name: start_of_month
+  about: "Each day next to the first day of its month."
+  metrics: [parking_revenue_month_start]
+  group_by: [metric_time__day]
+  time_range: [2026-02-01, 2026-02-03]
+  columns: [metric_time__day, parking_revenue_month_start]
+  rows:
+    - [2026-02-01, 4.25]
+    - [2026-02-02, 4.25]
+    - [2026-02-03, 4.25]
+  metricflow_v2:
+    cause: v2_refuses
+    about: "v2 wants every dimension in the metric's window in the query's grouping."
+
+- name: previous_fiscal_quarter
+  about: "A shift by a custom calendar period. The December permit moves to the January quarter."
+  metrics: [permits_filed, permits_filed_prev_fiscal_quarter]
+  group_by: [metric_time__sf_fiscal_quarter]
+  columns: [metric_time__sf_fiscal_quarter, permits_filed, permits_filed_prev_fiscal_quarter]
+  rows:
+    - [2025-10-01, 1, null]
+    - [2026-01-01, 4, 1]
+  metricflow_v2:
+    cause: converter
+    about: "Custom calendar periods aren't converted."
+
+- name: previous_fiscal_quarter_by_day
+  about: "December 20 is day 81 of its quarter, and so is March 22."
+  metrics: [permits_filed_prev_fiscal_quarter]
+  group_by: [metric_time__day]
+  columns: [metric_time__day, permits_filed_prev_fiscal_quarter]
+  rows:
+    - [2026-03-22, 1]
+  metricflow_v2:
+    cause: converter
+    about: "Shifts by a custom calendar period aren't converted."

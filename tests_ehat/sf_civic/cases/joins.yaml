@@ -1,0 +1,66 @@
+# Dimensions of other tables, several joins away or as of a date.
+
+- name: multi_hop_join
+  about: "Crash to place to neighborhood. A crash without a known place keeps its row."
+  metrics: [traffic_crashes]
+  group_by: [geo__neighborhood__neighborhood_name]
+  columns: [geo__neighborhood__neighborhood_name, traffic_crashes]
+  rows:
+    - ["Castro", 1]
+    - ["Mission", 2]
+    - [null, 2]
+
+- name: diamond_join
+  about: "The same neighborhood table, reached by place and by intersection in one query."
+  metrics: [traffic_crashes]
+  group_by: [geo__neighborhood__neighborhood_name, intersection__neighborhood__neighborhood_name]
+  columns: [geo__neighborhood__neighborhood_name, intersection__neighborhood__neighborhood_name, traffic_crashes]
+  rows:
+    - ["Castro", "Marina", 1]
+    - ["Mission", "Marina", 1]
+    - ["Mission", "Mission", 1]
+    - [null, "Mission", 1]
+    - [null, null, 1]
+
+- name: diamond_join_filter
+  about: "Group by one side of the diamond and filter on the other."
+  metrics: [traffic_crashes]
+  group_by: [geo__neighborhood__neighborhood_name]
+  where:
+    - "{{ Dimension('neighborhood__neighborhood_name', entity_path=['intersection']) }} = 'Marina'"
+  columns: [geo__neighborhood__neighborhood_name, traffic_crashes]
+  rows:
+    - ["Castro", 1]
+    - ["Mission", 1]
+
+- name: unique_entity_join
+  about: "Join on a unique key that is not the table's primary key. An unknown meter keeps its row."
+  metrics: [parking_txns_via_unique_meter]
+  group_by: [parking_meter_post_unique__meter_vendor]
+  columns: [parking_meter_post_unique__meter_vendor, parking_txns_via_unique_meter]
+  rows:
+    - ["IPS", 1]
+    - ["MacKay", 2]
+    - [null, 1]
+  metricflow_v2:
+    cause: converter
+    about: "The converter doesn't find dimensions through a `unique` entity."
+
+- name: history_table_join
+  about: "The risk tier on the day of the event. The change day belongs to the new tier."
+  metrics: [edge_event_count, edge_amount_usd_total]
+  group_by: [conformance_biz__risk_tier]
+  columns: [conformance_biz__risk_tier, edge_event_count, edge_amount_usd_total]
+  rows:
+    - ["high", 1, 20]
+    - ["low", 1, 10]
+    - [null, 1, 5]
+
+- name: filter_on_history_table
+  about: "The tier on the day of the event decides, not today's tier."
+  metrics: [edge_event_count]
+  where:
+    - "{{ Dimension('conformance_biz__risk_tier') }} = 'high'"
+  columns: [edge_event_count]
+  rows:
+    - [1]
