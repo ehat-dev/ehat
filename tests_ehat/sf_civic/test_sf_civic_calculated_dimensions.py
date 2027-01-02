@@ -118,6 +118,17 @@ def test_changed_inspections(sf_civic_manifest: PydanticSemanticManifest, has_di
             "`count` counts",
         ),
         ("dbi_inspection_lines", {"aggregation": {"per": "permit", "agg": "any"}}, "`any` needs an `expr`"),
+        ("fire_ems_calls", {"aggregation": {"per": "geo", "agg": "percentile"}}, "`percentile` needs a `percentile`"),
+        (
+            "fire_ems_calls",
+            {"aggregation": {"per": "geo", "agg": "percentile", "percentile": 90}},
+            "The `percentile` is 90.0, but it has to be more than 0 and less than 1",
+        ),
+        (
+            "fire_ems_calls",
+            {"aggregation": {"per": "geo", "agg": "median", "percentile": 0.9}},
+            "`median` can't have a `percentile`",
+        ),
         (
             "dbi_inspection_lines",
             {

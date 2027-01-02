@@ -22,6 +22,7 @@ from ehat.data_table.column_types import InputCellValue
 from ehat.data_table.ehat_table import EhatDataTable
 from ehat.dataset.convert_semantic_model import SemanticModelToDataSetConverter
 from ehat.protocols.sql_client import SqlEngine
+from ehat.protocols.sql_engine_features import SqlEngineFeatures
 from ehat.sql.render.big_query import BigQuerySqlPlanRenderer
 from ehat.sql.render.clickhouse import ClickHouseSqlPlanRenderer
 from ehat.sql.render.databricks import DatabricksSqlPlanRenderer
@@ -164,6 +165,12 @@ semantic_model:
     - {name: weight, type: categorical, aggregation: {per: order, agg: sum}}
     - {name: lowest_weight, type: categorical, expr: weight, aggregation: {per: order, agg: min}}
     - {name: highest_weight, type: categorical, expr: weight * 2, aggregation: {per: order, agg: max}}
+    - {name: average_weight, type: categorical, expr: weight, aggregation: {per: order, agg: average}}
+    - {name: median_weight, type: categorical, expr: weight, aggregation: {per: order, agg: median}}
+    - name: p90_weight
+      type: categorical
+      expr: weight
+      aggregation: {per: order, agg: percentile, percentile: 0.9, where: tag_id > 0 OR tag_id < 0}
 ---
 semantic_model:
   name: shipments
@@ -380,13 +387,17 @@ def _load_manifest(schema: str) -> PydanticSemanticManifest:
 
 
 def _render(
-    manifest: PydanticSemanticManifest, semantic_model_name: str, dimension_name: str, renderer: SqlPlanRenderer
+    manifest: PydanticSemanticManifest,
+    semantic_model_name: str,
+    dimension_name: str,
+    renderer: SqlPlanRenderer,
+    engine_features: SqlEngineFeatures = SqlEngineFeatures(),
 ) -> str:
     manifest_lookup = SemanticManifestLookup(manifest)
     semantic_model = manifest_lookup.semantic_model_lookup.get_by_reference(SemanticModelReference(semantic_model_name))
     assert semantic_model is not None
     (dimension,) = (dimension for dimension in semantic_model.dimensions if dimension.name == dimension_name)
-    converter = SemanticModelToDataSetConverter(DunderColumnAssociationResolver(), manifest_lookup)
+    converter = SemanticModelToDataSetConverter(DunderColumnAssociationResolver(), manifest_lookup, engine_features)
     node = converter.select_value_for_each_entity(semantic_model, dimension)
     return renderer.render_sql_plan(SqlPlan(render_node=node)).sql
 
@@ -488,3 +499,74 @@ def test_sql_for_each_engine(renderer: SqlPlanRenderer) -> None:
     sql = " ".join(_render(_load_manifest("shop"), "tags", "is_gift", renderer).split())
     if "MAX(CASE WHEN tag_name = 'gift' THEN 1 ELSE 0 END)" not in sql:
         pytest.fail(f"Expected the condition as a number in {sql}")
+
+
+@pytest.mark.parametrize(
+    "engine, renderer, average, percentile",
+    (
+        (
+            SqlEngine.BIGQUERY,
+            BigQuerySqlPlanRenderer(),
+            "AVG({})",
+            "PERCENTILE_CONT(CAST({} AS FLOAT64), {}) OVER (PARTITION BY order_id)",
+        ),
+        (
+            SqlEngine.CLICKHOUSE,
+            ClickHouseSqlPlanRenderer(),
+            "AVG({})",
+            "quantileExactInclusive({1})(toFloat64(CAST({0} AS Nullable(Float64))))",
+        ),
+        (
+            SqlEngine.DATABRICKS,
+            DatabricksSqlPlanRenderer(),
+            "AVG({})",
+            "PERCENTILE_CONT({1}) WITHIN GROUP (ORDER BY CAST({0} AS DOUBLE))",
+        ),
+        (
+            SqlEngine.DUCKDB,
+            DuckDbSqlPlanRenderer(),
+            "AVG({})",
+            "PERCENTILE_CONT({1}) WITHIN GROUP (ORDER BY CAST({0} AS DOUBLE))",
+        ),
+        (
+            SqlEngine.POSTGRES,
+            PostgresSQLSqlPlanRenderer(),
+            "AVG({})",
+            "PERCENTILE_CONT({1}) WITHIN GROUP (ORDER BY CAST({0} AS DOUBLE PRECISION))",
+        ),
+        # Otherwise the average of the whole numbers 1 and 2 is 1.
+        (
+            SqlEngine.REDSHIFT,
+            RedshiftSqlPlanRenderer(),
+            "AVG(CAST({} AS DOUBLE PRECISION))",
+            "PERCENTILE_CONT({1}) WITHIN GROUP (ORDER BY CAST({0} AS DOUBLE PRECISION))",
+        ),
+        (
+            SqlEngine.SNOWFLAKE,
+            SnowflakeSqlPlanRenderer(),
+            "AVG({})",
+            "PERCENTILE_CONT({1}) WITHIN GROUP (ORDER BY CAST({0} AS DOUBLE))",
+        ),
+    ),
+    ids=[engine.name for engine in sorted(SqlEngine, key=lambda engine: engine.name)],
+)
+@pytest.mark.duckdb_only
+def test_average_and_percentile_for_each_engine(
+    engine: SqlEngine, renderer: SqlPlanRenderer, average: str, percentile: str
+) -> None:
+    """These keep decimals, and a percentile is exact."""
+    manifest = _load_manifest("shop")
+    for name, value_sql in (
+        ("average_weight", average.format("weight")),
+        ("median_weight", percentile.format("weight", 0.5)),
+        ("p90_weight", percentile.format("weight", 0.9)),
+    ):
+        sql = " ".join(
+            re.sub(r"tags_src_\d+\.", "", _render(manifest, "tags", name, renderer, engine.features)).split()
+        )
+        if f"{value_sql} AS ehat__value_{name}" not in sql.replace("( ", "(").replace(" )", ")"):
+            pytest.fail(f"Expected {value_sql} in {sql}")
+        # A window function returns a value for each row, so the same ones have to be dropped.
+        is_window = " OVER " in value_sql
+        if ("SELECT DISTINCT" in sql, "GROUP BY" in sql) != (is_window, not is_window):
+            pytest.fail(f"Expected one row for each order from {sql}")

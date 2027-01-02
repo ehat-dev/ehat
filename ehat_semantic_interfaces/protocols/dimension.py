@@ -84,6 +84,12 @@ class DimensionAggregation(Protocol):
         """If set, only the rows that meet this condition are used."""
         pass
 
+    @property
+    @abstractmethod
+    def percentile(self) -> Optional[float]:
+        """Only for `percentile`, and between 0 and 1, e.g. 0.9."""
+        pass
+
 
 class Dimension(Protocol):
     """Describes a dimension."""

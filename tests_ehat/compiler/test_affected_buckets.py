@@ -67,6 +67,8 @@ semantic_model:
       type: categorical
       expr: channel
       aggregation: {{per: buyer, agg: max_by, order_by: ordered_at}}
+    - {{name: average_amount, type: categorical, expr: amount, aggregation: {{per: buyer, agg: average}}}}
+    - {{name: median_amount, type: categorical, expr: amount, aggregation: {{per: buyer, agg: median}}}}
 ---
 semantic_model:
   name: tags
@@ -171,6 +173,18 @@ saved_query:
   query_params:
     metrics: [revenue]
     group_by: ["TimeDimension('metric_time', 'day')", "Dimension('buyer__last_channel')"]
+---
+saved_query:
+  name: average_amount
+  query_params:
+    metrics: [revenue]
+    group_by: ["TimeDimension('metric_time', 'day')", "Dimension('buyer__average_amount')"]
+---
+saved_query:
+  name: median_amount
+  query_params:
+    metrics: [revenue]
+    group_by: ["TimeDimension('metric_time', 'day')", "Dimension('buyer__median_amount')"]
 ---
 saved_query:
   name: each_later_order
@@ -305,6 +319,8 @@ _FIRST_ORDER = (
         # The dimensions are calculated from the same table as the metric.
         ("store_order_dimension", *_ADDED_ORDER, False),
         ("last_channel", *_ADDED_ORDER, False),
+        ("average_amount", *_ADDED_ORDER, False),
+        ("median_amount", *_ADDED_ORDER, False),
         ("first_order_day", *_EARLIER_ORDER, False),
         ("signups_by_first_order_month", *_FIRST_ORDER, False),
         # Without any of these, only the day of the new row changes.

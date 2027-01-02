@@ -28,6 +28,7 @@ from ehat_semantics.sql.reserved_words import RESERVED_WORDS_AND_USER
 from ehat_semantics.sql.sql_exprs import (
     SqlAggregateFunctionExpression,
     SqlCaseExpression,
+    SqlCastToDoubleExpression,
     SqlColumnReference,
     SqlColumnReferenceExpression,
     SqlComparison,
@@ -41,6 +42,9 @@ from ehat_semantics.sql.sql_exprs import (
     SqlLogicalExpression,
     SqlLogicalOperator,
     SqlNullExpression,
+    SqlPercentileExpression,
+    SqlPercentileExpressionArgument,
+    SqlPercentileFunctionType,
     SqlStringExpression,
     SqlWindowFunction,
     SqlWindowFunctionExpression,
@@ -54,6 +58,7 @@ from ehat_semantics.toolkit.ehat_logging.lazy_formattable import LazyFormat
 
 from ehat.dataset.semantic_model_adapter import SemanticModelDataSet
 from ehat.dataset.sql_dataset import SqlDataSet
+from ehat.protocols.sql_engine_features import SqlEngineFeatures
 from ehat.sql.sql_plan import (
     SqlSelectColumn,
 )
@@ -86,6 +91,7 @@ _AGGREGATION_TO_SQL_FUNCTION = {
     DimensionAggregationType.COUNT: SqlFunction.COUNT,
     DimensionAggregationType.COUNT_DISTINCT: SqlFunction.COUNT_DISTINCT,
     DimensionAggregationType.SUM: SqlFunction.SUM,
+    DimensionAggregationType.AVERAGE: SqlFunction.AVERAGE,
     DimensionAggregationType.MIN: SqlFunction.MIN,
     DimensionAggregationType.MAX: SqlFunction.MAX,
 }
@@ -124,9 +130,11 @@ class SemanticModelToDataSetConverter:
         self,
         column_association_resolver: ColumnAssociationResolver,
         manifest_lookup: SemanticManifestLookup,
+        engine_features: SqlEngineFeatures = SqlEngineFeatures(),
     ) -> None:
         self._column_association_resolver = column_association_resolver
         self._manifest_lookup = manifest_lookup
+        self._engine_features = engine_features
         self._manifest_object_lookup = manifest_lookup.manifest_object_lookup
 
     def _create_dimension_instance(
@@ -579,7 +587,10 @@ class SemanticModelToDataSetConverter:
                     else_expr=value_expr,
                 )
             case (
-                DimensionAggregationType.MIN
+                DimensionAggregationType.AVERAGE
+                | DimensionAggregationType.MEDIAN
+                | DimensionAggregationType.PERCENTILE
+                | DimensionAggregationType.MIN
                 | DimensionAggregationType.MAX
                 | DimensionAggregationType.MIN_BY
                 | DimensionAggregationType.MAX_BY
@@ -610,6 +621,8 @@ class SemanticModelToDataSetConverter:
         assert entity is not None, "Checked in the validation"
         if aggregation.agg.uses_one_row:
             return self._select_first_rows(semantic_model, entity, dimension, aggregation)
+        if aggregation.agg in (DimensionAggregationType.MEDIAN, DimensionAggregationType.PERCENTILE):
+            return self._select_percentiles(semantic_model, entity, dimension, aggregation)
         return self._select_aggregated_rows(semantic_model, entity, dimension, aggregation)
 
     def _select_aggregated_rows(
@@ -644,6 +657,64 @@ class SemanticModelToDataSetConverter:
             ),
             group_bys=(key_column,),
         )
+
+    def _select_percentiles(
+        self, semantic_model: SemanticModel, entity: Entity, dimension: Dimension, aggregation: DimensionAggregation
+    ) -> SqlSelectStatementNode:
+        """Similar to `_select_aggregated_rows`, with the exact percentile.
+
+        BigQuery only has that as a window function, which returns the same value in every row of an entity:
+
+            SELECT DISTINCT
+              calls_src.station_id AS ehat__key
+              , PERCENTILE_CONT(CAST(calls_src.seconds AS FLOAT64), 0.9) OVER (PARTITION BY calls_src.station_id)
+                AS ehat__value_p90_seconds
+            FROM calls calls_src
+            WHERE calls_src.station_id IS NOT NULL
+        """
+        alias = _next_source_alias(semantic_model.name)
+        key_expr = self._make_element_sql_expr(alias, entity.name, entity.expr)
+        key_column = SqlSelectColumn(key_expr, _KEY_COLUMN_NAME)
+        # In DuckDB, the median of the whole numbers 1 and 2 is 1 for a DECIMAL column.
+        row_expr = SqlCastToDoubleExpression.create(self._make_element_sql_expr(alias, dimension.name, dimension.expr))
+        percentile = 0.5 if aggregation.agg is DimensionAggregationType.MEDIAN else aggregation.percentile
+        assert percentile is not None, "Checked in the validation"
+
+        has_group_by = self._engine_features.has_percentile_for_group_by
+        percentile_expr: SqlExpressionNode
+        if has_group_by:
+            percentile_expr = SqlPercentileExpression.create(
+                row_expr, SqlPercentileExpressionArgument(percentile, SqlPercentileFunctionType.CONTINUOUS)
+            )
+        else:
+            percentile_expr = SqlWindowFunctionExpression.create(
+                sql_function=SqlWindowFunction.PERCENTILE_CONT,
+                sql_function_args=(row_expr, SqlStringExpression.create(str(percentile), used_columns=())),
+                partition_by_args=(key_expr,),
+            )
+        return SqlSelectStatementNode.create(
+            description=f"Calculate '{dimension.name}' From the Rows of '{semantic_model.name}'",
+            select_columns=(key_column, SqlSelectColumn(percentile_expr, _get_value_column_name(dimension))),
+            from_source=SqlTableNode.create(SqlTable.from_string(semantic_model.node_relation.relation_name)),
+            from_source_alias=alias,
+            where=self._make_rows_filter(entity, key_expr, aggregation),
+            group_bys=(key_column,) if has_group_by else (),
+            distinct=not has_group_by,
+        )
+
+    @staticmethod
+    def _make_rows_filter(
+        entity: Entity, key_expr: SqlExpressionNode, aggregation: DimensionAggregation
+    ) -> SqlExpressionNode:
+        """Leave out rows without an entity. They aren't used, and sorting all of them as one group can be too much."""
+        where: SqlExpressionNode = SqlStringExpression.create(
+            f"{entity.expr or entity.name} IS NOT NULL", text_around_columns=("", " IS NOT NULL"), columns=(key_expr,)
+        )
+        if aggregation.where is not None:
+            where = SqlLogicalExpression.create(
+                SqlLogicalOperator.AND, (where, SqlStringExpression.create(aggregation.where, is_row_level=True))
+            )
+        return where
 
     def _select_first_rows(
         self, semantic_model: SemanticModel, entity: Entity, dimension: Dimension, aggregation: DimensionAggregation
@@ -697,14 +768,6 @@ class SemanticModelToDataSetConverter:
                 ),
             ),
         )
-        # Rows without an entity aren't used, and sorting all of them as one group can be too much for a warehouse.
-        where: SqlExpressionNode = SqlStringExpression.create(
-            f"{entity.expr or entity.name} IS NOT NULL", text_around_columns=("", " IS NOT NULL"), columns=(key_expr,)
-        )
-        if aggregation.where is not None:
-            where = SqlLogicalExpression.create(
-                SqlLogicalOperator.AND, (where, SqlStringExpression.create(aggregation.where, is_row_level=True))
-            )
         numbered_node = SqlSelectStatementNode.create(
             description=f"Number the Rows of '{semantic_model.name}'",
             select_columns=(
@@ -717,7 +780,7 @@ class SemanticModelToDataSetConverter:
             ),
             from_source=SqlTableNode.create(SqlTable.from_string(semantic_model.node_relation.relation_name)),
             from_source_alias=alias,
-            where=where,
+            where=self._make_rows_filter(entity, key_expr, aggregation),
         )
         numbered_alias = SequentialIdGenerator.create_next_id(StaticIdPrefix.SUB_QUERY).str_value
         return SqlSelectStatementNode.create(

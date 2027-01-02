@@ -11,6 +11,10 @@ class DimensionAggregationType(ExtendedEnum):
     COUNT = "count"
     COUNT_DISTINCT = "count_distinct"
     SUM = "sum"
+    AVERAGE = "average"
+    MEDIAN = "median"
+    # The exact percentile, interpolated between two rows.
+    PERCENTILE = "percentile"
     MIN = "min"
     MAX = "max"
     # The `expr` in the row with the lowest or highest `order_by`.

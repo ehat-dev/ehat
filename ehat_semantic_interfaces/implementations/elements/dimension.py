@@ -52,6 +52,7 @@ class PydanticDimensionAggregation(HashableBaseModel):
     agg: DimensionAggregationType
     order_by: Optional[str] = None
     where: Optional[str] = None
+    percentile: Optional[float] = None
 
 
 class PydanticDimension(HashableBaseModel, ModelWithMetadataParsing):

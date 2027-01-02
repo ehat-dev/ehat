@@ -1734,7 +1734,9 @@ class DataflowNodeToSqlSubqueryVisitor(DataflowPlanNodeVisitor[SqlDataSet]):
         )
 
     def _create_data_set_converter(self) -> SemanticModelToDataSetConverter:
-        return SemanticModelToDataSetConverter(self._column_association_resolver, self._semantic_manifest_lookup)
+        return SemanticModelToDataSetConverter(
+            self._column_association_resolver, self._semantic_manifest_lookup, self._engine_features
+        )
 
     def _apply_exists_filters(
         self, select_node: SqlSelectStatementNode, filter_specs: Sequence[WhereFilterSpec]

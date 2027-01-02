@@ -77,6 +77,11 @@ def _counts_distinct(node: SqlSelectStatementNode) -> bool:
     )
 
 
+def _percentile_values(node: SqlSelectStatementNode) -> Sequence[SqlExpressionNode]:
+    """Return what the percentiles are calculated from, e.g. `amount` for the median of `amount`."""
+    return tuple(x.order_by_arg for column in node.select_columns for x in (column.expr.as_percentile_expression,) if x)
+
+
 def _have_same_groups(left: SqlSelectStatementNode, right: SqlSelectStatementNode) -> bool:
     """Whether both aggregate the same rows in the same way, so that they only differ in the columns that they return."""
     for node in (left, right):
@@ -206,6 +211,9 @@ class _SharedStepVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
             if len(columns) > len(other_select.select_columns) and (
                 _counts_distinct(other_select) != _counts_distinct(node)
             ):
+                continue
+            # In Redshift, all percentiles in a SELECT have to be for the same values.
+            if any(not _match(x, y) for x in _percentile_values(other_select) for y in _percentile_values(node)):
                 continue
             self._cte_alias_to_select[other_cte_alias] = dataclasses.replace(
                 other_select.with_select_columns(columns),

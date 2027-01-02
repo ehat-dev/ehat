@@ -88,6 +88,9 @@ def _find_problems(manifest: PydanticSemanticManifest) -> Sequence[str]:
         "{name: names, type: categorical, expr: tag_name, aggregation: {per: order, agg: count_distinct}}",
         # The `expr` is the name by default.
         "{name: weight, type: categorical, aggregation: {per: order, agg: sum}}",
+        "{name: average_weight, type: categorical, expr: weight, aggregation: {per: order, agg: average}}",
+        "{name: median_weight, type: categorical, expr: weight, aggregation: {per: order, agg: median}}",
+        "{name: p90, type: categorical, expr: weight, aggregation: {per: order, agg: percentile, percentile: 0.9}}",
         f"{{name: first_tagged_at, {_TIME}, expr: tagged_at, aggregation: {{per: order, agg: min}}}}",
         f"{{name: last_tagged_at, {_TIME}, expr: tagged_at, aggregation: {{per: order, agg: MAX}}}}",
         "{name: first_tag, type: categorical, expr: tag_name, aggregation: {per: order, agg: min_by, order_by: tagged_at}}",
@@ -115,6 +118,14 @@ def test_loaded_fields() -> None:  # noqa: D103
     assert loaded_dimension.expr == "tag_name"
     assert loaded_dimension.aggregation == PydanticDimensionAggregation(
         per="order", agg=DimensionAggregationType.MAX_BY, order_by="tagged_at", where="weight > 1"
+    )
+
+    dimension = (
+        "{name: p90, type: categorical, expr: weight, aggregation: {per: order, agg: percentile, percentile: 0.9}}"
+    )
+    (_, loaded_dimension) = _build(dimension).semantic_manifest.semantic_models[0].dimensions
+    assert loaded_dimension.aggregation == PydanticDimensionAggregation(
+        per="order", agg=DimensionAggregationType.PERCENTILE, percentile=0.9
     )
 
 
@@ -145,7 +156,42 @@ _START = "The `aggregation` of dimension `some_value` in semantic model `tags` i
                 f"{_TIME}, {expr}aggregation: {{per: order, agg: {agg}}}",
                 f"`{agg}` isn't a time. Use `type: categorical`, or one of `min`, `max`, `min_by` and `max_by`.",
             )
-            for agg, expr in (("any", "expr: true, "), ("count", ""), ("count_distinct", ""), ("sum", ""))
+            for agg, expr in (
+                ("any", "expr: true, "),
+                ("count", ""),
+                ("count_distinct", ""),
+                ("sum", ""),
+                ("average", ""),
+                ("median", ""),
+            )
+        ),
+        (
+            f"{_TIME}, aggregation: {{per: order, agg: percentile, percentile: 0.5}}",
+            "`percentile` isn't a time. Use `type: categorical`, or one of `min`, `max`, `min_by` and `max_by`.",
+        ),
+        (
+            "type: categorical, expr: weight, aggregation: {per: order, agg: percentile}",
+            "`percentile` needs a `percentile`, such as `percentile: 0.9`.",
+        ),
+        *(
+            (
+                f"type: categorical, expr: weight, aggregation: {{per: order, agg: percentile, percentile: {percentile}}}",
+                f"The `percentile` is {float(percentile)}, but it has to be more than 0 and less than 1, such as 0.9. Use "
+                "`min` or `max` for the lowest or highest value.",
+            )
+            for percentile in ("0", "1", "-0.1", "90")
+        ),
+        *(
+            (
+                f"type: categorical, {settings}, percentile: 0.5}}",
+                f"`{agg}` can't have a `percentile`. That's only for `agg: percentile`.",
+            )
+            for agg, settings in (
+                ("median", "expr: weight, aggregation: {per: order, agg: median"),
+                ("average", "expr: weight, aggregation: {per: order, agg: average"),
+                ("count", "aggregation: {per: order, agg: count"),
+                ("max_by", "expr: weight, aggregation: {per: order, agg: max_by, order_by: tagged_at"),
+            )
         ),
         (
             "type: categorical, expr: tag_name, aggregation: {per: tag, agg: min}",
@@ -239,7 +285,8 @@ def test_date_of_metric(old: str, new: str) -> None:
     (
         ("{agg: any}", "'per' is a required property"),
         ("{per: order}", "'agg' is a required property"),
-        ("{per: order, agg: average}", "'average' is not one of"),
+        ("{per: order, agg: mode}", "'mode' is not one of"),
+        ("{per: order, agg: percentile, percentile: half}", "'half' is not of type 'number'"),
         ("{per: order, agg: any, filter: a}", "'filter' was unexpected"),
     ),
 )

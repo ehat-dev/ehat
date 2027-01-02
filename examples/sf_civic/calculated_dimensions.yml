@@ -29,3 +29,17 @@ parking_meters:
   - name: number_of_parking_meters
     type: categorical
     aggregation: { per: neighborhood, agg: count }
+
+fire_ems_calls:
+  - name: average_response_minutes
+    type: categorical
+    expr: response_time_seconds / 60.0
+    aggregation: { per: geo, agg: average }
+  - name: median_response_seconds
+    type: categorical
+    expr: response_time_seconds
+    aggregation: { per: tenant, agg: median }
+  - name: p90_response_seconds
+    type: categorical
+    expr: response_time_seconds
+    aggregation: { per: tenant, agg: percentile, percentile: 0.9 }

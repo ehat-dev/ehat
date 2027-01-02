@@ -54,7 +54,19 @@ time_granularity_values += [x.lower() for x in time_granularity_values]
 dimension_type_values = ["CATEGORICAL", "TIME"]
 dimension_type_values += [x.lower() for x in dimension_type_values]
 
-dimension_aggregation_type_values = ["ANY", "COUNT", "COUNT_DISTINCT", "SUM", "MIN", "MAX", "MIN_BY", "MAX_BY"]
+dimension_aggregation_type_values = [
+    "ANY",
+    "COUNT",
+    "COUNT_DISTINCT",
+    "SUM",
+    "AVERAGE",
+    "MEDIAN",
+    "PERCENTILE",
+    "MIN",
+    "MAX",
+    "MIN_BY",
+    "MAX_BY",
+]
 dimension_aggregation_type_values += [x.lower() for x in dimension_aggregation_type_values]
 
 # DataType is a plain Enum (not ExtendedEnum), so parsing is case-sensitive; only its canonical
@@ -346,6 +358,7 @@ dimension_aggregation_schema = {
         "agg": {"enum": dimension_aggregation_type_values},
         "order_by": {"type": "string"},
         "where": {"type": "string"},
+        "percentile": {"type": "number"},
     },
     "additionalProperties": False,
     "required": ["per", "agg"],

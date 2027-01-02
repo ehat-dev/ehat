@@ -147,3 +147,40 @@
   metricflow_v2:
     cause: converter
     about: "MetricFlow v2 has no `EACH` for the rows of another table."
+
+- name: average_of_many_rows
+  about: "Calls in Mission took 1 and 2 minutes, and those in Castro 3 and 4. permit_4 has no place."
+  metrics: [permits_filed]
+  group_by: [geo__average_response_minutes]
+  columns: [geo__average_response_minutes, permits_filed]
+  rows:
+    - [1.5, 2]
+    - [3.5, 2]
+    - [null, 1]
+  metricflow_v2:
+    cause: converter
+    about: "As in value_from_many_rows."
+
+- name: average_of_many_rows_in_filter
+  about: "Without the decimals, the average of Mission is 1, and its two permits are missing."
+  metrics: [permits_filed]
+  where:
+    - "{{ Dimension('geo__average_response_minutes') }} > 1.4"
+  columns: [permits_filed]
+  rows:
+    - [4]
+  metricflow_v2:
+    cause: converter
+    about: "As in value_from_many_rows."
+
+- name: percentiles_of_many_rows
+  about: "The South has calls of 60, 120 and 1000 seconds, and one without a time. The 90th percentile is between the last two: 120 + 0.8 * 880. Central has 180 and 240, and the Northwest has no calls."
+  group_by: [tenant, tenant__median_response_seconds, tenant__p90_response_seconds]
+  columns: [tenant, tenant__median_response_seconds, tenant__p90_response_seconds]
+  rows:
+    - ["tenant_central", 210, 234]
+    - ["tenant_nw", null, null]
+    - ["tenant_south", 120, 824]
+  metricflow_v2:
+    cause: converter
+    about: "As in value_from_many_rows."

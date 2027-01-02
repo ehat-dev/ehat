@@ -123,6 +123,16 @@ class AggregatedDimensionRule(SemanticManifestValidationRule[SemanticManifestT],
             yield f"`{agg.value}` needs an `order_by`, such as the column with the time of the row."
         if not agg.uses_one_row and aggregation.order_by is not None:
             yield f"`{agg.value}` can't have an `order_by`. That's only for `min_by` and `max_by`."
+        if agg is DimensionAggregationType.PERCENTILE:
+            if aggregation.percentile is None:
+                yield "`percentile` needs a `percentile`, such as `percentile: 0.9`."
+            elif not 0 < aggregation.percentile < 1:
+                yield (
+                    f"The `percentile` is {aggregation.percentile}, but it has to be more than 0 and less than 1, such as "
+                    "0.9. Use `min` or `max` for the lowest or highest value."
+                )
+        elif aggregation.percentile is not None:
+            yield f"`{agg.value}` can't have a `percentile`. That's only for `agg: percentile`."
         if agg is DimensionAggregationType.COUNT and dimension.expr is not None:
             yield "`count` counts rows, so it can't have an `expr`. Use `where` to count some of them."
         if agg is DimensionAggregationType.ANY and dimension.expr is None:

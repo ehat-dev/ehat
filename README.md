@@ -190,11 +190,16 @@ a model of the orders, and it makes no difference if there is one.
 | `count` | The number of rows. It has no `expr` | 0 |
 | `count_distinct` | The number of different values | 0 |
 | `sum` | The sum, or NULL if all values are NULL | 0 |
+| `average`, `median` | The average or median, with decimals. NULL values don't count | NULL |
+| `percentile` | The exact percentile, such as `percentile: 0.9` in the `aggregation`. If it's between two values, so is the result | NULL |
 | `min`, `max` | The lowest or highest value | NULL |
 | `min_by`, `max_by` | The value in the row with the lowest or highest `order_by`, also if it's NULL | NULL |
 
 - `expr`, `order_by` and the optional `where` are SQL for the columns of the table with the rows. `where` selects the rows to
   use, such as `where: status <> 'cancelled'`.
+- Is something true for every row? Use `any` with the opposite condition, such as `status <> 'delivered'`, and `NOT` in the
+  filter. An order without any rows is included too.
+- To count the rows with a condition, use `count` with `where`.
 - For `min_by` and `max_by`, rows without an `order_by` come last. If several have the same one, the lowest or highest key of the
   table decides.
 - Filters and time ranges of a query never change the value. The first order of a customer stays the same if the query is

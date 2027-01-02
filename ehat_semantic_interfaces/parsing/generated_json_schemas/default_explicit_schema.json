@@ -129,6 +129,9 @@
                         "COUNT",
                         "COUNT_DISTINCT",
                         "SUM",
+                        "AVERAGE",
+                        "MEDIAN",
+                        "PERCENTILE",
                         "MIN",
                         "MAX",
                         "MIN_BY",
@@ -137,6 +140,9 @@
                         "count",
                         "count_distinct",
                         "sum",
+                        "average",
+                        "median",
+                        "percentile",
                         "min",
                         "max",
                         "min_by",
@@ -148,6 +154,9 @@
                 },
                 "per": {
                     "type": "string"
+                },
+                "percentile": {
+                    "type": "number"
                 },
                 "where": {
                     "type": "string"
