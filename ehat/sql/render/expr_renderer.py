@@ -454,7 +454,7 @@ class DefaultSqlExpressionRenderer(SqlExpressionRenderer):
             granularity = TimeGranularity.MONTH
             count *= 3
         return SqlExpressionRenderResult(
-            sql=f"DATEADD({granularity.value}, -{count}, {arg_rendered.sql})",
+            sql=f"DATEADD({granularity.value}, {-count}, {arg_rendered.sql})",
             bind_parameter_set=arg_rendered.bind_parameter_set,
         )
 

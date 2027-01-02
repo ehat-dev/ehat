@@ -252,8 +252,11 @@ def test_same_name_for_different_values(it_helpers: IntegrationTestHelpers) -> N
 
 def test_random_values_are_not_shared(it_helpers: IntegrationTestHelpers) -> None:
     """Each step has its own random values, as it did before."""
-    if it_helpers.sql_client.sql_engine_type in (SqlEngine.BIGQUERY, SqlEngine.CLICKHOUSE, SqlEngine.DATABRICKS):
+    engine_type = it_helpers.sql_client.sql_engine_type
+    if engine_type in (SqlEngine.BIGQUERY, SqlEngine.CLICKHOUSE, SqlEngine.DATABRICKS):
         pytest.skip("The engine doesn't have RANDOM(), or can't add up random values")
+    if engine_type is SqlEngine.REDSHIFT:
+        pytest.skip("RANDOM() returns the same values in two equal subqueries")
 
     random = SqlStringExpression.create("RANDOM()", used_columns=(), is_row_level=True)
     total = SqlAggregateFunctionExpression.create(SqlFunction.SUM, (random,))
