@@ -55,7 +55,7 @@ def sf_civic_manifest(ehat_test_configuration: EhatTestConfiguration) -> Pydanti
     manifest = ehat_load_manifest_from_json_file(SF_CIVIC_DIRECTORY / "semantic_manifest.json", apply_transforms=True)
     for item in (*manifest.semantic_models, *manifest.project_configuration.time_spines):
         item.node_relation = PydanticNodeRelation(
-            alias=item.node_relation.alias, schema_name=ehat_test_configuration.ehat_source_schema
+            alias=item.node_relation.alias, schema_name=ehat_test_configuration.ehat_system_schema
         )
     return manifest
 
@@ -69,7 +69,7 @@ def sf_civic_engine(
     """An engine for the SF Civic definitions, with the made-up rows in `tables/` loaded."""
     create_tables_listed_in_table_snapshot_repository(
         ddl_sql_client=ddl_sql_client,
-        schema_name=ehat_test_configuration.ehat_source_schema,
+        schema_name=ehat_test_configuration.ehat_system_schema,
         table_snapshot_repository=SqlTableSnapshotRepository(SF_CIVIC_DIRECTORY / "tables"),
     )
     return EhatEngineTestFixture.from_parameters(ddl_sql_client, sf_civic_manifest).ehat_engine

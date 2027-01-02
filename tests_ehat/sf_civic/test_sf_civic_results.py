@@ -90,11 +90,16 @@ def test_result(
     )
 
 
-def test_other_join_paths(sf_civic_engine: EhatEngine) -> None:
+@pytest.mark.parametrize("is_in_filter", (False, True))
+def test_other_join_paths(sf_civic_engine: EhatEngine, is_in_filter: bool) -> None:
     """The result says which path each metric used for a short name. Trips into the city have the station they end at."""
     metric_names = ("bart_selected_pair_sf_to_outside_trips", "bart_selected_pair_outside_to_sf_trips")
     result = sf_civic_engine.explain(
-        EhatQueryRequest.create(metric_names=metric_names, group_by_names=("neighborhood",))
+        EhatQueryRequest.create(
+            metric_names=metric_names,
+            group_by_names=() if is_in_filter else ("neighborhood",),
+            where_constraints=("{{ Entity('neighborhood') }} = 'castro'",) if is_in_filter else None,
+        )
     )
     assert {item.metric_names: item.full_name for item in result.other_paths} == {
         metric_names[:1]: "origin_station__geo__neighborhood",

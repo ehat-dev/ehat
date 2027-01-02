@@ -2,8 +2,8 @@
 """Load raw `sf_civic` Parquet datasets into local ClickHouse (`sf_civic_raw.*`).
 
 Supports:
-  - Clean reproducible `MergeTree()` table creation & Arrow bulk load (dropping stale
-    derived schemas so light-suite switches never test leftover tables).
+  - Clean reproducible `MergeTree()` table creation & Arrow bulk load of the raw tables. dbt replaces
+    its own models.
   - `--as-of YYYY-MM-DD`: strict point-in-time clock-cursor replay masking future closes,
     late-filed reports, late-issued permits, and future SCD2 business closures.
   - `--tick <name>`: surgical caching-test mutations on top of real data
@@ -168,7 +168,6 @@ def main() -> int:
         default=None,
         help="Require every loaded Parquet SHA-256 to match this committed snapshots/manifest*.json inside LOCK_SH",
     )
-    parser.add_argument("--keep-derived", action="store_true", help="Do not drop derived dbt schemas before reload")
     args = parser.parse_args()
     swap_day, delete_day = default_tick_days(args.preset)
     args.swap_day = args.swap_day or swap_day
@@ -202,27 +201,6 @@ def main() -> int:
         client = clickhouse_connect.get_client(
             host=args.host, port=args.port, username=args.user, password=args.password
         )
-        if not args.keep_derived:
-            cluster = os.environ.get("SF_CIVIC_CH_CLUSTER", "sf_civic_local")
-            for rep_tbl in (
-                "sf_civic_core._ehat_server_canary",
-                "sf_civic_marts._ehat_server_marts_probe",
-            ):
-                try:
-                    client.command(f"DROP TABLE IF EXISTS {rep_tbl} ON CLUSTER '{cluster}' SYNC")
-                except Exception:
-                    client.command(f"DROP TABLE IF EXISTS {rep_tbl} SYNC")
-            for derived_db in (
-                "sf_civic_stg",
-                "sf_civic_core",
-                "sf_civic_marts",
-                "sf_civic_marts_safety",
-                "sf_civic_marts_mobility",
-                "sf_civic_marts_housing_econ",
-                "sf_civic_marts_exec",
-                "sf_civic_exports",
-            ):
-                client.command(f"DROP DATABASE IF EXISTS `{derived_db}` SYNC")
         for db in (
             args.database,
             "sf_civic",

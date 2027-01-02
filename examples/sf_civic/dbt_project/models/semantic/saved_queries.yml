@@ -52,6 +52,14 @@ saved_queries:
       order_by: ["Metric('cases_311_opened').descending(True)", "Dimension('case_311__service_name')"]
       limit: 10
 
+  - name: sq_311_top_service
+    description: "The most requested 311 service."
+    query_params:
+      metrics: [cases_311_opened]
+      group_by: ["Dimension('case_311__service_name')"]
+      order_by: ["Metric('cases_311_opened').descending(True)"]
+      limit: 1
+
   - name: sq_311_sla_weekly
     description: "Weekly SF 311 SLA & rolling 7d cases by neighborhood, precinct & fact tenant (tests cross-month weeks & late closes)."
     query_params:

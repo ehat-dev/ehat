@@ -1,4 +1,4 @@
-# Every day from 2025-12-01 to 2026-03-31. The city's fiscal year starts on July 1, so its third quarter starts on January 1.
+# Every day from 2025-10-01 to 2026-03-31. The city's fiscal year starts on July 1, so its third quarter starts on January 1.
 table_snapshot:
   table_name: dim_time_spine
   column_definitions:

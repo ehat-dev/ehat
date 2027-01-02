@@ -117,10 +117,10 @@
   columns: [metric_time__month, ending_open_311_backlog]
   rows:
     - [2026-01-01, 6]
-    - [2026-02-01, 3]
+    - [2026-02-01, 12]
 
 - name: opening_balance_by_place
-  about: "Backlog on each place's own first day of the month."
+  about: "Backlog on each place's own first day of the month. In February, Castro's is a day after Mission's."
   metrics: [opening_open_311_backlog_by_geo]
   group_by: [metric_time__month]
   columns: [metric_time__month, opening_open_311_backlog_by_geo]
@@ -286,7 +286,8 @@
   rows:
     - [0.6]
 
-- name: conversion_in_the_same_place
+- name: conversion_in_a_known_place
+  about: "Three permits are issued within 30 days, and one of them has no place. The metric also needs the same place at both dates, but that can't differ here, as both dates are in one row."
   metrics: [permit_30d_conversions_same_geo]
   columns: [permit_30d_conversions_same_geo]
   rows:
@@ -320,14 +321,21 @@
     - [2026-02-01 09:00:00, 1]
     - [2026-02-02 09:00:00, 1]
 
-- name: order_and_limit
-  about: "The saved query for the busiest 311 services, in order."
+- name: limit
+  about: "The saved query for the busiest 311 service. There are two."
+  saved_query: sq_311_top_service
+  columns: [case_311__service_name, cases_311_opened]
+  rows:
+    - ["Graffiti", 3]
+
+- name: order
+  about: "The saved query for the busiest 311 services. In the order of their names, the other one would be first."
   saved_query: sq_311_top_services
   rows_are_ordered: true
   columns: [case_311__service_name, cases_311_opened]
   rows:
     - ["Graffiti", 3]
-    - ["Potholes", 1]
+    - ["Abandoned Vehicles", 1]
 
 - name: saved_query_with_history_table
   saved_query: sq_conformance_edge_scd2_daily

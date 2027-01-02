@@ -481,7 +481,7 @@ Individual aliases accepted by `--sources`: `muni`, `muni_stops`, `muni_routes`,
 
 ## 10. Source Packs (26 Tables, 6 Packs)
 
-The first nine sections describe the original civic data and shared warehouse infrastructure. The six packs below add 26 raw tables to the same warehouse, on the same three engines. Each pack is registered in [`packs/`](./packs/), which lists its models, access rules, saved queries, reconciliations and benchmark counts.
+The first nine sections describe the original civic data and shared warehouse infrastructure. The six packs below add 26 raw tables to the same warehouse, on the same three engines. Each pack is registered in [`packs/`](./packs/), which lists its models, access rules and saved queries.
 
 **The warehouse contains** 46 raw tables, 168 dbt models, 2 seeds, 1,134 data tests, 92 semantic models, 390 metrics in the manifest and 50 saved queries. Pinned snapshot rows by preset are `dev` 1,253,389, `full` 10,706,956, `recent` 1,909,311.
 

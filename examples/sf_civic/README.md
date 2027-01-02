@@ -9,7 +9,9 @@ ehat uses it in two ways:
   known answers. Those tests use a few made-up rows per table, so they need neither the downloaded data nor this build.
 - **Real data.** Build the warehouse below to try queries at a realistic size.
 
-No data is stored in this repository. The build downloads it from the publishers, and [PROVENANCE.md](./PROVENANCE.md)
+No downloaded data is stored in this repository, only two small mappings that we wrote, in `dbt_project/seeds`: the police
+precinct of each neighborhood, and the place of each BART station. The build downloads the data from the publishers, and
+[PROVENANCE.md](./PROVENANCE.md)
 lists each source and its license. Some sources, such as Bay Wheels, don't allow their files to be redistributed, so
 don't commit anything from `data/`.
 
@@ -47,7 +49,7 @@ Add `--check` to the second command to see whether the copy is current without c
 | `sources_manifest.yml` | Every source, its license, and the date ranges and suites you can build |
 | `dbt_project/models/semantic/` | Semantic models, metrics and saved queries |
 | `default_paths.yml` | Which joins a short name such as `supervisor_district` uses when there are several ways to get there |
-| `packs/` | Tables added after the original 20, with independent SQL checks for their metrics |
+| `packs/` | Tables added after the original 20 |
 | `snapshots/` | Row counts and checksums used to check a download |
 | `metricflow_v2/` | Compiles the test cases with MetricFlow v2, to track where its results differ |
 | [DATA_DICTIONARY.md](./DATA_DICTIONARY.md) | Every table and metric in detail |

@@ -2,7 +2,7 @@
 """Load raw `sf_civic` Parquet datasets into local PostgreSQL 17 (`sf_civic_raw.*`) via COPY.
 
 Supports:
-  - Clean schema reset & high-speed psycopg COPY loading (identical raw string fidelity as ClickHouse/DuckDB).
+  - Replacing the raw tables with high-speed psycopg COPY loading (identical raw string fidelity as ClickHouse/DuckDB).
   - `--as-of YYYY-MM-DD`: strict point-in-time clock-cursor replay via shared `arrow_io.build_as_of_arrow`.
   - `--tick equal_sum_swap|empty_partition`: dynamic surgical caching mutations matching ClickHouse & DuckDB.
 """
@@ -43,17 +43,14 @@ def _validate_ident(name: str) -> str:
     return name
 
 
-def load_table(cur: psycopg.Cursor, schema: str, table_name: str, arrow_tbl: pa.Table, *, keep_derived: bool) -> int:
+def load_table(cur: psycopg.Cursor, schema: str, table_name: str, arrow_tbl: pa.Table) -> int:
     _validate_ident(schema)
     _validate_ident(table_name)
     cols = [_validate_ident(field.name) for field in arrow_tbl.schema]
     cols_ddl = ", ".join(f'"{c}" text' for c in cols)
-    if keep_derived:
-        # Keep the relation and its dependent staging views through the atomic reload.
-        cur.execute(f'TRUNCATE TABLE "{schema}"."{table_name}"')
-    else:
-        cur.execute(f'DROP TABLE IF EXISTS "{schema}"."{table_name}" CASCADE')
-        cur.execute(f'CREATE TABLE "{schema}"."{table_name}" ({cols_ddl})')
+    # Emptying the table keeps the staging views that read it.
+    cur.execute(f'CREATE TABLE IF NOT EXISTS "{schema}"."{table_name}" ({cols_ddl})')
+    cur.execute(f'TRUNCATE TABLE "{schema}"."{table_name}"')
     if arrow_tbl.num_rows == 0:
         return 0
 
@@ -161,7 +158,6 @@ def main() -> int:
         default=None,
         help="Require every loaded Parquet SHA-256 to match this committed snapshots/manifest*.json inside LOCK_SH",
     )
-    parser.add_argument("--keep-derived", action="store_true")
     args = parser.parse_args()
     swap_day, delete_day = default_tick_days(args.preset)
     args.swap_day = args.swap_day or swap_day
@@ -204,25 +200,13 @@ def main() -> int:
             autocommit=False,
         ) as conn:
             with conn.cursor() as cur:
-                # Ensure separate least-privilege non-superuser dbt role (`sf_civic`) exists with zero admin/BYPASSRLS rights
+                # dbt uses its own role (`sf_civic`) without admin rights. An existing role stays as it is.
                 dbt_user = _validate_ident(os.environ.get("SF_CIVIC_PG_DBT_USER", "sf_civic"))
                 dbt_pw = os.environ.get("SF_CIVIC_PG_DBT_PASSWORD", "sf_civic_dev").replace("'", "''")
-                cur.execute(
-                    f"DO $$ BEGIN CREATE ROLE {dbt_user} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD '{dbt_pw}'; "
-                    f"EXCEPTION WHEN duplicate_object THEN ALTER ROLE {dbt_user} WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD '{dbt_pw}'; END $$;"
-                )
-                if not args.keep_derived:
-                    for derived in (
-                        "sf_civic_stg",
-                        "sf_civic_core",
-                        "sf_civic_marts",
-                        "sf_civic_marts_safety",
-                        "sf_civic_marts_mobility",
-                        "sf_civic_marts_housing_econ",
-                        "sf_civic_marts_exec",
-                        "sf_civic_exports",
-                    ):
-                        cur.execute(f'DROP SCHEMA IF EXISTS "{derived}" CASCADE')
+                if cur.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (dbt_user,)).fetchone() is None:
+                    cur.execute(
+                        f"CREATE ROLE {dbt_user} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD '{dbt_pw}'"
+                    )
                 cur.execute(f'CREATE SCHEMA IF NOT EXISTS "{args.schema}"')
                 cur.execute(f'REVOKE ALL ON SCHEMA "{args.schema}" FROM PUBLIC')
                 cur.execute(f'GRANT USAGE ON SCHEMA "{args.schema}" TO {dbt_user}')
@@ -243,7 +227,7 @@ def main() -> int:
                 cur.execute('REVOKE ALL ON SCHEMA "sf_civic_exports" FROM PUBLIC')
                 cur.execute(f'REVOKE ALL ON SCHEMA "sf_civic_exports" FROM {dbt_user}')
 
-                load = partial(load_table, cur, args.schema, keep_derived=args.keep_derived)
+                load = partial(load_table, cur, args.schema)
                 for tname in resolved.fetch_tables:
                     t0 = time.monotonic()
                     p = raw_dir / f"{tname}.parquet"

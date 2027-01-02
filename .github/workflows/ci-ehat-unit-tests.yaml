@@ -163,8 +163,8 @@ jobs:
     name: ehat Unit Tests
     runs-on: ubuntu-latest
     if: ${{ always() }}
-    needs: [ehat-unit-tests-duckdb, ehat-unit-tests-postgres, ehat-unit-tests-clickhouse, ehat-unit-tests-spark]
+    needs: [ehat-unit-tests-duckdb, ehat-unit-tests-postgres, ehat-unit-tests-clickhouse, ehat-unit-tests-spark, sf-civic-generated-files]
     steps:
 
       - name: Check success
-        run: test ${{ needs.ehat-unit-tests-duckdb.result }} = 'success' -a ${{ needs.ehat-unit-tests-postgres.result }} = 'success' -a ${{ needs.ehat-unit-tests-clickhouse.result }} = 'success' -a ${{ needs.ehat-unit-tests-spark.result }} = 'success'
+        run: test ${{ needs.ehat-unit-tests-duckdb.result }} = 'success' -a ${{ needs.ehat-unit-tests-postgres.result }} = 'success' -a ${{ needs.ehat-unit-tests-clickhouse.result }} = 'success' -a ${{ needs.ehat-unit-tests-spark.result }} = 'success' -a ${{ needs.sf-civic-generated-files.result }} = 'success'

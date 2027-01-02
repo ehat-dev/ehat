@@ -3,8 +3,10 @@
 #
 # - Most records have their own location, `geo`. So "the district" is where the record is, not the district of its parcel,
 #   permit or nearest intersection, which can differ. Use the full name for those, e.g. `parcel__supervisor_district`.
+# - Housing completions and tax rolls have no block. They get it, and the districts that depend on it, from their parcel.
 # - State and federal districts are drawn from voting precincts, so a place gets them from its voting precinct.
 # - There is no default if each answer is a different question, e.g. the district where a BART trip started or ended.
+#   State and federal districts of a BART trip have only one path, `geo`, so they need no decision.
 
 semantic_models:
   affordable_pipeline:
@@ -68,10 +70,11 @@ semantic_models:
     no_default_path_to: [city_department]
   housing_production:
     default_path_to:
-      geo:
+      geo: [neighborhood, precinct, supervisor_district]
+      parcel:
         [
           assembly_district, block, board_of_equalization_district, congressional_district, election_precinct,
-          neighborhood, precinct, state_senate_district, supervisor_district
+          state_senate_district
         ]
       permit: [city_department]
   parcels:
@@ -111,10 +114,11 @@ semantic_models:
         ]
   property_tax_rolls:
     default_path_to:
-      geo:
+      geo: [neighborhood, precinct, supervisor_district]
+      parcel:
         [
           assembly_district, block, board_of_equalization_district, congressional_district, election_precinct,
-          neighborhood, precinct, state_senate_district, supervisor_district
+          state_senate_district
         ]
   sfpd_incidents:
     default_path_to:

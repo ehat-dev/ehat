@@ -97,7 +97,7 @@ def test_v2_result(
     assert difference is None or difference.rows is not None, "MetricFlow v2 can now run this case."
     expected_rows = case.rows if difference is None else difference.rows
     assert expected_rows is not None
-    actual = ddl_sql_client.query(sql.replace(_SCHEMA_IN_SQL, f'"{ehat_test_configuration.ehat_source_schema}"'))
+    actual = ddl_sql_client.query(sql.replace(_SCHEMA_IN_SQL, f'"{ehat_test_configuration.ehat_system_schema}"'))
     check_data_tables_are_equal(
         expected_table=EhatDataTable.create_from_rows(column_names=case.columns, rows=expected_rows),
         actual_table=actual,
