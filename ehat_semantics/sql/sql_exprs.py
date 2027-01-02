@@ -101,6 +101,11 @@ class SqlExpressionNode(DagNode["SqlExpressionNode"], Visitable, ABC):
         return None
 
     @property
+    def as_cast_to_double_expression(self) -> Optional[SqlCastToDoubleExpression]:
+        """If this is a cast to a floating-point number, return self."""
+        return None
+
+    @property
     def as_ratio_computation_expression(self) -> Optional[SqlRatioComputationExpression]:
         """If this is the division for a ratio metric, return self."""
         return None
@@ -1716,6 +1721,10 @@ class SqlCastToDoubleExpression(SqlExpressionNode):
 
     def accept(self, visitor: SqlExpressionNodeVisitor[VisitorOutputT]) -> VisitorOutputT:  # noqa: D102
         return visitor.visit_cast_to_double_expr(self)
+
+    @property
+    def as_cast_to_double_expression(self) -> Optional[SqlCastToDoubleExpression]:  # noqa: D102
+        return self
 
     @property
     def description(self) -> str:  # noqa: D102

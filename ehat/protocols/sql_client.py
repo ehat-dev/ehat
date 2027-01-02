@@ -80,7 +80,9 @@ class SqlEngine(Enum):
             return SqlEngineFeatures(has_tested_optimizers=True)
         elif self is SqlEngine.REDSHIFT:
             # It's not documented in which time zone `DATE_TRUNC` cuts off a TIMESTAMPTZ value.
-            return SqlEngineFeatures(has_tested_optimizers=True, can_merge_join_keys=True)
+            return SqlEngineFeatures(
+                has_tested_optimizers=True, can_merge_join_keys=True, can_mix_percentile_values=False
+            )
         else:
             assert_values_exhausted(self)
 

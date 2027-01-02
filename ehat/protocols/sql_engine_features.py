@@ -36,3 +36,6 @@ class SqlEngineFeatures:
 
     # Whether the exact percentile works with GROUP BY. If not, it's only a window function.
     has_percentile_for_group_by: bool = True
+
+    # Whether a SELECT can have percentiles of different values, e.g. the medians of `amount` and `tax`.
+    can_mix_percentile_values: bool = True

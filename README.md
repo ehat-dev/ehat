@@ -197,9 +197,11 @@ a model of the orders, and it makes no difference if there is one.
 
 - `expr`, `order_by` and the optional `where` are SQL for the columns of the table with the rows. `where` selects the rows to
   use, such as `where: status <> 'cancelled'`.
-- Is something true for every row? Use `any` with the opposite condition, such as `status <> 'delivered'`, and `NOT` in the
-  filter. An order without any rows is included too.
+- Is something true for every row? Use `any` with the opposite condition, such as `status IS NULL OR status <> 'delivered'`, and
+  `NOT` in the filter. An order without any rows is included too.
 - To count the rows with a condition, use `count` with `where`.
+- Averages, medians and percentiles are floating-point numbers, so don't compare them with `=`. Very close values can differ in
+  the last digit.
 - For `min_by` and `max_by`, rows without an `order_by` come last. If several have the same one, the lowest or highest key of the
   table decides.
 - Filters and time ranges of a query never change the value. The first order of a customer stays the same if the query is

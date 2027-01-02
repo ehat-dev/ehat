@@ -514,7 +514,7 @@ def test_sql_for_each_engine(renderer: SqlPlanRenderer) -> None:
             SqlEngine.CLICKHOUSE,
             ClickHouseSqlPlanRenderer(),
             "AVG({})",
-            "quantileExactInclusive({1})(toFloat64(CAST({0} AS Nullable(Float64))))",
+            "quantileExactInclusive({1})(toFloat64({0}))",
         ),
         (
             SqlEngine.DATABRICKS,

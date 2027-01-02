@@ -114,12 +114,14 @@ def _have_same_groups(left: SqlSelectStatementNode, right: SqlSelectStatementNod
 class _SharedStepVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
     """Goes through the CTEs in order, and replaces a CTE with an earlier one if that has or can have its columns."""
 
-    def __init__(self, selects: Sequence[SqlSelectStatementNode]) -> None:
+    def __init__(self, selects: Sequence[SqlSelectStatementNode], can_mix_percentile_values: bool) -> None:
         """Initializer.
 
         Args:
             selects: All SELECTs in the query.
+            can_mix_percentile_values: See `SqlEngineFeatures`.
         """
+        self._can_mix_percentile_values = can_mix_percentile_values
         # The names without a table in the SELECTs that read a CTE.
         self._cte_alias_to_fixed_names: defaultdict[str, set[str]] = defaultdict(set)
         for node in selects:
@@ -212,8 +214,9 @@ class _SharedStepVisitor(SqlPlanNodeVisitor[SqlPlanNode]):
                 _counts_distinct(other_select) != _counts_distinct(node)
             ):
                 continue
-            # In Redshift, all percentiles in a SELECT have to be for the same values.
-            if any(not _match(x, y) for x in _percentile_values(other_select) for y in _percentile_values(node)):
+            if not self._can_mix_percentile_values and any(
+                not _match(x, y) for x in _percentile_values(other_select) for y in _percentile_values(node)
+            ):
                 continue
             self._cte_alias_to_select[other_cte_alias] = dataclasses.replace(
                 other_select.with_select_columns(columns),
@@ -318,12 +321,14 @@ class SqlSharedStepOptimizer(SqlPlanOptimizer):
     WITH trips_by_day AS (SELECT day, SUM(trips) AS trips, AVG(fare) AS fare FROM rides GROUP BY day)
     """
 
-    def __init__(self, next_optimizers: tuple[SqlPlanOptimizer, ...]) -> None:
+    def __init__(self, next_optimizers: tuple[SqlPlanOptimizer, ...], can_mix_percentile_values: bool = True) -> None:
         """Initializer.
 
         Args:
             next_optimizers: Applied to the result if there were steps to share.
+            can_mix_percentile_values: See `SqlEngineFeatures`.
         """
+        self._can_mix_percentile_values = can_mix_percentile_values
         self._next_optimizers = next_optimizers
 
     @override
@@ -331,7 +336,7 @@ class SqlSharedStepOptimizer(SqlPlanOptimizer):
         selects = tuple(selects_in_query(node))
         if any(select.cte_sources for select in selects[1:]):
             return node
-        visitor = _SharedStepVisitor(selects)
+        visitor = _SharedStepVisitor(selects, self._can_mix_percentile_values)
         new_node = node.accept(visitor)
         if not visitor.found_shared_step:
             return node
